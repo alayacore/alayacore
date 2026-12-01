@@ -82,6 +82,11 @@ type Client struct {
 	// before the client connects, read from the transport's goroutines.
 	noticeSink func(Notice)
 
+	// requestedFilter is what StartPush asked the server to report, so the
+	// acknowledgement can be held against it. Written once before the stream
+	// opens, read from the transport's read loop.
+	requestedFilter atomic.Pointer[SubscriptionFilter]
+
 	// toolsCache caches tool definitions (with parsed HeaderMappings) keyed
 	// by tool name. Used by CallTool to inject x-mcp-header HTTP headers.
 	toolsCache map[string]*Tool
@@ -666,7 +671,12 @@ func (c *Client) setupNotificationHandler(tp Transport) {
 }
 
 // handleNotification processes a server-to-client notification.
-func (c *Client) handleNotification(method string) {
+//
+// The three list_changed notifications carry no body: the fact that something
+// changed is the whole message, and the lists themselves were frozen at startup.
+// The subscription acknowledgement is the one whose body matters — it says which
+// change notifications the server will actually send.
+func (c *Client) handleNotification(method string, params json.RawMessage) {
 	switch method {
 	case methodNotificationsToolsListChanged:
 		c.MarkStale("server tool list changed, restart required")
@@ -674,7 +684,60 @@ func (c *Client) handleNotification(method string) {
 		c.MarkStale("server resource list changed, restart required")
 	case methodNotificationsPromptsListChanged:
 		c.MarkStale("server prompt list changed, restart required")
+	case methodNotificationsSubscriptionsAcknowledged:
+		c.noteSubscriptionAck(params)
 	}
+}
+
+// noteSubscriptionAck records what the server agreed to report.
+//
+// A server may grant less than it was asked for, and the omissions are exactly
+// the notifications that will never arrive. Nothing else would tell the session:
+// it would go on waiting for a change that cannot be reported, which is the
+// silence this whole mechanism exists to break.
+func (c *Client) noteSubscriptionAck(params json.RawMessage) {
+	// A pointer, so an explicit null body is "no acknowledgement" rather than a
+	// zero value that reads as "nothing was granted" — which would report every
+	// type as declined.
+	var ack *subscriptionAck
+	if err := json.Unmarshal(params, &ack); err != nil || ack == nil {
+		c.debugf("MCP: %q: unreadable subscription acknowledgement: %v", c.Name(), err)
+		return
+	}
+	c.debugf("MCP: %q: subscription granted %+v", c.Name(), ack.Notifications)
+
+	asked := c.requestedFilter.Load()
+	if asked == nil {
+		return
+	}
+
+	var missing []string
+	if asked.ToolsListChanged && !ack.Notifications.ToolsListChanged {
+		missing = append(missing, "tools")
+	}
+	if asked.PromptsListChanged && !ack.Notifications.PromptsListChanged {
+		missing = append(missing, "prompts")
+	}
+	if asked.ResourcesListChanged && !ack.Notifications.ResourcesListChanged {
+		missing = append(missing, "resources")
+	}
+	if len(missing) == 0 {
+		return
+	}
+
+	// A notification, not an error: the server works and the frozen view is
+	// still true — the session just will not be told when that stops being so.
+	c.notify(Notice{
+		Server: c.config.Name,
+		Text: "the server will not report changes to " + strings.Join(missing, ", ") +
+			"; this session will not hear about them",
+	})
+}
+
+// setRequestedFilter records what was asked for, so an acknowledgement can be
+// compared with it.
+func (c *Client) setRequestedFilter(f SubscriptionFilter) {
+	c.requestedFilter.Store(&f)
 }
 
 // resetState resets the client to StateDisconnected for reconnection.

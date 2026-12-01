@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strconv"
 	"sync"
@@ -57,7 +58,7 @@ func TestSetNotificationHandlerDuringReadLoop(t *testing.T) {
 			case <-stop:
 				return
 			default:
-				transport.SetNotificationHandler(func(string) {})
+				transport.SetNotificationHandler(func(string, json.RawMessage) {})
 			}
 		}
 	}()

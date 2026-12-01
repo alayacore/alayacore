@@ -64,10 +64,9 @@ import (
 //	   the server declared listChanged for (subscriptions.go). Subscribed to
 //	   for change detection only: a notification marks the server stale and is
 //	   reported as an error, because the lists were frozen at startup
-//	❌ notifications/subscriptions/acknowledged is not inspected — the granted
-//	   subset is not compared with what was asked for. Nothing could be done
-//	   about a type the server declined, and the notification handler carries
-//	   only the method name
+//	✅ notifications/subscriptions/acknowledged — the granted subset is compared
+//	   with what was asked for, and a type the server declined is reported: the
+//	   session would otherwise wait for a change notification that cannot come
 //	❌ caching (ttlMs, cacheScope) — list results are not cached;
 //	   ttlMs and cacheScope fields in responses are ignored
 //	❌ Extensions — ClientCapabilities.extensions is nil; optional
@@ -402,6 +401,8 @@ func (a *AdapterV20260728) StartPush(ctx context.Context, c *Client) error {
 		return fmt.Errorf("transport cannot carry subscriptions/listen")
 	}
 
+	c.setRequestedFilter(filter)
+
 	req, err := c.buildRequest(requestID(fmt.Sprintf("listen-%d", c.reqID.Add(1))),
 		methodSubscriptionsListen, subscriptionListenParams{Notifications: filter})
 	if err != nil {
@@ -459,6 +460,15 @@ type SubscriptionFilter struct {
 // stream that can never deliver anything.
 func (f SubscriptionFilter) any() bool {
 	return f.ToolsListChanged || f.PromptsListChanged || f.ResourcesListChanged
+}
+
+// methodNotificationsSubscriptionsAcknowledged is the first notification on a
+// subscription stream: what the server agreed to report.
+const methodNotificationsSubscriptionsAcknowledged = "notifications/subscriptions/acknowledged"
+
+// subscriptionAck is the body of that notification.
+type subscriptionAck struct {
+	Notifications SubscriptionFilter `json:"notifications"`
 }
 
 // subscriptionListenParams is the body of a subscriptions/listen request.

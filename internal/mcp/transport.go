@@ -200,7 +200,12 @@ type ServerRequestHandler func(ctx context.Context, id requestID, method string)
 // NotificationHandler is a callback for handling server-to-client notifications.
 // These are JSON-RPC notifications (no ID) sent by the server (e.g.
 // notifications/tools/list_changed).
-type NotificationHandler func(method string)
+//
+// params is the message body, unparsed. A handler that only reads the method can
+// ignore it, but several notifications carry their meaning there — whether a
+// subscription was granted, which resource changed — and dropping it here made
+// those unreachable.
+type NotificationHandler func(method string, params json.RawMessage)
 
 // parseAndDispatchJSONRPC parses a JSON-RPC message and dispatches
 // responses to waiting callers. Returns nil on success, or an error
@@ -213,8 +218,9 @@ func parseAndDispatchJSONRPC(ctx context.Context, data []byte, pending map[reque
 	// Check for server-to-client requests first.
 	// A JSON-RPC request has a "method" field and an "id" field.
 	var reqFields struct {
-		Method string    `json:"method"`
-		ID     requestID `json:"id"`
+		Method string          `json:"method"`
+		ID     requestID       `json:"id"`
+		Params json.RawMessage `json:"params"`
 	}
 	if err := json.Unmarshal(data, &reqFields); err == nil && reqFields.Method != "" {
 		if reqFields.ID != "" && handleServerReq != nil {
@@ -224,7 +230,7 @@ func parseAndDispatchJSONRPC(ctx context.Context, data []byte, pending map[reque
 				fmt.Fprintf(debugWriter, "MCP: reply to server request %q failed: %v\n", reqFields.Method, err)
 			}
 		} else if handleNotification != nil {
-			handleNotification(reqFields.Method)
+			handleNotification(reqFields.Method, reqFields.Params)
 		}
 		// Notifications (no ID) are silently accepted even without handler.
 		return nil
