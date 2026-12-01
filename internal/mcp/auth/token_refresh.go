@@ -240,12 +240,17 @@ func (p *PersistentTokenProvider) refreshToken(ctx context.Context, refreshToken
 		data.Set("resource", p.refresh.Resource)
 	}
 
-	// An unrecorded method falls back to RFC 8414's default rather than to
-	// "no authentication": the refresh below must never go out as a public
-	// client because the field was missing.
+	// An unrecorded method falls back to what this client can actually do: a
+	// secret-bearing method when there is a secret to bear, and none when there
+	// is not. Guessing client_secret_basic for a public client would fail the
+	// refresh with a demand for a secret that does not exist.
 	authMethod := p.refresh.ClientAuthMethod
 	if authMethod == "" {
-		authMethod = AuthMethodClientSecretBasic
+		if p.refresh.ClientSecret != "" {
+			authMethod = AuthMethodClientSecretBasic
+		} else {
+			authMethod = AuthMethodNone
+		}
 	}
 
 	// For confidential clients (basic/post), a client_secret is required.

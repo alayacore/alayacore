@@ -386,7 +386,7 @@ func (in *Initializer) connectOAuth(ctx context.Context, c *Client) error {
 		return connectReady(ctx, c)
 	}
 
-	authMethod, err := auth.SelectAuthMethod(meta)
+	authMethod, err := auth.SelectAuthMethod(meta, cfg.ClientSecret != "")
 	if err != nil {
 		return fmt.Errorf("%q: %w", c.Name(), err)
 	}

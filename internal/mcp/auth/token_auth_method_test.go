@@ -95,14 +95,14 @@ func TestRefreshWithoutRecordedMethodUsesBasic(t *testing.T) {
 	}
 }
 
-// TestRefreshWithoutRecordedMethodAndNoSecretFails: with nothing to
-// authenticate with, the refresh is refused before a request is built instead
-// of going out as a public client by omission.
+// TestRefreshWithoutRecordedMethodUsesNoneWhenThereIsNoSecret: a client without
+// a secret is a public client, and the refresh goes out that way rather than
+// demanding a credential it never had.
 //
 // Asserted through ForceRefresh, which is the path a 401 takes: Token() reports
 // the fallback credential for an expired token on purpose (the server, not the
-// local clock, says whether it is dead), so the refusal cannot surface there.
-func TestRefreshWithoutRecordedMethodAndNoSecretFails(t *testing.T) {
+// local clock, says whether it is dead), so this decision cannot surface there.
+func TestRefreshWithoutRecordedMethodUsesNoneWhenThereIsNoSecret(t *testing.T) {
 	srv := newRefreshEndpoint(t)
 	provider := expiredProvider(t, srv.URL, "", "")
 	provider.setCached(&Token{
@@ -112,16 +112,19 @@ func TestRefreshWithoutRecordedMethodAndNoSecretFails(t *testing.T) {
 		RefreshToken: "refresh-token",
 	})
 
-	err := provider.ForceRefresh(context.Background())
-	if err == nil {
-		t.Fatal("ForceRefresh accepted a confidential refresh with no credential")
-	}
-	if !strings.Contains(err.Error(), "client_secret is required") {
-		t.Errorf("error = %v, want it to name the missing secret", err)
+	if err := provider.ForceRefresh(context.Background()); err != nil {
+		t.Fatalf("ForceRefresh: %v", err)
 	}
 
-	if authorization, _ := srv.last(); authorization != "" {
-		t.Errorf("a refresh reached the server (Authorization %q); want it refused before sending", authorization)
+	authorization, form := srv.last()
+	if authorization != "" {
+		t.Errorf("Authorization = %q, want none for a public client", authorization)
+	}
+	if strings.Contains(form, "client_secret") {
+		t.Errorf("form = %q, want no secret in the body", form)
+	}
+	if !strings.Contains(form, "grant_type=refresh_token") {
+		t.Errorf("form = %q, want the refresh grant", form)
 	}
 }
 

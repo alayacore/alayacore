@@ -23,21 +23,28 @@ const (
 // advertises client authentication methods that this client does not support.
 var ErrUnsupportedAuthMethod = errors.New("server requires a client authentication method not supported by this client")
 
-// SelectAuthMethod determines the client authentication method based on the
-// authorization server's advertised capabilities.
+// SelectAuthMethod determines the client authentication method to use.
 //
-// Returns the method to use, or ErrUnsupportedAuthMethod if the server only
-// lists methods this client doesn't implement.
-func SelectAuthMethod(meta *ASMetadata) (string, error) {
-	if len(meta.TokenEndpointAuthMethodsSupported) == 0 {
-		// No methods advertised — use OAuth 2.1 recommended default.
-		return AuthMethodClientSecretBasic, nil
+// hasSecret is what the client has. client_secret_basic and client_secret_post
+// are both ways of presenting a secret, so neither is usable without one: a
+// server advertising them says nothing about a public client, whose PKCE
+// verifier is the authentication. RFC 8414's default when a server advertises
+// nothing at all is client_secret_basic, which is right for a client holding a
+// secret and impossible for one that is not — choosing it there guaranteed the
+// exchange would fail with a demand for a secret that does not exist.
+func SelectAuthMethod(meta *ASMetadata, hasSecret bool) (string, error) {
+	advertised := meta.TokenEndpointAuthMethodsSupported
+	if len(advertised) == 0 {
+		if hasSecret {
+			return AuthMethodClientSecretBasic, nil
+		}
+		return AuthMethodNone, nil
 	}
 
 	hasBasic := false
 	hasPost := false
 	hasNone := false
-	for _, m := range meta.TokenEndpointAuthMethodsSupported {
+	for _, m := range advertised {
 		switch m {
 		case AuthMethodClientSecretBasic:
 			hasBasic = true
@@ -49,17 +56,24 @@ func SelectAuthMethod(meta *ASMetadata) (string, error) {
 	}
 
 	switch {
-	case hasBasic:
+	case hasBasic && hasSecret:
 		return AuthMethodClientSecretBasic, nil
-	case hasPost:
+	case hasPost && hasSecret:
 		return AuthMethodClientSecretPost, nil
 	case hasNone:
 		return AuthMethodNone, nil
-	default:
-		// Server only lists methods we don't implement (e.g. private_key_jwt,
-		// tls_client_auth). Don't guess — error out.
-		return "", ErrUnsupportedAuthMethod
 	}
+
+	// Nothing advertised is usable here, and which reason it is decides the fix:
+	// a missing secret is a line in mcp.conf, the rest is a server this client
+	// cannot talk to at all. Saying which, with the methods in the message,
+	// keeps the reader from having to guess.
+	if !hasSecret && (hasBasic || hasPost) {
+		return "", fmt.Errorf("%w: %s accepts %s and this server has no auth-client-secret "+
+			"(add one to mcp.conf, or use an authorization server that allows public clients)",
+			ErrUnsupportedAuthMethod, meta.Issuer, strings.Join(advertised, ", "))
+	}
+	return "", fmt.Errorf("%w: %s accepts %s", ErrUnsupportedAuthMethod, meta.Issuer, strings.Join(advertised, ", "))
 }
 
 // AuthCodeConfig holds parameters for the authorization code flow.
@@ -116,13 +130,12 @@ func ExchangeCode(ctx context.Context, meta *ASMetadata, cfg *AuthCodeConfig, pk
 		data.Set("resource", cfg.Resource)
 	}
 
-	authMethod, err := SelectAuthMethod(meta)
+	authMethod, err := SelectAuthMethod(meta, cfg.ClientSecret != "")
 	if err != nil {
 		return nil, err
 	}
-	if authMethod != AuthMethodNone && cfg.ClientSecret == "" {
-		return nil, fmt.Errorf("client_secret is required when using %q authentication method", authMethod)
-	}
+	// The method is chosen with the secret in hand, so a secret-bearing method
+	// is only ever returned to a client that has one.
 	useBasic := authMethod == AuthMethodClientSecretBasic && cfg.ClientSecret != ""
 	usePost := authMethod == AuthMethodClientSecretPost && cfg.ClientSecret != ""
 	// If the server only supports "none" (public client), don't send
