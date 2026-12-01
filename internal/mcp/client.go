@@ -168,6 +168,13 @@ func (c *Client) Connect(ctx context.Context) error {
 		return err
 	}
 
+	// The revision decides whether the server may send requests at all:
+	// 2026-07-28 removed them and forbids the client writing JSON-RPC
+	// responses, so the transport stops answering on that one.
+	if st, ok := transport.(*StdioTransport); ok {
+		st.SetServerRequestsAllowed(c.adapter.ProtocolVersion() != protocolVersion20260728)
+	}
+
 	// For authorization_code, try loading persisted token before skipping.
 	if c.needsPersistedAuth() {
 		transport.Close()

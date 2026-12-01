@@ -62,6 +62,13 @@ type StdioTransport struct {
 	// readLoop reads it on every line, so it is held in an atomic pointer:
 	// as a plain field the write and the read would be a data race.
 	notificationHandler atomic.Pointer[NotificationHandler]
+
+	// noServerRequests says the revision in use has no server-to-client
+	// requests, so one that arrives anyway must not be answered. False is the
+	// zero value — and the behavior of every revision before 2026-07-28 — so a
+	// transport that is never told which version it speaks keeps answering.
+	// Written once by the client after the transport is built, read by readLoop.
+	noServerRequests atomic.Bool
 }
 
 // newStdioReader builds the reader for an MCP server's NDJSON stdout.
@@ -222,6 +229,17 @@ func (t *StdioTransport) readError() error {
 // Responses are sent back through the transport; the error is the reply's own
 // failure, which parseAndDispatchJSONRPC records.
 func (t *StdioTransport) handleServerRequest(_ context.Context, id requestID, method string) error {
+	if !t.serverRequestsAllowed() {
+		// The revision in use has no server-to-client requests and forbids the
+		// client writing JSON-RPC responses, so there is nothing to send. A
+		// server that sent one anyway is not answered; the log is the only
+		// place left to say so.
+		if t.debugWriter != nil {
+			fmt.Fprintf(t.debugWriter, "MCP: ignoring server request %q: not a method in this protocol version\n", method)
+		}
+		return nil
+	}
+
 	switch method {
 	case methodPing:
 		// Respond with empty result.
@@ -246,6 +264,21 @@ func (t *StdioTransport) handleServerRequest(_ context.Context, id requestID, me
 		data, _ := json.Marshal(resp) // static struct, cannot fail
 		return t.reply(data)
 	}
+}
+
+// SetServerRequestsAllowed records whether the protocol version in use still has
+// server-to-client requests. It defaults to true, so a transport that is never
+// told keeps answering for the revisions that do have them; 2026-07-28 removed
+// them and forbids the client writing JSON-RPC responses, so it is turned off
+// for that revision alone.
+func (t *StdioTransport) SetServerRequestsAllowed(allow bool) {
+	t.noServerRequests.Store(!allow)
+}
+
+// serverRequestsAllowed reports whether server-to-client requests may be
+// answered on this connection.
+func (t *StdioTransport) serverRequestsAllowed() bool {
+	return !t.noServerRequests.Load()
 }
 
 // reply writes a response to the server's stdin. The error is returned rather
