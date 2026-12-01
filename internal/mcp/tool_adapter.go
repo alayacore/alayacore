@@ -346,7 +346,7 @@ func convertResourceLinkContent(content ToolContent, serverName string) llm.Cont
 func newReadResourceTool(serverName string, manager *Manager) llm.Tool {
 	name := buildToolName(serverName, "read_resource")
 	description := fmt.Sprintf("Read a resource from MCP server %q by URI. "+
-		"Available resource URIs are listed in the system prompt — refer to them above.", serverName)
+		"Call %s first when you do not already know which URIs exist.", serverName, buildToolName(serverName, "list_resources"))
 	schema := json.RawMessage(`{"type":"object","properties":{"uri":{"type":"string","description":"Resource URI to read"}},"required":["uri"]}`)
 
 	return llm.NewTool(name, description).
@@ -361,6 +361,155 @@ func newReadResourceTool(serverName string, manager *Manager) llm.Tool {
 			return executeReadResource(ctx, manager, serverName, params.URI)
 		}).
 		Build()
+}
+
+// catalogEntries is how many entries one listing shows before it says there are
+// more. A catalog is a hint about what exists, and a model reading the two
+// hundredth URI is not going to read the two thousandth.
+const catalogEntries = 200
+
+// newListResourcesTool creates a list_resources tool for a server that declares
+// the Resource capability.
+//
+// The catalog is a tool call rather than prompt content: what a server exposes
+// is data, it is fetched when something needs it, and it then costs one result
+// rather than every request for the life of the session. Templates come back with
+// it — both answer "what can I read", and a second tool for the second half would
+// be a step with no decision in it.
+func newListResourcesTool(serverName string, manager *Manager) llm.Tool {
+	name := buildToolName(serverName, "list_resources")
+	description := fmt.Sprintf("List the resources and resource templates MCP server %q exposes. "+
+		"Call this before %s when you need a resource whose URI you do not know.",
+		serverName, buildToolName(serverName, "read_resource"))
+
+	return llm.NewTool(name, description).
+		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
+		WithExecute(func(ctx context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+			return executeListResources(ctx, manager, serverName)
+		}).
+		Build()
+}
+
+// executeListResources renders a server's catalog for the model.
+func executeListResources(ctx context.Context, manager *Manager, serverName string) ([]llm.ContentPart, error) {
+	resources, err := manager.ListResources(ctx, serverName)
+	if err != nil {
+		return nil, err
+	}
+	templates, err := manager.ListResourceTemplates(ctx, serverName)
+	if err != nil {
+		// The resources already listed are real; the templates are the rest of
+		// the catalog, and losing them is worth a line rather than the answer.
+		return []llm.ContentPart{&llm.TextPart{Text: renderResourceCatalog(resources, nil) +
+			fmt.Sprintf("\n\n[templates unavailable: %v]", err)}}, nil
+	}
+	return []llm.ContentPart{&llm.TextPart{Text: renderResourceCatalog(resources, templates)}}, nil
+}
+
+// renderResourceCatalog writes one entry per line, then says how many were left.
+func renderResourceCatalog(resources []Resource, templates []ResourceTemplate) string {
+	var b strings.Builder
+	if len(resources) > 0 {
+		b.WriteString(fmt.Sprintf("Resources (%d):", len(resources)))
+		for i, r := range resources {
+			if i == catalogEntries {
+				b.WriteString(fmt.Sprintf("\n… and %d more", len(resources)-i))
+				break
+			}
+			b.WriteString(resourceEntry(r.URI, r.Name, r.Description, r.MIMEType))
+		}
+	}
+	if len(templates) > 0 {
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(fmt.Sprintf("Resource templates (%d) — fill in the template, then read the resulting URI:", len(templates)))
+		for i, t := range templates {
+			if i == catalogEntries {
+				b.WriteString(fmt.Sprintf("\n… and %d more", len(templates)-i))
+				break
+			}
+			b.WriteString(resourceEntry(t.URITemplate, t.Name, t.Description, t.MIMEType))
+		}
+	}
+	if b.Len() == 0 {
+		return "This server exposes no resources or resource templates."
+	}
+	return b.String()
+}
+
+// newListPromptsTool creates a list_prompts tool for a server that declares the
+// Prompt capability.
+func newListPromptsTool(serverName string, manager *Manager) llm.Tool {
+	name := buildToolName(serverName, "list_prompts")
+	description := fmt.Sprintf("List the prompts MCP server %q exposes, with their arguments. "+
+		"Call this before %s when you need a prompt whose name you do not know.",
+		serverName, buildToolName(serverName, "get_prompt"))
+
+	return llm.NewTool(name, description).
+		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
+		WithExecute(func(ctx context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+			prompts, err := manager.ListPrompts(ctx, serverName)
+			if err != nil {
+				return nil, err
+			}
+			return []llm.ContentPart{&llm.TextPart{Text: renderPromptCatalog(prompts)}}, nil
+		}).
+		Build()
+}
+
+// renderPromptCatalog writes one entry per prompt, then says how many were left.
+func renderPromptCatalog(prompts []Prompt) string {
+	if len(prompts) == 0 {
+		return "This server exposes no prompts."
+	}
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("Prompts (%d):", len(prompts)))
+	for i, p := range prompts {
+		if i == catalogEntries {
+			b.WriteString(fmt.Sprintf("\n… and %d more", len(prompts)-i))
+			break
+		}
+		b.WriteString(promptEntry(p))
+	}
+	return b.String()
+}
+
+// resourceEntry renders one resource or template: its identifier, then the name,
+// description and MIME type it carries.
+func resourceEntry(id, name, description, mimeType string) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("\n- %s", id))
+	if name != "" {
+		b.WriteString(fmt.Sprintf(" (name: %q", name))
+		if description != "" {
+			b.WriteString(fmt.Sprintf(", description: %q", description))
+		}
+		if mimeType != "" {
+			b.WriteString(fmt.Sprintf(", mimeType: %q", mimeType))
+		}
+		b.WriteString(")")
+	} else if description != "" {
+		b.WriteString(fmt.Sprintf(" (description: %q)", description))
+	}
+	return b.String()
+}
+
+// promptEntry renders one prompt and its arguments.
+func promptEntry(p Prompt) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("\n- %s", p.Name))
+	if p.Description != "" {
+		b.WriteString(fmt.Sprintf(" (description: %q)", p.Description))
+	}
+	for _, a := range p.Arguments {
+		required := ""
+		if a.Required {
+			required = " (required)"
+		}
+		b.WriteString(fmt.Sprintf("\n  - %s: %s%s", a.Name, a.Description, required))
+	}
+	return b.String()
 }
 
 // executeReadResource reads a resource and converts the result to content parts.
@@ -386,7 +535,7 @@ func newGetPromptTool(serverName string, manager *Manager) llm.Tool {
 	name := buildToolName(serverName, "get_prompt")
 	description := fmt.Sprintf("Get a prompt from MCP server %q by name. "+
 		"Prompts are templated message sequences that can be injected into the conversation. "+
-		"Available prompt names are listed in the system prompt — refer to them above.", serverName)
+		"Call %s first when you do not already know which names exist.", serverName, buildToolName(serverName, "list_prompts"))
 	schema := json.RawMessage(`{
 		"type":"object",
 		"properties":{

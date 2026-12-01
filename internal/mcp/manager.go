@@ -92,6 +92,33 @@ func (m *Manager) ReadResource(ctx context.Context, serverName, uri string) (*Re
 	return client.ReadResource(ctx, uri)
 }
 
+// ListResources lists the resources a server exposes.
+func (m *Manager) ListResources(ctx context.Context, serverName string) ([]Resource, error) {
+	client := m.findClient(serverName)
+	if client == nil {
+		return nil, fmt.Errorf("mcp server %q not found", serverName)
+	}
+	return client.ListResources(ctx)
+}
+
+// ListResourceTemplates lists the parameterized resources a server exposes.
+func (m *Manager) ListResourceTemplates(ctx context.Context, serverName string) ([]ResourceTemplate, error) {
+	client := m.findClient(serverName)
+	if client == nil {
+		return nil, fmt.Errorf("mcp server %q not found", serverName)
+	}
+	return client.ListResourceTemplates(ctx)
+}
+
+// ListPrompts lists the prompts a server exposes.
+func (m *Manager) ListPrompts(ctx context.Context, serverName string) ([]Prompt, error) {
+	client := m.findClient(serverName)
+	if client == nil {
+		return nil, fmt.Errorf("mcp server %q not found", serverName)
+	}
+	return client.ListPrompts(ctx)
+}
+
 // GetPrompt fetches a prompt by name from the specified server.
 func (m *Manager) GetPrompt(ctx context.Context, serverName, name string, args map[string]string) (*GetPromptResult, error) {
 	client := m.findClient(serverName)

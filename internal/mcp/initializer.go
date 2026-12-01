@@ -15,9 +15,9 @@ package mcp
 //  3. For Ctrl+G: calling initializer.Cancel()
 //  4. For "done"/"canceled" event: applying final results or cleaning up
 //
-// Each server runs in its own goroutine. After connecting, each server
-// discovers tools, resources, and prompts before sending "connected".
-// This means "connected" means the server is fully initialized and ready.
+// Each server runs in its own goroutine. After connecting, each server discovers
+// its tools before sending "connected", so "connected" means ready: the tool
+// definitions are read and frozen, and nothing else is read at all.
 //
 // Results are collected via a channel. After all servers complete,
 // run() builds the final tools list and system prompt in the original
@@ -143,12 +143,16 @@ type InitEvent struct {
 
 // serverResult holds all discovery data for one server.
 type serverResult struct {
-	name      string
-	tools     []Tool
-	resources []Resource
-	templates []ResourceTemplate
-	prompts   []Prompt
-	instrs    string
+	name  string
+	tools []Tool
+
+	// What the server declared, which is all the session needs to decide which
+	// utility tools to register. The catalogs themselves are asked for when
+	// something wants them — see newListResourcesTool.
+	hasResources bool
+	hasPrompts   bool
+
+	instrs string
 }
 
 // authCodeResult carries the authorization code, redirect URI, and the
@@ -527,8 +531,14 @@ func (in *Initializer) runOAuthForServer(ctx context.Context, c *Client, meta *a
 	return c.connectWithOAuthToken(ctx, token)
 }
 
-// discoverCapabilities discovers tools, resources,
-// and prompts for a connected server.
+// discoverCapabilities reads what goes into the request prefix: the tool
+// definitions, and the server's own instructions.
+//
+// The resource and prompt catalogs are deliberately not read here. They are
+// data the model asks for when it needs it (newListResourcesTool, newListPromptsTool),
+// so fetching them at startup would cost a request per server to learn something
+// nobody is waiting for — and it would put them back in the frozen view, which is
+// what made a catalog change require a restart.
 func (in *Initializer) discoverCapabilities(ctx context.Context, c *Client, r *serverResult) {
 	if c.HasTools() {
 		if tools, err := c.ListTools(ctx); err != nil {
@@ -537,31 +547,10 @@ func (in *Initializer) discoverCapabilities(ctx context.Context, c *Client, r *s
 			r.tools = tools
 		}
 	}
-	if c.HasResources() {
-		if resources, err := c.ListResources(ctx); err != nil {
-			in.failServer(ctx, c, err)
-		} else {
-			r.resources = resources
-		}
 
-		// Templates describe what else is reachable, so a server that cannot
-		// list them is still worth using: the resources it did list are real,
-		// and failing the whole server over a catalog of the rest would cost
-		// more than it gives. The reason goes to the debug log, which is where
-		// a recovery that is not reported anywhere else belongs.
-		if templates, err := c.ListResourceTemplates(ctx); err != nil {
-			c.debugf("MCP: %q: resource templates unavailable: %v", c.Name(), err)
-		} else {
-			r.templates = templates
-		}
-	}
-	if c.HasPrompts() {
-		if prompts, err := c.ListPrompts(ctx); err != nil {
-			in.failServer(ctx, c, err)
-		} else {
-			r.prompts = prompts
-		}
-	}
+	r.hasResources = c.HasResources()
+	r.hasPrompts = c.HasPrompts()
+
 	if instr := c.Instructions(); instr != "" {
 		r.instrs = instr
 	}
@@ -585,23 +574,21 @@ func (in *Initializer) buildFinalResults(results map[string]serverResult, evt *I
 			allTools = append(allTools, serverTools...)
 		}
 
-		if len(r.resources) > 0 || len(r.templates) > 0 {
-			allTools = append(allTools, newReadResourceTool(cfg.Name, in.manager))
+		if r.hasResources {
+			allTools = append(allTools,
+				newReadResourceTool(cfg.Name, in.manager),
+				newListResourcesTool(cfg.Name, in.manager))
 		}
-		if len(r.resources) > 0 {
-			formatResourceContext(&frag, cfg.Name, r.resources)
-		}
-		if len(r.templates) > 0 {
-			formatResourceTemplateContext(&frag, cfg.Name, r.templates)
-		}
-
-		if len(r.prompts) > 0 {
-			allTools = append(allTools, newGetPromptTool(cfg.Name, in.manager))
-			formatPromptContext(&frag, cfg.Name, r.prompts)
+		if r.hasPrompts {
+			allTools = append(allTools,
+				newGetPromptTool(cfg.Name, in.manager),
+				newListPromptsTool(cfg.Name, in.manager))
 		}
 
+		// The one thing a server says that has no tool-shaped home: how to use it,
+		// across tools, before any of them is called.
 		if r.instrs != "" {
-			frag.WriteString(fmt.Sprintf("\n\nInstructions from MCP server %q:\n%s", cfg.Name, r.instrs))
+			frag.WriteString(fmt.Sprintf("\n\nInstructions from MCP server %q:\n%s", cfg.Name, boundInstructions(r.instrs)))
 		}
 	}
 
@@ -611,60 +598,19 @@ func (in *Initializer) buildFinalResults(results map[string]serverResult, evt *I
 	evt.Manager = in.manager
 }
 
-func formatResourceContext(frag *strings.Builder, name string, resources []Resource) {
-	frag.WriteString(fmt.Sprintf("\n\nAvailable resources from MCP server %q:", name))
-	for _, r := range resources {
-		writeResourceEntry(frag, r.URI, r.Name, r.Description, r.MIMEType)
-	}
-}
+// maxInstrBytes bounds what a server's instructions may add to the request
+// prefix. Instructions are the one MCP item with no tool-shaped home, and their
+// length is still the server's choice.
+const maxInstrBytes = 4 << 10
 
-// formatResourceTemplateContext lists the parameterized resources. The template
-// is shown as-is: filling it in is the model's job, and read_resource takes the
-// resulting URI.
-func formatResourceTemplateContext(frag *strings.Builder, name string, templates []ResourceTemplate) {
-	frag.WriteString(fmt.Sprintf("\n\nResource templates from MCP server %q (fill in the template, then read the resulting URI):", name))
-	for _, t := range templates {
-		writeResourceEntry(frag, t.URITemplate, t.Name, t.Description, t.MIMEType)
+// boundInstructions caps a server's own guidance.
+func boundInstructions(s string) string {
+	if len(s) <= maxInstrBytes {
+		return s
 	}
-}
-
-// writeResourceEntry appends one resource or template: its identifier, then the
-// name, description and MIME type it carries. Both shapes list the same four
-// fields; only the identifier differs.
-func writeResourceEntry(frag *strings.Builder, id, name, description, mimeType string) {
-	frag.WriteString(fmt.Sprintf("\n  - %s", id))
-	if name != "" {
-		frag.WriteString(fmt.Sprintf(" (name: %q", name))
-		if description != "" {
-			frag.WriteString(fmt.Sprintf(", description: %q", description))
-		}
-		if mimeType != "" {
-			frag.WriteString(fmt.Sprintf(", mimeType: %q", mimeType))
-		}
-		frag.WriteString(")")
-	} else if description != "" {
-		frag.WriteString(fmt.Sprintf(" (description: %q)", description))
-	}
-}
-
-func formatPromptContext(frag *strings.Builder, name string, prompts []Prompt) {
-	frag.WriteString(fmt.Sprintf("\n\nAvailable prompts from MCP server %q:", name))
-	for _, p := range prompts {
-		frag.WriteString(fmt.Sprintf("\n  - %s", p.Name))
-		if p.Description != "" {
-			frag.WriteString(fmt.Sprintf(" (description: %q)", p.Description))
-		}
-		if len(p.Arguments) > 0 {
-			frag.WriteString("\n    Arguments:")
-			for _, a := range p.Arguments {
-				required := ""
-				if a.Required {
-					required = " (required)"
-				}
-				frag.WriteString(fmt.Sprintf("\n      - %s: %s%s", a.Name, a.Description, required))
-			}
-		}
-	}
+	// Cut on a rune boundary: half a character in a prompt is corruption, not
+	// truncation.
+	return strings.ToValidUTF8(s[:maxInstrBytes], "") + "\n… (truncated)"
 }
 
 // ============================================================================

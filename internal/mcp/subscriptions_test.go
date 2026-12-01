@@ -160,9 +160,10 @@ func TestStartPushSkipsOlderRevisions(t *testing.T) {
 	}
 }
 
-// TestListenFilterFollowsTheServer: subscribing to a type the server never
-// declared would ask for something it must refuse, so the filter is built from
-// what it advertised.
+// TestListenFilterFollowsTheServer: the filter is built from what the server
+// advertised, and covers the one list whose change invalidates the frozen view.
+// Prompt and resource catalogs are fetched on demand, so being told they changed
+// would be a notification this client has decided to ignore.
 func TestListenFilterFollowsTheServer(t *testing.T) {
 	tests := []struct {
 		name string
@@ -185,13 +186,13 @@ func TestListenFilterFollowsTheServer(t *testing.T) {
 			want: SubscriptionFilter{},
 		},
 		{
-			name: "all three",
+			name: "catalogs that change are not subscribed to",
 			caps: ServerCapabilities{
 				Tools:     &ServerToolCapabilities{ListChanged: true},
 				Prompts:   &ServerPromptCapabilities{ListChanged: true},
 				Resources: &ServerResourceCapabilities{ListChanged: true},
 			},
-			want: SubscriptionFilter{ToolsListChanged: true, PromptsListChanged: true, ResourcesListChanged: true},
+			want: SubscriptionFilter{ToolsListChanged: true},
 		},
 	}
 

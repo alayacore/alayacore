@@ -60,10 +60,10 @@ import (
 //	   capabilities, so a conforming server cannot ask. The state-only form
 //	   (replay the request carrying the requestState handed back) is
 //	   implemented in Client.CallTool.
-//	✅ subscriptions/listen — opened once the lists are read, for the types the
-//	   server declared listChanged for. Subscribed to for change detection
-//	   only: a notification marks the server stale and is reported as an error,
-//	   because the lists were frozen at startup
+//	✅ subscriptions/listen — opened once the tools are read, for
+//	   tools/list_changed. Subscribed to for change detection only: a
+//	   notification marks the server stale and is reported as an error, because
+//	   the tool definitions were frozen at startup
 //	✅ notifications/subscriptions/acknowledged — the granted subset is compared
 //	   with what was asked for, and a type the server declined is reported: the
 //	   session would otherwise wait for a change notification that cannot come
@@ -421,14 +421,14 @@ func (a *AdapterV20260728) StartPush(ctx context.Context, c *Client) error {
 	})
 }
 
-// listenFilter builds what to subscribe to from what the server advertised. A
-// server that does not declare listChanged for a list will never send that
-// notification, so asking for it would only invite a refusal.
+// listenFilter builds what to subscribe to: the tool list, and nothing else.
+//
+// It is the only frozen list left. Resource and prompt catalogs are fetched on
+// demand, so their changes are not something to be told about — subscribing would
+// ask the server to send notifications the client has decided to ignore.
 func (a *AdapterV20260728) listenFilter(c *Client) SubscriptionFilter {
 	return SubscriptionFilter{
-		ToolsListChanged:     c.capabilities.Tools != nil && c.capabilities.Tools.ListChanged,
-		PromptsListChanged:   c.capabilities.Prompts != nil && c.capabilities.Prompts.ListChanged,
-		ResourcesListChanged: c.capabilities.Resources != nil && c.capabilities.Resources.ListChanged,
+		ToolsListChanged: c.capabilities.Tools != nil && c.capabilities.Tools.ListChanged,
 	}
 }
 

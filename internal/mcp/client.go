@@ -680,18 +680,16 @@ func (c *Client) setupNotificationHandler(tp Transport) {
 
 // handleNotification processes a server-to-client notification.
 //
-// The three list_changed notifications carry no body: the fact that something
-// changed is the whole message, and the lists themselves were frozen at startup.
-// The subscription acknowledgement is the one whose body matters — it says which
-// change notifications the server will actually send.
+// The tool list notification carries no body: the fact that it changed is the
+// whole message. The subscription acknowledgement is the one whose body matters —
+// it says which change notifications the server will actually send.
 func (c *Client) handleNotification(method string, params json.RawMessage) {
 	switch method {
 	case methodNotificationsToolsListChanged:
+		// The only list whose change invalidates the frozen view. Resource and
+		// prompt catalogs are fetched on demand, so their changes are news the
+		// next call picks up — nothing to restart over, and nothing to report.
 		c.MarkStale("server tool list changed, restart required")
-	case methodNotificationsResourcesListChanged:
-		c.MarkStale("server resource list changed, restart required")
-	case methodNotificationsPromptsListChanged:
-		c.MarkStale("server prompt list changed, restart required")
 	case methodNotificationsSubscriptionsAcknowledged:
 		c.noteSubscriptionAck(params)
 	case methodNotificationsCanceled:
