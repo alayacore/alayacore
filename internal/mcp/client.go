@@ -87,6 +87,16 @@ type Client struct {
 	// opens, read from the transport's read loop.
 	requestedFilter atomic.Pointer[SubscriptionFilter]
 
+	// listenRequest is the id of the subscriptions/listen request. On stdio the
+	// server ends the subscription by canceling that request, which is the only
+	// way the stream's end is signaled there — there is no response stream to
+	// close.
+	listenRequest atomic.Pointer[requestID]
+
+	// subscriptionEnded is set by whichever path notices first, so the end of
+	// the alarm is reported once however it was discovered.
+	subscriptionEnded atomic.Bool
+
 	// toolsCache caches tool definitions (with parsed HeaderMappings) keyed
 	// by tool name. Used by CallTool to inject x-mcp-header HTTP headers.
 	toolsCache map[string]*Tool
@@ -694,7 +704,33 @@ func (c *Client) handleNotification(method string, params json.RawMessage) {
 		c.MarkStale("server prompt list changed, restart required")
 	case methodNotificationsSubscriptionsAcknowledged:
 		c.noteSubscriptionAck(params)
+	case methodNotificationsCanceled:
+		c.noteSubscriptionCancelled(params)
 	}
+}
+
+// noteSubscriptionCancelled recognizes the server ending this client's
+// subscription.
+//
+// On stdio that is the only signal there is: the two ends share one channel, so
+// the server cannot close a stream to say the notifications are over — it sends
+// a cancellation naming the subscriptions/listen request. Ignoring it leaves the
+// session waiting for reports that will never come, which is the silence the
+// subscription exists to break. A cancellation naming anything else is not ours
+// to act on: this client sends those, and no other request of ours is a stream.
+func (c *Client) noteSubscriptionCancelled(params json.RawMessage) {
+	var note CanceledNotificationParams
+	if err := json.Unmarshal(params, &note); err != nil {
+		c.debugf("MCP: %q: unreadable cancellation: %v", c.Name(), err)
+		return
+	}
+
+	listen := c.listenRequest.Load()
+	if listen == nil || note.RequestID != *listen {
+		return
+	}
+
+	c.reportSubscriptionEnded(note.Reason)
 }
 
 // noteSubscriptionAck records what the server agreed to report.
@@ -746,6 +782,29 @@ func (c *Client) noteSubscriptionAck(params json.RawMessage) {
 // compared with it.
 func (c *Client) setRequestedFilter(f SubscriptionFilter) {
 	c.requestedFilter.Store(&f)
+}
+
+// setListenRequest records the subscriptions/listen request's id, so a
+// cancellation naming it can be recognized as this subscription ending.
+func (c *Client) setListenRequest(id requestID) {
+	c.listenRequest.Store(&id)
+}
+
+// reportSubscriptionEnded says, once, that the session stopped being told about
+// changes. detail, when present, is the server's own reason.
+//
+// Not stale: the server works and the frozen view is as true as it was. What
+// ended is the alarm, which is a notification — in the terse adapter an error
+// here would withhold an answer the server had nothing to do with.
+func (c *Client) reportSubscriptionEnded(detail string) {
+	if !c.subscriptionEnded.CompareAndSwap(false, true) {
+		return
+	}
+	text := "change notifications stopped; this session can no longer tell whether the server changed"
+	if detail != "" {
+		text += " (" + detail + ")"
+	}
+	c.notify(Notice{Server: c.config.Name, Text: text})
 }
 
 // resetState resets the client to StateDisconnected for reconnection.

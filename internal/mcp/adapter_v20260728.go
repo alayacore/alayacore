@@ -409,14 +409,15 @@ func (a *AdapterV20260728) StartPush(ctx context.Context, c *Client) error {
 		return fmt.Errorf("subscriptions/listen request: %w", err)
 	}
 
+	// The id matters after the send: on stdio the server ends this subscription
+	// by canceling it, and that is how the end is recognized.
+	c.setListenRequest(req.ID)
+
 	return lt.Listen(ctx, req, func() {
-		// Not stale: the server is fine, this session just stopped being told
-		// whether it changed. Taking it out of service over that would be a
-		// bigger loss than the one being reported.
-		c.notify(Notice{
-			Server: c.config.Name,
-			Text:   "change notifications stopped; this session can no longer tell whether the server changed",
-		})
+		// HTTP: the stream itself ended. On stdio the same news arrives as a
+		// cancellation, which noteSubscriptionCancelled handles; whichever
+		// arrives first is the one that reports.
+		c.reportSubscriptionEnded("")
 	})
 }
 
