@@ -25,6 +25,11 @@ type ASMetadata struct {
 	AuthorizationResponseIssParameter *bool    `json:"authorization_response_iss_parameter_supported,omitempty"`
 	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported,omitempty"`
 	UserInfoEndpoint                  string   `json:"userinfo_endpoint,omitempty"`
+
+	// SourceURL is where this document was fetched from. Not part of the wire:
+	// it is recorded so a report can say which candidate won, which is the first
+	// question when a server's behavior changes.
+	SourceURL string `json:"-"`
 }
 
 // DiscoverASMetadata fetches authorization server metadata from the given
@@ -131,5 +136,6 @@ func fetchMetadata(ctx context.Context, client *http.Client, url string, expecte
 		return nil, fmt.Errorf("issuer mismatch: document says %q, expected %q", meta.Issuer, expectedIssuer)
 	}
 
+	meta.SourceURL = url
 	return &meta, nil
 }

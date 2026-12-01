@@ -376,6 +376,14 @@ func (in *Initializer) connectOAuth(ctx context.Context, c *Client) error {
 		return fmt.Errorf("%q: %w", c.Name(), err)
 	}
 
+	// Which document won decides how the whole flow behaves — the client
+	// authentication method comes from it — so it is recorded where a
+	// misbehaving server can be diagnosed: the candidate URLs differ between
+	// revisions, and "it used to work" is usually a different document.
+	c.debugf("MCP: %q: authorization server %s from %s; issuer %s; client auth methods %s",
+		c.Name(), meta.TokenEndpoint, meta.SourceURL, meta.Issuer,
+		strings.Join(meta.TokenEndpointAuthMethodsSupported, ", "))
+
 	// What discovery just said now outranks what an older token file recorded,
 	// so a refresh goes to the endpoint that is current.
 	cfg.TokenEndpoint = meta.TokenEndpoint
