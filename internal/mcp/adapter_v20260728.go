@@ -40,6 +40,10 @@ import (
 //	✅ audio content type (handled by tool_adapter.go convertToolContent)
 //	✅ resource_link content type (handled by tool_adapter.go convertToolContent)
 //	✅ tool annotations (handled by tool_adapter.go formatAnnotations)
+//	✅ -32022 / -32021 — the versions a server accepts and the capability
+//	   it requires are named in the error the user sees (rpc_errors.go)
+//	✅ -32020 is reported as the server's refusal, without a recovery
+//	   attempt (see below)
 //
 // FEATURES NOT IMPLEMENTED (relative to 2026-07-28 spec)
 //
@@ -61,9 +65,9 @@ import (
 //	   extensions beyond core protocol are not declared
 //	❌ OpenTelemetry trace context (traceparent, tracestate,
 //	   baggage in _meta) — not propagated
-//	❌ error code renumbering — error codes returned by alayacore
-//	   follow pre-2026-07-28 conventions; new error codes
-//	   (-32020, -32021, -32022) are not used
+//	❌ -32020 HeaderMismatch recovery — the refusal reaches the caller,
+//	   but the tools/list re-read the spec asks for before retrying is
+//	   not done
 //	❌ tasks extension — moved out of core protocol; not implemented
 //	❌ elicitation — merged into MRTR; not implemented
 //	❌ progress notifications — progressToken is never set; incoming
@@ -132,8 +136,8 @@ func (a *AdapterV20260728) Handshake(ctx context.Context, c *Client) (string, er
 			return v, nil
 		}
 	}
-	return "", fmt.Errorf("protocol version mismatch: configured %q, server supports %v",
-		preferred, discover.SupportedVersions)
+	return "", fmt.Errorf("protocol version mismatch: %s",
+		versionMismatchAdvice(preferred, discover.SupportedVersions))
 }
 
 // BuildRequestMeta returns a structured RequestMetaObject for the

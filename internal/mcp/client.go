@@ -745,7 +745,7 @@ func (c *Client) sendRequest(ctx context.Context, method string, params any) (js
 				c.sendCanceledNotification(notifyCtx, id, err) //nolint:contextcheck // ctx is canceled by definition here; a live one is required to deliver
 			}
 		}
-		return nil, err
+		return nil, c.explainServerError(err)
 	}
 
 	// Validate result via adapter.
