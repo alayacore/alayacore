@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 
 	"github.com/alayacore/alayacore/internal/mcp/auth"
 )
@@ -369,7 +370,19 @@ type ListToolsResult struct {
 type CallToolRequest struct {
 	Name      string          `json:"name"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+
+	// RequestState is the opaque value an InputRequiredResult handed back,
+	// replayed verbatim on the retry (MRTR, 2026-07-28). Omitted when there was
+	// none: the spec forbids sending one the server did not ask for.
+	RequestState string `json:"requestState,omitempty"`
 }
+
+// resultType values. Servers implementing 2026-07-28 must send one; a client
+// treats an absent field as complete, for servers on earlier revisions.
+const (
+	resultTypeComplete      = "complete"
+	resultTypeInputRequired = "input_required"
+)
 
 // CallToolResult is the result of the "tools/call" method.
 type CallToolResult struct {
@@ -378,10 +391,35 @@ type CallToolResult struct {
 	IsError    bool          `json:"isError,omitempty"`
 	Meta       Meta          `json:"_meta,omitempty"`
 
-	// resultType indicates the type of result for multi-round-trip support.
+	// ResultType indicates the type of result for multi-round-trip support.
 	// Value "complete" means the request completed with final content.
 	// Reserved for future protocol versions; omitted for backward compatibility.
 	ResultType string `json:"resultType,omitempty"`
+
+	// The fields below belong to a resultType of "input_required" (MRTR): the
+	// server needs more before it can answer. InputRequests is what it wants
+	// from the client (elicitation, sampling, roots); RequestState is an opaque
+	// blob to replay on the retry. At least one is present — the server must
+	// include one, and a client must not interpret RequestState.
+	InputRequests map[string]json.RawMessage `json:"inputRequests,omitempty"`
+	RequestState  string                     `json:"requestState,omitempty"`
+}
+
+// requestedInputMethods names the server-initiated requests an
+// InputRequiredResult carries ("elicitation/create", "sampling/createMessage",
+// …), sorted so the message does not depend on map order.
+func (r *CallToolResult) requestedInputMethods() []string {
+	methods := make([]string, 0, len(r.InputRequests))
+	for _, raw := range r.InputRequests {
+		var req struct {
+			Method string `json:"method"`
+		}
+		if err := json.Unmarshal(raw, &req); err == nil && req.Method != "" {
+			methods = append(methods, req.Method)
+		}
+	}
+	sort.Strings(methods)
+	return methods
 }
 
 // ToolContent represents a piece of content in a tool call result.

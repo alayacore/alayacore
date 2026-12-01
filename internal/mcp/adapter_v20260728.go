@@ -29,7 +29,8 @@ import (
 //	✅ _meta on every request (io.modelcontextprotocol/protocolVersion,
 //	   io.modelcontextprotocol/clientInfo,
 //	   io.modelcontextprotocol/clientCapabilities)
-//	✅ resultType validation ("complete" accepted, "input_required" rejected)
+//	✅ resultType validation ("complete", and "input_required" where the spec
+//	   defines it — tools/call, resources/read, prompts/get)
 //	✅ MCP-Protocol-Version header on all HTTP requests
 //	✅ Mcp-Method header (mirrors JSON-RPC method name)
 //	✅ Mcp-Name header (mirrors resource/tool/prompt name for
@@ -54,9 +55,11 @@ import (
 //
 // FEATURES NOT IMPLEMENTED (relative to 2026-07-28-RC spec)
 //
-//	❌ MRTR (Multi Round-Trip Requests) — resultType "input_required" is
-//	   explicitly rejected with an error; alayacore does not support
-//	   multi-round-trip interactions
+//	❌ MRTR input requests — an InputRequiredResult that asks for elicitation,
+//	   sampling, or roots is refused: this client declares none of those
+//	   capabilities, so a conforming server cannot ask. The state-only form
+//	   (replay the request carrying the requestState handed back) is
+//	   implemented in Client.CallTool.
 //	❌ subscriptions/listen — not implemented; server-to-client
 //	   notifications (listChanged) are not received
 //	❌ caching (ttlMs, cacheScope) — list results are not cached;
@@ -161,8 +164,8 @@ func (a *AdapterV20260728) BuildRequestMeta(_ *Client) any {
 
 // ValidateResult checks the resultType field required by 2026-07-28+.
 // resultType must be "complete" or absent (for backward compat with
-// 2025-11-25 servers). "input_required" is rejected since alayacore
-// does not support multi-round-trip requests.
+// 2025-11-25 servers). "input_required" is only defined for the three methods
+// MRTR names, and the caller of each decides whether it can act on it.
 func (a *AdapterV20260728) ValidateResult(method string, result json.RawMessage) error {
 	var rt struct {
 		ResultType string `json:"resultType"`
@@ -172,10 +175,14 @@ func (a *AdapterV20260728) ValidateResult(method string, result json.RawMessage)
 	}
 
 	switch rt.ResultType {
-	case "complete":
+	case resultTypeComplete:
 		return nil
-	case "input_required":
-		return fmt.Errorf("%s: server requested additional input (resultType=%q) but alayacore does not support multi-round-trip requests",
+	case resultTypeInputRequired:
+		switch method {
+		case methodCallTool, methodReadResource, methodGetPrompt:
+			return nil
+		}
+		return fmt.Errorf("%s: server returned resultType %q, which this method does not define",
 			method, rt.ResultType)
 	default:
 		return fmt.Errorf("%s: unrecognized resultType %q", method, rt.ResultType)

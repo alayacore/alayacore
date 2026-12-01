@@ -204,29 +204,224 @@ func TestClientCallTool(t *testing.T) {
 	}
 }
 
-func TestClientCallTool_ResultTypeInputRequired(t *testing.T) {
-	// Server returns resultType: "input_required" — client must reject.
+// TestClientCallTool_InputRequiredWithRequests: the server wants elicitation or
+// sampling. This client declares neither, so the call cannot be completed —
+// and must not be retried, because there is nothing to send back.
+func TestClientCallTool_InputRequiredWithRequests(t *testing.T) {
 	resp := jsonrpcResponse{
 		JSONRPC: "2.0",
 		ID:      requestID("1"),
-		Result:  json.RawMessage(`{"resultType":"input_required","inputRequests":[],"content":[]}`),
+		Result: json.RawMessage(`{"resultType":"input_required","inputRequests":{` +
+			`"login":{"method":"elicitation/create","params":{}}},` +
+			`"requestState":"opaque"}`),
 	}
 	data, _ := json.Marshal(resp)
 
 	client := NewClient(ServerConfig{Name: "test"})
 	client.adapter = NewAdapterV20260728()
 	client.state.Store(int32(StateReady))
-	client.storeTransport(newMockTransport([]json.RawMessage{data}))
+	tp := newMockTransport([]json.RawMessage{data})
+	client.storeTransport(tp)
 
 	_, err := client.CallTool(context.Background(), "my_tool", nil)
 	if err == nil {
-		t.Fatal("expected error for resultType=input_required, got nil")
+		t.Fatal("expected error for an input request the client cannot fulfill, got nil")
 	}
-	if !strings.Contains(err.Error(), "input_required") {
-		t.Errorf("error should mention input_required, got: %v", err)
+	if !strings.Contains(err.Error(), "elicitation/create") {
+		t.Errorf("error = %v, want it to name the requested input", err)
 	}
-	if !strings.Contains(err.Error(), "multi-round-trip") {
-		t.Errorf("error should mention multi-round-trip, got: %v", err)
+	if n := len(tp.requests); n != 1 {
+		t.Errorf("sent %d requests, want 1 (a request that needs elicitation must not be retried)", n)
+	}
+}
+
+// TestClientCallTool_RequestStateIsReplayed: the server asked only for the
+// request to come back with the state it handed out. That is one retry, with a
+// fresh id and the state verbatim.
+func TestClientCallTool_RequestStateIsReplayed(t *testing.T) {
+	first, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("1"),
+		Result: json.RawMessage(`{"resultType":"input_required","requestState":"state-abc"}`),
+	})
+	second, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("2"),
+		Result: json.RawMessage(`{"resultType":"complete","content":[{"type":"text","text":"done"}]}`),
+	})
+
+	client := NewClient(ServerConfig{Name: "test"})
+	client.adapter = NewAdapterV20260728()
+	client.state.Store(int32(StateReady))
+	tp := newMockTransport([]json.RawMessage{first, second})
+	client.storeTransport(tp)
+
+	result, err := client.CallTool(context.Background(), "my_tool", json.RawMessage(`{"q":"x"}`))
+	if err != nil {
+		t.Fatalf("CallTool() error = %v", err)
+	}
+	if len(result.Content) != 1 || result.Content[0].Text != "done" {
+		t.Errorf("result = %+v, want the retried result", result)
+	}
+
+	if len(tp.requests) != 2 {
+		t.Fatalf("sent %d requests, want 2", len(tp.requests))
+	}
+	retry := tp.requests[1]
+	if retry.ID == tp.requests[0].ID {
+		t.Errorf("retry reused request id %q; each request needs its own", retry.ID)
+	}
+
+	var params CallToolRequest
+	if err := json.Unmarshal(retry.Params, &params); err != nil {
+		t.Fatalf("parse retry params: %v", err)
+	}
+	if params.RequestState != "state-abc" {
+		t.Errorf("requestState = %q, want it echoed verbatim", params.RequestState)
+	}
+	if string(params.Arguments) != `{"q":"x"}` {
+		t.Errorf("arguments = %s, want the original arguments replayed", params.Arguments)
+	}
+}
+
+// TestClientCallTool_RequestStateNotInvented: when the server sent no state,
+// the retry must not carry one — the spec forbids including a field the server
+// did not ask for.
+func TestClientCallTool_RequestStateNotInvented(t *testing.T) {
+	first, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("1"),
+		Result: json.RawMessage(`{"resultType":"input_required","requestState":"s"}`),
+	})
+	second, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("2"),
+		Result: json.RawMessage(`{"resultType":"complete","content":[]}`),
+	})
+
+	client := NewClient(ServerConfig{Name: "test"})
+	client.adapter = NewAdapterV20260728()
+	client.state.Store(int32(StateReady))
+	tp := newMockTransport([]json.RawMessage{first, second})
+	client.storeTransport(tp)
+
+	if _, err := client.CallTool(context.Background(), "t", nil); err != nil {
+		t.Fatalf("CallTool() error = %v", err)
+	}
+
+	// The first request must not have carried a state field at all.
+	var params CallToolRequest
+	if err := json.Unmarshal(tp.requests[0].Params, &params); err != nil {
+		t.Fatalf("parse params: %v", err)
+	}
+	if params.RequestState != "" {
+		t.Errorf("the first request carried requestState %q, want none", params.RequestState)
+	}
+}
+
+// TestClientCallTool_InputRequiredWithoutStateOrRequests: a server that sends
+// neither violates the spec; there is nothing to answer with.
+func TestClientCallTool_InputRequiredWithoutStateOrRequests(t *testing.T) {
+	data, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("1"),
+		Result: json.RawMessage(`{"resultType":"input_required"}`),
+	})
+
+	client := NewClient(ServerConfig{Name: "test"})
+	client.adapter = NewAdapterV20260728()
+	client.state.Store(int32(StateReady))
+	tp := newMockTransport([]json.RawMessage{data})
+	client.storeTransport(tp)
+
+	_, err := client.CallTool(context.Background(), "t", nil)
+	if err == nil {
+		t.Fatal("expected an error for an empty input_required result")
+	}
+	if len(tp.requests) != 1 {
+		t.Errorf("sent %d requests, want 1", len(tp.requests))
+	}
+}
+
+// TestClientCallTool_InputRequiredTwice: the retry is bounded. A server that
+// asks again gets an error rather than a loop.
+func TestClientCallTool_InputRequiredTwice(t *testing.T) {
+	again, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("1"),
+		Result: json.RawMessage(`{"resultType":"input_required","requestState":"s1"}`),
+	})
+	again2, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("2"),
+		Result: json.RawMessage(`{"resultType":"input_required","requestState":"s2"}`),
+	})
+
+	client := NewClient(ServerConfig{Name: "test"})
+	client.adapter = NewAdapterV20260728()
+	client.state.Store(int32(StateReady))
+	tp := newMockTransport([]json.RawMessage{again, again2})
+	client.storeTransport(tp)
+
+	if _, err := client.CallTool(context.Background(), "t", nil); err == nil {
+		t.Fatal("expected an error when the server asks for input twice")
+	}
+	if len(tp.requests) != 2 {
+		t.Errorf("sent %d requests, want 2 (one retry, then stop)", len(tp.requests))
+	}
+}
+
+// TestClientReadResource_InputRequired: an input_required result is not an
+// empty resource, and must not be returned as one.
+func TestClientReadResource_InputRequired(t *testing.T) {
+	data, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("1"),
+		Result: json.RawMessage(`{"resultType":"input_required","requestState":"s"}`),
+	})
+
+	client := NewClient(ServerConfig{Name: "test"})
+	client.adapter = NewAdapterV20260728()
+	client.state.Store(int32(StateReady))
+	client.storeTransport(newMockTransport([]json.RawMessage{data}))
+
+	res, err := client.ReadResource(context.Background(), "file:///x")
+	if err == nil {
+		t.Fatalf("ReadResource accepted an input_required result: %+v", res)
+	}
+	if !strings.Contains(err.Error(), "additional input") {
+		t.Errorf("error = %v, want it to explain the refusal", err)
+	}
+}
+
+// TestClientGetPrompt_InputRequired: same for prompts/get.
+func TestClientGetPrompt_InputRequired(t *testing.T) {
+	data, _ := json.Marshal(jsonrpcResponse{
+		JSONRPC: "2.0", ID: requestID("1"),
+		Result: json.RawMessage(`{"resultType":"input_required","requestState":"s"}`),
+	})
+
+	client := NewClient(ServerConfig{Name: "test"})
+	client.adapter = NewAdapterV20260728()
+	client.state.Store(int32(StateReady))
+	client.storeTransport(newMockTransport([]json.RawMessage{data}))
+
+	res, err := client.GetPrompt(context.Background(), "p", nil)
+	if err == nil {
+		t.Fatalf("GetPrompt accepted an input_required result: %+v", res)
+	}
+	if !strings.Contains(err.Error(), "additional input") {
+		t.Errorf("error = %v, want it to explain the refusal", err)
+	}
+}
+
+// TestValidateResult_InputRequiredOnlyWhereDefined: the spec allows
+// input_required on the three methods MRTR names and no others.
+func TestValidateResult_InputRequiredOnlyWhereDefined(t *testing.T) {
+	adapter := NewAdapterV20260728()
+	result := json.RawMessage(`{"resultType":"input_required"}`)
+
+	for _, method := range []string{methodCallTool, methodReadResource, methodGetPrompt} {
+		if err := adapter.ValidateResult(method, result); err != nil {
+			t.Errorf("%s: err = %v, want input_required allowed", method, err)
+		}
+	}
+	for _, method := range []string{methodListTools, methodListResources, methodListPrompts, methodInitialize} {
+		if err := adapter.ValidateResult(method, result); err == nil {
+			t.Errorf("%s: err = nil, want input_required refused", method)
+		}
 	}
 }
 

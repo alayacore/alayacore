@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -304,24 +305,66 @@ func (c *Client) ListTools(ctx context.Context) ([]Tool, error) {
 }
 
 // CallTool invokes a tool on the server and returns the result.
+//
+// A server using MRTR (2026-07-28) may answer with an InputRequiredResult
+// instead of a result. When it carries no input requests, it is asking for the
+// request to be replayed with the state it handed back, which this does once;
+// when it carries input requests, it wants elicitation or sampling, which this
+// client does not declare and cannot answer.
 func (c *Client) CallTool(ctx context.Context, name string, arguments json.RawMessage) (*CallToolResult, error) {
 	if c.State() != StateReady {
 		return nil, fmt.Errorf("%q: call %s: %w", c.config.Name, name, c.stateError(name))
 	}
 
-	result, err := c.sendRequest(ctx, methodCallTool, CallToolRequest{
-		Name:      name,
-		Arguments: arguments,
-	})
+	callResult, err := c.callToolOnce(ctx, name, arguments, "")
 	if err != nil {
 		return nil, fmt.Errorf("call %s on %q: %w", name, c.config.Name, err)
+	}
+	if callResult.ResultType != resultTypeInputRequired {
+		return callResult, nil
+	}
+
+	if methods := callResult.requestedInputMethods(); len(methods) > 0 {
+		return nil, fmt.Errorf("%q: call %s: server requested input this client cannot provide (%s): "+
+			"alayacore declares no elicitation, sampling, or roots capability",
+			c.config.Name, name, strings.Join(methods, ", "))
+	}
+	if callResult.RequestState == "" {
+		// The spec requires at least one of the two fields; without either
+		// there is nothing to replay and nothing to answer.
+		return nil, fmt.Errorf("%q: call %s: server returned resultType %q with neither input requests nor request state",
+			c.config.Name, name, resultTypeInputRequired)
+	}
+
+	// The retry is a new request with a new id, carrying the opaque state
+	// verbatim: the client must not inspect or alter it.
+	retried, err := c.callToolOnce(ctx, name, arguments, callResult.RequestState)
+	if err != nil {
+		return nil, fmt.Errorf("call %s on %q (retry with request state): %w", name, c.config.Name, err)
+	}
+	if retried.ResultType == resultTypeInputRequired {
+		return nil, fmt.Errorf("%q: call %s: server asked for input again after the request state was replayed",
+			c.config.Name, name)
+	}
+	return retried, nil
+}
+
+// callToolOnce sends one tools/call with the given request state (empty for the
+// first attempt) and parses the result.
+func (c *Client) callToolOnce(ctx context.Context, name string, arguments json.RawMessage, requestState string) (*CallToolResult, error) {
+	result, err := c.sendRequest(ctx, methodCallTool, CallToolRequest{
+		Name:         name,
+		Arguments:    arguments,
+		RequestState: requestState,
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	var callResult CallToolResult
 	if err := json.Unmarshal(result, &callResult); err != nil {
 		return nil, fmt.Errorf("parse tools/call result: %w", err)
 	}
-
 	return &callResult, nil
 }
 
@@ -356,6 +399,12 @@ func (c *Client) ReadResource(ctx context.Context, uri string) (*ReadResourceRes
 	if err := json.Unmarshal(result, &readResult); err != nil {
 		return nil, fmt.Errorf("parse resources/read result: %w", err)
 	}
+	// An InputRequiredResult carries no contents; returning it as an empty read
+	// would look like a resource that is empty rather than one not yet served.
+	if readResult.ResultType == resultTypeInputRequired {
+		return nil, fmt.Errorf("%q: read resource %q: server requested additional input, "+
+			"which this client cannot provide", c.config.Name, uri)
+	}
 
 	return &readResult, nil
 }
@@ -388,6 +437,11 @@ func (c *Client) GetPrompt(ctx context.Context, name string, args map[string]str
 	var promptResult GetPromptResult
 	if err := json.Unmarshal(result, &promptResult); err != nil {
 		return nil, fmt.Errorf("parse prompts/get result: %w", err)
+	}
+	// Same as resources/read: an empty prompt is not what the server meant.
+	if promptResult.ResultType == resultTypeInputRequired {
+		return nil, fmt.Errorf("%q: get prompt %q: server requested additional input, "+
+			"which this client cannot provide", c.config.Name, name)
 	}
 
 	return &promptResult, nil
