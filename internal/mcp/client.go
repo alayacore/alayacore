@@ -804,6 +804,16 @@ func (c *Client) resetState() {
 		c.storeTransport(nil)
 	}
 	c.state.Store(int32(StateDisconnected))
+
+	// Everything the previous life learned goes with it. These are "reported
+	// once" flags and one-life identifiers: carrying them into a second
+	// connection would keep every later report silent — a stale view or a
+	// subscription that ended would be swallowed as already said.
+	c.staleReason.Store(nil)
+	c.staleReported.Store(false)
+	c.subscriptionEnded.Store(false)
+	c.requestedFilter.Store(nil)
+	c.listenRequest.Store(nil)
 }
 
 // connectWithOAuthToken persists the obtained OAuth token and reconnects.
