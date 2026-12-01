@@ -190,6 +190,17 @@ func (t *HTTPTransport) SendReceive(ctx context.Context, req jsonrpcRequest) (js
 		return nil, err
 	}
 
+	// The status is answered before the content type. This revision has servers
+	// report -32020/-32021/-32022 with 400 Bad Request and an unknown method
+	// with 404, and it lets an intermediary answer an error status with a body
+	// that is not JSON-RPC at all. Decoding such a body as a response — which is
+	// what happened before this check — turns a 400 into a success carrying an
+	// empty result, and the refusal then surfaces one layer up as a parse error
+	// that names nothing.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, readErrorResponse(resp)
+	}
+
 	contentType := resp.Header.Get("Content-Type")
 	contentType = strings.SplitN(contentType, ";", 2)[0]
 	contentType = strings.TrimSpace(contentType)
@@ -210,6 +221,54 @@ func (t *HTTPTransport) SendReceive(ctx context.Context, req jsonrpcRequest) (js
 		resp.Body.Close()
 		return nil, fmt.Errorf("POST: unexpected Content-Type %q", contentType)
 	}
+}
+
+// maxErrorDetailBytes bounds the body excerpt quoted by readErrorResponse. The
+// body itself is already capped; this only keeps an HTML error page out of a
+// message that is shown to the user and fed to the model.
+const maxErrorDetailBytes = 512
+
+// readErrorResponse turns an error status into an error, keeping the server's
+// own JSON-RPC error — code and data — when the body carries one: the -3202x
+// codes are specified with a 400 status, and their data (the supported
+// versions, the missing capabilities) is what makes them actionable.
+func readErrorResponse(resp *http.Response) error {
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxTextResponseBytes+1))
+	if err != nil {
+		return fmt.Errorf("POST: status %d: reading the response body: %w", resp.StatusCode, err)
+	}
+	if len(body) > maxTextResponseBytes {
+		return fmt.Errorf("POST: status %d: response body exceeds %d bytes",
+			resp.StatusCode, maxTextResponseBytes)
+	}
+
+	var rpc struct {
+		Error *jsonrpcError `json:"error"`
+	}
+	if json.Unmarshal(body, &rpc) == nil && rpc.Error != nil {
+		return &RPCError{Code: rpc.Error.Code, Message: rpc.Error.Message, Data: rpc.Error.Data}
+	}
+
+	// Not a JSON-RPC error: report the status, with a one-line excerpt of what
+	// came with it so a gateway's own page is not mistaken for the server's.
+	statusText := http.StatusText(resp.StatusCode)
+	if detail := errorDetail(body); detail != "" {
+		return fmt.Errorf("POST: status %d %s: %s", resp.StatusCode, statusText, detail)
+	}
+	return fmt.Errorf("POST: status %d %s", resp.StatusCode, statusText)
+}
+
+// errorDetail renders a response body as a bounded single-line excerpt: cut at
+// maxErrorDetailBytes on a rune boundary, and with its whitespace collapsed so
+// that a multi-line body stays one line of the error message.
+func errorDetail(body []byte) string {
+	s := strings.TrimSpace(string(body))
+	if len(s) > maxErrorDetailBytes {
+		s = strings.ToValidUTF8(s[:maxErrorDetailBytes], "") + "…"
+	}
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // Close shuts down the transport.
