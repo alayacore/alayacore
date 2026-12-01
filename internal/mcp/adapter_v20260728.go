@@ -408,7 +408,15 @@ func (a *AdapterV20260728) StartPush(ctx context.Context, c *Client) error {
 		return fmt.Errorf("subscriptions/listen request: %w", err)
 	}
 
-	return lt.Listen(ctx, req)
+	return lt.Listen(ctx, req, func() {
+		// Not stale: the server is fine, this session just stopped being told
+		// whether it changed. Taking it out of service over that would be a
+		// bigger loss than the one being reported.
+		c.notify(Notice{
+			Server: c.config.Name,
+			Text:   "change notifications stopped; this session can no longer tell whether the server changed",
+		})
+	})
 }
 
 // listenFilter builds what to subscribe to from what the server advertised. A
@@ -462,8 +470,12 @@ type subscriptionListenParams struct {
 // stream. Listen returns once the stream is open (or fails to open); whatever
 // arrives on it is dispatched like any other server message.
 //
+// onEnd, when not nil, is called once if the stream ends while the transport is
+// still open — the notifications stopped, and nothing else will say so. A stream
+// that ends because the transport is closing is not reported: that is us.
+//
 // Stated here, next to the only revision that asks for one, rather than as a
 // general transport capability.
 type listenTransport interface {
-	Listen(ctx context.Context, req jsonrpcRequest) error
+	Listen(ctx context.Context, req jsonrpcRequest, onEnd func()) error
 }

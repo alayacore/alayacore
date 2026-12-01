@@ -175,19 +175,25 @@ func (m *mcpService) HandleEvent(evt *mcp.InitEvent) *mcpEventResult {
 	return nil
 }
 
-// handleMCPNotice reports something that changed after initialization, as an
-// error frame rather than a notification.
+// handleMCPNotice reports something about a server that the session learned
+// after initialization, at the severity the notice carries.
 //
-// The distinction is the point: MCP content was frozen into the system prompt
-// and the tool list at startup, and this session cannot re-read it — any edit
-// to that prefix would invalidate the provider's cache for the whole
-// conversation. So a change here is not news the user can act on later; it
-// means the server it names is out of service until a restart, which is an
-// error. In the terse adapter an error after a task started also withholds the
-// answer, and that is the honest outcome: the run was produced with a tool set
-// the server no longer offers.
+// A stale view is an error, not a status update: MCP content was frozen into
+// the system prompt and the tool list at startup, this session cannot re-read
+// it, and so the server it names is out of service until a restart. In the
+// terse adapter an error raised during a task also withholds the answer, which
+// is the honest outcome — the run was produced with a tool set the server no
+// longer offers.
+//
+// Losing the change-notification stream is not that. The server still works and
+// the frozen view is still as true as it was; what was lost is the alarm. That
+// is a notification: worth telling the user, not worth failing an answer over.
 func (s *Session) handleMCPNotice(n mcp.Notice) {
-	s.writeErrorf("MCP: %s: %s", n.Server, n.Text)
+	if n.Stale {
+		s.writeErrorf("MCP: %s: %s", n.Server, n.Text)
+		return
+	}
+	s.writeNotifyf("MCP: %s: %s", n.Server, n.Text)
 }
 
 // MarkAborted is called when the MCP events channel closes unexpectedly

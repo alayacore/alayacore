@@ -296,7 +296,7 @@ func (t *StdioTransport) reply(data []byte) error {
 // arrive on the shared channel like any other server message, and the response
 // itself only comes when the server closes the subscription — by which point
 // there is no waiter, and it is discarded.
-func (t *StdioTransport) Listen(ctx context.Context, req jsonrpcRequest) error {
+func (t *StdioTransport) Listen(ctx context.Context, req jsonrpcRequest, _ func()) error {
 	return t.Send(ctx, req)
 }
 

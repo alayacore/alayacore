@@ -64,6 +64,10 @@ type HTTPTransport struct {
 	// one lock for "bodies this transport is holding open".
 	listenStream *sseReadCloser
 
+	// closing is set before Close tears anything down, so a stream that ends
+	// because we ended it is not reported as a lost connection.
+	closing atomic.Bool
+
 	pending   map[requestID]chan<- jsonrpcResponse
 	pendingMu sync.Mutex
 
@@ -288,6 +292,7 @@ func errorDetail(body []byte) string {
 // Close shuts down the transport.
 func (t *HTTPTransport) Close() error {
 	t.closeOnce.Do(func() {
+		t.closing.Store(true)
 		t.postSSEMu.Lock()
 		if t.postSSEStream != nil {
 			t.postSSEStream.Close()
@@ -403,7 +408,7 @@ func (t *HTTPTransport) StartGETStream(ctx context.Context) (func(), error) {
 // notifications, and returns once it is open. The request is not waited on: its
 // response *is* the stream, and the only thing to do with it is read it until
 // either end closes.
-func (t *HTTPTransport) Listen(ctx context.Context, req jsonrpcRequest) error {
+func (t *HTTPTransport) Listen(ctx context.Context, req jsonrpcRequest, onEnd func()) error {
 	resp, err := t.doPOST(ctx, req)
 	if err != nil {
 		return err
@@ -437,6 +442,12 @@ func (t *HTTPTransport) Listen(ctx context.Context, req jsonrpcRequest) error {
 			srh = t.adapter.ServerRequestHandler
 		}
 		t.readSSELoop(loopCtx, sr, srh, t.notifHandler())
+
+		// The stream ended. If this transport is still open, the notifications
+		// stopped on their own and nothing else will say so.
+		if onEnd != nil && !t.closing.Load() {
+			onEnd()
+		}
 	}()
 
 	return nil

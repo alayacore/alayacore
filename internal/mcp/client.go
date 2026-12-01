@@ -124,18 +124,24 @@ func (c *Client) Instructions() string {
 	return c.instructions
 }
 
-// Notice is a report about a server, made after initialization: what the agent
-// froze into its prompt and tool list no longer describes the server, and the
-// session cannot reconcile the two while it runs.
+// Notice is a report about a server, made after initialization.
 //
-// It is not a status update. The server it names is out of service for the rest
-// of the session, which is why the session reports it as an error.
+// Two things reach the user this way, and they are not the same severity. A
+// stale view means the server is out of service for the rest of the session —
+// what the agent froze no longer describes it, and only a restart re-reads it.
+// Losing the change-notification stream means the opposite: the server still
+// works, the session has just stopped being told whether it changed.
 type Notice struct {
 	// Server is the configuration name of the server it happened to.
 	Server string
 
 	// Text says what happened and what the way out is.
 	Text string
+
+	// Stale reports that the frozen view is no longer known to describe the
+	// server, which takes it out of service. False means the server is still
+	// usable and something the user should know about was lost.
+	Stale bool
 }
 
 // setNoticeSink installs where post-initialization reports go. The Manager sets
@@ -179,7 +185,7 @@ func (c *Client) MarkStale(reason string) {
 	c.staleReason.Store(&reason)
 	c.state.Store(int32(StateStale))
 	if c.staleReported.CompareAndSwap(false, true) {
-		c.notify(Notice{Server: c.config.Name, Text: reason})
+		c.notify(Notice{Server: c.config.Name, Text: reason, Stale: true})
 	}
 }
 
@@ -636,6 +642,7 @@ func (c *Client) monitorTransport(tp Transport) {
 	c.notify(Notice{
 		Server: c.config.Name,
 		Text:   "connection lost; its tools are unavailable until restart",
+		Stale:  true,
 	})
 
 	if !c.closeDone.Swap(true) {
