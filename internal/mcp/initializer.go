@@ -146,6 +146,7 @@ type serverResult struct {
 	name      string
 	tools     []Tool
 	resources []Resource
+	templates []ResourceTemplate
 	prompts   []Prompt
 	instrs    string
 }
@@ -534,6 +535,17 @@ func (in *Initializer) discoverCapabilities(ctx context.Context, c *Client, r *s
 		} else {
 			r.resources = resources
 		}
+
+		// Templates describe what else is reachable, so a server that cannot
+		// list them is still worth using: the resources it did list are real,
+		// and failing the whole server over a catalog of the rest would cost
+		// more than it gives. The reason goes to the debug log, which is where
+		// a recovery that is not reported anywhere else belongs.
+		if templates, err := c.ListResourceTemplates(ctx); err != nil {
+			c.debugf("MCP: %q: resource templates unavailable: %v", c.Name(), err)
+		} else {
+			r.templates = templates
+		}
 	}
 	if c.HasPrompts() {
 		if prompts, err := c.ListPrompts(ctx); err != nil {
@@ -565,9 +577,14 @@ func (in *Initializer) buildFinalResults(results map[string]serverResult, evt *I
 			allTools = append(allTools, serverTools...)
 		}
 
-		if len(r.resources) > 0 {
+		if len(r.resources) > 0 || len(r.templates) > 0 {
 			allTools = append(allTools, newReadResourceTool(cfg.Name, in.manager))
+		}
+		if len(r.resources) > 0 {
 			formatResourceContext(&frag, cfg.Name, r.resources)
+		}
+		if len(r.templates) > 0 {
+			formatResourceTemplateContext(&frag, cfg.Name, r.templates)
 		}
 
 		if len(r.prompts) > 0 {
@@ -589,19 +606,36 @@ func (in *Initializer) buildFinalResults(results map[string]serverResult, evt *I
 func formatResourceContext(frag *strings.Builder, name string, resources []Resource) {
 	frag.WriteString(fmt.Sprintf("\n\nAvailable resources from MCP server %q:", name))
 	for _, r := range resources {
-		frag.WriteString(fmt.Sprintf("\n  - %s", r.URI))
-		if r.Name != "" {
-			frag.WriteString(fmt.Sprintf(" (name: %q", r.Name))
-			if r.Description != "" {
-				frag.WriteString(fmt.Sprintf(", description: %q", r.Description))
-			}
-			if r.MIMEType != "" {
-				frag.WriteString(fmt.Sprintf(", mimeType: %q", r.MIMEType))
-			}
-			frag.WriteString(")")
-		} else if r.Description != "" {
-			frag.WriteString(fmt.Sprintf(" (description: %q)", r.Description))
+		writeResourceEntry(frag, r.URI, r.Name, r.Description, r.MIMEType)
+	}
+}
+
+// formatResourceTemplateContext lists the parameterized resources. The template
+// is shown as-is: filling it in is the model's job, and read_resource takes the
+// resulting URI.
+func formatResourceTemplateContext(frag *strings.Builder, name string, templates []ResourceTemplate) {
+	frag.WriteString(fmt.Sprintf("\n\nResource templates from MCP server %q (fill in the template, then read the resulting URI):", name))
+	for _, t := range templates {
+		writeResourceEntry(frag, t.URITemplate, t.Name, t.Description, t.MIMEType)
+	}
+}
+
+// writeResourceEntry appends one resource or template: its identifier, then the
+// name, description and MIME type it carries. Both shapes list the same four
+// fields; only the identifier differs.
+func writeResourceEntry(frag *strings.Builder, id, name, description, mimeType string) {
+	frag.WriteString(fmt.Sprintf("\n  - %s", id))
+	if name != "" {
+		frag.WriteString(fmt.Sprintf(" (name: %q", name))
+		if description != "" {
+			frag.WriteString(fmt.Sprintf(", description: %q", description))
 		}
+		if mimeType != "" {
+			frag.WriteString(fmt.Sprintf(", mimeType: %q", mimeType))
+		}
+		frag.WriteString(")")
+	} else if description != "" {
+		frag.WriteString(fmt.Sprintf(" (description: %q)", description))
 	}
 }
 

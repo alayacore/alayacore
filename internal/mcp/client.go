@@ -424,6 +424,14 @@ func (c *Client) ListResources(ctx context.Context) ([]Resource, error) {
 		func(p *ListResourcesResult) ([]Resource, string) { return p.Resources, p.NextCursor })
 }
 
+// ListResourceTemplates fetches the parameterized resources the server offers.
+func (c *Client) ListResourceTemplates(ctx context.Context) ([]ResourceTemplate, error) {
+	return listAllPages(ctx, c, "list resource templates", methodListResourceTemplates,
+		func(p *ListResourceTemplatesResult) ([]ResourceTemplate, string) {
+			return p.ResourceTemplates, p.NextCursor
+		})
+}
+
 // ReadResource reads a resource by URI from the server.
 func (c *Client) ReadResource(ctx context.Context, uri string) (*ReadResourceResult, error) {
 	if c.State() != StateReady {

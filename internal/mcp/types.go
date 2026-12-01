@@ -469,6 +469,32 @@ type Annotations struct {
 	LastModified string  `json:"lastModified,omitempty"` // ISO 8601 formatted string
 }
 
+// ResourceTemplate is a parameterized resource: a URI template (RFC 6570) the
+// model can fill in and then read like any other resource.
+type ResourceTemplate struct {
+	URITemplate string       `json:"uriTemplate"`
+	Name        string       `json:"name"`
+	Title       string       `json:"title,omitempty"`
+	Description string       `json:"description,omitempty"`
+	MIMEType    string       `json:"mimeType,omitempty"`
+	Annotations *Annotations `json:"annotations,omitempty"`
+	Icons       []Icon       `json:"icons,omitempty"`
+	Meta        Meta         `json:"_meta,omitempty"`
+}
+
+// ListResourceTemplatesResult is the result of the "resources/templates/list"
+// method. Cacheable since 2026-07-28, like the other list results.
+type ListResourceTemplatesResult struct {
+	ResourceTemplates []ResourceTemplate `json:"resourceTemplates"`
+	NextCursor        string             `json:"nextCursor,omitempty"`
+	Meta              Meta               `json:"_meta,omitempty"`
+
+	// Future protocol fields (2026-07-28+). Omitted for backward compatibility.
+	ResultType string `json:"resultType,omitempty"`
+	TTLMs      int    `json:"ttlMs,omitempty"`
+	CacheScope string `json:"cacheScope,omitempty"`
+}
+
 // ListResourcesResult is the result of the "resources/list" method.
 type ListResourcesResult struct {
 	Resources  []Resource `json:"resources"`
@@ -587,6 +613,7 @@ const (
 	methodListTools                         = "tools/list"
 	methodCallTool                          = "tools/call"
 	methodListResources                     = "resources/list"
+	methodListResourceTemplates             = "resources/templates/list"
 	methodReadResource                      = "resources/read"
 	methodListPrompts                       = "prompts/list"
 	methodGetPrompt                         = "prompts/get"
