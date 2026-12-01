@@ -271,6 +271,25 @@ still as true as it was:
 
 ## Debugging
 
+### A server with more tools than the window can hold
+
+Tool definitions are resent with every request, so a server that exposes hundreds
+of them spends the context window whether or not any of its tools is called. The
+session measures what each server's definitions serialize to and says so at
+startup when one of them takes a tenth of the model's window:
+
+```
+MCP: server "vercel" alone is 289 tools, roughly 93% of this model's 200K
+context, and is resent on every request. ...
+```
+
+The share is estimated from the size of the definitions; only the provider knows
+how it tokenizes them, so treat it as an order of magnitude. There is no filter to
+configure — the decision it implies is at the configuration level: drop the server
+from `mcp.conf`, or use a model whose window can hold it.
+
+### JSON-RPC logs
+
 Use `--debug-log` to log all JSON-RPC messages:
 
 ```bash
@@ -443,9 +462,9 @@ adding them. Why that is not refactorable is recorded in
 |---------|-------------|--------|
 | `progressToken` | Progress | Progress notifications; optional, we don't initiate long-running ops |
 | `resources/subscribe` / `resources/unsubscribe` | Resources | Resource change subscription; not needed for agent use case |
-| `notifications/resources/list_changed` | Resources | Resource lists are fetched at startup and injected into the system prompt; dynamic updates not required |
+| `notifications/resources/list_changed` | Resources | Resource catalogs are fetched by a tool call, so a change is picked up by the next one — being told would be a notification nothing acts on |
 | `notifications/resources/updated` | Resources | Requires subscribe; not implemented |
-| `notifications/prompts/list_changed` | Prompts | Prompt lists are fetched at startup and injected into the system prompt; dynamic updates not required |
+| `notifications/prompts/list_changed` | Prompts | Same: the catalog is read on demand, not held |
 | `notifications/progress` | Progress | Requires `progressToken` in `_meta` |
 | `notifications/message` (logging) | Logging | Server log messages; optional |
 | `logging/setLevel` | Server → Logging | Server log level control |
