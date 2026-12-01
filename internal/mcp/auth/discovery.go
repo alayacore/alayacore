@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 )
 
@@ -28,40 +30,70 @@ type ASMetadata struct {
 // DiscoverASMetadata fetches authorization server metadata from the given
 // issuer URL by probing well-known endpoints per RFC 8414 and OpenID Connect.
 //
-// Probing order for issuer URLs with path (e.g. https://auth.example.com/tenant1):
-//  1. {issuer}/.well-known/oauth-authorization-server{path}
-//  2. {issuer}/.well-known/openid-configuration{path}
-//  3. {issuer}{path}/.well-known/openid-configuration
-//
-// For issuer URLs without path (e.g. https://auth.example.com):
-//  1. {issuer}/.well-known/oauth-authorization-server
-//  2. {issuer}/.well-known/openid-configuration
+// Every candidate is built from the same issuer identifier, and the document
+// each one returns is checked against it: a document whose `issuer` is not
+// that identifier is not used (RFC 8414 §3.3, OIDC Discovery §4.3).
 func DiscoverASMetadata(ctx context.Context, issuerURL string) (*ASMetadata, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
 
-	urls := wellKnownURLs(issuerURL)
-	for _, u := range urls {
-		meta, err := fetchMetadata(ctx, client, u)
+	var misses []string
+	for _, u := range wellKnownURLs(issuerURL) {
+		meta, err := fetchMetadata(ctx, client, u, issuerURL)
 		if err == nil {
 			return meta, nil
 		}
+		// Kept, not dropped: "no metadata found" alone hides the reason that
+		// usually matters, which is a candidate that answered with the wrong
+		// issuer.
+		misses = append(misses, fmt.Sprintf("%s: %v", u, err))
 	}
 
-	return nil, fmt.Errorf("no authorization server metadata found for %s", issuerURL)
+	return nil, fmt.Errorf("no authorization server metadata found for %s (%s)",
+		issuerURL, strings.Join(misses, "; "))
 }
 
-// wellKnownURLs generates the list of well-known URLs to try, in priority order.
+// wellKnownURLs generates the list of well-known URLs to try, in the priority
+// order RFC 8414 §3.1 prescribes.
+//
+// An issuer with a path component (https://host/tenant1) has three candidates:
+// the well-known segment is inserted before the path for both suffixes, and the
+// OIDC suffix is also appended to the issuer itself. An issuer without a path
+// has two.
 func wellKnownURLs(issuerURL string) []string {
-	// Use the well-known suffix based on whether the issuer has a path.
-	// We probe both OAuth and OIDC endpoints.
-	return []string{
-		issuerURL + "/.well-known/oauth-authorization-server",
-		issuerURL + "/.well-known/openid-configuration",
+	base, path, ok := splitIssuer(issuerURL)
+	if !ok {
+		return []string{
+			issuerURL + "/.well-known/oauth-authorization-server",
+			issuerURL + "/.well-known/openid-configuration",
+		}
 	}
+	return []string{
+		base + "/.well-known/oauth-authorization-server" + path,
+		base + "/.well-known/openid-configuration" + path,
+		base + path + "/.well-known/openid-configuration",
+	}
+}
+
+// splitIssuer splits an issuer with a path component into the origin and the
+// path, dropping a trailing slash so the well-known segment does not end up
+// doubled. ok is false for an issuer without a path, or one that cannot be
+// parsed — those keep the plain append that has always been used for them.
+func splitIssuer(issuerURL string) (base, path string, ok bool) {
+	u, err := url.Parse(issuerURL)
+	if err != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", "", false
+	}
+	path = strings.TrimSuffix(u.Path, "/")
+	if path == "" {
+		return "", "", false
+	}
+	return u.Scheme + "://" + u.Host, path, true
 }
 
 // fetchMetadata attempts to retrieve and parse AS metadata from a URL.
-func fetchMetadata(ctx context.Context, client *http.Client, url string) (*ASMetadata, error) {
+// expectedIssuer is the issuer identifier the URL was constructed from; the
+// document must name it.
+func fetchMetadata(ctx context.Context, client *http.Client, url string, expectedIssuer string) (*ASMetadata, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return nil, err
@@ -89,6 +121,13 @@ func fetchMetadata(ctx context.Context, client *http.Client, url string) (*ASMet
 
 	if meta.Issuer == "" || meta.AuthorizationEndpoint == "" || meta.TokenEndpoint == "" {
 		return nil, fmt.Errorf("incomplete metadata at %s (missing issuer, authorization_endpoint, or token_endpoint)", url)
+	}
+
+	// RFC 8414 §3.3 / OIDC Discovery §4.3. Without this the document decides
+	// what issuer it speaks for, and everything anchored to it later — the
+	// RFC 9207 `iss` comparison, the credential binding — inherits the claim.
+	if meta.Issuer != expectedIssuer {
+		return nil, fmt.Errorf("issuer mismatch: document says %q, expected %q", meta.Issuer, expectedIssuer)
 	}
 
 	return &meta, nil
