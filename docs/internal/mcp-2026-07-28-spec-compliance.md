@@ -1,6 +1,6 @@
 # MCP 2026-07-28 Specification Compliance
 
-> Status: tracking document — last updated 2026-08
+> Status: tracking document — last updated 2026-12
 > Applies to: `internal/mcp` (client-side 2026-07-28 protocol support)
 
 AlayaCore implemented the MCP `2026-07-28` protocol **before its release**
@@ -13,9 +13,14 @@ implementation and the released specification.
 The draft → release transition introduced **no breaking changes** for our
 implementation. The only post-release schema change (`271ecc9a` in
 modelcontextprotocol) touched `subscriptions/listen` envelopes, which we do
-not implement. All MUST-level compliance gaps found after release have been
-fixed; what remains is a list of deliberate feature-scope decisions, all
-declared in the adapter doc comment.
+not implement.
+
+A second review against the released text (2026-12) found four more MUST-level
+gaps and two robustness defects that the release check had missed — the OAuth
+half was read against the pre-release draft, where the credential-binding and
+metadata-validation paragraphs did not yet exist. All are fixed; the table
+below is the complete list. What remains is a list of deliberate feature-scope
+decisions, all declared in the adapter doc comment.
 
 ## Release-verified: draft vs 2026-07-28 schema
 
@@ -24,7 +29,7 @@ The sole released-schema fix (`SubscriptionsListenResultMeta` rename +
 `SubscriptionsListenResultResponse` envelope) affects only
 `subscriptions/listen` — not implemented by AlayaCore, so no impact.
 
-## Fixed MUST-level gaps (2026-08)
+## Fixed MUST-level gaps
 
 | # | Gap | Spec requirement | Fix |
 |---|-----|------------------|-----|
@@ -33,6 +38,12 @@ The sole released-schema fix (`SubscriptionsListenResultMeta` rename +
 | 3 | `x-mcp-header` constraint violations silently skipped instead of rejecting the tool | MUST reject tool definitions with violating annotations (exclude from `tools/list`, log warning): RFC 9110 token header names, case-insensitive uniqueness, primitive types only (no `number`), statically-reachable placement, integer safe range ±2⁵³ | `08a919c` — `validateXMcpHeaderAnnotations` + `ListTools` filtering (2026-07-28 + HTTP only) |
 | 4 | `Mcp-Name` header not Base64 sentinel-encoded for unsafe values | MUST encode values that are not safe plain-ASCII header values as `=?base64?...?=` (also re-encode values matching the sentinel pattern) | `296cec7` — `EnrichRequest` routes `Mcp-Name` through `encodeHeaderValue` |
 | 5 | Leftovers from pre-release drafts | Released `Tool` has no `execution`/`taskSupport` (tasks → extension); `DiscoverResult` has no top-level `serverInfo` (server identity in `_meta.io.modelcontextprotocol/serverInfo`); `ping` removed from 2026-07-28; `resources` capability has `subscribe` + `listChanged` | `310e4dc` — removed `ToolExecution`, parse `_meta` serverInfo in handshake, dropped unused `Client.Ping()`, added `ServerResourceCapabilities.Subscribe` |
+| 6 | Persisted credentials not bound to the authorization server that issued them | MUST key persisted credentials by the issuer identifier, MUST NOT reuse them with a different authorization server, MUST re-register when it changes (SEP-2352) | `c44e836a` — `Token.Issuer` persisted, `Client.loadPersistedToken` reuses a token only when its issuer is the one just discovered; anything else is deleted and re-authorized |
+| 7 | Authorization server metadata accepted without checking its `issuer` | MUST be identical to the issuer identifier the well-known URL was built from; otherwise MUST NOT use it (RFC 8414 §3.3 / OIDC Discovery §4.3) | `d41941a4` — `fetchMetadata` compares against the expected issuer and refuses a mismatch |
+| 8 | Well-known URLs wrong for an issuer with a path component | MUST try path-insertion forms first: `{origin}/.well-known/oauth-authorization-server{path}`, then the OIDC equivalents (RFC 8414 §3.1) | `d41941a4` — `wellKnownURLs` builds all three candidates for a pathed issuer |
+| 9 | An empty `x-mcp-header` parameter value produced no header | MUST mirror a parameter that has a value, including the empty string; a server MUST reject a body value the header does not mirror | `390b478b` — `encodeHeaderValue` reports "mirrorable" separately from "encoded", and `formatSafeInteger` reports out-of-range explicitly |
+| 10 | An HTTP error status was decoded as a successful response | The `-3202x` codes are specified with `400 Bad Request`; an intermediary is only required to send the status, not a JSON-RPC body | `418fce91` — `SendReceive` answers the status first, keeping the server's JSON-RPC error when there is one |
+| 11 | 2026-07-28 connections answered server-to-client requests | The revision removed them and forbids the client writing JSON-RPC responses | `edd4e1a5` — `StdioTransport` stays silent when the revision has no server requests |
 
 ## Deliberate feature-scope decisions (declared in `adapter_v20260728.go`)
 
@@ -41,12 +52,12 @@ implement. They do not violate MUST requirements.
 
 | Feature | Spec status | Notes |
 |---------|-------------|-------|
-| MRTR (Multi Round-Trip Requests, `resultType: "input_required"`) | Active | Explicitly rejected with an error; AlayaCore has no multi-round-trip interaction loop |
-| `subscriptions/listen` (long-lived change-notification streams) | Active | Not implemented; server-to-client notifications (`listChanged`) are not received — `notifications/subscriptions/acknowledged` and `notifications/resources/updated` also out of scope |
+| MRTR input requests (`inputRequests`: elicitation / sampling / roots) | Active | Refused, naming what the server asked for. This client declares none of those capabilities, so a conforming server cannot send them; the state-only form (`requestState`) is implemented |
+| `subscriptions/listen` (long-lived change-notification streams) | Active | Not implemented. A server MUST NOT send a notification type the client did not subscribe to, so on 2026-07-28 `notifications/tools/list_changed` never arrives: the `MarkStale` path in `Client.handleNotification` is reachable only from the 2025-03-26 … 2025-11-25 HTTP GET stream. Implementing it also means replacing "mark stale, restart" with "re-fetch the list" |
 | Response caching (`ttlMs` / `cacheScope` on list/read results) | Active | Fields parsed but ignored; list results are not cached |
 | `extensions` in `ClientCapabilities` / `ServerCapabilities` | Active | Not declared; optional MCP extensions beyond core protocol unsupported |
 | OpenTelemetry trace context (`traceparent`, `tracestate`, `baggage` in `_meta`) | Documented convention | Not propagated |
-| New error codes `-32020` / `-32021` / `-32022` | Active (reserved range) | Not produced by AlayaCore (client-side); received codes surface as generic `RPCError` |
+| Emitting `-32020` / `-32021` / `-32022` | Active (reserved range) | AlayaCore is a client and produces none of them. Receiving is handled: `-32022` names the versions the server accepts plus the `proto-version` edit, `-32021` names the missing capability (`rpc_errors.go`). `-32020` is reported without the re-list-and-retry the spec asks for |
 | Tasks (`io.modelcontextprotocol/tasks` extension) | Extension | Not implemented (moved out of core by SEP-2663) |
 | Elicitation | Active (under MRTR) | Not implemented |
 | Progress notifications | Active | `progressToken` never set; incoming progress notifications discarded |
@@ -73,10 +84,21 @@ behavior is gated as follows so legacy servers are never affected:
   have no-op `SetToolHeaderMappings`)
 - `ping`: kept in the stdio transport and legacy adapters (still valid in
   `2024-11-05` … `2025-11-25`); removed only from the 2026-07-28 client path
+- server-to-client request replies: answered for every revision except
+  `2026-07-28`, which removed them and forbids the client writing a response
+  (`StdioTransport.SetServerRequestsAllowed`)
+- MRTR `requestState` replay: `2026-07-28` only — earlier adapters never see a
+  `resultType`, so `ValidateResult` cannot pass one through
+- credential issuer binding, AS-metadata issuer validation, and HTTP error
+  status handling are **not** version-gated: they are OAuth and transport
+  correctness, so a `2025-11-25` server gets the same treatment as a
+  `2026-07-28` one. The visible effect on legacy servers is one
+  re-authorization, once, for servers whose cached token predates the issuer
+  field.
 
 ## Known observations (accepted, no code change)
 
-Reviewed after the fixes above; all three are intentional non-issues
+Reviewed after the fixes above; all four are intentional non-issues
 documented for future maintainers:
 
 1. **RFC 9207 `iss` not validated on callback error responses.** The
@@ -114,4 +136,13 @@ Each change was verified with `go build ./...`, `go test ./...`,
 - `internal/mcp/header_mappings_test.go` — x-mcp-header constraint cases
 - `internal/mcp/xmcpheader_reject_test.go` — ListTools rejection (0728)
   vs retention (2025-11-25)
-- `internal/mcp/adapter_v20260728_test.go` — Mcp-Name encoding + headers
+- `internal/mcp/adapter_v20260728_test.go` — Mcp-Name encoding + headers,
+  param headers reaching the server
+- `internal/mcp/http_transport_status_test.go` — error statuses keep the
+  server's JSON-RPC error; a non-JSON-RPC body is a status error, not a result
+- `internal/mcp/rpc_errors_test.go` — `-32022` / `-32021` messages, and
+  everything else left alone
+- `internal/mcp/token_issuer_test.go` — token reuse decisions by issuer
+- `internal/mcp/initializer_token_test.go` — reuse vs re-authorize end to end
+- `internal/mcp/stdio_server_requests_test.go` — silence on 2026-07-28
+- `internal/mcp/client_test.go` — MRTR state replay, bounded at one retry
