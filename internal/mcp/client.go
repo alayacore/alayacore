@@ -152,6 +152,22 @@ func (c *Client) notify(n Notice) {
 	}
 }
 
+// StartPush asks the server to report changes, for revisions that require
+// asking.
+//
+// It is called once the session has read everything it will show — not when the
+// connection is established — because a notification is meaningful only against
+// a view that exists. Subscribing earlier opens a window where the server can
+// announce a change while initialization is still fetching the lists: the
+// announcement would then mark the client stale, and the fetch that follows
+// would be refused by its own stale check, dropping a working server.
+func (c *Client) StartPush(ctx context.Context) error {
+	if c.adapter == nil {
+		return nil
+	}
+	return c.adapter.StartPush(ctx, c)
+}
+
 // MarkStale marks the server as stale: a list the client caches (tools,
 // resources, or prompts) changed, so it needs a restart. Called from the
 // notification handler with the specific reason.
@@ -251,11 +267,6 @@ func (c *Client) Connect(ctx context.Context) error {
 		}
 	}
 
-	if err := c.adapter.StartPush(ctx, c); err != nil {
-		// The connection works; the session just will not hear that the server
-		// changed. That is a diagnostic, not a reason to fail the handshake.
-		c.debugf("MCP: %q: change notifications are off: %v", c.Name(), err)
-	}
 	c.startMonitor()
 	return nil
 }

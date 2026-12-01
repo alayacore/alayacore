@@ -326,6 +326,13 @@ func (in *Initializer) collectServerResult(ctx context.Context, c *Client) serve
 	// anyway (results are applied only when the init completes) — so "connected"
 	// would claim a server is ready at the moment the whole init is ending.
 	if ctx.Err() == nil {
+		// The view is read and frozen; only now is "tell me if this changes"
+		// a request with something to protect. See Client.StartPush.
+		if err := c.StartPush(ctx); err != nil {
+			// The connection works; the session just will not hear that the
+			// server changed.
+			c.debugf("MCP: %q: change notifications are off: %v", c.Name(), err)
+		}
 		in.sendEvent(InitEvent{Type: InitConnected, Server: c.Name()})
 	}
 	return r

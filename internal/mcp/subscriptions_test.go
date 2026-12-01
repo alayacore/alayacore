@@ -101,6 +101,12 @@ func TestSubscriptionsListenReportsAChange(t *testing.T) {
 	}
 	defer c.Close()
 
+	// The initializer subscribes once the lists are read; this client has none
+	// to read, so it asks directly.
+	if err := c.StartPush(ctx); err != nil {
+		t.Fatalf("StartPush: %v", err)
+	}
+
 	n := waitNotice(t, notices)
 	if n.Server != "srv" {
 		t.Errorf("notice.Server = %q, want srv", n.Server)
