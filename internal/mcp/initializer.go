@@ -342,19 +342,23 @@ func (in *Initializer) failServer(ctx context.Context, c *Client, err error) {
 	in.sendEvent(InitEvent{Type: InitFailed, Server: c.Name(), Error: err.Error()})
 }
 
-// connectServer connects to the server, running the OAuth authorization
-// flow first if the server requires it.
+// connectServer connects to the server, authorizing first when the server
+// needs it.
 func (in *Initializer) connectServer(ctx context.Context, c *Client) error {
-	if !c.needsPersistedAuth() {
-		if err := c.Connect(ctx); err != nil {
-			return fmt.Errorf("%q: %w", c.Name(), err)
-		}
-		return nil
+	if !c.usesAuthorizationCode() {
+		return connectReady(ctx, c)
 	}
 	return in.connectOAuth(ctx, c)
 }
 
-// connectOAuth runs the OAuth authorization code flow and then connects.
+// connectOAuth connects with the credentials this server's authorization
+// server issued, running the interactive flow first when those credentials are
+// missing or do not belong to it.
+//
+// Metadata discovery happens even when a token sits on disk: the token belongs
+// to the authorization server that issued it, and the server it is for may have
+// moved. Asking is the only way to know, and the answer decides whether the
+// cached token may be used at all.
 func (in *Initializer) connectOAuth(ctx context.Context, c *Client) error {
 	cfg := c.config.Auth
 
@@ -364,15 +368,23 @@ func (in *Initializer) connectOAuth(ctx context.Context, c *Client) error {
 		return fmt.Errorf("%q: %w", c.Name(), err)
 	}
 
+	// What discovery just said now outranks what an older token file recorded,
+	// so a refresh goes to the endpoint that is current.
 	cfg.TokenEndpoint = meta.TokenEndpoint
 	cfg.ClientID = clientID
+
+	// 2. Reuse the cached token only if this authorization server issued it.
+	if c.loadPersistedToken(meta.Issuer) {
+		return connectReady(ctx, c)
+	}
+
 	authMethod, err := auth.SelectAuthMethod(meta)
 	if err != nil {
 		return fmt.Errorf("%q: %w", c.Name(), err)
 	}
 	cfg.ClientAuthMethod = authMethod
 
-	// 2. Run the interactive OAuth flow.
+	// 3. Run the interactive OAuth flow.
 	if err := in.runOAuthForServer(ctx, c, meta, clientID); err != nil {
 		if errors.Is(err, errSkipped) {
 			return fmt.Errorf("%q: skipped", c.Name())
@@ -380,6 +392,15 @@ func (in *Initializer) connectOAuth(ctx context.Context, c *Client) error {
 		return err
 	}
 
+	return nil
+}
+
+// connectReady connects a client whose credentials are already in hand, naming
+// the server in any failure.
+func connectReady(ctx context.Context, c *Client) error {
+	if err := c.Connect(ctx); err != nil {
+		return fmt.Errorf("%q: %w", c.Name(), err)
+	}
 	return nil
 }
 
@@ -481,6 +502,10 @@ func (in *Initializer) runOAuthForServer(ctx context.Context, c *Client, meta *a
 		TokenEndpoint:    meta.TokenEndpoint,
 		ClientID:         clientID,
 		ClientAuthMethod: cfg.ClientAuthMethod,
+		// Which authorization server issued this. Persisted so the next start
+		// can tell whether the server still points at the same one, instead of
+		// presenting these credentials to whoever answers now.
+		Issuer: meta.Issuer,
 	}
 	return c.connectWithOAuthToken(ctx, token)
 }

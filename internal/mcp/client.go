@@ -437,30 +437,74 @@ func (c *Client) createTransport() (Transport, error) {
 	}
 }
 
-// needsPersistedAuth returns true if the server needs authorization_code
-// auth but no token is available (in-memory or on disk).
-func (c *Client) needsPersistedAuth() bool {
-	if c.config.Auth == nil || c.config.Auth.Type != AuthTypeAuthorizationCode {
+// usesAuthorizationCode reports whether this server authorizes through an OAuth
+// authorization code flow, i.e. whether connecting may require the user.
+func (c *Client) usesAuthorizationCode() bool {
+	return c.config.Auth != nil && c.config.Auth.Type == AuthTypeAuthorizationCode
+}
+
+// loadPersistedToken loads the token cached for this server, provided it was
+// issued by the authorization server this server currently points at.
+//
+// The issuer is part of the check, not a refinement of it: credentials belong
+// to the authorization server that issued them, so a token — and the client id
+// stored beside it — must not be presented to a different one. A token written
+// before the issuer was recorded cannot be shown to belong here, so it is
+// discarded and the user authorizes once more.
+//
+// Returns true only when a usable token was loaded into the config.
+func (c *Client) loadPersistedToken(issuer string) bool {
+	if !c.usesAuthorizationCode() || c.tokenStore == nil {
 		return false
 	}
-	if c.config.Auth.obtainedToken != nil {
+
+	loaded, err := c.tokenStore.LoadToken(c.config.Name)
+	if err != nil {
+		// Treated as "no token": the interactive flow that follows is the only
+		// way back, and it recovers. It recovers by asking the user to
+		// authorize again though, and every start from now on, so the reason
+		// belongs where that prompt will be investigated.
+		c.debugf("MCP: %q: token cache unreadable, re-authorizing: %v", c.Name(), err)
 		return false
 	}
-	if c.tokenStore != nil {
-		loaded, loadErr := c.tokenStore.LoadToken(c.config.Name)
-		if loadErr != nil {
-			// Treated as "no token": the interactive flow that follows is the
-			// only way back and it recovers. It recovers by asking the user to
-			// authorize again though, and every start from now on, so the
-			// reason belongs where that prompt will be investigated.
-			c.debugf("MCP: %q: token cache unreadable, re-authorizing: %v", c.Name(), loadErr)
-		}
-		if loadErr == nil && loaded != nil && (loaded.Valid() || loaded.RefreshToken != "") {
-			c.config.Auth.obtainedToken = loaded
-			return false
-		}
+	if loaded == nil {
+		return false
 	}
+
+	if loaded.Issuer != issuer {
+		// Deleted, not merely ignored: a token file that can never be used again
+		// would otherwise be re-read and re-rejected on every start, and the
+		// user would never learn why they keep being asked to authorize.
+		if delErr := c.tokenStore.DeleteToken(c.config.Name); delErr != nil {
+			c.debugf("MCP: %q: could not discard the token from issuer %q: %v", c.Name(), loaded.Issuer, delErr)
+		}
+		return false
+	}
+
+	if !loaded.Valid() && loaded.RefreshToken == "" {
+		return false
+	}
+
+	c.config.Auth.obtainedToken = loaded
 	return true
+}
+
+// needsPersistedAuth reports whether this server authorizes through OAuth and
+// no usable credential has been obtained yet — the state Connect refuses to
+// proceed from, and the one the initializer answers by running the flow.
+func (c *Client) needsPersistedAuth() bool {
+	if !c.usesAuthorizationCode() || c.config.Auth.obtainedToken != nil {
+		return false
+	}
+	if c.tokenStore == nil {
+		return true
+	}
+	loaded, err := c.tokenStore.LoadToken(c.config.Name)
+	if err != nil {
+		c.debugf("MCP: %q: token cache unreadable, re-authorizing: %v", c.Name(), err)
+		return true
+	}
+	return loaded == nil || (!loaded.Valid() && loaded.RefreshToken == "")
 }
 
 // setupAuth creates an auth provider for the transport, if configured.

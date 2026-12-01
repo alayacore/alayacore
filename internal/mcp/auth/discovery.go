@@ -36,8 +36,9 @@ type ASMetadata struct {
 func DiscoverASMetadata(ctx context.Context, issuerURL string) (*ASMetadata, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
 
-	var misses []string
-	for _, u := range wellKnownURLs(issuerURL) {
+	urls := wellKnownURLs(issuerURL)
+	misses := make([]string, 0, len(urls))
+	for _, u := range urls {
 		meta, err := fetchMetadata(ctx, client, u, issuerURL)
 		if err == nil {
 			return meta, nil

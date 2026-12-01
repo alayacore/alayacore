@@ -54,6 +54,50 @@ func TestFileTokenStore_SaveAndLoad(t *testing.T) {
 	}
 }
 
+// TestFileTokenStore_IssuerRoundTrip: the authorization server that issued a
+// token is persisted with it, so the next start can tell whether these
+// credentials still belong to the server it is about to talk to.
+func TestFileTokenStore_IssuerRoundTrip(t *testing.T) {
+	store := NewFileTokenStore(t.TempDir())
+
+	token := &Token{
+		AccessToken: "access",
+		TokenType:   "Bearer",
+		ExpiresAt:   time.Now().Add(time.Hour),
+		Issuer:      "https://auth.example.com/tenant1",
+	}
+	if err := store.SaveToken("srv", token); err != nil {
+		t.Fatalf("SaveToken() error = %v", err)
+	}
+
+	loaded, err := store.LoadToken("srv")
+	if err != nil || loaded == nil {
+		t.Fatalf("LoadToken() = %v, %v", loaded, err)
+	}
+	if loaded.Issuer != token.Issuer {
+		t.Errorf("Issuer = %q, want %q", loaded.Issuer, token.Issuer)
+	}
+}
+
+// TestFileTokenStore_LegacyFileHasNoIssuer: a file written before the issuer
+// was recorded still loads, with the field empty. What an unverifiable token is
+// worth is the caller's decision, not the store's.
+func TestFileTokenStore_LegacyFileHasNoIssuer(t *testing.T) {
+	store := NewFileTokenStore(t.TempDir())
+	if err := os.WriteFile(store.tokenFilePath("srv"),
+		[]byte("access_token: legacy\ntoken_type: Bearer\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := store.LoadToken("srv")
+	if err != nil || loaded == nil {
+		t.Fatalf("LoadToken() = %v, %v", loaded, err)
+	}
+	if loaded.Issuer != "" {
+		t.Errorf("Issuer = %q, want empty for a file written without one", loaded.Issuer)
+	}
+}
+
 func TestFileTokenStore_LoadNonExistent(t *testing.T) {
 	dir := t.TempDir()
 	store := NewFileTokenStore(dir)

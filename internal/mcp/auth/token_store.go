@@ -79,6 +79,7 @@ type tokenFilePayload struct {
 	TokenEndpoint    string   `config:"token_endpoint,omitempty"`
 	ClientID         string   `config:"client_id,omitempty"`
 	ClientAuthMethod string   `config:"client_auth_method,omitempty"`
+	Issuer           string   `config:"issuer,omitempty"`
 }
 
 // LoadToken loads a persisted token for the given server ID.
@@ -118,6 +119,7 @@ func payloadToToken(payload *tokenFilePayload) *Token {
 		TokenEndpoint:    payload.TokenEndpoint,
 		ClientID:         payload.ClientID,
 		ClientAuthMethod: payload.ClientAuthMethod,
+		Issuer:           payload.Issuer,
 	}
 	if payload.ExpiresAt > 0 {
 		token.ExpiresAt = unixTime(payload.ExpiresAt)
@@ -146,6 +148,7 @@ func (s *FileTokenStore) SaveToken(serverID string, token *Token) error {
 		TokenEndpoint:    token.TokenEndpoint,
 		ClientID:         token.ClientID,
 		ClientAuthMethod: token.ClientAuthMethod,
+		Issuer:           token.Issuer,
 	}
 	if !token.ExpiresAt.IsZero() {
 		payload.ExpiresAt = token.ExpiresAt.Unix()

@@ -159,7 +159,8 @@ func (p *PersistentTokenProvider) tryLoadFromDisk() *Token {
 	loaded, err := p.store.LoadToken(p.serverID)
 	if err != nil || loaded == nil {
 		// Not the re-authorization path: this provider only exists once a
-		// token has been obtained (needsPersistedAuth stores it before
+		// token has been obtained (Client.loadPersistedToken loads it, after
+		// checking it belongs to the authorization server in use, before
 		// setupAuth builds the provider), so the fallback is the in-memory
 		// token. Said here because the silence looks like the one in
 		// needsPersistedAuth, which does decide whether the user authorizes

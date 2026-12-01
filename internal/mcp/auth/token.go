@@ -35,6 +35,14 @@ type Token struct {
 	// or "client_secret_post". When empty (legacy tokens), defaults to
 	// "client_secret_basic".
 	ClientAuthMethod string `json:"client_auth_method,omitempty"`
+
+	// Issuer is the authorization server that issued this token, as its
+	// metadata document named it. Credentials are bound to the server that
+	// issued them: a token whose Issuer is not the authorization server the
+	// MCP server currently points at must not be used. Empty for tokens
+	// written before this field existed, which therefore cannot be shown to
+	// belong anywhere and are re-authorized.
+	Issuer string `json:"issuer,omitempty"`
 }
 
 // Valid returns true if the token is still valid (not expired).
