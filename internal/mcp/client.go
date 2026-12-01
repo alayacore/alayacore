@@ -869,31 +869,13 @@ func (c *Client) sendNotification(ctx context.Context, method string, params any
 		return fmt.Errorf("no transport")
 	}
 
-	// Marshal params and inject _meta, same as sendRequest.
-	var paramsData json.RawMessage
-	if params != nil {
-		data, err := json.Marshal(params)
-		if err != nil {
-			return fmt.Errorf("marshal notification params: %w", err)
-		}
-		paramsData = data
-	}
-	if c.adapter != nil {
-		meta := c.adapter.BuildRequestMeta(c)
-		if meta != nil {
-			var err error
-			paramsData, err = injectMeta(paramsData, meta)
-			if err != nil {
-				return fmt.Errorf("inject _meta into notification: %w", err)
-			}
-		}
-	}
-
-	req := jsonrpcRequest{
-		JSONRPC: jsonrpcVersion,
-		ID:      requestID(""), // notification: no ID (omitempty omits empty string)
-		Method:  method,
-		Params:  paramsData,
+	// The same assembly as a request, with no id: buildRequest omits an empty
+	// one, which is what makes the message a notification. One place decides
+	// what a message carries, so a revision that changes _meta cannot change it
+	// for requests and miss notifications.
+	req, err := c.buildRequest(requestID(""), method, params)
+	if err != nil {
+		return err
 	}
 
 	return tp.Send(ctx, req)
