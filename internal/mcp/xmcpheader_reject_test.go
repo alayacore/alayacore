@@ -67,12 +67,6 @@ func TestClientListTools_RejectsInvalidXMcpHeader(t *testing.T) {
 	if tools[0].Name != "good_tool" {
 		t.Errorf("tool = %q, want %q", tools[0].Name, "good_tool")
 	}
-	if _, ok := client.toolsCache["bad_tool"]; ok {
-		t.Error("bad_tool must not be in the tools cache")
-	}
-	if _, ok := client.toolsCache["good_tool"]; !ok {
-		t.Error("good_tool must be in the tools cache")
-	}
 }
 
 // TestClientListTools_LegacyKeepsInvalidHeaderTools verifies that legacy

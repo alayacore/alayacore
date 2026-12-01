@@ -443,6 +443,15 @@ func (t *HTTPTransport) Listen(ctx context.Context, req jsonrpcRequest, onEnd fu
 		}
 		t.readSSELoop(loopCtx, sr, srh, t.notifHandler())
 
+		// Drop the reference before reporting: Close() closes whatever is in the
+		// slot, and a stream that has already ended is not something to close
+		// again.
+		t.postSSEMu.Lock()
+		if t.listenStream == sr {
+			t.listenStream = nil
+		}
+		t.postSSEMu.Unlock()
+
 		// The stream ended. If this transport is still open, the notifications
 		// stopped on their own and nothing else will say so.
 		if onEnd != nil && !t.closing.Load() {

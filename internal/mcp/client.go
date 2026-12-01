@@ -97,10 +97,6 @@ type Client struct {
 	// the alarm is reported once however it was discovered.
 	subscriptionEnded atomic.Bool
 
-	// toolsCache caches tool definitions (with parsed HeaderMappings) keyed
-	// by tool name. Used by CallTool to inject x-mcp-header HTTP headers.
-	toolsCache map[string]*Tool
-
 	// Request ID counter.
 	reqID atomic.Int32
 
@@ -115,7 +111,6 @@ func NewClient(config ServerConfig) *Client {
 		config:     config,
 		tokenStore: config.TokenStore,
 		closedCh:   make(chan struct{}),
-		toolsCache: make(map[string]*Tool),
 	}
 }
 
@@ -344,11 +339,6 @@ func (c *Client) ListTools(ctx context.Context) ([]Tool, error) {
 	// What this revision, on this transport, requires of a tool definition.
 	if c.adapter != nil {
 		tools = c.adapter.PrepareTools(c, tools)
-	}
-
-	c.toolsCache = make(map[string]*Tool, len(tools))
-	for i := range tools {
-		c.toolsCache[tools[i].Name] = &tools[i]
 	}
 
 	return tools, nil
