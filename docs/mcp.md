@@ -238,6 +238,15 @@ ask for. AlayaCore subscribes to exactly the list types the server declared
 `listChanged` for, and uses the stream only to detect change — it never re-reads
 a list in response.
 
+Two ways of losing the alarm are reported at a lower severity than a stale
+view — as a notification, because the server still works and the frozen view is
+still as true as it was:
+
+- the subscription stream ends on its own (a proxy timeout, a server restart), so
+  no further change can be reported;
+- the server's `notifications/subscriptions/acknowledged` grants fewer types than
+  were asked for, so the omitted ones will never be reported.
+
 ## Debugging
 
 Use `--debug-log` to log all JSON-RPC messages:
@@ -324,6 +333,7 @@ an MCP Host). The protocol version is selected per-server via the
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
 | `resources/list` / `resources/read` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_read_resource` tool |
+| `resources/templates/list` | Pre-fetched at startup with the resources and listed in the system prompt as URI templates to fill in |
 | `prompts/list` / `prompts/get` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_get_prompt` tool |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
@@ -343,6 +353,7 @@ an MCP Host). The protocol version is selected per-server via the
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
 | `resources/list` / `resources/read` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_read_resource` tool |
+| `resources/templates/list` | Pre-fetched at startup with the resources and listed in the system prompt as URI templates to fill in |
 | `prompts/list` / `prompts/get` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_get_prompt` tool |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
@@ -358,6 +369,7 @@ an MCP Host). The protocol version is selected per-server via the
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, structured content, resource, resource_link) |
 | `resources/list` / `resources/read` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_read_resource` tool |
+| `resources/templates/list` | Pre-fetched at startup with the resources and listed in the system prompt as URI templates to fill in |
 | `prompts/list` / `prompts/get` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_get_prompt` tool |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
@@ -373,6 +385,7 @@ an MCP Host). The protocol version is selected per-server via the
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
 | `resources/list` / `resources/read` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_read_resource` tool |
+| `resources/templates/list` | Pre-fetched at startup with the resources and listed in the system prompt as URI templates to fill in |
 | `prompts/list` / `prompts/get` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_get_prompt` tool |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
@@ -389,6 +402,7 @@ an MCP Host). The protocol version is selected per-server via the
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion |
 | `resources/list` / `resources/read` | Same as 2025-11-25 |
+| `resources/templates/list` | Same as 2025-11-25 |
 | `prompts/list` / `prompts/get` | Same as 2025-11-25 |
 | `_meta` per-request | Carries `protocolVersion`, `clientInfo`, `clientCapabilities` |
 | `Mcp-Method`, `Mcp-Name`, `Mcp-Param-{Name}` HTTP headers | Required request metadata for intermediaries |
@@ -414,7 +428,7 @@ an MCP Host). The protocol version is selected per-server via the
 | Client `elicitation` capability | Client → Elicitation | Server requests user info; not needed (agent controls the loop) |
 | Client `tasks` capability | Client → Tasks | Task-augmented execution (polling pattern) |
 | Server `tasks` capability | Server → Tasks | Task-augmented execution (polling pattern) |
-| `subscriptions/listen` beyond change detection | Server → Subscriptions | The stream is opened and its `list_changed` notifications are acted on (see [Stale Detection](#stale-detection)), but `resourceSubscriptions` is not requested, `notifications/resources/updated` is ignored, and the acknowledged filter is not compared with what was asked for — the handler carries only the method name, and nothing could be done about a type the server declined |
+| `subscriptions/listen` beyond change detection | Server → Subscriptions | The stream is opened and its `list_changed` notifications are acted on, and a type the server declined in its acknowledgement is reported (see [Stale Detection](#stale-detection)). `resourceSubscriptions` is not requested and `notifications/resources/updated` is ignored — resource contents are not in the frozen prefix, so there is nothing to invalidate |
 
 ### Schema Coverage
 

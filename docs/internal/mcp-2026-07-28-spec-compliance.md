@@ -53,7 +53,7 @@ implement. They do not violate MUST requirements.
 | Feature | Spec status | Notes |
 |---------|-------------|-------|
 | MRTR input requests (`inputRequests`: elicitation / sampling / roots) | Active | Refused, naming what the server asked for. This client declares none of those capabilities, so a conforming server cannot send them; the state-only form (`requestState`) is implemented |
-| `subscriptions/listen` beyond change detection | Active | The stream is opened after the handshake for the list types the server declared `listChanged` for, and its `list_changed` notifications mark the server stale. Nothing is re-read: MCP content is frozen into the request prefix, so a change is answered with an error and a restart (`docs/architecture.md#mcp-content`). `resourceSubscriptions`, `notifications/resources/updated`, and the acknowledged filter are not used |
+| `subscriptions/listen` beyond change detection | Active | The stream is opened after the lists are read, for the list types the server declared `listChanged` for; its `list_changed` notifications mark the server stale. Nothing is re-read: MCP content is frozen into the request prefix, so a change is answered with an error and a restart (`docs/architecture.md#mcp-content`). The acknowledged filter is compared with what was asked for, and a declined type is reported — otherwise the session would wait for a report that cannot come. `resourceSubscriptions` and `notifications/resources/updated` are not used |
 | Response caching (`ttlMs` / `cacheScope` on list/read results) | Active | Fields parsed but ignored; list results are not cached |
 | `extensions` in `ClientCapabilities` / `ServerCapabilities` | Active | Not declared; optional MCP extensions beyond core protocol unsupported |
 | OpenTelemetry trace context (`traceparent`, `tracestate`, `baggage` in `_meta`) | Documented convention | Not propagated |
@@ -62,8 +62,8 @@ implement. They do not violate MUST requirements.
 | Elicitation | Active (under MRTR) | Not implemented |
 | Progress notifications | Active | `progressToken` never set; incoming progress notifications discarded |
 | Roots / Sampling / Logging | Deprecated (SEP-2577) | Intentionally not implemented |
-| stdio process restart on unexpected termination | SHOULD | Client transitions to `StateFailed` instead; caller creates a new Client |
-| `resources/templates/list` | Active (client MAY) | Not implemented |
+| stdio process restart on unexpected termination | SHOULD | Client transitions to `StateFailed`, reports it, and stays failed; the user restarts the process, which is the same recovery a mid-session change takes |
+| `resources/templates/list` | Active (client MAY) | Implemented — read once with the resources and written into the same prompt fragment. A failure to list them is a debug-log line, not a failed server: the resources that were listed are still real |
 | `completion/complete` | Active (client MAY) | Not implemented |
 | Scope selection strategy (`WWW-Authenticate` scope → `scopes_supported` priority) | SHOULD | Uses configured scopes only |
 

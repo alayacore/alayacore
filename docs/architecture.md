@@ -361,6 +361,12 @@ whose tool definitions no longer match marks that server out of service and
 reports it to the user as an error frame. The only recovery is a restart, which
 re-reads every server. See [mcp.md](mcp.md#stale-detection).
 
+Losing the ability to *notice* a change is reported too, but as a notification:
+the notification stream ending on its own, or a server granting fewer notification
+types than were asked for, leaves the server usable and the frozen view as true
+as it was — only the alarm is gone. In the terse adapter that difference decides
+whether an in-flight answer is withheld.
+
 Consequences worth knowing before changing any of this:
 
 - Writing `SystemPrompt` or `BaseTools` after initialization would re-bill the
