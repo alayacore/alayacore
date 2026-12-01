@@ -325,6 +325,11 @@ AlayaCore implements the MCP **client** side of the protocol (it acts as
 an MCP Host). The protocol version is selected per-server via the
 `proto-version` config field.
 
+Each revision has its own implementation rather than sharing one with version
+checks, because the specification removes features between revisions as well as
+adding them. Why that is not refactorable is recorded in
+[internal/mcp-version-strategy.md](internal/mcp-version-strategy.md).
+
 ### 2024-11-05 ⚠️
 
 | Feature | Notes |

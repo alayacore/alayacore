@@ -166,6 +166,15 @@ four comments is a rule that disagrees with itself after the next change, and th
 reader cannot tell which copy is current. When the pull is to re-explain something
 nearby, link instead: a symbol name, or `docs/...md#anchor`.
 
+One deliberate exception: the MCP protocol adapters keep one file per protocol
+revision, with code duplicated between revisions that happen to agree. That is
+not a violation of this rule but a consequence of the protocol — the same
+behavior means different things in different revisions, and the versions that
+look identical today stop being so at the next revision. Folding them together is
+the change that looks like cleanup and is a regression. The reasoning, and the
+guards that keep the copies honest, are in
+[mcp-version-strategy.md](internal/mcp-version-strategy.md).
+
 Three corollaries:
 
 - **Don't describe what this tree no longer has.** No paths to deleted files, no
