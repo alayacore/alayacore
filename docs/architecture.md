@@ -292,6 +292,7 @@ System Message 1: Default Prompt (identity + rules + search preferences
                   + tool-call ordering contract)
                   + Skills section (only when skills configured)
                   + Current working directory
+                  + MCP section (only when MCP servers connected)
 
 System Message 2: Extra System Prompt (from --system flag, repeatable)
 ```
@@ -339,6 +340,35 @@ placement has two benefits:
 The CWD is **not** persisted in the session file. On session load, it is
 rebuilt from the current runtime environment, ensuring the LLM always sees the
 correct base directory for the current session.
+
+### MCP Content
+
+Everything an MCP server contributes is appended to the end of System Message 1
+when initialization finishes: its `instructions`, and for servers that expose
+them, the resource and prompt lists. The tools themselves arrive at the same
+moment as the tool array.
+
+That write is the **only** one. The tool array and the system prompt are the
+provider's cached prefix, and a change anywhere in it invalidates the cache for
+the entire conversation behind it — not just the section that changed. So MCP
+content is frozen for the life of the session, and the session is built on the
+assumption that the servers do not change under it.
+
+When one does, the assumption is broken and the session says so instead of
+quietly re-reading: a `*_list_changed` notification (on protocol versions that
+allow one), a lost connection, or a `HeaderMismatch` (`-32020`) from a server
+whose tool definitions no longer match marks that server out of service and
+reports it to the user as an error frame. The only recovery is a restart, which
+re-reads every server. See [mcp.md](mcp.md#stale-detection).
+
+Consequences worth knowing before changing any of this:
+
+- Writing `SystemPrompt` or `BaseTools` after initialization would re-bill the
+  conversation. `internal/agent/mcp_prompt_freeze_test.go` pins the gate that
+  prevents it.
+- Refreshing the tool list on a notification — what the MCP spec suggests for
+  clients generally — is incompatible with the freeze. It is not the road
+  blocked by policy; it is the road that costs every user their cache.
 
 ## Design Decisions
 

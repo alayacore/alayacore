@@ -53,11 +53,11 @@ implement. They do not violate MUST requirements.
 | Feature | Spec status | Notes |
 |---------|-------------|-------|
 | MRTR input requests (`inputRequests`: elicitation / sampling / roots) | Active | Refused, naming what the server asked for. This client declares none of those capabilities, so a conforming server cannot send them; the state-only form (`requestState`) is implemented |
-| `subscriptions/listen` (long-lived change-notification streams) | Active | Not implemented. A server MUST NOT send a notification type the client did not subscribe to, so on 2026-07-28 `notifications/tools/list_changed` never arrives: the `MarkStale` path in `Client.handleNotification` is reachable only from the 2025-03-26 … 2025-11-25 HTTP GET stream. Implementing it also means replacing "mark stale, restart" with "re-fetch the list" |
+| `subscriptions/listen` beyond change detection | Active | The stream is opened after the handshake for the list types the server declared `listChanged` for, and its `list_changed` notifications mark the server stale. Nothing is re-read: MCP content is frozen into the request prefix, so a change is answered with an error and a restart (`docs/architecture.md#mcp-content`). `resourceSubscriptions`, `notifications/resources/updated`, and the acknowledged filter are not used |
 | Response caching (`ttlMs` / `cacheScope` on list/read results) | Active | Fields parsed but ignored; list results are not cached |
 | `extensions` in `ClientCapabilities` / `ServerCapabilities` | Active | Not declared; optional MCP extensions beyond core protocol unsupported |
 | OpenTelemetry trace context (`traceparent`, `tracestate`, `baggage` in `_meta`) | Documented convention | Not propagated |
-| Emitting `-32020` / `-32021` / `-32022` | Active (reserved range) | AlayaCore is a client and produces none of them. Receiving is handled: `-32022` names the versions the server accepts plus the `proto-version` edit, `-32021` names the missing capability (`rpc_errors.go`). `-32020` is reported without the re-list-and-retry the spec asks for |
+| Emitting `-32020` / `-32021` / `-32022` | Active (reserved range) | AlayaCore is a client and produces none of them. Receiving is handled: `-32022` names the versions the server accepts plus the `proto-version` edit, `-32021` names the missing capability, and `-32020` takes the server out of service and is reported — deliberately **not** the re-list-and-retry the spec asks for, which would rewrite the frozen prefix (`rpc_errors.go`) |
 | Tasks (`io.modelcontextprotocol/tasks` extension) | Extension | Not implemented (moved out of core by SEP-2663) |
 | Elicitation | Active (under MRTR) | Not implemented |
 | Progress notifications | Active | `progressToken` never set; incoming progress notifications discarded |
@@ -119,9 +119,10 @@ documented for future maintainers:
 4. **No auto-recovery on `HeaderMismatch` (`-32020`).** The transport spec
    says a client that receives `HeaderMismatch` because `Mcp-Param-*`
    headers are missing/mismatched SHOULD re-fetch `tools/list` and retry.
-   AlayaCore surfaces the error as a plain `RPCError` without retrying.
-   The trigger is an edge case (the server changed its tool schema after
-   our last `tools/list`), so this is recorded rather than implemented.
+   AlayaCore does not retry, and cannot: the tool definitions were frozen at
+   startup, and re-reading them would rewrite the request prefix and drop the
+   provider's cache for the conversation. The mismatch is treated as evidence
+   that the server changed, which is reported and answered with a restart.
 
 ## Verification
 

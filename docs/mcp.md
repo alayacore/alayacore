@@ -198,17 +198,45 @@ Agent Loop
    the server receives the notification, any late response from the
    server is discarded.
 
-5. **Server crash**: If an MCP server process exits unexpectedly, a
-   monitor goroutine detects the death via the transport's Done channel,
-   transitions the client to a failed state, and signals via the client's
-   Done channel. Subsequent tool calls to that server return a clear
-   error: `"name": server connection lost`. The agent
-   handles this like any other tool failure.
+5. **Freeze**: Everything a server contributes — its tools, its
+   `instructions`, and the resource and prompt lists — is written into the
+   session's request prefix once, when initialization finishes. Nothing
+   re-reads it afterwards; see [Stale Detection](#stale-detection) for why.
 
-6. **Stale detection**: If a server notifies that its tool list has
-   changed (`notifications/tools/list_changed`), the client is marked
-   stale and subsequent tool calls return a message asking the user
-   to restart AlayaCore.
+6. **Server crash**: If an MCP server process exits unexpectedly, a
+   monitor goroutine detects the death via the transport's Done channel,
+   transitions the client to a failed state, and reports it to the user as
+   an error. Subsequent tool calls to that server return `"name": server
+   connection lost`.
+
+## Stale Detection
+
+The tool array and the system prompt are the provider's cached prefix, and MCP
+content is frozen into them at startup (see
+[architecture.md](architecture.md#mcp-content)). Rewriting any part of that
+prefix mid-session would invalidate the cache for the whole conversation behind
+it, so a server that changes is not re-read — it is taken out of service and
+the user is told to restart.
+
+Three things mean the frozen copy no longer describes the server:
+
+| Detected from | Protocol versions |
+|---|---|
+| `notifications/{tools,resources,prompts}/list_changed` | 2024-11-05 … 2025-11-25 over stdio and the HTTP GET stream; 2026-07-28 over a `subscriptions/listen` stream |
+| The transport ending while the client was serving | all |
+| `-32020` `HeaderMismatch` — the server rejected a request because the mirrored headers no longer match its tool definition | all |
+
+Each of them marks that server stale and sends **one error frame** naming it —
+not a notification, because the server is out of service, not merely changed.
+From then on every call to that server fails with the reason instead of reaching
+it. A restart is the only recovery.
+
+On 2026-07-28 the notification has to be asked for: the revision removed the GET
+stream and requires the client to opt in to each notification type with
+`subscriptions/listen`, and a server **MUST NOT** send a type the client did not
+ask for. AlayaCore subscribes to exactly the list types the server declared
+`listChanged` for, and uses the stream only to detect change — it never re-reads
+a list in response.
 
 ## Debugging
 
@@ -270,10 +298,12 @@ slot taken.
   subsequent tool calls to that server fail with a connection error.
   The agent handles this like any other tool failure.
 
-- **Stale server**: If the server's tool list changes at runtime
-  (`notifications/tools/list_changed`), the server is marked stale
-  and tool calls return: `"name": server tool list changed,
-  restart required`.
+- **Stale server**: If the server announces that a list changed, if its
+  connection is lost, or if it rejects a request with `-32020`
+  `HeaderMismatch`, the server is marked stale and reported to the user as
+  an error frame. Later tool calls return the reason instead of reaching the
+  server, e.g. `"name": server tool list changed, restart required`. See
+  [Stale Detection](#stale-detection).
 
 - **Shutdown**: All server connections are closed in parallel. Each stdio
   transport waits up to 5s for its process to exit (stdin EOF → SIGTERM →
@@ -363,6 +393,7 @@ an MCP Host). The protocol version is selected per-server via the
 | `_meta` per-request | Carries `protocolVersion`, `clientInfo`, `clientCapabilities` |
 | `Mcp-Method`, `Mcp-Name`, `Mcp-Param-{Name}` HTTP headers | Required request metadata for intermediaries |
 | `x-mcp-header` annotation support | Mirror tool parameters to HTTP headers |
+| `subscriptions/listen` | Opened for the list types the server declares `listChanged` for; used to detect change only — a notification marks the server stale, and no list is re-read |
 | Streamable HTTP transport (POST only) | No session, no GET stream, no `Mcp-Session-Id` |
 
 ### ❌ Not Implemented
@@ -383,7 +414,7 @@ an MCP Host). The protocol version is selected per-server via the
 | Client `elicitation` capability | Client → Elicitation | Server requests user info; not needed (agent controls the loop) |
 | Client `tasks` capability | Client → Tasks | Task-augmented execution (polling pattern) |
 | Server `tasks` capability | Server → Tasks | Task-augmented execution (polling pattern) |
-| `subscriptions/listen` | Server → Subscriptions | Long-lived notification channel (2026-07-28+ only) |
+| `subscriptions/listen` beyond change detection | Server → Subscriptions | The stream is opened and its `list_changed` notifications are acted on (see [Stale Detection](#stale-detection)), but `resourceSubscriptions` is not requested, `notifications/resources/updated` is ignored, and the acknowledged filter is not compared with what was asked for — the handler carries only the method name, and nothing could be done about a type the server declined |
 
 ### Schema Coverage
 
