@@ -343,10 +343,15 @@ correct base directory for the current session.
 
 ### MCP Content
 
-Everything an MCP server contributes is appended to the end of System Message 1
-when initialization finishes: its `instructions`, and for servers that expose
-them, the resource and prompt lists. The tools themselves arrive at the same
-moment as the tool array.
+Everything an MCP server contributes to the request prefix is written when
+initialization finishes: its tool definitions, which join the tool array, and its
+`instructions`, appended to the end of System Message 1.
+
+Nothing else goes in. Resource and prompt catalogs — what a server holds — are
+fetched by a tool call when something needs them (`{server}_list_resources`,
+`{server}_list_prompts`), so they cost one result at the moment of use rather than
+every request for the life of the session. A catalog is data, and data is asked
+for.
 
 That write is the **only** one. The tool array and the system prompt are the
 provider's cached prefix, and a change anywhere in it invalidates the cache for

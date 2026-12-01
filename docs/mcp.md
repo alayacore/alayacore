@@ -149,16 +149,27 @@ so the LLM always uses it when making tool calls.
 ## Injected Tools
 
 In addition to the tools exposed by the server's `tools/list`, AlayaCore
-injects the following utility tools for each server that supports the
+injects the following utility tools for each server that declares the
 corresponding capability:
 
 | Tool | Capability | Parameters | Description |
-|------|-----------|------------|-------------|
+|------|------------|------------|-------------|
 | `{server}_read_resource` | Resources | `uri` (required) | Read a resource by URI |
+| `{server}_list_resources` | Resources | none | List the resources and resource templates the server exposes |
 | `{server}_get_prompt` | Prompts | `name` (required), `arguments` (optional) | Get a prompt template with arguments |
+| `{server}_list_prompts` | Prompts | none | List the prompts the server exposes, with their arguments |
 
-These tools allow the LLM to access server resources and prompts directly
-within the conversation.
+The listing tools exist because a catalog is data, and data is asked for. What
+a server exposes used to be written into the system prompt — every resource URI,
+every prompt argument, on every request for the life of the session. That made
+the server, not the user, decide how much context the session spent, and it made
+a changed catalog a frozen view that needed a restart. Now the catalog costs
+one tool result when something asks for it, and it lands in the conversation
+where a change is picked up by the next call.
+
+The one thing that stays in the prompt is the server's own `instructions`
+(bounded at 4KB): guidance that applies across its tools, which no tool
+description has room for and no call can carry.
 
 ## How It Works
 
@@ -179,7 +190,9 @@ Agent Loop
 1. **Startup**: AlayaCore reads `mcp.conf`, creates the appropriate
    transport for each server (stdio or Streamable HTTP), performs the
    MCP handshake (`initialize` for 2025-11-25 or `server/discover` for
-   2026-07-28), and calls `tools/list` to discover available tools.
+   2026-07-28), and calls `tools/list` to discover available tools. That is all
+   it reads: resource and prompt catalogs are asked for when something wants
+   them, not fetched to sit unused.
 
 2. **Tool registration**: Each discovered tool is wrapped as an
    `llm.Tool` with the prefixed name and wired to route calls back
@@ -200,10 +213,12 @@ Agent Loop
    not the server learns of it, any late response from the server is
    discarded.
 
-5. **Freeze**: Everything a server contributes — its tools, its
-   `instructions`, and the resource and prompt lists — is written into the
-   session's request prefix once, when initialization finishes. Nothing
-   re-reads it afterwards; see [Stale Detection](#stale-detection) for why.
+5. **Freeze**: What a server contributes to the request prefix — its tool
+   definitions, and its `instructions` — is written once, when initialization
+   finishes. Nothing re-reads it afterwards; see
+   [Stale Detection](#stale-detection) for why. Everything else a server holds
+   (resources, templates, prompts) is data, fetched by a tool call when
+   something needs it.
 
 6. **Server crash**: If an MCP server process exits unexpectedly, a
    monitor goroutine detects the death via the transport's Done channel,
@@ -220,11 +235,16 @@ prefix mid-session would invalidate the cache for the whole conversation behind
 it, so a server that changes is not re-read — it is taken out of service and
 the user is told to restart.
 
+Only the tool definitions can make that happen. Resource and prompt catalogs
+are fetched by a tool call, so a change to one is picked up by the next call and
+needs no restart; `notifications/resources/list_changed` and
+`notifications/prompts/list_changed` are therefore ignored on purpose.
+
 Three things mean the frozen copy no longer describes the server:
 
 | Detected from | Protocol versions |
 |---|---|
-| `notifications/{tools,resources,prompts}/list_changed` | 2024-11-05 … 2025-11-25 over stdio and the HTTP GET stream; 2026-07-28 over a `subscriptions/listen` stream |
+| `notifications/tools/list_changed` | 2024-11-05 … 2025-11-25 over stdio and the HTTP GET stream; 2026-07-28 over a `subscriptions/listen` stream |
 | The transport ending while the client was serving | all |
 | `-32020` `HeaderMismatch` — the server rejected a request because the mirrored headers no longer match its tool definition | all |
 
@@ -236,9 +256,9 @@ it. A restart is the only recovery.
 On 2026-07-28 the notification has to be asked for: the revision removed the GET
 stream and requires the client to opt in to each notification type with
 `subscriptions/listen`, and a server **MUST NOT** send a type the client did not
-ask for. AlayaCore subscribes to exactly the list types the server declared
-`listChanged` for, and uses the stream only to detect change — it never re-reads
-a list in response.
+ask for. AlayaCore subscribes to `toolsListChanged` alone — the only list whose
+change invalidates the frozen view — and uses the stream only to detect that
+change; it never re-reads the tool list in response.
 
 Two ways of losing the alarm are reported at a lower severity than a stale
 view — as a notification, because the server still works and the frozen view is
@@ -339,9 +359,9 @@ adding them. Why that is not refactorable is recorded in
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
-| `resources/list` / `resources/read` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_read_resource` tool |
-| `resources/templates/list` | Pre-fetched at startup with the resources and listed in the system prompt as URI templates to fill in |
-| `prompts/list` / `prompts/get` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_get_prompt` tool |
+| `resources/list` / `resources/read` | Read on demand through `{server}_read_resource` and `{server}_list_resources`; the catalog is never in the prompt |
+| `resources/templates/list` | Returned by `{server}_list_resources` with the plain resources |
+| `prompts/list` / `prompts/get` | Read on demand through `{server}_get_prompt` and `{server}_list_prompts` |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
 | `notifications/tools/list_changed` | Marks server stale, requires restart |
@@ -359,9 +379,9 @@ adding them. Why that is not refactorable is recorded in
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
-| `resources/list` / `resources/read` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_read_resource` tool |
-| `resources/templates/list` | Pre-fetched at startup with the resources and listed in the system prompt as URI templates to fill in |
-| `prompts/list` / `prompts/get` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_get_prompt` tool |
+| `resources/list` / `resources/read` | Read on demand through `{server}_read_resource` and `{server}_list_resources`; the catalog is never in the prompt |
+| `resources/templates/list` | Returned by `{server}_list_resources` with the plain resources |
+| `prompts/list` / `prompts/get` | Read on demand through `{server}_get_prompt` and `{server}_list_prompts` |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
 | `notifications/tools/list_changed` | Marks server stale, requires restart |
@@ -375,9 +395,9 @@ adding them. Why that is not refactorable is recorded in
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, structured content, resource, resource_link) |
-| `resources/list` / `resources/read` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_read_resource` tool |
-| `resources/templates/list` | Pre-fetched at startup with the resources and listed in the system prompt as URI templates to fill in |
-| `prompts/list` / `prompts/get` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_get_prompt` tool |
+| `resources/list` / `resources/read` | Read on demand through `{server}_read_resource` and `{server}_list_resources`; the catalog is never in the prompt |
+| `resources/templates/list` | Returned by `{server}_list_resources` with the plain resources |
+| `prompts/list` / `prompts/get` | Read on demand through `{server}_get_prompt` and `{server}_list_prompts` |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
 | `notifications/tools/list_changed` | Marks server stale, requires restart |
@@ -391,9 +411,9 @@ adding them. Why that is not refactorable is recorded in
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
-| `resources/list` / `resources/read` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_read_resource` tool |
-| `resources/templates/list` | Pre-fetched at startup with the resources and listed in the system prompt as URI templates to fill in |
-| `prompts/list` / `prompts/get` | Pre-fetched at startup and injected into system prompt; exposed as `{server}_get_prompt` tool |
+| `resources/list` / `resources/read` | Read on demand through `{server}_read_resource` and `{server}_list_resources`; the catalog is never in the prompt |
+| `resources/templates/list` | Returned by `{server}_list_resources` with the plain resources |
+| `prompts/list` / `prompts/get` | Read on demand through `{server}_get_prompt` and `{server}_list_prompts` |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
 | `notifications/tools/list_changed` | Marks server stale, requires restart |
