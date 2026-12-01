@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/tools"
 )
 
 // ToolsToAgentTools converts a map of server→tools into a flat list
@@ -159,6 +160,17 @@ func sanitizeName(name string) string {
 // executeMCPTool routes execution to the MCP server and converts results.
 // Error wrapping is done by client.CallTool (which adds server + tool name),
 // so this function passes through errors as-is.
+// maxToolResultText is how much text one MCP tool call may put in the
+// conversation. It is the same context budget read_file applies to a file
+// (internal/tools' maxToolTextBytes, unexported): 64KB, roughly 16K tokens.
+//
+// The cap has to exist here rather than only in the built-in tools because the
+// text is chosen by the remote server and is resent on every later turn of the
+// conversation — a documentation server that answers a query with its whole
+// corpus is otherwise deciding how much context this session spends.
+const maxToolResultText = 64 * 1024
+
+// executeMCPTool calls a tool and bounds what it may contribute.
 func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName string, input json.RawMessage) ([]llm.ContentPart, error) {
 	result, err := manager.CallTool(ctx, serverName, toolName, input)
 	if err != nil {
@@ -166,11 +178,43 @@ func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName 
 	}
 
 	parts := make([]llm.ContentPart, 0, len(result.Content))
+	textBytes := 0
+	truncated := false
+
 	for _, content := range result.Content {
-		part := convertToolContent(content, serverName)
-		if part != nil {
-			parts = append(parts, part)
+		if truncated {
+			break
 		}
+
+		// Media is bounded on its own: it cannot be truncated meaningfully, so a
+		// payload over the ceiling is described instead of attached.
+		if content.Data != "" && len(content.Data) > tools.MaxMediaBytes {
+			parts = append(parts, &llm.TextPart{Text: fmt.Sprintf(
+				"[%s content from %s omitted: %d bytes exceeds the %dMB media limit]",
+				content.Type, serverName, len(content.Data), tools.MaxMediaBytes>>20)})
+			continue
+		}
+
+		part := convertToolContent(content, serverName)
+		if part == nil {
+			continue
+		}
+
+		if text, ok := part.(*llm.TextPart); ok {
+			remaining := maxToolResultText - textBytes
+			if len(text.Text) > remaining {
+				// Cut on a rune boundary, then say what happened and where the
+				// rest went.
+				kept := strings.ToValidUTF8(text.Text[:remaining], "")
+				parts = append(parts, &llm.TextPart{Text: kept + fmt.Sprintf(
+					"\n[MCP tool output truncated: %dKB of %dKB shown]", maxToolResultText>>10, (textBytes+len(text.Text))>>10)})
+				truncated = true
+				continue
+			}
+			textBytes += len(text.Text)
+		}
+
+		parts = append(parts, part)
 	}
 
 	return parts, nil
