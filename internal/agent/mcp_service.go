@@ -199,9 +199,14 @@ func (s *Session) handleMCPNotice(n mcp.Notice) {
 	s.writeNotifyf("MCP: %s: %s", n.Server, n.Text)
 }
 
-// mcpToolCostShare is the share of the model's context window a server's tool
-// definitions have to take before the user is told. A few percent is ordinary;
-// past this, the server is competing with the conversation for room.
+// mcpToolCostShare is the share of the model's context window that MCP tool
+// definitions have to take before the user is told. A few percent is ordinary; past
+// this they are competing with the conversation for room.
+//
+// The sum is what is judged, not one server: four servers at 9% each leave no more
+// room than one at 36%, and a rule that only looks at the largest would stay silent
+// exactly when several middling ones add up. The largest is named because it is the
+// lever — servers are dropped one at a time.
 const mcpToolCostShare = 10
 
 // mcpBytesPerToken is an estimate of how many bytes of tool definitions become one
@@ -247,22 +252,21 @@ func (s *Session) reportMCPToolCost(costs []mcp.ServerCost) {
 			worst = c
 		}
 	}
-	if worst.Bytes == 0 {
+	if total == 0 {
 		return
 	}
 
-	worstTokens := estimateTokens(worst.Bytes)
-	if worstTokens*100/limit < mcpToolCostShare {
+	totalTokens := estimateTokens(total)
+	if totalTokens*100/limit < mcpToolCostShare {
 		return
 	}
 
-	s.writeNotifyf("MCP: server %q alone is %d tools, roughly %d%% of this model's %s "+
-		"context, and is resent on every request. All MCP tools together are roughly %d%%. "+
-		"Token counts are estimated from the size of the definitions; each model "+
+	s.writeNotifyf("MCP tools take roughly %d%% of this model's context (%s), and are "+
+		"resent on every request. The largest contributor is %q with %d tools, roughly "+
+		"%d%%. Token counts are estimated from the size of the definitions; each model "+
 		"tokenizes them differently. Drop servers you do not need in mcp.conf.",
-		worst.Name, worst.Tools,
-		worstTokens*100/limit, humanTokens(limit),
-		estimateTokens(total)*100/limit)
+		totalTokens*100/limit, humanTokens(limit),
+		worst.Name, worst.Tools, estimateTokens(worst.Bytes)*100/limit)
 }
 
 // estimateTokens converts a byte count of tool definitions to a token estimate.

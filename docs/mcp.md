@@ -279,9 +279,14 @@ session measures what each server's definitions serialize to and says so at
 startup when one of them takes a tenth of the model's window:
 
 ```
-MCP: server "vercel" alone is 289 tools, roughly 93% of this model's 200K
-context, and is resent on every request. ...
+MCP tools take roughly 113% of this model's context (200K tokens), and are
+resent on every request. The largest contributor is "vercel" with 289 tools,
+roughly 92%. ...
 ```
+
+The share is of the total, because several middling servers leave no more room
+than one large one — the largest is named because that is the server a user drops
+first.
 
 The share is estimated from the size of the definitions; only the provider knows
 how it tokenizes them, so treat it as an order of magnitude. There is no filter to

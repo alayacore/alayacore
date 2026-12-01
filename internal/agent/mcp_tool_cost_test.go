@@ -15,6 +15,7 @@ package agent
 // figure.
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -35,8 +36,29 @@ func costSession(limit int64) (*Session, *MockOutput) {
 	return s, out
 }
 
-func noticeText(out *MockOutput) string {
-	return strings.Join(out.Messages, "")
+// noticeMessage returns the text of the notification frames the session wrote,
+// without the frame envelope — these tests are about what the user reads, and the
+// envelope escapes the quotes around a server name.
+func noticeMessage(t *testing.T, out *MockOutput) string {
+	t.Helper()
+
+	var text strings.Builder
+	for _, line := range strings.Split(strings.Join(out.Messages, ""), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "SM") {
+			continue
+		}
+		var frame struct {
+			Data struct {
+				Text string `json:"text"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "SM")), &frame); err != nil {
+			t.Fatalf("decode frame %q: %v", line, err)
+		}
+		text.WriteString(frame.Data.Text)
+	}
+	return text.String()
 }
 
 // TestMCPToolCostNamesAServerThatEatsTheWindow: the report has to say which
@@ -49,7 +71,7 @@ func TestMCPToolCostNamesAServerThatEatsTheWindow(t *testing.T) {
 		{Name: "exa", Tools: 2, Bytes: 2_400},
 	})
 
-	text := noticeText(out)
+	text := noticeMessage(t, out)
 	for _, want := range []string{"vercel", "289 tools", "95%", "mcp.conf"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("notice = %q, want it to mention %q", text, want)
@@ -57,6 +79,33 @@ func TestMCPToolCostNamesAServerThatEatsTheWindow(t *testing.T) {
 	}
 	if strings.Contains(text, `"exa"`) {
 		t.Errorf("notice = %q, want only the server that is the problem named first", text)
+	}
+}
+
+// TestMCPToolCostSumsTheServers: four servers at nine percent each leave no more
+// window than one at thirty-six, and a rule that only looked at the largest would
+// stay silent in exactly that case. The largest is still named, because it is the
+// server a user would drop first.
+func TestMCPToolCostSumsTheServers(t *testing.T) {
+	s, out := costSession(200_000)
+
+	// 200,000 window → 9% is 18,000 tokens ≈ 61,200 bytes each.
+	names := []string{"a", "b", "c", "d"}
+	costs := make([]mcp.ServerCost, 0, len(names))
+	for _, name := range names {
+		costs = append(costs, mcp.ServerCost{Name: name, Tools: 20, Bytes: 61_200})
+	}
+
+	s.reportMCPToolCost(costs)
+
+	text := noticeMessage(t, out)
+	if text == "" {
+		t.Fatal("four servers at nine percent each produced no report")
+	}
+	for _, want := range []string{"36%", `"a"`, "roughly 9%"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("notice = %q, want it to mention %q", text, want)
+		}
 	}
 }
 
@@ -70,7 +119,7 @@ func TestMCPToolCostIsQuietWhenItIsSmall(t *testing.T) {
 		{Name: "embedded", Tools: 22, Bytes: 10_800},
 	})
 
-	if got := noticeText(out); got != "" {
+	if got := noticeMessage(t, out); got != "" {
 		t.Errorf("notice = %q, want none for a small tool set", got)
 	}
 }
@@ -82,7 +131,7 @@ func TestMCPToolCostNeedsAWindow(t *testing.T) {
 
 	s.reportMCPToolCost([]mcp.ServerCost{{Name: "vercel", Tools: 289, Bytes: 648_000}})
 
-	if got := noticeText(out); got != "" {
+	if got := noticeMessage(t, out); got != "" {
 		t.Errorf("notice = %q, want none without a known window", got)
 	}
 }
@@ -94,7 +143,7 @@ func TestMCPToolCostWithNothingToReport(t *testing.T) {
 	s.reportMCPToolCost(nil)
 	s.reportMCPToolCost([]mcp.ServerCost{{Name: "empty", Tools: 0, Bytes: 0}})
 
-	if got := noticeText(out); got != "" {
+	if got := noticeMessage(t, out); got != "" {
 		t.Errorf("notice = %q, want none", got)
 	}
 }
@@ -119,7 +168,7 @@ func TestMCPToolCostSaysItIsAnEstimate(t *testing.T) {
 
 	s.reportMCPToolCost([]mcp.ServerCost{{Name: "vercel", Tools: 289, Bytes: 648_000}})
 
-	text := noticeText(out)
+	text := noticeMessage(t, out)
 	if !strings.Contains(text, "estimated") || !strings.Contains(text, "roughly") {
 		t.Errorf("notice = %q, want it to say the counts are estimated", text)
 	}
