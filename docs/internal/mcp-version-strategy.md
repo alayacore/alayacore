@@ -14,7 +14,8 @@ to rediscover it.
 
 ## The rule
 
-- One file per revision: `adapter_v<version>.go`.
+- One file per revision, named for its date: `adapter_v20251125.go`,
+  `adapter_v20260728.go`.
 - Shared code names no revision. `newAdapter` is the single place a version
   string appears, because something has to pick the object.
 - Anything a revision can answer differently is a method on `Adapter`, implemented
@@ -100,7 +101,8 @@ revision's own document, add a conformance row, add a wire test.
 
 ## The cost we accept
 
-- About 300 lines per revision, and roughly 1,500 across the five.
+- About 300 lines per revision — 1,600 across the five, the newest and largest
+  being the one that has diverged most.
 - Interface changes touch five files, and the boilerplate methods are mostly
   `return nil`.
 - The compiler catches a missing method. Nothing catches a wrong answer — that is

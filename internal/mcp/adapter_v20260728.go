@@ -60,10 +60,10 @@ import (
 //	   capabilities, so a conforming server cannot ask. The state-only form
 //	   (replay the request carrying the requestState handed back) is
 //	   implemented in Client.CallTool.
-//	✅ subscriptions/listen — opened after the handshake for the list types
-//	   the server declared listChanged for (subscriptions.go). Subscribed to
-//	   for change detection only: a notification marks the server stale and is
-//	   reported as an error, because the lists were frozen at startup
+//	✅ subscriptions/listen — opened once the lists are read, for the types the
+//	   server declared listChanged for. Subscribed to for change detection
+//	   only: a notification marks the server stale and is reported as an error,
+//	   because the lists were frozen at startup
 //	✅ notifications/subscriptions/acknowledged — the granted subset is compared
 //	   with what was asked for, and a type the server declined is reported: the
 //	   session would otherwise wait for a change notification that cannot come
