@@ -165,6 +165,13 @@ func (s *Session) handleMCPEvent(evt *mcp.InitEvent) {
 	}
 
 	if action.ApplyResult {
+		// The only write to either. Tools and system prompt are the provider's
+		// cached prefix, and MCP content is frozen into them here for the life
+		// of the session: rewriting that prefix would invalidate the cache for
+		// the whole conversation behind it. That is why this block is guarded by
+		// mcpService.ready (one InitDone, applied once) and why a server that
+		// changes afterwards is reported as an error answered with a restart —
+		// see handleMCPNotice.
 		if action.Tools != nil {
 			s.BaseTools = append(s.BaseTools, action.Tools...)
 		}
