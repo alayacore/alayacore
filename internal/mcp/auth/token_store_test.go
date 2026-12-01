@@ -79,25 +79,6 @@ func TestFileTokenStore_IssuerRoundTrip(t *testing.T) {
 	}
 }
 
-// TestFileTokenStore_LegacyFileHasNoIssuer: a file written before the issuer
-// was recorded still loads, with the field empty. What an unverifiable token is
-// worth is the caller's decision, not the store's.
-func TestFileTokenStore_LegacyFileHasNoIssuer(t *testing.T) {
-	store := NewFileTokenStore(t.TempDir())
-	if err := os.WriteFile(store.tokenFilePath("srv"),
-		[]byte("access_token: legacy\ntoken_type: Bearer\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-
-	loaded, err := store.LoadToken("srv")
-	if err != nil || loaded == nil {
-		t.Fatalf("LoadToken() = %v, %v", loaded, err)
-	}
-	if loaded.Issuer != "" {
-		t.Errorf("Issuer = %q, want empty for a file written without one", loaded.Issuer)
-	}
-}
-
 func TestFileTokenStore_LoadNonExistent(t *testing.T) {
 	dir := t.TempDir()
 	store := NewFileTokenStore(dir)

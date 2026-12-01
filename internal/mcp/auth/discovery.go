@@ -77,8 +77,8 @@ func wellKnownURLs(issuerURL string) []string {
 
 // splitIssuer splits an issuer with a path component into the origin and the
 // path, dropping a trailing slash so the well-known segment does not end up
-// doubled. ok is false for an issuer without a path, or one that cannot be
-// parsed — those keep the plain append that has always been used for them.
+// doubled. ok is false for an issuer without a path — which RFC 8414 gives the
+// two plain append forms to, not three — or for one that cannot be parsed.
 func splitIssuer(issuerURL string) (base, path string, ok bool) {
 	u, err := url.Parse(issuerURL)
 	if err != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {

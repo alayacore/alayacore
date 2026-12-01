@@ -64,10 +64,10 @@ type StdioTransport struct {
 	notificationHandler atomic.Pointer[NotificationHandler]
 
 	// noServerRequests says the revision in use has no server-to-client
-	// requests, so one that arrives anyway must not be answered. False is the
-	// zero value — and the behavior of every revision before 2026-07-28 — so a
-	// transport that is never told which version it speaks keeps answering.
-	// Written once by the client after the transport is built, read by readLoop.
+	// requests, so one that arrives anyway must not be answered. Stated
+	// negatively so that the zero value answers: four of the five supported
+	// revisions have them, and silence has to be asked for. Written once by the
+	// client after the transport is built, read by readLoop.
 	noServerRequests atomic.Bool
 }
 

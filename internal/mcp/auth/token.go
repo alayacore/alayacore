@@ -38,10 +38,8 @@ type Token struct {
 
 	// Issuer is the authorization server that issued this token, as its
 	// metadata document named it. Credentials are bound to the server that
-	// issued them: a token whose Issuer is not the authorization server the
-	// MCP server currently points at must not be used. Empty for tokens
-	// written before this field existed, which therefore cannot be shown to
-	// belong anywhere and are re-authorized.
+	// issued them, so a token naming a different — or no — issuer is not this
+	// server's to use, and the only way out is to authorize again.
 	Issuer string `json:"issuer,omitempty"`
 }
 

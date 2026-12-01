@@ -96,10 +96,10 @@ func TestLoadPersistedToken_IssuerDiffers(t *testing.T) {
 	}
 }
 
-// TestLoadPersistedToken_LegacyFileWithoutIssuer: a token written before the
-// issuer was recorded cannot be shown to belong to this authorization server,
-// so it is not used either.
-func TestLoadPersistedToken_LegacyFileWithoutIssuer(t *testing.T) {
+// TestLoadPersistedToken_NoIssuer: a token that names no authorization server
+// cannot be shown to belong to this one, so it is not used either. This is the
+// same rule as a different issuer, not an exception for it.
+func TestLoadPersistedToken_NoIssuer(t *testing.T) {
 	c, store := authCodeClient(t, &auth.Token{
 		AccessToken: "access",
 		TokenType:   "Bearer",
@@ -110,10 +110,10 @@ func TestLoadPersistedToken_LegacyFileWithoutIssuer(t *testing.T) {
 		t.Fatal("loadPersistedToken = true, want an unverifiable token refused")
 	}
 	if c.config.Auth.obtainedToken != nil {
-		t.Error("obtainedToken set from a token with no recorded issuer")
+		t.Error("obtainedToken set from a token that names no issuer")
 	}
 	if tokenFileExists(t, store) {
-		t.Error("legacy token file survived the refusal")
+		t.Error("token file with no issuer survived the refusal")
 	}
 }
 

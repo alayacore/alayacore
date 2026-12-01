@@ -509,9 +509,8 @@ func (c *Client) usesAuthorizationCode() bool {
 //
 // The issuer is part of the check, not a refinement of it: credentials belong
 // to the authorization server that issued them, so a token — and the client id
-// stored beside it — must not be presented to a different one. A token written
-// before the issuer was recorded cannot be shown to belong here, so it is
-// discarded and the user authorizes once more.
+// stored beside it — must not be presented to a different one, nor to one it
+// cannot be shown to belong to.
 //
 // Returns true only when a usable token was loaded into the config.
 func (c *Client) loadPersistedToken(issuer string) bool {

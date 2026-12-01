@@ -92,9 +92,7 @@ behavior is gated as follows so legacy servers are never affected:
 - credential issuer binding, AS-metadata issuer validation, and HTTP error
   status handling are **not** version-gated: they are OAuth and transport
   correctness, so a `2025-11-25` server gets the same treatment as a
-  `2026-07-28` one. The visible effect on legacy servers is one
-  re-authorization, once, for servers whose cached token predates the issuer
-  field.
+  `2026-07-28` one
 
 ## Known observations (accepted, no code change)
 
