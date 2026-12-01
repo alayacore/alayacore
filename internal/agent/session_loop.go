@@ -188,6 +188,7 @@ func (s *Session) handleMCPEvent(evt *mcp.InitEvent) {
 		}
 		s.writeNotifyf("MCP servers initialized: %d servers, %d tools loaded",
 			serverCount, len(action.Tools))
+		s.reportMCPToolCost(action.ServerCosts)
 	}
 
 	if action.Aborted {

@@ -8,6 +8,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"sync/atomic"
 
 	"github.com/alayacore/alayacore/internal/llm"
@@ -106,6 +107,7 @@ type mcpEventResult struct {
 	Tools       []llm.Tool
 	SysFragment string
 	Manager     *mcp.Manager
+	ServerCosts []mcp.ServerCost
 
 	Aborted bool
 }
@@ -162,6 +164,7 @@ func (m *mcpService) HandleEvent(evt *mcp.InitEvent) *mcpEventResult {
 			Tools:       evt.Tools,
 			SysFragment: evt.SysFragment,
 			Manager:     evt.Manager,
+			ServerCosts: evt.ServerCosts,
 		}
 
 	case mcp.InitCanceled:
@@ -194,6 +197,85 @@ func (s *Session) handleMCPNotice(n mcp.Notice) {
 		return
 	}
 	s.writeNotifyf("MCP: %s: %s", n.Server, n.Text)
+}
+
+// mcpToolCostShare is the share of the model's context window a server's tool
+// definitions have to take before the user is told. A few percent is ordinary;
+// past this, the server is competing with the conversation for room.
+const mcpToolCostShare = 10
+
+// mcpBytesPerToken is an estimate of how many bytes of tool definitions become one
+// token. It is an estimate, and a coarse one, because the only exact answer needs
+// the provider's tokenizer — which a client does not have, and which differs per
+// model anyway.
+//
+// One observation is all this is built on: 648,342 bytes of definitions from four
+// servers were billed as 186,627 prompt tokens by one model (deepseek-flash),
+// which is 3.47 bytes per token — denser than prose, because a schema is
+// punctuation, identifiers and short strings. A different model would tokenize the
+// same bytes differently, so the constant sits just under that figure and every
+// number derived from it is reported as "roughly". Being wrong here moves when the
+// warning appears; it cannot change what the window actually costs.
+const mcpBytesPerToken = 3.4
+
+// reportMCPToolCost names the server that is spending the context window.
+//
+// The tool definitions are resent on every request, so their size is not a
+// one-time price: it is room the conversation does not get. A server with hundreds
+// of tools — the case that prompted this — is not merely expensive, it can leave
+// no window for the task at all, and the only place that mix is visible is here,
+// where the model's limit is known.
+//
+// The share is computed from a byte estimate, not from a token count: only the
+// provider knows how it tokenizes, and it is asked after the fact. The warning is
+// therefore about the order of magnitude — a server that is fine reads as fine, and
+// one that is spending the window reads as spending it — and it says as much.
+func (s *Session) reportMCPToolCost(costs []mcp.ServerCost) {
+	if len(costs) == 0 {
+		return
+	}
+	limit := s.contextLimit()
+	if limit <= 0 {
+		return // no window to measure against; the byte count alone says nothing
+	}
+
+	worst := costs[0]
+	total := 0
+	for _, c := range costs {
+		total += c.Bytes
+		if c.Bytes > worst.Bytes {
+			worst = c
+		}
+	}
+	if worst.Bytes == 0 {
+		return
+	}
+
+	worstTokens := estimateTokens(worst.Bytes)
+	if worstTokens*100/limit < mcpToolCostShare {
+		return
+	}
+
+	s.writeNotifyf("MCP: server %q alone is %d tools, roughly %d%% of this model's %s "+
+		"context, and is resent on every request. All MCP tools together are roughly %d%%. "+
+		"Token counts are estimated from the size of the definitions; each model "+
+		"tokenizes them differently. Drop servers you do not need in mcp.conf.",
+		worst.Name, worst.Tools,
+		worstTokens*100/limit, humanTokens(limit),
+		estimateTokens(total)*100/limit)
+}
+
+// estimateTokens converts a byte count of tool definitions to a token estimate.
+func estimateTokens(bytes int) int64 {
+	return int64(float64(bytes) / mcpBytesPerToken)
+}
+
+// humanTokens renders a token count the way a context figure is read.
+func humanTokens(n int64) string {
+	if n >= 1000 {
+		return fmt.Sprintf("%dK tokens", n/1000)
+	}
+	return fmt.Sprintf("%d tokens", n)
 }
 
 // MarkAborted is called when the MCP events channel closes unexpectedly

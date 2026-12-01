@@ -129,6 +129,18 @@ const (
 	InitCanceled    InitEventType = "canceled"
 )
 
+// ServerCost is what one server's tools cost in the request prefix: how many
+// were registered, and what their definitions serialize to.
+//
+// The session turns the bytes into a share of its context window, which is the
+// number that matters — the definitions are resent on every request, so a server
+// with hundreds of tools spends the window whether or not any of them is called.
+type ServerCost struct {
+	Name  string
+	Tools int
+	Bytes int
+}
+
 type InitEvent struct {
 	Type   InitEventType
 	Server string
@@ -139,6 +151,10 @@ type InitEvent struct {
 	Tools       []llm.Tool
 	SysFragment string
 	Manager     *Manager
+
+	// Per-server tool cost, so the session can say when one of them is spending
+	// its context window.
+	ServerCosts []ServerCost
 }
 
 // serverResult holds all discovery data for one server.
@@ -572,6 +588,11 @@ func (in *Initializer) buildFinalResults(results map[string]serverResult, evt *I
 		if len(r.tools) > 0 {
 			serverTools := ToolsToAgentTools(map[string][]Tool{cfg.Name: r.tools}, in.manager)
 			allTools = append(allTools, serverTools...)
+			evt.ServerCosts = append(evt.ServerCosts, ServerCost{
+				Name:  cfg.Name,
+				Tools: len(serverTools),
+				Bytes: definitionsSize(serverTools),
+			})
 		}
 
 		if r.hasResources {
@@ -602,6 +623,16 @@ func (in *Initializer) buildFinalResults(results map[string]serverResult, evt *I
 // prefix. Instructions are the one MCP item with no tool-shaped home, and their
 // length is still the server's choice.
 const maxInstrBytes = 4 << 10
+
+// definitionsSize is what a set of tool definitions costs once serialized, which
+// is how the provider bills and bounds them: schema included.
+func definitionsSize(tools []llm.Tool) int {
+	total := 0
+	for _, tool := range tools {
+		total += len(tool.Definition.Name) + len(tool.Definition.Description) + len(tool.Definition.Schema)
+	}
+	return total
+}
 
 // boundInstructions caps a server's own guidance.
 func boundInstructions(s string) string {
