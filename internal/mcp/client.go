@@ -263,6 +263,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		}
 	}
 
+	c.startSubscriptions(ctx)
 	c.startMonitor()
 	return nil
 }
@@ -799,6 +800,38 @@ func isHandshakeMethod(method string) bool {
 // JSON-RPC Request/Response
 // ============================================================================
 
+// buildRequest assembles one request, with the adapter's _meta injected where
+// the revision requires it. Shared by the sending paths so there is one place
+// that decides what a request carries.
+func (c *Client) buildRequest(id requestID, method string, params any) (jsonrpcRequest, error) {
+	var paramsData json.RawMessage
+	if params != nil {
+		data, err := json.Marshal(params)
+		if err != nil {
+			return jsonrpcRequest{}, fmt.Errorf("marshal params: %w", err)
+		}
+		paramsData = data
+	}
+
+	if c.adapter != nil {
+		meta := c.adapter.BuildRequestMeta(c)
+		if meta != nil {
+			var err error
+			paramsData, err = injectMeta(paramsData, meta)
+			if err != nil {
+				return jsonrpcRequest{}, fmt.Errorf("inject _meta: %w", err)
+			}
+		}
+	}
+
+	return jsonrpcRequest{
+		JSONRPC: jsonrpcVersion,
+		ID:      id,
+		Method:  method,
+		Params:  paramsData,
+	}, nil
+}
+
 // sendRequest sends a JSON-RPC request and returns the response result.
 func (c *Client) sendRequest(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	tp := c.loadTransport()
@@ -813,32 +846,9 @@ func (c *Client) sendRequest(ctx context.Context, method string, params any) (js
 	}
 
 	id := requestID(fmt.Sprintf("%d", c.reqID.Add(1)))
-	var paramsData json.RawMessage
-	if params != nil {
-		data, err := json.Marshal(params)
-		if err != nil {
-			return nil, fmt.Errorf("marshal params: %w", err)
-		}
-		paramsData = data
-	}
-
-	// Inject _meta via adapter if the protocol requires it.
-	if c.adapter != nil {
-		meta := c.adapter.BuildRequestMeta(c)
-		if meta != nil {
-			var err error
-			paramsData, err = injectMeta(paramsData, meta)
-			if err != nil {
-				return nil, fmt.Errorf("inject _meta: %w", err)
-			}
-		}
-	}
-
-	req := jsonrpcRequest{
-		JSONRPC: jsonrpcVersion,
-		ID:      id,
-		Method:  method,
-		Params:  paramsData,
+	req, err := c.buildRequest(id, method, params)
+	if err != nil {
+		return nil, err
 	}
 
 	result, err := tp.SendReceive(ctx, req)

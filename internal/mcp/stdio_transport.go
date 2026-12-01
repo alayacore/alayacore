@@ -291,6 +291,15 @@ func (t *StdioTransport) reply(data []byte) error {
 	return err
 }
 
+// Listen sends a request whose response is not waited for. On stdio a
+// subscriptions/listen stream *is* that request's response: the notifications
+// arrive on the shared channel like any other server message, and the response
+// itself only comes when the server closes the subscription — by which point
+// there is no waiter, and it is discarded.
+func (t *StdioTransport) Listen(ctx context.Context, req jsonrpcRequest) error {
+	return t.Send(ctx, req)
+}
+
 // SetNotificationHandler registers a handler for server-to-client notifications.
 func (t *StdioTransport) SetNotificationHandler(h NotificationHandler) {
 	t.notificationHandler.Store(&h)

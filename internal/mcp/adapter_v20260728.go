@@ -60,8 +60,14 @@ import (
 //	   capabilities, so a conforming server cannot ask. The state-only form
 //	   (replay the request carrying the requestState handed back) is
 //	   implemented in Client.CallTool.
-//	❌ subscriptions/listen — not implemented; server-to-client
-//	   notifications (listChanged) are not received
+//	✅ subscriptions/listen — opened after the handshake for the list types
+//	   the server declared listChanged for (subscriptions.go). Subscribed to
+//	   for change detection only: a notification marks the server stale and is
+//	   reported as an error, because the lists were frozen at startup
+//	❌ notifications/subscriptions/acknowledged is not inspected — the granted
+//	   subset is not compared with what was asked for. Nothing could be done
+//	   about a type the server declined, and the notification handler carries
+//	   only the method name
 //	❌ caching (ttlMs, cacheScope) — list results are not cached;
 //	   ttlMs and cacheScope fields in responses are ignored
 //	❌ Extensions — ClientCapabilities.extensions is nil; optional

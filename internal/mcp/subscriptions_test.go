@@ -1,0 +1,246 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// listenServer is a 2026-07-28 server that advertises listChanged for tools and
+// answers a subscriptions/listen request with a stream carrying one change.
+type listenServer struct {
+	*httptest.Server
+	listenRequests int
+	acked          bool
+}
+
+func (s *listenServer) listens() int {
+	return s.listenRequests
+}
+
+func newListenServer(t *testing.T) *listenServer {
+	t.Helper()
+
+	ls := &listenServer{}
+	ls.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req jsonrpcRequest
+		body, readErr := io.ReadAll(r.Body)
+		if readErr != nil || json.Unmarshal(body, &req) != nil {
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
+		}
+
+		switch req.Method {
+		case methodDiscover:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": jsonrpcVersion,
+				"id":      req.ID,
+				"result": map[string]any{
+					"resultType":        "complete",
+					"supportedVersions": []string{protocolVersion20260728},
+					"capabilities":      map[string]any{"tools": map[string]any{"listChanged": true}},
+				},
+			})
+
+		case methodSubscriptionsListen:
+			ls.listenRequests++
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			flusher, ok := w.(http.Flusher)
+			if !ok {
+				t.Error("the test server cannot flush")
+				return
+			}
+			flusher.Flush()
+
+			// What the spec makes the server send first, then the change.
+			ack := `{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged",` +
+				`"params":{"notifications":{"toolsListChanged":true}}}`
+			fmt.Fprintf(w, "event: message\ndata: %s\n\n", ack)
+			flusher.Flush()
+			ls.acked = true
+
+			changed := `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`
+			fmt.Fprintf(w, "event: message\ndata: %s\n\n", changed)
+			flusher.Flush()
+
+			<-r.Context().Done()
+
+		default:
+			http.Error(w, "unexpected method", http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(ls.Close)
+	return ls
+}
+
+// TestSubscriptionsListenReportsAChange is the whole detector: the handshake
+// advertises listChanged, the client subscribes, the server announces a change,
+// and the session learns that this server is out of service until a restart.
+func TestSubscriptionsListenReportsAChange(t *testing.T) {
+	srv := newListenServer(t)
+
+	c := NewClient(ServerConfig{
+		Name:         "srv",
+		URL:          srv.URL,
+		ProtoVersion: protocolVersion20260728,
+	})
+	notices := collectNotices(c)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := c.Connect(ctx); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer c.Close()
+
+	n := waitNotice(t, notices)
+	if n.Server != "srv" {
+		t.Errorf("notice.Server = %q, want srv", n.Server)
+	}
+	if !strings.Contains(n.Text, "tool list changed") {
+		t.Errorf("notice.Text = %q, want the tool list reason", n.Text)
+	}
+	if srv.listens() != 1 {
+		t.Errorf("subscriptions/listen sent %d times, want 1", srv.listens())
+	}
+	if !srv.acked {
+		t.Error("the server never acknowledged the subscription")
+	}
+
+	// Out of service from here: the frozen tool list is what the reason says.
+	if c.State() != StateStale {
+		t.Errorf("state = %v, want stale", c.State())
+	}
+}
+
+// TestStartSubscriptionsSkipsOlderRevisions: 2025-11-25 and earlier have the GET
+// stream or the shared stdio channel, and no such request exists there.
+func TestStartSubscriptionsSkipsOlderRevisions(t *testing.T) {
+	for _, version := range []string{protocolVersion20241105, protocolVersion20250326, protocolVersion20250618, protocolVersion20251125} {
+		t.Run(version, func(t *testing.T) {
+			c := NewClient(ServerConfig{Name: "srv", ProtoVersion: version})
+			tp := newMockTransport(nil)
+			c.storeTransport(tp)
+
+			switch version {
+			case protocolVersion20241105:
+				c.adapter = NewAdapterV20241105()
+			case protocolVersion20250326:
+				c.adapter = NewAdapterV20250326()
+			case protocolVersion20250618:
+				c.adapter = NewAdapterV20250618()
+			default:
+				c.adapter = NewAdapterV20251125()
+			}
+
+			c.startSubscriptions(context.Background())
+			if len(tp.requests) != 0 {
+				t.Errorf("sent %d requests on %s, want none", len(tp.requests), version)
+			}
+		})
+	}
+}
+
+// TestListenFilterFollowsTheServer: subscribing to a type the server never
+// declared would ask for something it must refuse, so the filter is built from
+// what it advertised.
+func TestListenFilterFollowsTheServer(t *testing.T) {
+	tests := []struct {
+		name string
+		caps ServerCapabilities
+		want SubscriptionFilter
+	}{
+		{
+			name: "nothing",
+			caps: ServerCapabilities{},
+			want: SubscriptionFilter{},
+		},
+		{
+			name: "tools only",
+			caps: ServerCapabilities{Tools: &ServerToolCapabilities{ListChanged: true}},
+			want: SubscriptionFilter{ToolsListChanged: true},
+		},
+		{
+			name: "tools without listChanged",
+			caps: ServerCapabilities{Tools: &ServerToolCapabilities{}},
+			want: SubscriptionFilter{},
+		},
+		{
+			name: "all three",
+			caps: ServerCapabilities{
+				Tools:     &ServerToolCapabilities{ListChanged: true},
+				Prompts:   &ServerPromptCapabilities{ListChanged: true},
+				Resources: &ServerResourceCapabilities{ListChanged: true},
+			},
+			want: SubscriptionFilter{ToolsListChanged: true, PromptsListChanged: true, ResourcesListChanged: true},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := NewClient(ServerConfig{Name: "srv"})
+			c.capabilities = tt.caps
+			if got := c.listenFilter(); got != tt.want {
+				t.Errorf("filter = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestStartSubscriptionsDoesNothingWithoutAFilter: no listChanged anywhere means
+// nothing to hear, so no stream is opened.
+func TestStartSubscriptionsDoesNothingWithoutAFilter(t *testing.T) {
+	c := NewClient(ServerConfig{Name: "srv", ProtoVersion: protocolVersion20260728})
+	c.adapter = NewAdapterV20260728()
+	tp := newMockTransport(nil)
+	c.storeTransport(tp)
+
+	c.startSubscriptions(context.Background())
+
+	if len(tp.requests) != 0 {
+		t.Errorf("sent %d requests, want none", len(tp.requests))
+	}
+}
+
+// TestStdioListenDoesNotWaitForTheResponse: on stdio the subscription's response
+// only arrives when the server closes it, so the send must not wait for one.
+func TestStdioListenDoesNotWaitForTheResponse(t *testing.T) {
+	tr, read := newPipeTransport(t)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- tr.Listen(context.Background(), jsonrpcRequest{
+			JSONRPC: jsonrpcVersion,
+			ID:      requestID("listen-1"),
+			Method:  methodSubscriptionsListen,
+		})
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Listen: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Listen waited for a response that only comes at close")
+	}
+
+	if err := tr.stdin.Close(); err != nil {
+		t.Fatalf("close stdin: %v", err)
+	}
+	data, err := io.ReadAll(read)
+	if err != nil {
+		t.Fatalf("read request: %v", err)
+	}
+	if !strings.Contains(string(data), methodSubscriptionsListen) {
+		t.Errorf("wrote %q, want the listen request", string(data))
+	}
+}

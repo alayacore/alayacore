@@ -86,6 +86,12 @@ func (m *mockTransport) SendReceive(ctx context.Context, req jsonrpcRequest) (js
 	return raw, nil
 }
 
+// Listen records a stream-opening request and returns as if the stream were
+// open: no response is waited for, which is what a subscription is.
+func (m *mockTransport) Listen(ctx context.Context, req jsonrpcRequest) error {
+	return m.Send(ctx, req)
+}
+
 func (m *mockTransport) Receive(ctx context.Context) (json.RawMessage, error) {
 	idx := int(m.index.Add(1) - 1)
 	if idx >= len(m.responses) {

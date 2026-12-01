@@ -32,6 +32,14 @@ import (
 // transport. The adapter's hooks are called before each request and after
 // each response.
 
+// Content types the transport has to tell apart. A request is answered with one
+// of them, and which one decides how the body is read.
+const (
+	contentTypeJSON = "application/json"
+	contentTypeSSE  = "text/event-stream"
+	contentTypeText = "text/plain"
+)
+
 // HTTPTransport communicates with an MCP server via HTTP POST.
 // It is protocol-version agnostic — version-specific behavior is
 // delegated to the attached HTTPAdapter.
@@ -49,6 +57,12 @@ type HTTPTransport struct {
 	// SSE stream from a POST response that's still active.
 	postSSEStream *sseReadCloser
 	postSSEMu     sync.Mutex
+
+	// listenStream is the response stream of the subscriptions/listen request,
+	// which stays open for the life of the connection and carries the
+	// notifications the client opted in to. Guarded by postSSEMu, which is the
+	// one lock for "bodies this transport is holding open".
+	listenStream *sseReadCloser
 
 	pending   map[requestID]chan<- jsonrpcResponse
 	pendingMu sync.Mutex
@@ -206,14 +220,14 @@ func (t *HTTPTransport) SendReceive(ctx context.Context, req jsonrpcRequest) (js
 	contentType = strings.TrimSpace(contentType)
 
 	switch contentType {
-	case "application/json":
+	case contentTypeJSON:
 		defer resp.Body.Close()
 		return t.readJSONResponse(resp.Body)
 
-	case "text/event-stream":
+	case contentTypeSSE:
 		return t.readSSEResponse(ctx, resp, req.ID)
 
-	case "text/plain":
+	case contentTypeText:
 		defer resp.Body.Close()
 		return t.readTextResponse(resp.Body)
 
@@ -277,6 +291,12 @@ func (t *HTTPTransport) Close() error {
 		t.postSSEMu.Lock()
 		if t.postSSEStream != nil {
 			t.postSSEStream.Close()
+		}
+		if t.listenStream != nil {
+			// Closing the stream is the cancellation signal for a subscription
+			// on this transport: the server treats the disconnect as the end of
+			// the request, which is why no notification is sent for it.
+			t.listenStream.Close()
 		}
 		t.postSSEMu.Unlock()
 
@@ -353,9 +373,9 @@ func (t *HTTPTransport) StartGETStream(ctx context.Context) (func(), error) {
 	}
 
 	contentType := strings.TrimSpace(strings.SplitN(resp.Header.Get("Content-Type"), ";", 2)[0])
-	if contentType != "text/event-stream" {
+	if contentType != contentTypeSSE {
 		resp.Body.Close()
-		return nil, fmt.Errorf("GET SSE: expected text/event-stream, got %q", contentType)
+		return nil, fmt.Errorf("GET SSE: expected %s, got %q", contentTypeSSE, contentType)
 	}
 
 	sr := newSSEReadCloser(resp.Body)
@@ -377,6 +397,49 @@ func (t *HTTPTransport) StartGETStream(ctx context.Context) (func(), error) {
 	}()
 
 	return func() { sr.Close(); <-closed }, nil
+}
+
+// Listen opens a long-lived POST whose response stream carries server-initiated
+// notifications, and returns once it is open. The request is not waited on: its
+// response *is* the stream, and the only thing to do with it is read it until
+// either end closes.
+func (t *HTTPTransport) Listen(ctx context.Context, req jsonrpcRequest) error {
+	resp, err := t.doPOST(ctx, req)
+	if err != nil {
+		return err
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return readErrorResponse(resp)
+	}
+
+	contentType := strings.TrimSpace(strings.SplitN(resp.Header.Get("Content-Type"), ";", 2)[0])
+	if contentType != contentTypeSSE {
+		resp.Body.Close()
+		return fmt.Errorf("%s: expected %s, got %q", req.Method, contentTypeSSE, contentType)
+	}
+
+	sr := newSSEReadCloser(resp.Body)
+
+	t.postSSEMu.Lock()
+	t.listenStream = sr
+	t.postSSEMu.Unlock()
+
+	go func() { //nolint:contextcheck // the stream outlives the request that opened it; Close()/t.done bounds it
+		defer sr.Close()
+
+		loopCtx, loopCancel := context.WithCancel(context.Background())
+		defer loopCancel()
+		go func() { <-t.done; loopCancel() }()
+
+		var srh ServerRequestHandler
+		if t.adapter != nil {
+			srh = t.adapter.ServerRequestHandler
+		}
+		t.readSSELoop(loopCtx, sr, srh, t.notifHandler())
+	}()
+
+	return nil
 }
 
 // readSSELoop reads SSE events from a stream and dispatches them.
