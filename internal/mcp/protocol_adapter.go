@@ -102,9 +102,9 @@ type HTTPAdapter interface {
 	// reply's failure, recorded by the transport that called it.
 	ServerRequestHandler(ctx context.Context, id requestID, method string) error
 
-	// SetToolHeaderMappings feeds the adapter tool header mappings from the
-	// last ListTools response, used for Mcp-Param-{Name} header injection
-	// in EnrichRequest for tools/call requests.
+	// SetToolHeaderMappings feeds the adapter the mappings from the tools it
+	// just prepared, used for Mcp-Param-{Name} header injection in
+	// EnrichRequest. Called from the revision's own PrepareTools.
 	SetToolHeaderMappings(tools []Tool)
 }
 

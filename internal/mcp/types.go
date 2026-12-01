@@ -694,8 +694,10 @@ type AuthConfig struct {
 	ClientSecret string
 
 	// ClientAuthMethod is the OAuth client authentication method for token
-	// endpoint requests. Values: "client_secret_basic" (default/recommended)
-	// or "client_secret_post". If empty, defaults to "client_secret_basic".
+	// endpoint requests. Values: "none" (public client), "client_secret_basic",
+	// or "client_secret_post". Not a user setting: it is filled in from the
+	// server's advertisement and whether a secret is configured, which is
+	// auth.SelectAuthMethod's decision.
 	ClientAuthMethod string
 
 	// Scopes is the list of OAuth scopes to request.

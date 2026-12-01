@@ -29,13 +29,11 @@ type Token struct {
 	TokenEndpoint string `json:"token_endpoint,omitempty"`
 	ClientID      string `json:"client_id,omitempty"`
 
-	// ClientAuthMethod is the OAuth client authentication method used when
-	// obtaining this token, saved so a refresh authenticates the same way it
-	// was issued: "none" (public client), "client_secret_basic", or
-	// "client_secret_post". Empty falls back to "client_secret_basic" —
-	// RFC 8414's default when a server advertises none — so a refresh with a
-	// secret sends it in the header, and a refresh without one is refused
-	// instead of going out unauthenticated.
+	// ClientAuthMethod is the method this token was obtained with, saved so a
+	// refresh authenticates the same way it was issued: "none" (public client),
+	// "client_secret_basic", or "client_secret_post". Empty is resolved the way
+	// SelectAuthMethod resolves it — from what the server advertises and whether
+	// this client has a secret to present.
 	ClientAuthMethod string `json:"client_auth_method,omitempty"`
 
 	// Issuer is the authorization server that issued this token, as its

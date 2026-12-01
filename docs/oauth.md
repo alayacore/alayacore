@@ -221,6 +221,28 @@ grant_type=authorization_code
   }
 ```
 
+#### Which client authentication is used
+
+The method comes from two things together: what the authorization server's
+metadata advertises (`token_endpoint_auth_methods_supported`) and whether
+`auth-client-secret` is configured.
+
+- A secret configured, and the server advertising `client_secret_basic` (or
+  advertising nothing, where RFC 8414 makes that the default): the secret goes in
+  the `Authorization` header, as above. `client_secret_post` sends it in the body
+  instead, for servers that only accept that.
+- No secret configured — a public client using PKCE: **no client
+  authentication is sent at all**, and the PKCE verifier is what proves the
+  exchange belongs to this client.
+- No secret configured, and the server advertising only a secret-bearing method:
+  this is a configuration error, not something to guess around. The reported
+  failure names the server, the methods it accepts, and the missing
+  `auth-client-secret`.
+
+With `--debug-log`, the discovery that decided it is recorded — the metadata
+document's URL, its issuer, and the methods it advertised — because which
+candidate wins is what changes when a server that used to work starts failing.
+
 ### 5. Connect with Token
 
 AlayaCore saves the token to disk (`~/.alayacore/mcp-cache/{server}.conf`)

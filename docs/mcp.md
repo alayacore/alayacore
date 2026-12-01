@@ -194,9 +194,11 @@ Agent Loop
 4. **Cancellation**: If the user cancels a task while waiting for an
    MCP tool response, the pending request is unregistered and a
    `notifications/cancelled` notification is sent to the server
-   (best-effort) so it can abort processing early. Whether or not
-   the server receives the notification, any late response from the
-   server is discarded.
+   (best-effort) so it can abort processing early. On stdio that is the
+   only signal there is; on Streamable HTTP since `2026-07-28` closing the
+   response stream *is* the cancellation, and no message is sent. Whether or
+   not the server learns of it, any late response from the server is
+   discarded.
 
 5. **Freeze**: Everything a server contributes — its tools, its
    `instructions`, and the resource and prompt lists — is written into the

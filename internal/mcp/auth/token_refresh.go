@@ -41,7 +41,8 @@ type RefreshConfig struct {
 	// ClientAuthMethod is the OAuth client authentication method to use.
 	// Supported values: "none", "client_secret_basic", or "client_secret_post".
 	// "none" means public client (no client authentication).
-	// If empty, defaults to "client_secret_basic".
+	// If empty, resolved by what this client can actually do: a secret-bearing
+	// method when there is a secret, "none" when there is not.
 	ClientAuthMethod string
 
 	// Resource is the RFC 8707 resource indicator (the canonical MCP
