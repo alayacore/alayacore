@@ -143,33 +143,33 @@ func TestParseHeaderMappings_NestedSkip(t *testing.T) {
 // ============================================================================
 
 func TestEncodeHeaderValue_String(t *testing.T) {
-	s, encoded := encodeHeaderValue("us-west1", "string")
+	s, encoded, _ := encodeHeaderValue("us-west1", "string")
 	if encoded || s != "us-west1" {
 		t.Errorf("got %q (base64=%v), want us-west1", s, encoded)
 	}
 }
 
 func TestEncodeHeaderValue_Integer(t *testing.T) {
-	s, encoded := encodeHeaderValue(float64(42), "integer")
+	s, encoded, _ := encodeHeaderValue(float64(42), "integer")
 	if encoded || s != "42" {
 		t.Errorf("got %q (base64=%v), want 42", s, encoded)
 	}
 }
 
 func TestEncodeHeaderValue_Boolean(t *testing.T) {
-	s, encoded := encodeHeaderValue(true, "boolean")
+	s, encoded, _ := encodeHeaderValue(true, "boolean")
 	if encoded || s != "true" {
 		t.Errorf("got %q (base64=%v), want true", s, encoded)
 	}
 
-	s, encoded = encodeHeaderValue(false, "boolean")
+	s, encoded, _ = encodeHeaderValue(false, "boolean")
 	if encoded || s != "false" {
 		t.Errorf("got %q (base64=%v), want false", s, encoded)
 	}
 }
 
 func TestEncodeHeaderValue_NonASCII(t *testing.T) {
-	s, isBase64 := encodeHeaderValue("Hello, 世界", "string")
+	s, isBase64, _ := encodeHeaderValue("Hello, 世界", "string")
 	if !isBase64 {
 		t.Fatal("expected base64 encoding for non-ASCII")
 	}
@@ -180,7 +180,7 @@ func TestEncodeHeaderValue_NonASCII(t *testing.T) {
 }
 
 func TestEncodeHeaderValue_LeadingTrailingSpace(t *testing.T) {
-	s, isBase64 := encodeHeaderValue(" padded ", "string")
+	s, isBase64, _ := encodeHeaderValue(" padded ", "string")
 	if !isBase64 {
 		t.Fatal("expected base64 encoding for leading/trailing space")
 	}
@@ -191,14 +191,14 @@ func TestEncodeHeaderValue_LeadingTrailingSpace(t *testing.T) {
 
 func TestEncodeHeaderValue_SentinelPattern(t *testing.T) {
 	// Value that looks like a base64 sentinel should itself be base64 encoded.
-	_, isBase64 := encodeHeaderValue("=?base64?literal?=", "string")
+	_, isBase64, _ := encodeHeaderValue("=?base64?literal?=", "string")
 	if !isBase64 {
 		t.Fatal("expected base64 encoding for sentinel pattern")
 	}
 }
 
 func TestEncodeHeaderValue_ControlChar(t *testing.T) {
-	_, isBase64 := encodeHeaderValue("line1\nline2", "string")
+	_, isBase64, _ := encodeHeaderValue("line1\nline2", "string")
 	if !isBase64 {
 		t.Fatal("expected base64 encoding for newline")
 	}
@@ -249,6 +249,23 @@ func TestBuildToolHeaders_NullParam(t *testing.T) {
 	h := buildToolHeadersFromMappings(mappings, json.RawMessage(`{"region":null,"query":"SELECT 1"}`))
 	if h != nil {
 		t.Errorf("expected nil (null region), got %v", h)
+	}
+}
+
+// TestBuildToolHeaders_EmptyStringValue: an empty string is a value, so the
+// header must be sent (empty). Omitting it while the body still carries the
+// value is what servers MUST reject with 400 HeaderMismatch.
+func TestBuildToolHeaders_EmptyStringValue(t *testing.T) {
+	mappings := []HeaderMapping{
+		{ParamPath: []string{"region"}, HeaderName: "Region", ParamType: "string"},
+	}
+	h := buildToolHeadersFromMappings(mappings, json.RawMessage(`{"region":""}`))
+	v, present := h["Mcp-Param-Region"]
+	if !present {
+		t.Fatalf("header omitted for an empty string value, got %v", h)
+	}
+	if v != "" {
+		t.Errorf("Mcp-Param-Region = %q, want empty", v)
 	}
 }
 
@@ -386,18 +403,54 @@ func TestIsValidHeaderName(t *testing.T) {
 }
 
 func TestEncodeHeaderValue_IntegerOutOfSafeRange(t *testing.T) {
-	// float64 values beyond ±2^53 would lose precision — header must be omitted.
+	// float64 values beyond ±2^53 would lose precision — not permitted in a
+	// header at all, so the value is not mirrored.
 	tests := []float64{9007199254740992, -9007199254740992, 1e20}
 	for _, v := range tests {
-		encoded, _ := encodeHeaderValue(v, schemaTypeInteger)
-		if encoded != "" {
-			t.Errorf("encodeHeaderValue(%v, integer) = %q, want omitted (empty)", v, encoded)
+		encoded, _, mirrored := encodeHeaderValue(v, schemaTypeInteger)
+		if mirrored || encoded != "" {
+			t.Errorf("encodeHeaderValue(%v, integer) = (%q, mirrored=%v), want omitted", v, encoded, mirrored)
 		}
 	}
 
 	// In-range values still encode unchanged.
-	s, isBase64 := encodeHeaderValue(float64(42), schemaTypeInteger)
-	if isBase64 || s != "42" {
-		t.Errorf("encodeHeaderValue(42) = (%q, base64=%v), want (\"42\", false)", s, isBase64)
+	s, isBase64, mirrored := encodeHeaderValue(float64(42), schemaTypeInteger)
+	if !mirrored || isBase64 || s != "42" {
+		t.Errorf("encodeHeaderValue(42) = (%q, base64=%v, mirrored=%v), want (\"42\", false, true)", s, isBase64, mirrored)
+	}
+}
+
+// TestEncodeHeaderValue_EmptyStringIsAValue pins the distinction between "no
+// value" and "the empty value". An empty string must be mirrored: a server
+// rejects a request whose body carries a value the client did not put in the
+// matching header, so dropping it would turn a legal call into a 400.
+func TestEncodeHeaderValue_EmptyStringIsAValue(t *testing.T) {
+	encoded, isBase64, mirrored := encodeHeaderValue("", schemaTypeString)
+	if !mirrored {
+		t.Fatal("empty string reported as not mirrorable, want a value")
+	}
+	if encoded != "" || isBase64 {
+		t.Errorf("got (%q, base64=%v), want (\"\", false)", encoded, isBase64)
+	}
+}
+
+// TestEncodeHeaderValue_NotMirrorable covers the values that must not become
+// headers: the wrong JSON type for the annotated parameter, and an unknown
+// parameter type.
+func TestEncodeHeaderValue_NotMirrorable(t *testing.T) {
+	tests := []struct {
+		value     any
+		paramType string
+	}{
+		{float64(1), schemaTypeString}, // string parameter, numeric argument
+		{"x", schemaTypeInteger},       // integer parameter, string argument
+		{"x", schemaTypeBoolean},       // boolean parameter, string argument
+		{map[string]any{}, "object"},   // not a primitive parameter type
+		{[]any{"a"}, schemaTypeString}, // array for a string parameter
+	}
+	for _, tt := range tests {
+		if encoded, _, mirrored := encodeHeaderValue(tt.value, tt.paramType); mirrored {
+			t.Errorf("encodeHeaderValue(%v, %q) = %q, want not mirrored", tt.value, tt.paramType, encoded)
+		}
 	}
 }

@@ -211,7 +211,7 @@ func (a *AdapterV20260728) EnrichRequest(req *http.Request, method string, param
 	// Values that cannot be safely represented as a plain ASCII header
 	// value MUST use the Base64 sentinel format (=?base64?...?=).
 	if name := extractMcpName(method, params); name != "" {
-		encoded, _ := encodeHeaderValue(name, schemaTypeString)
+		encoded, _, _ := encodeHeaderValue(name, schemaTypeString)
 		req.Header.Set("Mcp-Name", encoded)
 	}
 
@@ -285,8 +285,10 @@ func buildToolHeadersFromMappings(mappings []HeaderMapping, args json.RawMessage
 		if !found || value == nil {
 			continue
 		}
-		encoded, _ := encodeHeaderValue(value, m.ParamType)
-		if encoded == "" {
+		// mirrored, not "encoded != """ — an empty string is a value the
+		// server must see, or it rejects the request for a missing header.
+		encoded, _, mirrored := encodeHeaderValue(value, m.ParamType)
+		if !mirrored {
 			continue
 		}
 		headers["Mcp-Param-"+m.HeaderName] = encoded

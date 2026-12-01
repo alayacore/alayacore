@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -98,5 +100,60 @@ func TestEnrichRequest_ProtocolVersionHeader(t *testing.T) {
 	}
 	if got := req.Header.Get("Mcp-Method"); got != "tools/call" {
 		t.Errorf("Mcp-Method = %q, want %q", got, "tools/call")
+	}
+}
+
+// TestEnrichRequest_ParamHeaderReachesTheServer sends the enriched request
+// through a real client, so the assertion covers the header actually being
+// written rather than the map being populated. It uses the empty value on
+// purpose: net/http has to emit the field even when its value is empty,
+// because the server rejects the request when the body carries a value the
+// matching header does not mirror.
+func TestEnrichRequest_ParamHeaderReachesTheServer(t *testing.T) {
+	type received struct {
+		present bool
+		value   string
+	}
+	got := make(chan received, 1)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values, present := r.Header["Mcp-Param-Region"]
+		rx := received{present: present}
+		if present && len(values) > 0 {
+			rx.value = values[0]
+		}
+		got <- rx
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+
+	adapter := NewAdapterV20260728()
+	adapter.SetToolHeaderMappings([]Tool{{
+		Name: "execute_sql",
+		HeaderMappings: []HeaderMapping{
+			{ParamPath: []string{"region"}, HeaderName: "Region", ParamType: schemaTypeString},
+		},
+	}})
+
+	params := json.RawMessage(`{"name":"execute_sql","arguments":{"region":""}}`)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, srv.URL,
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":`+string(params)+`}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.EnrichRequest(req, methodCallTool, params)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	rx := <-got
+	if !rx.present {
+		t.Fatal("server received no Mcp-Param-Region header")
+	}
+	if rx.value != "" {
+		t.Errorf("Mcp-Param-Region = %q, want empty", rx.value)
 	}
 }

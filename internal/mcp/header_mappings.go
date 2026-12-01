@@ -115,34 +115,50 @@ func parseNestedHeaderMappings(props map[string]json.RawMessage, parentPath []st
 // encodeHeaderValue converts a parameter value to its HTTP header string
 // representation per the MCP 2026-07-28 spec.
 //
-// Returns the encoded value and whether Base64 encoding was applied.
-func encodeHeaderValue(value any, paramType string) (string, bool) {
+// mirrored reports whether the value can become a header at all. It is false
+// for a value of the wrong JSON type and for an integer outside the IEEE-754
+// safe range, where the spec says the value is not permitted: the header is
+// then omitted.
+//
+// An empty string is a value, not an absence — mirrored is true and the header
+// is sent empty. The two must not be conflated: the spec has servers reject
+// "header omitted but value present in body" with 400 HeaderMismatch, so
+// dropping an empty string turns a legal call into a rejected one.
+//
+// b64 reports whether the Base64 sentinel encoding was applied.
+func encodeHeaderValue(value any, paramType string) (encoded string, b64 bool, mirrored bool) {
 	var raw string
 	switch paramType {
 	case schemaTypeString:
 		s, ok := value.(string)
 		if !ok {
-			return "", false
+			return "", false, false
 		}
 		raw = s
 	case schemaTypeInteger:
 		// JSON numbers decode as float64 by default. Values outside the
 		// IEEE-754 safe integer range would lose precision when formatted;
 		// per spec they are not permitted, so omit the header.
-		switch v := value.(type) {
+		var v float64
+		switch n := value.(type) {
 		case float64:
-			raw = formatSafeInteger(v)
+			v = n
 		case int:
-			raw = formatSafeInteger(float64(v))
+			v = float64(n)
 		case int64:
-			raw = formatSafeInteger(float64(v))
+			v = float64(n)
 		default:
-			return "", false
+			return "", false, false
 		}
+		formatted, inRange := formatSafeInteger(v)
+		if !inRange {
+			return "", false, false
+		}
+		raw = formatted
 	case schemaTypeBoolean:
 		b, ok := value.(bool)
 		if !ok {
-			return "", false
+			return "", false, false
 		}
 		if b {
 			raw = headerTrue
@@ -150,23 +166,24 @@ func encodeHeaderValue(value any, paramType string) (string, bool) {
 			raw = headerFalse
 		}
 	default:
-		return "", false
+		return "", false, false
 	}
 
 	if needsBase64Encoding(raw) {
-		return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(raw)) + "?=", true
+		return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(raw)) + "?=", true, true
 	}
-	return raw, false
+	return raw, false, true
 }
 
 // formatSafeInteger formats an integer value as its decimal string
-// representation. Returns "" (header omitted) for values outside the
-// IEEE-754 safe integer range, which would lose precision.
-func formatSafeInteger(v float64) string {
+// representation. inRange is false for values outside the IEEE-754 safe
+// integer range, which would lose precision and which the spec therefore does
+// not permit in a header at all.
+func formatSafeInteger(v float64) (formatted string, inRange bool) {
 	if v < float64(minSafeInteger) || v > float64(maxSafeInteger) {
-		return ""
+		return "", false
 	}
-	return fmt.Sprintf("%.0f", v)
+	return fmt.Sprintf("%.0f", v), true
 }
 
 // needsBase64Encoding returns true if the value must be Base64-encoded
