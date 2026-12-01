@@ -121,27 +121,24 @@ func TestSubscriptionsListenReportsAChange(t *testing.T) {
 	}
 }
 
-// TestStartSubscriptionsSkipsOlderRevisions: 2025-11-25 and earlier have the GET
-// stream or the shared stdio channel, and no such request exists there.
-func TestStartSubscriptionsSkipsOlderRevisions(t *testing.T) {
+// TestStartPushSkipsOlderRevisions: 2025-11-25 and earlier have the GET stream or
+// the shared stdio channel, and no such request exists there. Each revision says
+// so for itself.
+func TestStartPushSkipsOlderRevisions(t *testing.T) {
 	for _, version := range []string{protocolVersion20241105, protocolVersion20250326, protocolVersion20250618, protocolVersion20251125} {
 		t.Run(version, func(t *testing.T) {
+			adapter, err := newAdapter(version)
+			if err != nil {
+				t.Fatal(err)
+			}
 			c := NewClient(ServerConfig{Name: "srv", ProtoVersion: version})
+			c.adapter = adapter
 			tp := newMockTransport(nil)
 			c.storeTransport(tp)
 
-			switch version {
-			case protocolVersion20241105:
-				c.adapter = NewAdapterV20241105()
-			case protocolVersion20250326:
-				c.adapter = NewAdapterV20250326()
-			case protocolVersion20250618:
-				c.adapter = NewAdapterV20250618()
-			default:
-				c.adapter = NewAdapterV20251125()
+			if err := adapter.StartPush(context.Background(), c); err != nil {
+				t.Fatalf("StartPush: %v", err)
 			}
-
-			c.startSubscriptions(context.Background())
 			if len(tp.requests) != 0 {
 				t.Errorf("sent %d requests on %s, want none", len(tp.requests), version)
 			}
@@ -188,22 +185,25 @@ func TestListenFilterFollowsTheServer(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewClient(ServerConfig{Name: "srv"})
 			c.capabilities = tt.caps
-			if got := c.listenFilter(); got != tt.want {
+			if got := NewAdapterV20260728().listenFilter(c); got != tt.want {
 				t.Errorf("filter = %+v, want %+v", got, tt.want)
 			}
 		})
 	}
 }
 
-// TestStartSubscriptionsDoesNothingWithoutAFilter: no listChanged anywhere means
-// nothing to hear, so no stream is opened.
-func TestStartSubscriptionsDoesNothingWithoutAFilter(t *testing.T) {
+// TestStartPushDoesNothingWithoutAFilter: no listChanged anywhere means nothing
+// to hear, so no stream is opened.
+func TestStartPushDoesNothingWithoutAFilter(t *testing.T) {
 	c := NewClient(ServerConfig{Name: "srv", ProtoVersion: protocolVersion20260728})
-	c.adapter = NewAdapterV20260728()
+	adapter := NewAdapterV20260728()
+	c.adapter = adapter
 	tp := newMockTransport(nil)
 	c.storeTransport(tp)
 
-	c.startSubscriptions(context.Background())
+	if err := adapter.StartPush(context.Background(), c); err != nil {
+		t.Fatalf("StartPush: %v", err)
+	}
 
 	if len(tp.requests) != 0 {
 		t.Errorf("sent %d requests, want none", len(tp.requests))

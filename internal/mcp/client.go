@@ -179,26 +179,16 @@ func (c *Client) Connect(ctx context.Context) error {
 		c.state.CompareAndSwap(int32(StateInitializing), int32(StateFailed))
 	}()
 
-	// proto-version is required — no default.
-	switch c.config.ProtoVersion {
-	case protocolVersion20241105:
-		c.adapter = NewAdapterV20241105()
-		if c.config.URL != "" {
-			return fmt.Errorf("proto-version 2024-11-05 only supports stdio transport")
-		}
-	case protocolVersion20250326:
-		c.adapter = NewAdapterV20250326()
-	case protocolVersion20250618:
-		c.adapter = NewAdapterV20250618()
-	case protocolVersion20251125:
-		c.adapter = NewAdapterV20251125()
-	case protocolVersion20260728:
-		c.adapter = NewAdapterV20260728()
-	case "":
-		return fmt.Errorf("proto-version is required (e.g. proto-version=2025-11-25)")
-	default:
-		return fmt.Errorf("unsupported proto-version %q", c.config.ProtoVersion)
+	// proto-version is required — no default, and no fallback: the revisions
+	// differ too much for a guess to be safe.
+	adapter, err := newAdapter(c.config.ProtoVersion)
+	if err != nil {
+		return err
 	}
+	if verr := adapter.ValidateConfig(&c.config); verr != nil {
+		return verr
+	}
+	c.adapter = adapter
 
 	// The transport deliberately does not inherit Connect's context. It owns its
 	// own process lifetime: a monitor goroutine is the sole caller of
@@ -211,11 +201,9 @@ func (c *Client) Connect(ctx context.Context) error {
 		return err
 	}
 
-	// The revision decides whether the server may send requests at all:
-	// 2026-07-28 removed them and forbids the client writing JSON-RPC
-	// responses, so the transport stops answering on that one.
+	// The revision decides whether the server may send requests at all.
 	if st, ok := transport.(*StdioTransport); ok {
-		st.SetServerRequestsAllowed(c.adapter.ProtocolVersion() != protocolVersion20260728)
+		st.SetServerRequestsAllowed(c.adapter.AnswersServerRequests())
 	}
 
 	// For authorization_code, try loading persisted token before skipping.
@@ -263,7 +251,11 @@ func (c *Client) Connect(ctx context.Context) error {
 		}
 	}
 
-	c.startSubscriptions(ctx)
+	if err := c.adapter.StartPush(ctx, c); err != nil {
+		// The connection works; the session just will not hear that the server
+		// changed. That is a diagnostic, not a reason to fail the handshake.
+		c.debugf("MCP: %q: change notifications are off: %v", c.Name(), err)
+	}
 	c.startMonitor()
 	return nil
 }
@@ -317,39 +309,14 @@ func (c *Client) ListTools(ctx context.Context) ([]Tool, error) {
 		return nil, err
 	}
 
-	// Per the 2026-07-28 spec, clients using Streamable HTTP MUST reject
-	// tool definitions with invalid x-mcp-header annotations (exclude
-	// them from tools/list). Other transports and protocol versions MAY
-	// ignore the annotations entirely.
-	rejectInvalid := c.adapter != nil && c.adapter.ProtocolVersion() == protocolVersion20260728
-	if rejectInvalid {
-		if _, ok := c.loadTransport().(*HTTPTransport); !ok {
-			rejectInvalid = false
-		}
+	// What this revision, on this transport, requires of a tool definition.
+	if c.adapter != nil {
+		tools = c.adapter.PrepareTools(c, tools)
 	}
 
-	valid := make([]Tool, 0, len(tools))
-	for i := range tools {
-		t := &tools[i]
-		t.HeaderMappings = parseHeaderMappings(t.InputSchema)
-		if rejectInvalid {
-			if verr := validateXMcpHeaderAnnotations(t.InputSchema); verr != nil {
-				c.debugf("MCP: rejecting tool %q: %v", t.Name, verr)
-				continue
-			}
-		}
-		valid = append(valid, *t)
-	}
-	tools = valid
-
-	// Rebuilt against the filtered slice so pointers stay valid.
 	c.toolsCache = make(map[string]*Tool, len(tools))
 	for i := range tools {
 		c.toolsCache[tools[i].Name] = &tools[i]
-	}
-
-	if ha, ok := c.adapter.(HTTPAdapter); ok {
-		ha.SetToolHeaderMappings(tools)
 	}
 
 	return tools, nil
@@ -617,12 +584,8 @@ func (c *Client) setupAuth(transport Transport) {
 		return
 	}
 
-	// RFC 8707 resource indicator for token refresh — required by the
-	// 2026-07-28 spec only; empty for legacy protocol versions.
-	resource := ""
-	if c.config.ProtoVersion == protocolVersion20260728 {
-		resource = c.config.URL
-	}
+	// RFC 8707 resource indicator for token refresh, if this revision has one.
+	resource := c.adapter.ResourceIndicator(c.config.URL)
 
 	provider := newAuthProvider(c.config.Auth, c.tokenStore, c.config.Name, resource)
 	if provider == nil {
@@ -854,10 +817,7 @@ func (c *Client) sendRequest(ctx context.Context, method string, params any) (js
 	result, err := tp.SendReceive(ctx, req)
 	if err != nil {
 		if !isHandshakeMethod(method) && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			// On stdio, always send a cancellation notification (no per-
-			// request stream to close). On HTTP, only send if the protocol
-			// version uses notification-based cancellation.
-			if _, isHTTP := tp.(*HTTPTransport); !isHTTP || c.adapter.CancelByNotification() {
+			if c.adapter.CancelByNotification(tp) {
 				// Use a fresh context with timeout: the request ctx is already
 				// canceled (that's why we're here), so we need a live context.
 				notifyCtx, notifyCancel := context.WithTimeout(context.Background(), 2*time.Second)

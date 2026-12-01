@@ -424,13 +424,14 @@ func (in *Initializer) runOAuthForServer(ctx context.Context, c *Client, meta *a
 	placeholderURI := protocol.MCPPlaceholderRedirectURI
 	placeholderState := protocol.MCPPlaceholderState
 
-	// RFC 8707 resource indicator — the canonical MCP server URL.
-	// Required by the 2026-07-28 spec (MUST be in authorization and token
-	// requests); older protocol versions do not define it, so leave empty.
-	resource := ""
-	if c.config.ProtoVersion == protocolVersion20260728 {
-		resource = c.config.URL
+	// RFC 8707 resource indicator — the canonical MCP server URL for the
+	// revisions that define it. Asked of the adapter because this runs before
+	// Connect has chosen one for the client.
+	adapter, err := newAdapter(c.config.ProtoVersion)
+	if err != nil {
+		return fmt.Errorf("%q: %w", c.Name(), err)
 	}
+	resource := adapter.ResourceIndicator(c.config.URL)
 
 	authURL, err := auth.BuildAuthorizationURL(meta, &auth.AuthCodeConfig{
 		ClientID:     clientID,

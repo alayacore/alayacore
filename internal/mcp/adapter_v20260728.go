@@ -320,11 +320,13 @@ func buildToolHeadersFromMappings(mappings []HeaderMapping, args json.RawMessage
 // HandleResponseHeaders is a no-op — 2026-07-28 has no session concept.
 func (a *AdapterV20260728) HandleResponseHeaders(_ *http.Response) {}
 
-// CancelByNotification returns false — 2026-07-28 uses transport-level
-// cancellation (closing SSE stream on HTTP) instead of JSON-RPC
-// notification. On stdio, the caller falls back to sending the
-// notification because there is no per-request stream to close.
-func (a *AdapterV20260728) CancelByNotification() bool { return false }
+// CancelByNotification: on HTTP this revision cancels by closing the response
+// stream, and no message is sent; on stdio there is no stream to close, so the
+// notification is still the mechanism.
+func (a *AdapterV20260728) CancelByNotification(tp Transport) bool {
+	_, onHTTP := tp.(*HTTPTransport)
+	return !onHTTP
+}
 
 // ServerRequestHandler is a no-op — 2026-07-28 has no server-to-client
 // requests on SSE streams (MRTR replaces them).
@@ -339,3 +341,129 @@ func (a *AdapterV20260728) OnTransportReady(_ context.Context, _ *HTTPTransport)
 
 // OnClose is a no-op — 2026-07-28 has no session to terminate.
 func (a *AdapterV20260728) OnClose(_ context.Context) {}
+
+// ValidateConfig accepts both transports this revision defines.
+func (a *AdapterV20260728) ValidateConfig(*ServerConfig) error { return nil }
+
+// AnswersServerRequests returns false: this revision removed server-to-client
+// requests, and the client must not write a JSON-RPC response on it.
+func (a *AdapterV20260728) AnswersServerRequests() bool { return false }
+
+// ResourceIndicator returns the canonical MCP server URL, which RFC 8707 makes
+// a MUST on both the authorization and the token request for this revision.
+func (a *AdapterV20260728) ResourceIndicator(serverURL string) string { return serverURL }
+
+// PrepareTools mirrors x-mcp-header annotated parameters and drops the tool
+// definitions whose annotations break the rules.
+//
+// Which rules apply is the transport's business as much as the revision's: the
+// headers only exist on Streamable HTTP, and the spec lets other transports
+// ignore the annotations entirely. So this is where the two halves meet, and
+// why it is a method on this revision rather than a helper in the client.
+func (a *AdapterV20260728) PrepareTools(c *Client, tools []Tool) []Tool {
+	if _, onHTTP := c.loadTransport().(*HTTPTransport); !onHTTP {
+		return tools
+	}
+
+	valid := make([]Tool, 0, len(tools))
+	for i := range tools {
+		t := &tools[i]
+		t.HeaderMappings = parseHeaderMappings(t.InputSchema)
+		if err := validateXMcpHeaderAnnotations(t.InputSchema); err != nil {
+			// A single malformed definition must not cost the working ones, and
+			// the reason has to survive somewhere: the tool is dropped from the
+			// result, so the log is the only place left to say why.
+			c.debugf("MCP: rejecting tool %q: %v", t.Name, err)
+			continue
+		}
+		valid = append(valid, *t)
+	}
+
+	a.SetToolHeaderMappings(valid)
+	return valid
+}
+
+// StartPush opens the notification stream this revision requires the client to
+// ask for. A server here MUST NOT send a type the client did not subscribe to,
+// so without this request a session holds the view it froze at startup and can
+// never learn it went stale.
+//
+// The stream is only a change detector: a notification marks the server stale
+// and is reported as an error, because the lists are frozen into the prompt and
+// the tool array for the life of the session.
+func (a *AdapterV20260728) StartPush(ctx context.Context, c *Client) error {
+	filter := a.listenFilter(c)
+	if !filter.any() {
+		return nil
+	}
+
+	lt, ok := c.loadTransport().(listenTransport)
+	if !ok {
+		return fmt.Errorf("transport cannot carry subscriptions/listen")
+	}
+
+	req, err := c.buildRequest(requestID(fmt.Sprintf("listen-%d", c.reqID.Add(1))),
+		methodSubscriptionsListen, subscriptionListenParams{Notifications: filter})
+	if err != nil {
+		return fmt.Errorf("subscriptions/listen request: %w", err)
+	}
+
+	return lt.Listen(ctx, req)
+}
+
+// listenFilter builds what to subscribe to from what the server advertised. A
+// server that does not declare listChanged for a list will never send that
+// notification, so asking for it would only invite a refusal.
+func (a *AdapterV20260728) listenFilter(c *Client) SubscriptionFilter {
+	return SubscriptionFilter{
+		ToolsListChanged:     c.capabilities.Tools != nil && c.capabilities.Tools.ListChanged,
+		PromptsListChanged:   c.capabilities.Prompts != nil && c.capabilities.Prompts.ListChanged,
+		ResourcesListChanged: c.capabilities.Resources != nil && c.capabilities.Resources.ListChanged,
+	}
+}
+
+// ---- subscriptions/listen (2026-07-28) ----
+//
+// This revision replaced the HTTP GET endpoint and resources/subscribe with one
+// long-lived request whose response stream carries the change notifications the
+// client opts in to. It also made opting in a condition: a server MUST NOT send
+// a notification type the client did not ask for, which is why StartPush exists
+// at all.
+//
+// The request shape lives here rather than in a shared file because only this
+// revision has it. A later revision that keeps it will copy these declarations
+// into its own file — duplication is the accepted cost of every revision
+// stating its own protocol.
+
+// methodSubscriptionsListen is the RPC that opens a notification stream.
+const methodSubscriptionsListen = "subscriptions/listen"
+
+// SubscriptionFilter is what the client opts in to on a subscriptions/listen
+// stream. Omitted fields are types the client did not ask for, which the server
+// must not send.
+type SubscriptionFilter struct {
+	ToolsListChanged     bool `json:"toolsListChanged,omitempty"`
+	PromptsListChanged   bool `json:"promptsListChanged,omitempty"`
+	ResourcesListChanged bool `json:"resourcesListChanged,omitempty"`
+}
+
+// any reports whether anything was asked for. An empty filter would open a
+// stream that can never deliver anything.
+func (f SubscriptionFilter) any() bool {
+	return f.ToolsListChanged || f.PromptsListChanged || f.ResourcesListChanged
+}
+
+// subscriptionListenParams is the body of a subscriptions/listen request.
+type subscriptionListenParams struct {
+	Notifications SubscriptionFilter `json:"notifications"`
+}
+
+// listenTransport is implemented by transports that can carry a server-pushed
+// stream. Listen returns once the stream is open (or fails to open); whatever
+// arrives on it is dispatched like any other server message.
+//
+// Stated here, next to the only revision that asks for one, rather than as a
+// general transport capability.
+type listenTransport interface {
+	Listen(ctx context.Context, req jsonrpcRequest) error
+}

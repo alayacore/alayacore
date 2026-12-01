@@ -147,7 +147,7 @@ func (a *AdapterV20250326) ValidateResult(_ string, _ json.RawMessage) error {
 }
 
 // CancelByNotification returns true — 2025-03-26 uses cancellation notification.
-func (a *AdapterV20250326) CancelByNotification() bool { return true }
+func (a *AdapterV20250326) CancelByNotification(Transport) bool { return true }
 
 // ServerRequestHandler handles a server-to-client request on an SSE stream
 // (ping in 2025-03-26). Responds to ping, rejects unknown methods.
@@ -295,3 +295,23 @@ func (a *AdapterV20250326) sendSessionDelete(ctx context.Context) {
 	}
 	resp.Body.Close()
 }
+
+// ValidateConfig accepts both transports this revision defines.
+func (a *AdapterV20250326) ValidateConfig(*ServerConfig) error { return nil }
+
+// AnswersServerRequests: this revision still has server-to-client requests
+// (ping), and the client answers them.
+func (a *AdapterV20250326) AnswersServerRequests() bool { return true }
+
+// ResourceIndicator returns "" — RFC 8707 resource indicators arrived with
+// 2026-07-28, and a server on this revision does not expect the parameter.
+func (a *AdapterV20250326) ResourceIndicator(string) string { return "" }
+
+// PrepareTools passes the tools through: this revision mirrors no parameter
+// into a header, so there is nothing to parse or reject.
+func (a *AdapterV20250326) PrepareTools(_ *Client, tools []Tool) []Tool { return tools }
+
+// StartPush does nothing: notifications arrive without being asked for at this
+// revision — on the shared stdio channel, or on the HTTP GET stream this
+// adapter opens itself in OnTransportReady.
+func (a *AdapterV20250326) StartPush(context.Context, *Client) error { return nil }

@@ -116,7 +116,7 @@ func (a *AdapterV20241105) ValidateResult(_ string, _ json.RawMessage) error {
 
 // CancelByNotification returns true — 2024-11-05 uses a cancellation
 // notification as its cancellation mechanism.
-func (a *AdapterV20241105) CancelByNotification() bool { return true }
+func (a *AdapterV20241105) CancelByNotification(Transport) bool { return true }
 
 // ServerRequestHandler is a no-op — 2024-11-05 does not support HTTP transport
 // in this implementation, so this callback is never invoked.
@@ -144,3 +144,29 @@ func (a *AdapterV20241105) OnTransportReady(_ context.Context, _ *HTTPTransport)
 // OnClose is a no-op — 2024-11-05 has no session or GET stream to clean up
 // when used over stdio transport.
 func (a *AdapterV20241105) OnClose(_ context.Context) {}
+
+// ValidateConfig refuses the transport this revision does not have. 2024-11-05
+// predates Streamable HTTP: it defines stdio, and the HTTP+SSE transport it does
+// define is not implemented here.
+func (a *AdapterV20241105) ValidateConfig(cfg *ServerConfig) error {
+	if cfg.URL != "" {
+		return fmt.Errorf("proto-version %s only supports stdio transport", protocolVersion20241105)
+	}
+	return nil
+}
+
+// AnswersServerRequests: this revision still has server-to-client requests
+// (ping), and the client answers them.
+func (a *AdapterV20241105) AnswersServerRequests() bool { return true }
+
+// ResourceIndicator returns "" — RFC 8707 resource indicators arrived with
+// 2026-07-28, and a server on this revision does not expect the parameter.
+func (a *AdapterV20241105) ResourceIndicator(string) string { return "" }
+
+// PrepareTools passes the tools through: this revision mirrors no parameter
+// into a header, so there is nothing to parse or reject.
+func (a *AdapterV20241105) PrepareTools(_ *Client, tools []Tool) []Tool { return tools }
+
+// StartPush does nothing: notifications arrive without being asked for at this
+// revision, on the shared stdio channel.
+func (a *AdapterV20241105) StartPush(context.Context, *Client) error { return nil }
