@@ -17,17 +17,48 @@ import (
 type Manager struct {
 	clients atomic.Value // stores []*Client or nil
 	closed  atomic.Bool
+
+	// notices carries reports made after initialization, from any client to
+	// whoever is showing the session. It is buffered and never closed: the
+	// senders are transport read loops that must not block, and closing it
+	// would race with a send already on its way.
+	notices chan Notice
 }
+
+// noticeBuffer bounds how many reports can wait for the session. Each client
+// contributes at most one stale report and one death report, so this is room
+// for far more servers than a session is likely to name.
+const noticeBuffer = 64
 
 // NewManager creates an MCP manager from server configurations.
 func NewManager(configs []ServerConfig) *Manager {
-	m := &Manager{}
+	m := &Manager{notices: make(chan Notice, noticeBuffer)}
 	clients := make([]*Client, 0, len(configs))
 	for _, cfg := range configs {
-		clients = append(clients, NewClient(cfg))
+		c := NewClient(cfg)
+		c.setNoticeSink(m.report)
+		clients = append(clients, c)
 	}
 	m.clients.Store(clients)
 	return m
+}
+
+// report queues one server's report. A full buffer drops it rather than
+// blocking: the caller may be a transport's read loop, and stalling that to
+// deliver a message about a server that is already out of service would take
+// the rest of the connection down with it.
+func (m *Manager) report(n Notice) {
+	select {
+	case m.notices <- n:
+	default:
+	}
+}
+
+// Notices returns the stream of post-initialization reports. It is never
+// closed: a session that stops reading simply stops learning, which is what
+// shutting down already means.
+func (m *Manager) Notices() <-chan Notice {
+	return m.notices
 }
 
 // loadClients returns a snapshot of the clients slice.

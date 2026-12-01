@@ -39,6 +39,17 @@ func (c *Client) explainServerError(err error) error {
 		}
 		return fmt.Errorf("%w: %s", err, versionMismatchAdvice(requested, supported))
 
+	case codeHeaderMismatch:
+		// The server is saying the tool definition in hand no longer matches
+		// the request — the schema changed after this session froze it, or the
+		// mirroring is wrong. Re-sending cannot fix either: the definitions
+		// come from startup. Report it once and take the server out of service,
+		// so the next call fails with the reason instead of repeating a
+		// mismatch the model cannot act on.
+		c.MarkStale("server rejected a request as a header/body mismatch; " +
+			"its tool definitions no longer match this session, restart required")
+		return fmt.Errorf("%w: restart alayacore to read the tool definitions again", err)
+
 	case codeMissingRequiredCapability:
 		required := rpcErr.requiredCapabilities()
 		if len(required) == 0 {

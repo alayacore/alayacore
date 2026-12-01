@@ -71,6 +71,10 @@ func (s *Session) run() {
 	// sends on that field.
 	ch := s.inputMsgCh
 
+	// Post-initialization MCP reports. Nil when MCP is not configured, and a
+	// nil channel never fires.
+	mcpNotices := s.mcpService.Notices()
+
 	for {
 		if s.shouldExit() {
 			return
@@ -118,6 +122,9 @@ func (s *Session) run() {
 				break
 			}
 			s.handleMCPEvent(&evt)
+
+		case n := <-mcpNotices:
+			s.handleMCPNotice(n)
 
 		case <-s.sessionCtx.Done():
 			return

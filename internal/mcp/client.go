@@ -74,6 +74,14 @@ type Client struct {
 	// than a plain field.
 	staleReason atomic.Pointer[string]
 
+	// staleReported is set by the first MarkStale, so the user is told once
+	// however many notifications follow.
+	staleReported atomic.Bool
+
+	// noticeSink carries reports to the session. Written once by the Manager
+	// before the client connects, read from the transport's goroutines.
+	noticeSink func(Notice)
+
 	// toolsCache caches tool definitions (with parsed HeaderMappings) keyed
 	// by tool name. Used by CallTool to inject x-mcp-header HTTP headers.
 	toolsCache map[string]*Tool
@@ -116,12 +124,47 @@ func (c *Client) Instructions() string {
 	return c.instructions
 }
 
+// Notice is a report about a server, made after initialization: what the agent
+// froze into its prompt and tool list no longer describes the server, and the
+// session cannot reconcile the two while it runs.
+//
+// It is not a status update. The server it names is out of service for the rest
+// of the session, which is why the session reports it as an error.
+type Notice struct {
+	// Server is the configuration name of the server it happened to.
+	Server string
+
+	// Text says what happened and what the way out is.
+	Text string
+}
+
+// setNoticeSink installs where post-initialization reports go. The Manager sets
+// it when it builds the client; a client built on its own (tests) has no sink
+// and reports nowhere, which is what having no session means.
+func (c *Client) setNoticeSink(sink func(Notice)) {
+	c.noticeSink = sink
+}
+
+// notify hands a report to the sink, if there is one.
+func (c *Client) notify(n Notice) {
+	if c.noticeSink != nil {
+		c.noticeSink(n)
+	}
+}
+
 // MarkStale marks the server as stale: a list the client caches (tools,
 // resources, or prompts) changed, so it needs a restart. Called from the
 // notification handler with the specific reason.
+//
+// The report goes out once. A server that keeps changing keeps sending
+// notifications, and repeating the same error for each of them would bury the
+// one fact the user needs: this server has to be re-read by a restart.
 func (c *Client) MarkStale(reason string) {
 	c.staleReason.Store(&reason)
 	c.state.Store(int32(StateStale))
+	if c.staleReported.CompareAndSwap(false, true) {
+		c.notify(Notice{Server: c.config.Name, Text: reason})
+	}
 }
 
 // Connect establishes the transport and performs MCP initialization.
@@ -609,9 +652,16 @@ func (c *Client) startMonitor() {
 func (c *Client) monitorTransport(tp Transport) {
 	<-tp.Done()
 
+	// Only a client that was serving is losing something. A transport that ends
+	// while the client is connecting or already shut down is not news.
 	if !c.state.CompareAndSwap(int32(StateReady), int32(StateFailed)) {
 		return
 	}
+
+	c.notify(Notice{
+		Server: c.config.Name,
+		Text:   "connection lost; its tools are unavailable until restart",
+	})
 
 	if !c.closeDone.Swap(true) {
 		ch := c.closedCh

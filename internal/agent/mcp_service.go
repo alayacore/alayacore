@@ -55,6 +55,16 @@ func (m *mcpService) Events() <-chan mcp.InitEvent {
 	return m.initializer.Events()
 }
 
+// Notices returns the stream of reports made after initialization: a server
+// whose view changed, or whose connection was lost. Returns nil if MCP is not
+// configured, which a select treats as "never".
+func (m *mcpService) Notices() <-chan mcp.Notice {
+	if m.initializer == nil {
+		return nil
+	}
+	return m.initializer.Manager().Notices()
+}
+
 // IsReady returns true if MCP initialization has completed (or was not configured).
 func (m *mcpService) IsReady() bool {
 	return m.ready.Load()
@@ -163,6 +173,21 @@ func (m *mcpService) HandleEvent(evt *mcp.InitEvent) *mcpEventResult {
 	}
 
 	return nil
+}
+
+// handleMCPNotice reports something that changed after initialization, as an
+// error frame rather than a notification.
+//
+// The distinction is the point: MCP content was frozen into the system prompt
+// and the tool list at startup, and this session cannot re-read it — any edit
+// to that prefix would invalidate the provider's cache for the whole
+// conversation. So a change here is not news the user can act on later; it
+// means the server it names is out of service until a restart, which is an
+// error. In the terse adapter an error after a task started also withholds the
+// answer, and that is the honest outcome: the run was produced with a tool set
+// the server no longer offers.
+func (s *Session) handleMCPNotice(n mcp.Notice) {
+	s.writeErrorf("MCP: %s: %s", n.Server, n.Text)
 }
 
 // MarkAborted is called when the MCP events channel closes unexpectedly
