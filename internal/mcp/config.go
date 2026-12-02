@@ -113,7 +113,8 @@ func stripComments(block string) (string, bool) {
 }
 
 // parseServerBlock parses a single mcp.conf block into a ServerConfig.
-// Returns ok=false when the block has no server name (reported via errs).
+// Returns ok=false when the block has no server name, or a name no tool-name
+// prefix can be built from (both reported via errs).
 func parseServerBlock(block string, blockIdx int, file string) (ServerConfig, []string, bool) {
 	var fileCfg ServerConfigFile
 	parseErrors := config.ParseKeyValue(block, &fileCfg)

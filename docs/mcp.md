@@ -60,7 +60,7 @@ auth-client-secret: <your-client-secret>
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `server` | Yes | Server name (used for tool naming: `{server}_tool`) |
+| `server` | Yes | Server name (used for tool naming: `{server}__{tool}`; see [Tool Naming](#tool-naming)) |
 | `url` | One of url/command | MCP server HTTP endpoint (Streamable HTTP transport) |
 | `command` | One of url/command | Executable command for stdio transport |
 | `args` | No | JSON array of command-line arguments |
@@ -85,10 +85,17 @@ auth-client-secret: <your-client-secret>
 Server configurations are validated at load time. A server block is **rejected** if:
 
 - `server` name is empty
+- `server` name holds a character no tool name can hold (`数据库`, `db数据库`,
+  `müller`) or is nothing but separators (`.:`) — see [Tool Naming](#tool-naming)
+  for what a name may contain and why cutting one is refused
 - `server` name duplicates another block — the first occurrence is kept, subsequent duplicates are skipped
 - `proto-version` is missing or unsupported — see [Protocol Support](#protocol-support) for valid versions
 
 Rejected servers are skipped and an error is reported to the adapter. Other valid servers in the same file are unaffected.
+
+Two names that sanitize to the same tool-name prefix (`a/b` and `a_b`) are
+reported the same way but **not** rejected: they are distinct servers, and only
+the naming suffers. See [Tool Naming](#tool-naming).
 
 Comments (`#`) are **line-level**: a comment line may appear anywhere inside a block — including the first line — and the remaining lines of the block are still parsed. A block containing only comments or blank lines is skipped entirely.
 
@@ -249,8 +256,10 @@ Agent Loop
 
 2. **Tool registration**: Each discovered tool is wrapped as an
    `llm.Tool` with the prefixed name and wired to route calls back
-   to the originating server. For servers that support Resources or
-   Prompts, `read_resource` and `get_prompt` tools are injected.
+   to the originating server. For servers that declare Resources or
+   Prompts, the catalog tools are injected: `read_resource` with
+   `list_resources`, `get_prompt` with `list_prompts` — the pair per
+   capability, since reading by a URI or a name needs a way to learn it.
 
 3. **Tool execution**: When the agent calls a tool, the request is
    sent as a JSON-RPC `tools/call` message to the corresponding

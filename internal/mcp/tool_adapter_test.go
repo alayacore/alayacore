@@ -31,6 +31,12 @@ func TestInjectedToolName(t *testing.T) {
 // one — so a server's tool name always has a double underscore and an injected
 // name never does. The hostile names below are the ones that break a scheme
 // where both sides share the "{server}_" prefix.
+//
+// Some of these server names are refused long before a server starts
+// (parseServerBlock) and some tool names no real server would send. They are
+// here because the naming functions take a ServerConfig as they find it, and a
+// property that only holds for names that passed a check somewhere else is not a
+// property of the functions that build names.
 func TestNamespacesAreDisjoint(t *testing.T) {
 	long := strings.Repeat("long-server-name-", 6) // 102 characters
 	servers := []string{"db", "my server", "a/b", "a  b", "a__b", "db_", "a.b:c", "数据库", "", long, long + "_x"}
@@ -143,6 +149,10 @@ func TestDedupeToolNamesRespectsTheLimit(t *testing.T) {
 // a prefix contains no "__" and does not end in "_", so appending the
 // single-underscore divider cannot produce the server namespace's double
 // underscore, nor the divider a second one.
+//
+// The non-ASCII cases are unreachable from mcp.conf — parseServerBlock refuses
+// those names — and are here to keep sanitizeName total: whatever it is handed,
+// it hands back something the invariant holds for.
 func TestSanitizeNameHoldsTheInvariant(t *testing.T) {
 	cases := map[string]string{
 		"my server": "my_server",

@@ -40,13 +40,14 @@ func ToolsToAgentTools(serverTools map[string][]Tool, manager *Manager) []llm.To
 // suffix ("_2", "_3", ...).
 //
 // A server's own tools and the injected ones live in two namespaces that
-// cannot overlap (buildToolName, injectedToolName), so the one remaining
-// source of duplicates is two configured server names that sanitizeName maps
-// to the same prefix ("a/b" vs "a_b") — a configuration mistake that would
-// otherwise put two servers' tools in one prefix and hand the provider two
-// definitions under one name. Order in the input slice decides who keeps the
-// plain name, and the mapping is deterministic across runs — important for
-// saved sessions that reference tool names.
+// cannot overlap (buildToolName, injectedToolName), so what is left is the two
+// cases no naming scheme can prevent: a server that lists one tool name twice,
+// and two configured server names that sanitizeName maps to the same prefix
+// ("a/b" vs "a_b") — the latter a configuration mistake that would otherwise
+// put two servers' tools in one prefix and hand the provider two definitions
+// under one name. Order in the input slice decides who keeps the plain name,
+// and the mapping is deterministic across runs — important for saved sessions
+// that reference tool names.
 func dedupeToolNames(tools []llm.Tool) []llm.Tool {
 	seen := make(map[string]bool, len(tools))
 	for i := range tools {
@@ -95,7 +96,8 @@ func adaptTool(serverName string, tool Tool, manager *Manager) (llm.Tool, error)
 
 // buildToolName names one of the server's own tools: "{server}__{tool}",
 // double underscore. This namespace belongs to the server: what follows the
-// prefix is exactly the name the server gave the tool, unsanitized.
+// prefix is the name the server gave the tool, unsanitized — shortened only when
+// the whole would not fit the provider's limit (see composeToolName).
 //
 // The double underscore is the whole point. sanitizeName never emits "__", so
 // a name containing one can only have come from here — which is what keeps a
@@ -114,16 +116,19 @@ func buildToolName(serverName, toolName string) string {
 // server's namespace as "db__list_resources", "db___list_resources" and
 // "db____list_resources". The model can tell which side a name belongs to from
 // the name alone, and dedupeToolNames is never what keeps the two apart.
+// Shortening a name keeps this: what it appends is a tag of hex digits, and it
+// trims the underscore a cut might leave (see shortened).
 func injectedToolName(serverName, verb string) string {
 	return composeToolName(sanitizeName(serverName), "_", verb)
 }
 
 const (
-	// maxToolNameLen is the cap every provider puts on a tool name: OpenAI,
-	// Anthropic and Gemini all document 64 characters of [a-zA-Z0-9_-]. A name
-	// over it does not disable that one tool — the provider rejects the request
-	// the tool array is part of, so nothing the session sends gets through from
-	// then on. The total is nobody's to see: the user picks the server name, the
+	// maxToolNameLen is the cap on a tool name: OpenAI and Anthropic both
+	// document 64 characters of [a-zA-Z0-9_-] for a function name, and an
+	// endpoint that is compatible with either is not more generous. A name over
+	// it does not disable that one tool — the provider rejects the request the
+	// tool array is part of, so nothing the session sends gets through from then
+	// on. The total is nobody's to see: the user picks the server name, the
 	// server picks the tool name, and the limit applies to the two joined.
 	maxToolNameLen = 64
 
