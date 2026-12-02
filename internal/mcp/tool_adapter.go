@@ -122,8 +122,8 @@ const (
 	// maxToolNameLen is the cap every provider puts on a tool name: OpenAI,
 	// Anthropic and Gemini all document 64 characters of [a-zA-Z0-9_-]. A name
 	// over it does not disable that one tool — the provider rejects the request
-	// the tool array is part of, so every turn of the session fails from then
-	// on. The total is nobody's to see: the user picks the server name, the
+	// the tool array is part of, so nothing the session sends gets through from
+	// then on. The total is nobody's to see: the user picks the server name, the
 	// server picks the tool name, and the limit applies to the two joined.
 	maxToolNameLen = 64
 

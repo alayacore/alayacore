@@ -68,8 +68,8 @@ func TestNamespacesAreDisjoint(t *testing.T) {
 
 // TestNamesAreWithinTheProviderLimit: a name longer than the provider's cap
 // does not cost that tool, it costs the request the whole tool array is part of
-// — every turn of the session. So no name this client builds may exceed it,
-// however long the server name or the tool name is.
+// — so nothing the session sends gets through until it is fixed. No name this
+// client builds may exceed it, however long the server name or the tool name is.
 func TestNamesAreWithinTheProviderLimit(t *testing.T) {
 	long := strings.Repeat("x", 300)
 	for _, server := range []string{"db", strings.Repeat("s", 40), strings.Repeat("s", 60), strings.Repeat("s", 63), long} {
