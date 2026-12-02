@@ -72,7 +72,7 @@ type sessionConfig struct {
 // out-of-order method calls on individual fields (e.g. setting inProgress
 // without a cancel func, or clearing them separately).
 type taskHandle struct {
-	cancel    context.CancelFunc // cancels the task's per-task context
+	cancel    context.CancelFunc // cancels the task's context; see cancelRunningTask and handleTaskDone
 	step      int                // current agent step (set via stepStartEvent)
 	commandID string             // CI command ID when started by :continue/:summarize
 }

@@ -24,6 +24,10 @@ import (
 // the lines.Reader and dispatches them to waiting callers by request ID.
 // This eliminates per-call goroutine leaks and prevents response
 // desynchronization on context cancellation.
+//
+// Writes go the other way and are the one goroutine taken per send: a frame is
+// handed to its own goroutine so the caller keeps its context, and a write that
+// cannot complete ends by closing stdin rather than by waiting there (see write).
 type StdioTransport struct {
 	cmd       *exec.Cmd
 	stdin     io.WriteCloser
@@ -31,7 +35,7 @@ type StdioTransport struct {
 	closeOnce sync.Once // guards the Close() cleanup sequence
 	doneOnce  sync.Once // guards close(done) — shared with the monitor goroutine
 	done      chan struct{}
-	mu        sync.Mutex // protects send serialization
+	mu        sync.Mutex // serializes frames written to stdin (write, reply)
 
 	// processExited is closed by the monitor goroutine when the child
 	// process exits (cmd.Wait returns). Close() waits on it instead of
