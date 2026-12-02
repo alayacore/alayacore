@@ -19,7 +19,7 @@ func TestMCPResultsAreAppliedOnce(t *testing.T) {
 
 	first := svc.HandleEvent(&mcp.InitEvent{
 		Type:        mcp.InitDone,
-		Tools:       []llm.Tool{{Definition: llm.ToolDefinition{Name: "db_query"}}},
+		Tools:       []llm.Tool{{Definition: llm.ToolDefinition{Name: "db__query"}}},
 		SysFragment: "\n\nAvailable resources from MCP server \"db\": ...",
 	})
 	if first == nil || !first.ApplyResult {

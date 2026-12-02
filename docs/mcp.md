@@ -129,22 +129,48 @@ and their tools are discovered at startup.
 
 ## Tool Naming
 
-MCP tools are prefixed with the server name to avoid conflicts with
-built-in tools and between servers:
+A server's own tools are prefixed with the server name, separated by a
+**double** underscore:
 
 ```
-<server>_<tool>
+<server>__<tool>
 ```
 
 For example, with a server named `db` that exposes a `query` tool:
 
 | Original tool name | Prefixed name | Description |
 |--------------------|---------------|-------------|
-| `query` | `db_query` | Run SQL query |
-| `list_tables` | `db_list_tables` | List database tables |
+| `query` | `db__query` | Run SQL query |
+| `list_tables` | `db__list_tables` | List database tables |
 
 The prefixed name is set as the tool's `name` in the API `tools` parameter,
 so the LLM always uses it when making tool calls.
+
+### Why two underscores
+
+Tools this client adds on top of a server's own tools — the resource and
+prompt catalogs below — are named with a **single** underscore:
+`db_read_resource`, `db_list_resources`, `db_get_prompt`, `db_list_prompts`.
+
+The two namespaces cannot overlap, for any name a server can choose:
+
+- A server tool name is `<server>__<whatever the server called it>`, so it
+  always contains `__`, whatever that name is — `list_resources`,
+  `_list_resources`, or empty.
+- An injected name is `<server>_<verb>` where the verb is one of four fixed
+  names, none containing `__`. The server-name part is sanitized so that it too
+  contains no `__` and never ends in `_` (runs of separators collapse: `a  b`
+  and `a__b` both become `a_b`). So an injected name never contains `__`.
+
+A server that ships its own tool called `list_resources` therefore gets
+`db__list_resources` while the catalog lister is `db_list_resources`. Both
+work, neither shadows the other, and the model can tell them apart from the
+name alone. Built-in tools are out of reach for the same reason: a server
+named `read` with a tool called `file` is `read__file`, not `read_file`.
+
+The remaining collision source is two configured server names that sanitize to
+the same prefix (`a/b` and `a_b`), which is a configuration mistake the client
+reports by renaming the later tools with a `_2` suffix.
 
 ## Injected Tools
 
@@ -178,7 +204,7 @@ Agent Loop
   │
   ├── Built-in tools (read_file, write_file, ...)
   │
-  └── MCP tools (db_query, git_status, db_read_resource, db_get_prompt, ...)
+  └── MCP tools (db__query, git__status, db_read_resource, db_get_prompt, ...)
         │
         ▼
     Manager

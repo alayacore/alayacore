@@ -560,7 +560,7 @@ func TestToolsToAgentTools(t *testing.T) {
 	}
 
 	// Check naming with prefix strategy.
-	expectedNames := []string{"srv1_greet", "srv1_farewell"}
+	expectedNames := []string{"srv1__greet", "srv1__farewell"}
 	for i, name := range expectedNames {
 		if agentTools[i].Definition.Name != name {
 			t.Errorf("agentTools[%d].Name = %q, want %q", i, agentTools[i].Definition.Name, name)
@@ -817,10 +817,10 @@ func TestToolsToAgentTools_SkipsInvalidSchema(t *testing.T) {
 	if len(agentTools) != 2 {
 		t.Fatalf("expected 2 valid tools (good, also_good), got %d", len(agentTools))
 	}
-	if agentTools[0].Definition.Name != "srv1_good" {
-		t.Errorf("first tool name = %q, want %q", agentTools[0].Definition.Name, "srv1_good")
+	if agentTools[0].Definition.Name != "srv1__good" {
+		t.Errorf("first tool name = %q, want %q", agentTools[0].Definition.Name, "srv1__good")
 	}
-	if agentTools[1].Definition.Name != "srv1_also_good" {
-		t.Errorf("second tool name = %q, want %q", agentTools[1].Definition.Name, "srv1_also_good")
+	if agentTools[1].Definition.Name != "srv1__also_good" {
+		t.Errorf("second tool name = %q, want %q", agentTools[1].Definition.Name, "srv1__also_good")
 	}
 }

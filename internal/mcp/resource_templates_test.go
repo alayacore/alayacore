@@ -184,3 +184,45 @@ func TestCataloguesAreNotInThePrompt(t *testing.T) {
 		}
 	}
 }
+
+// TestServerToolCannotShadowAnInjectedOne: a server that ships its own tool
+// called "list_resources" keeps it, in the server's own namespace, while the
+// injected catalog lister keeps the plain name. Neither is shadowed, neither is
+// renamed to escape a collision, and the injected read_resource points at the
+// lister that actually exists.
+func TestServerToolCannotShadowAnInjectedOne(t *testing.T) {
+	in := NewInitializer([]ServerConfig{{Name: "db"}})
+
+	var evt InitEvent
+	in.buildFinalResults(map[string]serverResult{
+		"db": {name: "db", hasResources: true, tools: []Tool{{
+			Name:        "list_resources",
+			Description: "The server's own tool that has nothing to do with resources",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+		}}},
+	}, &evt)
+
+	descs := make(map[string]string, len(evt.Tools))
+	names := make([]string, 0, len(evt.Tools))
+	for _, tool := range evt.Tools {
+		descs[tool.Definition.Name] = tool.Definition.Description
+		names = append(names, tool.Definition.Name)
+		if strings.HasSuffix(tool.Definition.Name, "_2") {
+			t.Errorf("tool %q was renamed by dedupe; the two namespaces should not have collided", tool.Definition.Name)
+		}
+	}
+
+	if _, ok := descs["db__list_resources"]; !ok {
+		t.Fatalf("tools = %v, want the server's own tool under db__list_resources", names)
+	}
+	lister, ok := descs["db_list_resources"]
+	if !ok {
+		t.Fatalf("tools = %v, want the injected catalog lister under db_list_resources", names)
+	}
+	if !strings.Contains(lister, "List the resources and resource templates") {
+		t.Errorf("db_list_resources = %q, want the injected catalog lister", lister)
+	}
+	if d := descs["db_read_resource"]; !strings.Contains(d, "db_list_resources") {
+		t.Errorf("db_read_resource = %q, want it to name the injected lister db_list_resources", d)
+	}
+}

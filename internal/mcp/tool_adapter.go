@@ -13,7 +13,7 @@ import (
 
 // ToolsToAgentTools converts a map of server→tools into a flat list
 // of llm.Tool instances. Tool names are prefixed with the server name
-// to avoid collisions (e.g. "db_query" for server "db", tool "query").
+// to avoid collisions (e.g. "db__query" for server "db", tool "query").
 //
 // The returned tools delegate execution to the original MCP server
 // via the Manager.
@@ -35,12 +35,16 @@ func ToolsToAgentTools(serverTools map[string][]Tool, manager *Manager) []llm.To
 
 // dedupeToolNames ensures every tool name in the list is unique. The first
 // occurrence keeps its plain name; later duplicates get a stable numeric
-// suffix ("_2", "_3", ...). Collisions arise when sanitizeName maps
-// distinct server names to the same prefix ("a/b" vs "a_b"), or when a
-// server's own "read_resource"/"get_prompt" tool collides with the
-// generated capability tool of the same name. Order in the input slice
-// decides who keeps the plain name, and the mapping is deterministic
-// across runs — important for saved sessions that reference tool names.
+// suffix ("_2", "_3", ...).
+//
+// A server's own tools and the injected ones live in two namespaces that
+// cannot overlap (buildToolName, injectedToolName), so the one remaining
+// source of duplicates is two configured server names that sanitizeName maps
+// to the same prefix ("a/b" vs "a_b") — a configuration mistake that would
+// otherwise put two servers' tools in one prefix and hand the provider two
+// definitions under one name. Order in the input slice decides who keeps the
+// plain name, and the mapping is deterministic across runs — important for
+// saved sessions that reference tool names.
 func dedupeToolNames(tools []llm.Tool) []llm.Tool {
 	seen := make(map[string]bool, len(tools))
 	for i := range tools {
@@ -81,11 +85,29 @@ func adaptTool(serverName string, tool Tool, manager *Manager) (llm.Tool, error)
 		Build(), nil
 }
 
-// buildToolName creates the final tool name by prefixing with the
-// sanitized server name (e.g. "my_server_read_resource").
+// buildToolName names one of the server's own tools: "{server}__{tool}",
+// double underscore. This namespace belongs to the server: what follows the
+// prefix is exactly the name the server gave the tool, unsanitized.
+//
+// The double underscore is the whole point. sanitizeName never emits "__", so
+// a name containing one can only have come from here — which is what keeps a
+// server's tool, whatever it is called, out of the injected namespace below.
 func buildToolName(serverName, toolName string) string {
-	safeServer := sanitizeName(serverName)
-	return safeServer + "_" + toolName
+	return sanitizeName(serverName) + "__" + toolName
+}
+
+// injectedToolName names a tool this client adds on top of a server's own
+// tools (the resource and prompt catalogs): "{server}_{verb}", one underscore.
+//
+// The verbs are a closed set, none contains "__", and sanitizeName emits none
+// either — so an injected name never contains a double underscore. A server's
+// tool therefore cannot spell an injected name however it is called:
+// "list_resources", "_list_resources" and "__list_resources" land in the
+// server's namespace as "db__list_resources", "db___list_resources" and
+// "db____list_resources". The model can tell which side a name belongs to from
+// the name alone, and dedupeToolNames is never what keeps the two apart.
+func injectedToolName(serverName, verb string) string {
+	return sanitizeName(serverName) + "_" + verb
 }
 
 // buildDescription formats the tool description including origin info
@@ -142,19 +164,38 @@ func formatAnnotations(a *ToolAnnotations) string {
 	return "[" + strings.Join(hints, ", ") + "]"
 }
 
-// sanitizeName replaces characters that are problematic in tool names.
+// sanitizeName turns a configured server name into the prefix tool names are
+// built from.
+//
+// Beyond replacing characters that are problematic in a tool name, it holds the
+// invariant the two namespaces rest on: the result contains no "__" and ends in
+// neither "_" nor a separator. That is what makes "{server}_{verb}" and
+// "{server}__{tool}" disjoint for every possible tool name — see buildToolName.
+// Runs of separators collapse to one underscore ("a  b" and "a__b" both become
+// "a_b", so neither can smuggle a double underscore into a prefix), and
+// trailing separators are dropped so a prefix can never end in "_" and so
+// produce a "__" when the single-underscore divider is appended.
 func sanitizeName(name string) string {
 	var b strings.Builder
 	b.Grow(len(name))
-	for _, r := range name {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
-			b.WriteRune(r)
-		} else if r == ' ' || r == '.' || r == '/' || r == ':' {
-			b.WriteRune('_')
-		}
-		// Skip other characters.
+	lastUnderscore := false
+	put := func(r rune) {
+		b.WriteRune(r)
+		lastUnderscore = r == '_'
 	}
-	return b.String()
+	for _, r := range name {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-':
+			put(r)
+		case r == '_' || r == ' ' || r == '.' || r == '/' || r == ':':
+			if !lastUnderscore {
+				put('_')
+			}
+			// A run of separators is one underscore.
+		}
+		// Other characters are dropped.
+	}
+	return strings.TrimRight(b.String(), "_")
 }
 
 // executeMCPTool routes execution to the MCP server and converts results.
@@ -344,9 +385,9 @@ func convertResourceLinkContent(content ToolContent, serverName string) llm.Cont
 // newReadResourceTool creates a read_resource tool for a server that
 // supports the Resource capability.
 func newReadResourceTool(serverName string, manager *Manager) llm.Tool {
-	name := buildToolName(serverName, "read_resource")
+	name := injectedToolName(serverName, "read_resource")
 	description := fmt.Sprintf("Read a resource from MCP server %q by URI. "+
-		"Call %s first when you do not already know which URIs exist.", serverName, buildToolName(serverName, "list_resources"))
+		"Call %s first when you do not already know which URIs exist.", serverName, injectedToolName(serverName, "list_resources"))
 	schema := json.RawMessage(`{"type":"object","properties":{"uri":{"type":"string","description":"Resource URI to read"}},"required":["uri"]}`)
 
 	return llm.NewTool(name, description).
@@ -377,10 +418,10 @@ const catalogEntries = 200
 // it — both answer "what can I read", and a second tool for the second half would
 // be a step with no decision in it.
 func newListResourcesTool(serverName string, manager *Manager) llm.Tool {
-	name := buildToolName(serverName, "list_resources")
+	name := injectedToolName(serverName, "list_resources")
 	description := fmt.Sprintf("List the resources and resource templates MCP server %q exposes. "+
 		"Call this before %s when you need a resource whose URI you do not know.",
-		serverName, buildToolName(serverName, "read_resource"))
+		serverName, injectedToolName(serverName, "read_resource"))
 
 	return llm.NewTool(name, description).
 		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
@@ -441,10 +482,10 @@ func renderResourceCatalog(resources []Resource, templates []ResourceTemplate) s
 // newListPromptsTool creates a list_prompts tool for a server that declares the
 // Prompt capability.
 func newListPromptsTool(serverName string, manager *Manager) llm.Tool {
-	name := buildToolName(serverName, "list_prompts")
+	name := injectedToolName(serverName, "list_prompts")
 	description := fmt.Sprintf("List the prompts MCP server %q exposes, with their arguments. "+
 		"Call this before %s when you need a prompt whose name you do not know.",
-		serverName, buildToolName(serverName, "get_prompt"))
+		serverName, injectedToolName(serverName, "get_prompt"))
 
 	return llm.NewTool(name, description).
 		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
@@ -532,10 +573,10 @@ func executeReadResource(ctx context.Context, manager *Manager, serverName, uri 
 // newGetPromptTool creates a get_prompt tool for a server that supports
 // the Prompt capability.
 func newGetPromptTool(serverName string, manager *Manager) llm.Tool {
-	name := buildToolName(serverName, "get_prompt")
+	name := injectedToolName(serverName, "get_prompt")
 	description := fmt.Sprintf("Get a prompt from MCP server %q by name. "+
 		"Prompts are templated message sequences that can be injected into the conversation. "+
-		"Call %s first when you do not already know which names exist.", serverName, buildToolName(serverName, "list_prompts"))
+		"Call %s first when you do not already know which names exist.", serverName, injectedToolName(serverName, "list_prompts"))
 	schema := json.RawMessage(`{
 		"type":"object",
 		"properties":{

@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/llm"
@@ -10,9 +11,87 @@ import (
 
 func TestBuildToolName(t *testing.T) {
 	got := buildToolName("my server", "do_something")
-	want := "my_server_do_something"
+	want := "my_server__do_something"
 	if got != want {
 		t.Errorf("buildToolName() = %q, want %q", got, want)
+	}
+}
+
+func TestInjectedToolName(t *testing.T) {
+	got := injectedToolName("my server", "list_resources")
+	want := "my_server_list_resources"
+	if got != want {
+		t.Errorf("injectedToolName() = %q, want %q", got, want)
+	}
+}
+
+// TestNamespacesAreDisjoint is the property the two naming schemes exist for:
+// no name a server can give its own tool ever equals an injected tool's name.
+// It holds because sanitizeName never emits "__" and no injected verb contains
+// one — so a server's tool name always has a double underscore and an injected
+// name never does. The hostile names below are the ones that break a scheme
+// where both sides share the "{server}_" prefix.
+func TestNamespacesAreDisjoint(t *testing.T) {
+	servers := []string{"db", "my server", "a/b", "a  b", "a__b", "db_", "a.b:c", "数据库", ""}
+	tools := []string{
+		"list_resources", "read_resource", "get_prompt", "list_prompts",
+		"_list_resources", "__list_resources", "_read_resource", "_get_prompt",
+		"", "_", "__", "x",
+	}
+	injectedVerbs := []string{"read_resource", "list_resources", "get_prompt", "list_prompts"}
+
+	for _, server := range servers {
+		injected := make(map[string]string, len(injectedVerbs))
+		for _, verb := range injectedVerbs {
+			name := injectedToolName(server, verb)
+			if strings.Contains(name, "__") {
+				t.Errorf("injectedToolName(%q, %q) = %q: an injected name must not contain %q", server, verb, name, "__")
+			}
+			if prev, dup := injected[name]; dup {
+				t.Errorf("injectedToolName(%q, %q) and (%q) both = %q", server, prev, verb, name)
+			}
+			injected[name] = verb
+		}
+		for _, tool := range tools {
+			name := buildToolName(server, tool)
+			if verb, collides := injected[name]; collides {
+				t.Errorf("server %q's own tool %q is named %q, which is also the injected %q tool",
+					server, tool, name, verb)
+			}
+			if !strings.Contains(name, "__") {
+				t.Errorf("buildToolName(%q, %q) = %q: a server tool name must contain the %q marker", server, tool, name, "__")
+			}
+		}
+	}
+}
+
+// TestSanitizeNameHoldsTheInvariant pins what the disjointness above rests on:
+// a prefix contains no "__" and does not end in "_", so appending the
+// single-underscore divider cannot produce the server namespace's double
+// underscore, nor the divider a second one.
+func TestSanitizeNameHoldsTheInvariant(t *testing.T) {
+	cases := map[string]string{
+		"my server": "my_server",
+		"a/b":       "a_b",
+		"a  b":      "a_b",
+		"a__b":      "a_b",
+		"db_":       "db",
+		"db _":      "db",
+		"a.b:c":     "a_b_c",
+		"数据库":       "",
+		"a 日 b":     "a_b",
+	}
+	for in, want := range cases {
+		got := sanitizeName(in)
+		if got != want {
+			t.Errorf("sanitizeName(%q) = %q, want %q", in, got, want)
+		}
+		if strings.Contains(got, "__") {
+			t.Errorf("sanitizeName(%q) = %q, contains %q", in, got, "__")
+		}
+		if strings.HasSuffix(got, "_") {
+			t.Errorf("sanitizeName(%q) = %q, ends in %q", in, got, "_")
+		}
 	}
 }
 
@@ -21,14 +100,14 @@ func TestDedupeToolNames(t *testing.T) {
 		return llm.NewTool(name, "desc").Build()
 	}
 
-	// Collision sources: sanitized server names mapping to one prefix
-	// ("a/b" and "a_b"), and a server's own tool colliding with the
-	// generated resource tool of the same name.
+	// The namespaces keep a server's own tools apart from the injected ones,
+	// so what is left is one source: sanitized server names mapping to the
+	// same prefix ("a/b" and "a_b").
 	tools := dedupeToolNames([]llm.Tool{
-		mk("a_b_query"),         // server "a/b", tool "query"
-		mk("a_b_query"),         // server "a_b", tool "query" → collides
-		mk("git_read_resource"), // server "git" real tool
-		mk("git_read_resource"), // generated resource tool → collides
+		mk("a_b__query"),          // server "a/b", tool "query"
+		mk("a_b__query"),          // server "a_b", tool "query" → collides
+		mk("git__list_resources"), // server "git" own tool, same verb as injected
+		mk("git_list_resources"),  // injected catalog tool → no collision by design
 		mk("unique"),
 	})
 
@@ -36,7 +115,7 @@ func TestDedupeToolNames(t *testing.T) {
 	for i := range tools {
 		got[i] = tools[i].Definition.Name
 	}
-	want := []string{"a_b_query", "a_b_query_2", "git_read_resource", "git_read_resource_2", "unique"}
+	want := []string{"a_b__query", "a_b__query_2", "git__list_resources", "git_list_resources", "unique"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("dedupeToolNames() = %v, want %v", got, want)
 	}
