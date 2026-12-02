@@ -379,10 +379,19 @@ kernel answers while its application never does: rare, visible in that server's
 own logs, and `:cancel` ends it. Should it ever become necessary, the shape that
 cannot misfire is an opt-in limit (0 = off) or a notify-only watchdog that
 reports the silence without failing the request; `http.Client.Timeout` is the
-one thing not to reach for, since it cuts a long generation mid-answer. A proxy is
-not an exception to those bounds: `internal/llm/providers/proxy.go` clones
-`DefaultTransport` and changes only how the endpoint is reached, so a proxy that
-is gone fails like an endpoint that is gone — and the SOCKS5 branch, the one place
+one thing not to reach for, since it cuts a long generation mid-answer.
+
+**It costs a request, not the session.** A connection carrying a request is
+never returned to the idle pool, so the next request cannot inherit a hang; and
+a connection that dies while idle is reaped by `IdleConnTimeout`. The worst case
+is one hung request per dead idle connection in the pool, each of which `:cancel`
+ends locally. That is the whole reason this program speaks HTTP/1.1 only
+(`internal/httpx`). Under HTTP/2 every request to a host shares one connection,
+so the same silence would take every later request with it — the writes still
+succeeding, the reads never returning, no error to retry on — and nothing short
+of a restart would recover the session. A proxy is not an exception to any of
+this: `internal/llm/providers/proxy.go` starts from that same transport and
+changes only how the endpoint is reached, and the SOCKS5 branch, the one place
 the dial function itself must be replaced, dials the proxy with
 `DefaultTransport`'s own dial function rather than with numbers of its own.
 

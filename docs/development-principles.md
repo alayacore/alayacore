@@ -88,6 +88,9 @@ internal/wire/      ← frame tags, encoding/decoding
 internal/lines/     ← splitting a byte stream into lines (the frame boundary)
 internal/sse/       ← reading Server-Sent Events from a stream (both the
                       provider decoders and the MCP HTTP transport)
+internal/httpx/     ← the one HTTP transport this program builds: a clone of
+                      http.DefaultTransport narrowed to HTTP/1.1 (the package
+                      says why)
 internal/theme/     ← Theme data structures (shared with adapters)
 internal/commands/  ← Command name constants (CI/CO vocabulary), the writer an
                       adapter sends a CI frame through, and the renderer for a

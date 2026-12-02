@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/alayacore/alayacore/internal/debug"
+	"github.com/alayacore/alayacore/internal/httpx"
 )
 
 // DebugTransport wraps an http.RoundTripper and logs requests and responses
@@ -214,10 +215,12 @@ func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 //   - debugDir: "" = no debug logging; "." = write debug logs to CWD; any other
 //     writable path (e.g. t.TempDir() in tests).
 //
-// Returns nil when both proxyURL and debugDir are empty (caller should use
-// http.DefaultClient).
+// The client always carries this program's transport (internal/httpx): HTTP/1.1
+// only, with Go's own dial and handshake deadlines. It never returns nil — a
+// caller that fell back to http.DefaultClient would reach the network on a
+// protocol nothing else in the program expects.
 func NewHTTPClient(proxyURL, debugDir string) (*http.Client, error) {
-	var transport http.RoundTripper
+	transport := http.RoundTripper(httpx.NewTransport())
 
 	if proxyURL != "" {
 		client, err := NewHTTPClientWithProxy(proxyURL)
@@ -228,9 +231,6 @@ func NewHTTPClient(proxyURL, debugDir string) (*http.Client, error) {
 	}
 
 	if debugDir != "" {
-		if transport == nil {
-			transport = http.DefaultTransport
-		}
 		// A debug log the user asked for but cannot be opened is reported,
 		// not silently downgraded to stderr (see debug.NewDebugWriter).
 		dw, err := debug.NewDebugWriter(debugDir, "alayacore-debug-api")
@@ -241,10 +241,6 @@ func NewHTTPClient(proxyURL, debugDir string) (*http.Client, error) {
 			Transport: transport,
 			Writer:    dw,
 		}
-	}
-
-	if transport == nil {
-		return nil, nil
 	}
 
 	return &http.Client{Transport: transport}, nil

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/httpx"
 )
 
 // refreshRefusedError marks a refresh the authorization server answered and
@@ -292,7 +294,7 @@ func (p *PersistentTokenProvider) refreshToken(ctx context.Context, refreshToken
 
 // doRefreshRequest performs the HTTP request and parses the refresh token response.
 func (p *PersistentTokenProvider) doRefreshRequest(req *http.Request, oldRefreshToken string) (*Token, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: httpx.NewTransport()}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("refresh request: %w", err)

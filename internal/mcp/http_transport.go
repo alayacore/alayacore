@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/alayacore/alayacore/internal/debug"
+	"github.com/alayacore/alayacore/internal/httpx"
 	"github.com/alayacore/alayacore/internal/mcp/auth"
 	"github.com/alayacore/alayacore/internal/sse"
 )
@@ -149,7 +150,11 @@ func NewHTTPTransport(endpointURL string, debugDir string) (*HTTPTransport, erro
 	t := &HTTPTransport{
 		endpointURL: endpointURL,
 		httpClient: &http.Client{
-			Timeout: 0,
+			// No overall Timeout: a tool call or a subscription stream may run
+			// for as long as the server needs, and cutting it mid-answer is not
+			// a failure this transport could report. The transport itself is the
+			// program's one HTTP policy (see internal/httpx): HTTP/1.1 only.
+			Transport: httpx.NewTransport(),
 		},
 		pending: make(map[requestID]chan<- jsonrpcResponse),
 		done:    make(chan struct{}),

@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/httpx"
 )
 
 // ASMetadata holds the discovered authorization server metadata
@@ -39,7 +41,7 @@ type ASMetadata struct {
 // each one returns is checked against it: a document whose `issuer` is not
 // that identifier is not used (RFC 8414 §3.3, OIDC Discovery §4.3).
 func DiscoverASMetadata(ctx context.Context, issuerURL string) (*ASMetadata, error) {
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: httpx.NewTransport()}
 
 	urls := wellKnownURLs(issuerURL)
 	misses := make([]string, 0, len(urls))

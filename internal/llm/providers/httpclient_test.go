@@ -236,3 +236,39 @@ func TestNewDebugWriter_NotNil(t *testing.T) {
 	}
 	w.Close()
 }
+
+// The HTTP/1.1 rule (internal/httpx) has to reach every client this package
+// builds, not only the constructor it comes from. Each shape NewHTTPClient can
+// return is checked here, because a bespoke client added back on any of these
+// paths is exactly how the rule would be lost again.
+func TestNewHTTPClientPinsHTTP1(t *testing.T) {
+	debugDir := t.TempDir()
+	cases := map[string]struct{ proxy, debug string }{
+		"plain":        {},
+		"debug":        {debug: debugDir},
+		"proxy":        {proxy: "http://127.0.0.1:7890"},
+		"proxy, debug": {proxy: "http://127.0.0.1:7890", debug: debugDir},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			client, err := NewHTTPClient(tc.proxy, tc.debug)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			rt := client.Transport
+			if dt, ok := rt.(*DebugTransport); ok {
+				t.Cleanup(func() { _ = dt.Writer.(io.Closer).Close() })
+				rt = dt.Transport
+			}
+			ht, ok := rt.(*http.Transport)
+			if !ok {
+				t.Fatalf("transport is %T, want *http.Transport", rt)
+			}
+			if ht.Protocols == nil || ht.Protocols.HTTP2() {
+				t.Errorf("Protocols = %v, want HTTP/1.1 only", ht.Protocols)
+			}
+		})
+	}
+}

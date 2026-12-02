@@ -781,3 +781,23 @@ func TestSSEEventBoundIsOnTheEvent(t *testing.T) {
 		t.Errorf("err = %v, want the oversized-event error", err)
 	}
 }
+
+// The program's HTTP policy (internal/httpx) has to reach this transport too. An
+// MCP endpoint that went silent on a connection shared by every request would
+// take every later JSON-RPC call with it, exactly as a model endpoint would —
+// and with no error to retry on, so nothing would be reported.
+func TestNewHTTPTransportPinsHTTP1(t *testing.T) {
+	tr, err := NewHTTPTransport("https://example.invalid/mcp", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	t.Cleanup(func() { _ = tr.Close() })
+
+	ht, ok := tr.httpClient.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport is %T, want *http.Transport", tr.httpClient.Transport)
+	}
+	if ht.Protocols == nil || ht.Protocols.HTTP2() {
+		t.Errorf("Protocols = %v, want HTTP/1.1 only", ht.Protocols)
+	}
+}

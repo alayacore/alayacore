@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/alayacore/alayacore/internal/httpx"
 	"golang.org/x/net/proxy"
 )
 
@@ -15,26 +16,24 @@ import (
 //
 // A proxy says how to reach the endpoint and nothing else: every other property
 // of the client stays what the no-proxy path gets, which is why the transport is
-// a clone of http.DefaultTransport rather than a fresh value. A zero-value
-// http.Transport has no dial deadline, no TLS handshake deadline and no idle
-// limit — an endpoint that accepts the connection and then goes quiet would hang
-// there forever, where the default transport fails in 30s (connect) or 10s
-// (handshake) and the agent retries. Losing those rails is not something a user
-// asked for by naming a proxy, and the failure it produces is the one the retry
-// policy cannot see: no error, so no notice, no re-send, no report.
+// internal/httpx's clone of http.DefaultTransport rather than a fresh value. A
+// zero-value http.Transport has no dial deadline, no TLS handshake deadline and
+// no idle limit — an endpoint that accepts the connection and then goes quiet
+// would hang there forever, where the default transport fails in 30s (connect)
+// or 10s (handshake) and the agent retries. Losing those rails is not something
+// a user asked for by naming a proxy, and the failure it produces is the one the
+// retry policy cannot see: no error, so no notice, no re-send, no report.
 func NewHTTPClientWithProxy(proxyURL string) (*http.Client, error) {
 	proxyParsed, err := url.Parse(proxyURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid proxy URL: %w", err)
 	}
 
-	// The one assertion this needs: http.DefaultTransport is a *http.Transport,
-	// and nothing in this program replaces it.
-	base, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		return nil, fmt.Errorf("http.DefaultTransport is not an *http.Transport")
-	}
-	transport := base.Clone()
+	// The program's one transport (see internal/httpx): a clone of
+	// http.DefaultTransport that speaks HTTP/1.1 only. A proxy says how to reach
+	// the endpoint and nothing else, so the protocol policy is not restated here
+	// and cannot drift from the clients that have no proxy.
+	transport := httpx.NewTransport()
 
 	switch proxyParsed.Scheme {
 	case "socks5", "socks5h":

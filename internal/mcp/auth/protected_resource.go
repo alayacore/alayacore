@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/httpx"
 )
 
 // ProtectedResourceMetadata represents the OAuth 2.0 Protected Resource
@@ -24,7 +26,7 @@ type ProtectedResourceMetadata struct {
 //  1. Sending an unauthenticated request and parsing the 401 WWW-Authenticate header
 //  2. Falling back to probing well-known URLs
 func DiscoverProtectedResource(ctx context.Context, serverURL string) (*ProtectedResourceMetadata, error) {
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: httpx.NewTransport()}
 
 	// Try well-known URL first (simpler, no 401 needed).
 	meta, err := fetchProtectedResourceWellKnown(ctx, client, serverURL)

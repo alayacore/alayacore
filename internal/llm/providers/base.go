@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/httpx"
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
@@ -111,7 +112,10 @@ func (b *baseProvider) setBaseConfig(cfg BaseConfig, defaultModel string) {
 	}
 	b.client = cfg.HTTPClient
 	if b.client == nil {
-		b.client = &http.Client{}
+		// Not http.DefaultClient: this program reaches the network over HTTP/1.1
+		// only (see internal/httpx), and this is the path a provider built
+		// outside a session — a test's, say — would otherwise take.
+		b.client = &http.Client{Transport: httpx.NewTransport()}
 	}
 	b.maxTokens = cfg.MaxTokens
 	if b.maxTokens == 0 {

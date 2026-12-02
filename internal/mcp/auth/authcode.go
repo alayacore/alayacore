@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/httpx"
 )
 
 // Client authentication methods for the OAuth token endpoint.
@@ -165,7 +167,7 @@ func ExchangeCode(ctx context.Context, meta *ASMetadata, cfg *AuthCodeConfig, pk
 
 // doTokenRequest performs the HTTP POST and parses the token response.
 func doTokenRequest(req *http.Request) (*Token, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: httpx.NewTransport()}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("token request: %w", err)
