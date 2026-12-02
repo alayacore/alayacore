@@ -2,7 +2,9 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -54,7 +56,13 @@ func dedupeToolNames(tools []llm.Tool) []llm.Tool {
 			continue
 		}
 		for n := 2; ; n++ {
-			candidate := fmt.Sprintf("%s_%d", name, n)
+			suffix := fmt.Sprintf("_%d", n)
+			candidate := name + suffix
+			if len(candidate) > maxToolNameLen {
+				// A name already at the limit has no room for the suffix: cut
+				// the name, keeping the tag that tells it from its twin.
+				candidate = shortened(name, maxToolNameLen-len(suffix)-nameTagLen) + suffix
+			}
 			if !seen[candidate] {
 				tools[i].Definition.Name = candidate
 				seen[candidate] = true
@@ -93,7 +101,7 @@ func adaptTool(serverName string, tool Tool, manager *Manager) (llm.Tool, error)
 // a name containing one can only have come from here — which is what keeps a
 // server's tool, whatever it is called, out of the injected namespace below.
 func buildToolName(serverName, toolName string) string {
-	return sanitizeName(serverName) + "__" + toolName
+	return composeToolName(sanitizeName(serverName), "__", toolName)
 }
 
 // injectedToolName names a tool this client adds on top of a server's own
@@ -107,7 +115,68 @@ func buildToolName(serverName, toolName string) string {
 // "db____list_resources". The model can tell which side a name belongs to from
 // the name alone, and dedupeToolNames is never what keeps the two apart.
 func injectedToolName(serverName, verb string) string {
-	return sanitizeName(serverName) + "_" + verb
+	return composeToolName(sanitizeName(serverName), "_", verb)
+}
+
+const (
+	// maxToolNameLen is the cap every provider puts on a tool name: OpenAI,
+	// Anthropic and Gemini all document 64 characters of [a-zA-Z0-9_-]. A name
+	// over it does not disable that one tool — the provider rejects the request
+	// the tool array is part of, so every turn of the session fails from then
+	// on. The total is nobody's to see: the user picks the server name, the
+	// server picks the tool name, and the limit applies to the two joined.
+	maxToolNameLen = 64
+
+	// nameTagLen is what shortening appends to stay unique: "_" and 8 hex
+	// characters of a hash of the whole name.
+	nameTagLen = 9
+
+	// shortPrefixBudget is the server-name prefix shortening keeps for itself
+	// when a configured name leaves no room for the tool name after it.
+	shortPrefixBudget = 32
+
+	// minTailBudget is the least room worth leaving for the tool name before
+	// the prefix gives up some of its own.
+	minTailBudget = 8
+)
+
+// composeToolName joins a prefix to a name with sep and keeps the result inside
+// the provider's limit.
+//
+// What must survive shortening is the prefix and the marker: one says which
+// server answers, the other says which of the two namespaces the name is in.
+// The tool name after the marker is what gives way, and if a configured server
+// name leaves no room for even that, the prefix gives way too.
+func composeToolName(prefix, sep, tail string) string {
+	if len(prefix)+len(sep)+len(tail) <= maxToolNameLen {
+		return prefix + sep + tail
+	}
+	budget := maxToolNameLen - len(prefix) - len(sep) - nameTagLen
+	if budget < minTailBudget {
+		prefix = shortened(prefix, shortPrefixBudget)
+		budget = maxToolNameLen - len(prefix) - len(sep) - nameTagLen
+	}
+	return prefix + sep + shortened(tail, budget)
+}
+
+// shortened keeps the first budget bytes of s and appends a tag of all of s.
+//
+// The tag is what makes cutting a name safe. It hashes the whole of s, so two
+// long names that share a beginning stay two names — the alternative, cutting
+// both and letting the model sort out the duplicate, hands it one tool's answer
+// for another tool's call. It is deterministic, because saved sessions refer to
+// tool names. And it trims the cut of trailing underscores, so a shortened
+// prefix cannot supply a "__" of its own and the namespaces stay apart after
+// shortening as before it.
+func shortened(s string, budget int) string {
+	if len(s) <= budget {
+		return s // nothing to cut, so nothing to tag
+	}
+	if budget < 0 {
+		budget = 0
+	}
+	sum := sha256.Sum256([]byte(s))
+	return strings.TrimRight(s[:budget], "_") + "_" + hex.EncodeToString(sum[:4])
 }
 
 // buildDescription formats the tool description including origin info

@@ -176,6 +176,22 @@ they belong to. So the pair is reported as a startup error naming both servers.
 A server name with no character usable in a tool name (`数据库`) is reported the
 same way: its tools work, but they carry no server prefix at all.
 
+### Length
+
+The names also have to fit: every provider caps a tool name at 64 characters of
+`[a-zA-Z0-9_-]`, and a name over that does not disable the one tool — the
+provider rejects the request the tool array is part of, so every turn fails from
+then on. Nobody involved can see the total: the user picks the server name, the
+server picks the tool name, and the cap applies to the two joined.
+
+So a name that does not fit is shortened, never sent as it is. The prefix and
+the namespace marker stay (one says which server answers, the other which
+namespace the name is in); the tool name after the marker gives way, and a
+server name long enough to leave no room for even that gives way too. What is
+cut is replaced by a tag of eight hex characters — a hash of the whole name —
+which keeps two long names that share a beginning apart, and keeps a name the
+same on every run, since saved sessions refer to tool names.
+
 ## Injected Tools
 
 In addition to the tools exposed by the server's `tools/list`, AlayaCore

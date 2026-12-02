@@ -32,11 +32,12 @@ func TestInjectedToolName(t *testing.T) {
 // name never does. The hostile names below are the ones that break a scheme
 // where both sides share the "{server}_" prefix.
 func TestNamespacesAreDisjoint(t *testing.T) {
-	servers := []string{"db", "my server", "a/b", "a  b", "a__b", "db_", "a.b:c", "数据库", ""}
+	long := strings.Repeat("long-server-name-", 6) // 102 characters
+	servers := []string{"db", "my server", "a/b", "a  b", "a__b", "db_", "a.b:c", "数据库", "", long, long + "_x"}
 	tools := []string{
 		"list_resources", "read_resource", "get_prompt", "list_prompts",
 		"_list_resources", "__list_resources", "_read_resource", "_get_prompt",
-		"", "_", "__", "x",
+		"", "_", "__", "x", long, "_" + long,
 	}
 	injectedVerbs := []string{"read_resource", "list_resources", "get_prompt", "list_prompts"}
 
@@ -62,6 +63,79 @@ func TestNamespacesAreDisjoint(t *testing.T) {
 				t.Errorf("buildToolName(%q, %q) = %q: a server tool name must contain the %q marker", server, tool, name, "__")
 			}
 		}
+	}
+}
+
+// TestNamesAreWithinTheProviderLimit: a name longer than the provider's cap
+// does not cost that tool, it costs the request the whole tool array is part of
+// — every turn of the session. So no name this client builds may exceed it,
+// however long the server name or the tool name is.
+func TestNamesAreWithinTheProviderLimit(t *testing.T) {
+	long := strings.Repeat("x", 300)
+	for _, server := range []string{"db", strings.Repeat("s", 40), strings.Repeat("s", 60), strings.Repeat("s", 63), long} {
+		for _, tool := range []string{"q", strings.Repeat("t", 30), strings.Repeat("t", 55), strings.Repeat("t", 58), long} {
+			if name := buildToolName(server, tool); len(name) > maxToolNameLen {
+				t.Errorf("buildToolName(%d-byte server, %d-byte tool) = %d bytes: %q",
+					len(server), len(tool), len(name), name)
+			}
+		}
+		for _, verb := range []string{"read_resource", "list_resources", "get_prompt", "list_prompts"} {
+			if name := injectedToolName(server, verb); len(name) > maxToolNameLen {
+				t.Errorf("injectedToolName(%d-byte server, %q) = %d bytes: %q",
+					len(server), verb, len(name), name)
+			}
+		}
+	}
+}
+
+// TestShortenedNamesStayDistinctAndStable: what shortening must not do is turn
+// two tools into one (the model would get one tool's answer for another tool's
+// call) or name the same tool differently on the next run (saved sessions refer
+// to tool names).
+func TestShortenedNamesStayDistinctAndStable(t *testing.T) {
+	shared := strings.Repeat("shared-prefix-", 8) // 112 characters
+	a := buildToolName("db", shared+"one")
+	b := buildToolName("db", shared+"two")
+	if a == b {
+		t.Errorf("two tools sharing a 112-byte prefix shortened to one name %q", a)
+	}
+	if a != buildToolName("db", shared+"one") {
+		t.Errorf("buildToolName is not deterministic: %q then %q", a, buildToolName("db", shared+"one"))
+	}
+	// The marker survives the cut, so which namespace a name is in is still
+	// readable, and a shortened injected name is still free of "__".
+	if !strings.Contains(a, "__") {
+		t.Errorf("%q: the server namespace marker did not survive shortening", a)
+	}
+	if n := injectedToolName(shared, "list_resources"); strings.Contains(n, "__") {
+		t.Errorf("%q: a shortened injected name contains %q", n, "__")
+	}
+}
+
+// TestDedupeToolNamesRespectsTheLimit: a name already at the cap has no room
+// for the "_2" a collision adds, so the suffix path has to make room itself.
+func TestDedupeToolNamesRespectsTheLimit(t *testing.T) {
+	name := buildToolName(strings.Repeat("s", 40), strings.Repeat("t", 22))
+	if len(name) != maxToolNameLen {
+		t.Fatalf("setup: name is %d bytes, want exactly %d: %q", len(name), maxToolNameLen, name)
+	}
+
+	tools := dedupeToolNames([]llm.Tool{
+		llm.NewTool(name, "first").Build(),
+		llm.NewTool(name, "second").Build(),
+	})
+	if tools[0].Definition.Name != name {
+		t.Errorf("first name changed to %q; the first occurrence keeps its name", tools[0].Definition.Name)
+	}
+	second := tools[1].Definition.Name
+	if second == tools[0].Definition.Name {
+		t.Fatalf("both tools are named %q", second)
+	}
+	if len(second) > maxToolNameLen {
+		t.Errorf("renamed tool is %d bytes, over the limit: %q", len(second), second)
+	}
+	if !strings.HasSuffix(second, "_2") {
+		t.Errorf("renamed tool = %q, want it to end in _2", second)
 	}
 }
 
