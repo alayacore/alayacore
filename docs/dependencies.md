@@ -162,9 +162,18 @@ Four uses, all of them the reason a plain `os`/`term` call is not enough:
   fallback, to kill a tool's whole process tree
   (`tools/shell/terminate_windows.go`).
 
-### `golang.org/x/net` — Networking
+### `golang.org/x/net` — the SOCKS5 proxy dialer
 
-Used by the project's LLM communication layer.
+One package is used, `golang.org/x/net/proxy`, and only for `--proxy
+socks5://…` / `socks5h://…`. Nothing else in the request path comes from it: the
+client is `net/http`, an HTTP or HTTPS proxy is `http.ProxyURL` (standard
+library), and the transport is a clone of `DefaultTransport` narrowed to HTTP/1.1
+(`internal/httpx`).
+
+Dropping it would drop SOCKS5, which is the only way to reach a provider through
+an egress that offers nothing but a SOCKS port — an SSH `-D` tunnel, a local
+proxy's mixed port. The `HTTP_PROXY`/`HTTPS_PROXY` environment variables cover a
+different shape and are no substitute.
 
 ### No YAML parser
 

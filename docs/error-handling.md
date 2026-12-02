@@ -183,18 +183,18 @@ A transport failure carries no decision at all, so it is decided by the one
 question that matters — could a second attempt get a different answer? — and the
 default is **yes** (`transportFailed`, same file). That default is deliberate.
 The vocabulary for "the answer is not here" is open: kernels, resolvers, proxies,
-gateways and HTTP/2 each have their own, and the last three fixes each added a
-shape the previous classification had missed (`io.EOF`, then `net.ErrClosed`,
-then `ECONNREFUSED`). Enumerating it is a treadmill. What a retry cannot change
-is closed and small, so that is what gets written down: a certificate that does
-not verify, an https URL answered by a plain-HTTP server, and a name that does
-not resolve — plus anything that never reached the transport at all, which is
-structural to detect because `http.Client` wraps everything it returns in
-`*url.Error`. The price is stated once: a wrong port costs the budget — three
-notices, about seven seconds — and a host that never answers costs the same three
-notices at 30s apiece, about two minutes. That is the accepted price of a local
-model server: from the client, one that is restarting and one that is gone look
-exactly alike.
+gateways and intermediaries each have their own, and the last three fixes each
+added a shape the previous classification had missed (`io.EOF`, then
+`net.ErrClosed`, then `ECONNREFUSED`). Enumerating it is a treadmill. What a retry
+cannot change is closed and small, so that is what gets written down: a
+certificate that does not verify, an https URL answered by a plain-HTTP server,
+and a name that does not resolve — plus anything that never reached the transport
+at all, which is structural to detect because `http.Client` wraps everything it
+returns in `*url.Error`. The price is stated once: a wrong port costs the
+budget — three notices, about seven seconds — and a host that never answers
+costs the same three notices at 30s apiece, about two minutes. That is the
+accepted price of a local model server: from the client, one that is restarting
+and one that is gone look exactly alike.
 
 A cancellation is never retried, and one that beats its own connection error is
 reported as the cancellation (no notice) — including on the last attempt, where
