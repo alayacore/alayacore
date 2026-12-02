@@ -284,6 +284,17 @@ Agent Loop
    not the server learns of it, any late response from the server is
    discarded.
 
+   One stdio case is not a signal but a stop. A request whose **write** has not
+   completed cannot be cancelled by a message — the server is not reading its
+   stdin, which is why the write is stuck (a handler in progress, or a frame
+   larger than the pipe's buffer). Cancelling it closes the server's stdin
+   instead: half a frame desynchronizes the JSON-RPC stream, so the server would
+   read the tail of one request as the head of the next, and closing stdin is how
+   a stdio server is told to stop in this protocol (EOF, then its own exit). The
+   request is lost — it already was — and the server goes with it. Without that,
+   the write had no deadline of any kind, so the tool call it belonged to could
+   not be ended by `:cancel` at all.
+
 5. **Freeze**: What a server contributes to the request prefix — its tool
    definitions, and its `instructions` — is written once, when initialization
    finishes. Nothing re-reads it afterwards; see
@@ -339,6 +350,17 @@ still as true as it was:
   no further change can be reported;
 - the server's `notifications/subscriptions/acknowledged` grants fewer types than
   were asked for, so the omitted ones will never be reported.
+
+A third way is not reported at all, and this is deliberate: a stream can stop
+delivering **without ending** — a middlebox dropping the flow, a peer whose
+process is wedged — leaving the reader blocked on a socket that will never
+produce another byte. There is no evidence to detect it with. A quiet server
+sends nothing for hours and that is not a fault, so any bound on silence would be
+a guess; and a guess here is worse than the silence, because a stale report takes
+a server *out of service* — the one outcome an alarm must never cause on its own.
+So a lost subscription is silent, and the tool list stays as stale as it was. The
+two detections that do not depend on the stream — a transport that ends, and
+`-32020` from a server whose definitions no longer match — still fire.
 
 ## Debugging
 

@@ -314,10 +314,6 @@ func (t *StdioTransport) notifHandler() NotificationHandler {
 }
 
 func (t *StdioTransport) Send(ctx context.Context, req jsonrpcRequest) error {
-	_ = ctx
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
 	data, err := json.Marshal(req)
 	if err != nil {
 		return fmt.Errorf("marshal request: %w", err)
@@ -329,10 +325,50 @@ func (t *StdioTransport) Send(ctx context.Context, req jsonrpcRequest) error {
 		fmt.Fprintf(t.debugWriter, ">>> %s %s\n", req.Method, formatJSON(data[:len(data)-1]))
 	}
 
-	if _, err := t.stdin.Write(data); err != nil {
+	return t.write(ctx, data)
+}
+
+// write hands one frame to the server's stdin.
+//
+// The write runs in its own goroutine because a pipe nobody reads blocks with no
+// deadline, and that is a reachable state: a server busy in a tool handler is not
+// reading its stdin, so a frame larger than the pipe's buffer waits there until
+// it is. The lock is taken inside that goroutine, so reply() still queues behind
+// the frame and two of them can never interleave.
+//
+// A completed write is checked first, without blocking. A write that landed is
+// not a cancel: the request did reach the server, and turning it into one would
+// tear down a transport that is working.
+//
+// A canceled write closes stdin rather than leaving the frame half-sent. Half a
+// frame desynchronizes the JSON-RPC stream — the server would read the tail of
+// one request as the head of the next — and closing stdin is how a stdio server
+// is told to stop in this protocol (EOF, then its own exit). The request is lost,
+// which it already was; the server goes with it.
+func (t *StdioTransport) write(ctx context.Context, data []byte) error {
+	written := make(chan error, 1)
+	go func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		_, err := t.stdin.Write(data)
+		written <- err
+	}()
+
+	var err error
+	select {
+	case err = <-written:
+	default:
+		select {
+		case err = <-written:
+		case <-ctx.Done():
+			// Unblocks the write above, and tells the server the stream is over.
+			_ = t.stdin.Close()
+			return ctx.Err()
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("write: %w", err)
 	}
-
 	return nil
 }
 

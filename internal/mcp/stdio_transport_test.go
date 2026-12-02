@@ -58,6 +58,16 @@ func TestMain(m *testing.M) {
 //	batch/<name>   — respond with a JSON-RPC batch array (two responses)
 //	malformed/<n>  — respond with invalid JSON bytes
 func runMCPServer() {
+	// A server that never reads its stdin: the pipe fills, so a frame larger than
+	// its buffer blocks in the writer, where nothing would ever bound it. Used to
+	// pin that a canceled write ends instead of waiting there.
+	if ms := os.Getenv("MCP_TEST_SERVER_NO_READ_MS"); ms != "" {
+		if d, err := time.ParseDuration(ms + "ms"); err == nil {
+			time.Sleep(d)
+		}
+		return
+	}
+
 	scanner := bufio.NewScanner(os.Stdin)
 	// Use a larger buffer for potentially large messages.
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -894,5 +904,48 @@ func TestStdioTransport_ScanErrorIsSurfaced(t *testing.T) {
 	}
 	if !errors.Is(err, lines.ErrLineTooLong) {
 		t.Errorf("readError() = %v, want it to wrap %v", err, lines.ErrLineTooLong)
+	}
+}
+
+// A write into a pipe nobody reads blocks with no deadline — a server busy in a
+// tool handler is not reading its stdin — and that used to make the tool call
+// uncancellable: `:cancel` aborted a context the transport had discarded, the
+// task waited for the tool, and only a restart cleared it. The canceled write now
+// ends with the caller's context, and closes the server's stdin with it: half a
+// frame has desynchronized the stream, so there is nothing left to keep.
+//
+// The test server exits on its own after half a second, which is what keeps this
+// test from hanging when the write is *not* bounded: against a server that stayed
+// alive the old code blocked until the test timed out, which is the same failure
+// reported the slow way.
+func TestSendCancelEndsABlockedWrite(t *testing.T) {
+	if os.Getenv("MCP_TEST_SERVER") == "1" {
+		return // running as the test server subprocess
+	}
+
+	transport := newStdioTestTransport(t, map[string]string{
+		"MCP_TEST_SERVER_NO_READ_MS": "500",
+	}, "")
+
+	// Larger than a pipe's buffer (64KB on Linux), so it cannot be written while
+	// the server is not reading.
+	big := jsonrpcRequest{
+		JSONRPC: "2.0",
+		ID:      "1",
+		Method:  "test/x",
+		Params:  json.RawMessage(fmt.Sprintf(`{"pad":%q}`, strings.Repeat("x", 1<<20))),
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := transport.Send(ctx, big); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Send = %v, want the context error: a blocked write must end with its caller", err)
+	}
+
+	// The stream is finished, so the next send fails instead of waiting again.
+	next, cancelNext := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelNext()
+	if err := transport.Send(next, jsonrpcRequest{JSONRPC: "2.0", ID: "2", Method: "test/y"}); err == nil {
+		t.Error("a send succeeded on a transport whose stdin was closed")
 	}
 }
