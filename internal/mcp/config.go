@@ -53,10 +53,17 @@ type parsedBlock struct {
 	blockNo int
 }
 
-// dedupeServers keeps the first occurrence of each server name and
-// reports subsequent duplicates as errors.
+// dedupeServers keeps the first occurrence of each server name, reports
+// subsequent duplicates as errors, and reports the two ways a configured name
+// fails to become a tool-name prefix the model can use — because both of them
+// now show up only as tool names that look like a mistake, which is exactly
+// what a user reading the tool list will not know how to explain.
 func dedupeServers(parsed []parsedBlock, file string, errs []string) ([]ServerConfig, []string) {
 	seenNames := make(map[string]bool)
+	// Tool-name prefix → the server that claimed it. Two servers sharing one
+	// prefix are distinct servers with distinct tools, so neither is dropped;
+	// what it costs is the suffix dedupeToolNames then has to add.
+	prefixes := make(map[string]string)
 	deduped := make([]ServerConfig, 0, len(parsed))
 	for _, pb := range parsed {
 		if seenNames[pb.srv.Name] {
@@ -64,6 +71,17 @@ func dedupeServers(parsed []parsedBlock, file string, errs []string) ([]ServerCo
 			continue
 		}
 		seenNames[pb.srv.Name] = true
+
+		prefix := sanitizeName(pb.srv.Name)
+		switch prev, taken := prefixes[prefix]; {
+		case prefix == "":
+			errs = append(errs, fmt.Sprintf("%s block %d: server name %q has no character usable in a tool name — its tools are named without a server prefix", file, pb.blockNo, pb.srv.Name))
+		case taken:
+			errs = append(errs, fmt.Sprintf("%s block %d: server name %q shares the tool-name prefix %q with %q — rename one, or the tools of the later server are suffixed _2 and cannot be told apart", file, pb.blockNo, pb.srv.Name, prefix, prev))
+		default:
+			prefixes[prefix] = pb.srv.Name
+		}
+
 		deduped = append(deduped, pb.srv)
 	}
 	return deduped, errs

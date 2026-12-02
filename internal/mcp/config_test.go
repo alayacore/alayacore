@@ -265,6 +265,87 @@ url: "https://other.example.com/mcp"
 	}
 }
 
+func TestLoadConfigs_ReportsSharedToolPrefix(t *testing.T) {
+	// Names that differ but sanitize to one prefix are distinct servers, so
+	// both are kept — but their tools share a namespace, and the later ones
+	// come out with a "_2" suffix that tells the model nothing. Naming the
+	// servers is the only place that can explain it.
+	content := `---
+server: my/db
+url: "https://a.example.com/mcp"
+---
+server: my_db
+url: "https://b.example.com/mcp"
+---
+server: my.db
+url: "https://c.example.com/mcp"
+---
+`
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mcp.conf")
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	configs, errs := LoadConfigs(&config.Settings{MCPConfigPath: path})
+	if len(configs) != 3 {
+		t.Fatalf("expected all 3 servers kept (they are distinct), got %d: %v", len(configs), configs)
+	}
+
+	for _, want := range []struct{ block, name, prev string }{
+		{"mcp.conf block 2", "my_db", "my/db"},
+		{"mcp.conf block 3", "my.db", "my/db"},
+	} {
+		found := false
+		for _, w := range errs {
+			if strings.Contains(w, want.block) && strings.Contains(w, "shares the tool-name prefix") &&
+				strings.Contains(w, `"`+want.name+`"`) && strings.Contains(w, `"`+want.prev+`"`) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("expected %q to report the prefix it shares with %q, got: %v", want.name, want.prev, errs)
+		}
+	}
+}
+
+func TestLoadConfigs_ReportsServerNameWithNoUsableCharacters(t *testing.T) {
+	// Every character sanitizeName drops: the tools still work, but they are
+	// named without any server prefix at all, and nothing else says so.
+	content := `---
+server: 数据库
+url: "https://a.example.com/mcp"
+---
+server: 文件
+url: "https://b.example.com/mcp"
+---
+`
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mcp.conf")
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	configs, errs := LoadConfigs(&config.Settings{MCPConfigPath: path})
+	if len(configs) != 2 {
+		t.Fatalf("expected both servers kept, got %d", len(configs))
+	}
+
+	for _, name := range []string{"数据库", "文件"} {
+		found := false
+		for _, w := range errs {
+			if strings.Contains(w, "no character usable in a tool name") && strings.Contains(w, name) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("expected an error for server name %q, got: %v", name, errs)
+		}
+	}
+}
+
 func TestLoadConfigs_DuplicateKeyInBlock(t *testing.T) {
 	// Two server: keys in the SAME block: reported as duplicate-key
 	// errors, first occurrence kept. (Block-level dedupe is tested in

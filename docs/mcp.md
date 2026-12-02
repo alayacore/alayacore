@@ -169,8 +169,12 @@ name alone. Built-in tools are out of reach for the same reason: a server
 named `read` with a tool called `file` is `read__file`, not `read_file`.
 
 The remaining collision source is two configured server names that sanitize to
-the same prefix (`a/b` and `a_b`), which is a configuration mistake the client
-reports by renaming the later tools with a `_2` suffix.
+the same prefix (`a/b` and `a_b`). Both servers are kept — they are distinct
+servers with distinct tools — but the later one's tool names have to be
+suffixed `_2` to stay unique, which tells the model nothing about which server
+they belong to. So the pair is reported as a startup error naming both servers.
+A server name with no character usable in a tool name (`数据库`) is reported the
+same way: its tools work, but they carry no server prefix at all.
 
 ## Injected Tools
 
