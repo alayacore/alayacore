@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/alayacore/alayacore/internal/config"
@@ -126,14 +127,41 @@ func parseServerBlock(block string, blockIdx int, file string) (ServerConfig, []
 		errs = append(errs, fmt.Sprintf("%s block %d: skipping block with empty server name", file, blockIdx+1))
 		return ServerConfig{}, errs, false
 	}
-	// A name whose every character sanitizeName drops cannot become a tool
-	// prefix. Its tools would still be callable — named without a server
-	// prefix at all — so nothing would say which server answers them, and two
-	// such servers would share one nameless space. Refused here, where the name
-	// is written and where it can be fixed.
+	// A name is the only thing that says which server answered a tool call, so a
+	// name that arrives at the tool-name prefix with pieces missing is refused
+	// here, where it is written and where it can be rewritten. Two ways it can:
+	// characters nothing can be made of ("db数据库", "müller"), and a name made
+	// of nothing but separators, which sanitize leaves empty.
+	if bad := unusableNameRunes(fileCfg.Server); len(bad) > 0 {
+		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: a tool name cannot hold %s — keep letters, digits, %q, %q, or the separators space . / : which become %q", file, blockIdx+1, fileCfg.Server, quoteRunes(bad), "_", "-", "_"))
+		return ServerConfig{}, errs, false
+	}
 	if sanitizeName(fileCfg.Server) == "" {
-		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: its name has no character usable in a tool name — rename it with letters, digits, \"_\" or \"-\"", file, blockIdx+1, fileCfg.Server))
+		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: its name holds nothing but separators", file, blockIdx+1, fileCfg.Server))
 		return ServerConfig{}, errs, false
 	}
 	return fileCfg.ToServerConfig(), errs, true
+}
+
+// quoteRunes renders the characters a server name cannot be made from, for the
+// error that refuses it: quoted, deduplicated and bounded, because a name can be
+// nothing but rejected characters and the error is not the place to list a
+// hundred of them. The user has to see which character to remove, and that is
+// the first few.
+func quoteRunes(rs []rune) string {
+	const shown = 5
+	seen := make(map[rune]bool, len(rs))
+	quoted := make([]string, 0, shown+1)
+	for _, r := range rs {
+		if seen[r] {
+			continue
+		}
+		seen[r] = true
+		if len(quoted) == shown {
+			quoted = append(quoted, "…")
+			break
+		}
+		quoted = append(quoted, strconv.QuoteRune(r))
+	}
+	return strings.Join(quoted, ", ")
 }

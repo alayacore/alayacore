@@ -173,12 +173,14 @@ the same prefix (`a/b` and `a_b`). Both servers are kept — they are distinct
 servers with distinct tools — but the later one's tool names have to be
 suffixed `_2` to stay unique, which tells the model nothing about which server
 they belong to. So the pair is reported as a startup error naming both servers.
-A server name with no character usable in a tool name (`数据库`) is refused
-instead: nothing can be built from it into a tool prefix, so the server is
-skipped at startup and the error asks for a name made of letters, digits, `_`
-or `-`. Loading it would put its tools in the tool list with no server prefix
-at all — callable, but unattributable, and sharing one nameless space with any
-other such server.
+A server name is refused, rather than cut, when it holds a character nothing can
+be made of: `数据库`, and equally `db数据库` or `müller`. A name must not arrive at
+the tool-name prefix with pieces missing — the prefix is the only thing saying
+which server answered, and `mller` is a server nobody configured. The error names
+the characters to remove and what a name may hold: letters, digits, `_`, `-`, and
+the separators space `.` `/` `:` which become `_`. Those are rewritten, not lost,
+so `my server` loads as `my_server`. A name made of nothing but separators
+(`.:`) is refused too, since it sanitizes to nothing at all.
 
 ### Length
 

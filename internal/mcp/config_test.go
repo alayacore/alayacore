@@ -310,19 +310,29 @@ url: "https://c.example.com/mcp"
 	}
 }
 
-func TestLoadConfigs_RefusesServerNameWithNoUsableCharacters(t *testing.T) {
-	// Every character sanitizeName drops: nothing can be built into a tool
-	// prefix, so the server is refused where the name is written rather than
-	// loaded with tools that carry no server prefix at all.
+func TestLoadConfigs_RefusesServerNameItWouldHaveToCut(t *testing.T) {
+	// A name that does not survive its own sanitizing is refused: the tool-name
+	// prefix is the only thing saying which server answered, so "db数据库" must
+	// not quietly become "db" — and "müller" must not become "mller", a name
+	// nobody wrote.
 	content := `---
 server: 数据库
 url: "https://a.example.com/mcp"
 ---
-server: 文件
+server: db数据库
 url: "https://b.example.com/mcp"
 ---
-server: db
+server: müller
 url: "https://c.example.com/mcp"
+---
+server: "db 🚀"
+url: "https://d.example.com/mcp"
+---
+server: ".:"
+url: "https://e.example.com/mcp"
+---
+server: db
+url: "https://f.example.com/mcp"
 ---
 `
 	dir := t.TempDir()
@@ -336,18 +346,56 @@ url: "https://c.example.com/mcp"
 		t.Fatalf("expected only the usable server to load, got %v", configs)
 	}
 
-	for _, name := range []string{"数据库", "文件"} {
+	for _, want := range []struct{ block, name, why string }{
+		{"mcp.conf block 1", "数据库", "'数'"},
+		{"mcp.conf block 2", "db数据库", "'数'"},
+		{"mcp.conf block 3", "müller", "'ü'"},
+		{"mcp.conf block 4", "db 🚀", "'🚀'"},
+		{"mcp.conf block 5", ".:", "nothing but separators"},
+	} {
 		found := false
 		for _, w := range errs {
-			if strings.Contains(w, "skipping server") && strings.Contains(w, `"`+name+`"`) &&
-				strings.Contains(w, "no character usable in a tool name") {
+			if strings.Contains(w, want.block) && strings.Contains(w, "skipping server") &&
+				strings.Contains(w, want.name) && strings.Contains(w, want.why) {
 				found = true
 				break
 			}
 		}
 		if !found {
-			t.Errorf("expected %q to be refused with a reason, got: %v", name, errs)
+			t.Errorf("expected %s to refuse %q over %s, got: %v", want.block, want.name, want.why, errs)
 		}
+	}
+}
+
+func TestLoadConfigs_KeepsServerNamesThatOnlyNeedRewriting(t *testing.T) {
+	// Separators become "_", which loses no identity: the name still reads as
+	// the one that was written, so these load.
+	content := `---
+server: "my server"
+url: "https://a.example.com/mcp"
+---
+server: "a.b:c/d"
+url: "https://b.example.com/mcp"
+---
+`
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mcp.conf")
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	configs, errs := LoadConfigs(&config.Settings{MCPConfigPath: path})
+	if len(configs) != 2 {
+		t.Fatalf("expected both names to load, got %d: %v", len(configs), errs)
+	}
+	if len(errs) != 0 {
+		t.Errorf("errors = %v, want none", errs)
+	}
+	if got := sanitizeName(configs[0].Name); got != "my_server" {
+		t.Errorf("sanitizeName(%q) = %q, want %q", configs[0].Name, got, "my_server")
+	}
+	if got := sanitizeName(configs[1].Name); got != "a_b_c_d" {
+		t.Errorf("sanitizeName(%q) = %q, want %q", configs[1].Name, got, "a_b_c_d")
 	}
 }
 

@@ -233,6 +233,48 @@ func formatAnnotations(a *ToolAnnotations) string {
 	return "[" + strings.Join(hints, ", ") + "]"
 }
 
+// nameRune says what a configured server name's character may become in a tool
+// name. One function answers it, for both the mapping (sanitizeName) and the
+// refusal (parseServerBlock), so the two cannot disagree about which characters
+// are allowed.
+type nameRune int
+
+const (
+	nameRuneKeep   nameRune = iota // a tool name can hold it
+	nameRuneFold                   // a separator: it becomes "_"
+	nameRuneReject                 // nothing can be made of it
+)
+
+func classifyNameRune(r rune) nameRune {
+	switch {
+	case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-':
+		return nameRuneKeep
+	case r == '_' || r == ' ' || r == '.' || r == '/' || r == ':':
+		// "_" is a separator too, not a character to keep as it comes: a run of
+		// them has to collapse, or a prefix could carry the "__" that means
+		// "the server's own namespace" and the two namespaces would meet.
+		return nameRuneFold
+	}
+	return nameRuneReject
+}
+
+// unusableNameRunes returns the characters of a configured server name that
+// neither a tool name can hold nor sanitizeName rewrites — the ones it would
+// drop. A name is accepted only when this is empty: the tool-name prefix is the
+// only thing that says which server answered, so a name that arrives at the
+// prefix with pieces missing names a server the user did not configure.
+// "db数据库" would lose "数据库", and "müller" would lose "ü" and come out as
+// "mller" — a name nobody wrote and nobody would recognize in the tool list.
+func unusableNameRunes(name string) []rune {
+	var bad []rune
+	for _, r := range name {
+		if classifyNameRune(r) == nameRuneReject {
+			bad = append(bad, r)
+		}
+	}
+	return bad
+}
+
 // sanitizeName turns a configured server name into the prefix tool names are
 // built from.
 //
@@ -244,6 +286,10 @@ func formatAnnotations(a *ToolAnnotations) string {
 // "a_b", so neither can smuggle a double underscore into a prefix), and
 // trailing separators are dropped so a prefix can never end in "_" and so
 // produce a "__" when the single-underscore divider is appended.
+//
+// It drops nameRuneReject characters, which is why a configured name is checked
+// for them before it gets here: dropping is the one thing this function does
+// that a user cannot see.
 func sanitizeName(name string) string {
 	var b strings.Builder
 	b.Grow(len(name))
@@ -253,16 +299,16 @@ func sanitizeName(name string) string {
 		lastUnderscore = r == '_'
 	}
 	for _, r := range name {
-		switch {
-		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-':
+		switch classifyNameRune(r) {
+		case nameRuneKeep:
 			put(r)
-		case r == '_' || r == ' ' || r == '.' || r == '/' || r == ':':
+		case nameRuneFold:
 			if !lastUnderscore {
 				put('_')
 			}
 			// A run of separators is one underscore.
 		}
-		// Other characters are dropped.
+		// nameRuneReject characters are dropped.
 	}
 	return strings.TrimRight(b.String(), "_")
 }

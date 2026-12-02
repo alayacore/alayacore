@@ -169,6 +169,43 @@ func TestSanitizeNameHoldsTheInvariant(t *testing.T) {
 	}
 }
 
+// TestSanitizeNameLosesNothingButSeparators: for a name that passes the
+// configuration check, sanitizing may only rewrite separators — the letters of
+// the name it was given all come out the other side, in order. This is the
+// property "db数据库 must not quietly become db" is made of, stated the way the
+// two functions can be held to it: the classifier decides what is refused, and
+// what is not refused has to survive.
+func TestSanitizeNameLosesNothingButSeparators(t *testing.T) {
+	separators := " . / :_"
+	strip := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if strings.ContainsRune(separators, r) {
+				return -1
+			}
+			return r
+		}, s)
+	}
+
+	for _, name := range []string{
+		"db", "my server", "a.b:c/d", " a ", "a  b", "a__b", "a-b", "DB_1", "db.",
+	} {
+		if bad := unusableNameRunes(name); len(bad) != 0 {
+			t.Fatalf("unusableNameRunes(%q) = %q, want none: this name is meant to load", name, string(bad))
+		}
+		if got, want := strip(sanitizeName(name)), strip(name); got != want {
+			t.Errorf("sanitizeName(%q) = %q loses %q", name, sanitizeName(name), want)
+		}
+	}
+
+	// And the other direction: a name with a character nothing can be made of
+	// is refused, so nothing is dropped behind the user's back.
+	for _, name := range []string{"数据库", "db数据库", "müller", "db 🚀", "a日b"} {
+		if bad := unusableNameRunes(name); len(bad) == 0 {
+			t.Errorf("unusableNameRunes(%q) = none, want the characters it would have to drop", name)
+		}
+	}
+}
+
 func TestDedupeToolNames(t *testing.T) {
 	mk := func(name string) llm.Tool {
 		return llm.NewTool(name, "desc").Build()
