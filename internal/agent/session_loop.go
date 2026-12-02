@@ -207,6 +207,15 @@ func (s *Session) handleTaskDone(contents []llm.ContentPart) {
 		// Preserve the command ID for the final task message — activeTask is
 		// cleared below, before the completion broadcast.
 		s.taskCommandID = s.activeTask.commandID
+		// Let the task's context go. A task that ended on its own never had its
+		// cancel func called, and a child context stays registered with its
+		// parent until it is: one node per finished task, kept for the life of
+		// the session. The goroutine it belonged to has already returned (that
+		// is why this runs), so this cancels nothing that is still running — it
+		// unregisters the node.
+		if s.activeTask.cancel != nil {
+			s.activeTask.cancel()
+		}
 	}
 	s.activeTask = nil
 

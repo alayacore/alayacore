@@ -1014,3 +1014,40 @@ func TestEveryCommandRejectsAnUndeclaredArgumentCount(t *testing.T) {
 		})
 	}
 }
+
+// A task that ends on its own never calls its own cancel func, and a child
+// context stays registered with its parent until that func is called — one node
+// per finished task, held for the life of the session. handleTaskDone releases it
+// as it clears the slot; the goroutine is already gone by then, so nothing that is
+// still running is canceled.
+func TestHandleTaskDone_ReleasesTheTaskContext(t *testing.T) {
+	s := &Session{
+		sessionConfig: sessionConfig{SessionConfig: SessionConfig{Output: &MockOutput{}}},
+	}
+	released := false
+	s.activeTask = &taskHandle{cancel: func() { released = true }}
+
+	s.handleTaskDone(nil)
+
+	if !released {
+		t.Error("the finished task's cancel func was not called, so its context outlives it")
+	}
+	if s.activeTask != nil {
+		t.Error("activeTask is still set after the task completed")
+	}
+}
+
+// A handle without a cancel func is a session built by a test, not a state
+// production can reach; releasing it must not panic.
+func TestHandleTaskDone_ToleratesAHandleWithoutCancel(t *testing.T) {
+	s := &Session{
+		sessionConfig: sessionConfig{SessionConfig: SessionConfig{Output: &MockOutput{}}},
+	}
+	s.activeTask = &taskHandle{}
+
+	s.handleTaskDone(nil)
+
+	if s.activeTask != nil {
+		t.Error("activeTask is still set after the task completed")
+	}
+}
