@@ -54,10 +54,10 @@ type parsedBlock struct {
 }
 
 // dedupeServers keeps the first occurrence of each server name, reports
-// subsequent duplicates as errors, and reports the two ways a configured name
-// fails to become a tool-name prefix the model can use — because both of them
-// now show up only as tool names that look like a mistake, which is exactly
-// what a user reading the tool list will not know how to explain.
+// subsequent duplicates as errors, and reports names that share a tool-name
+// prefix — because what that produces is a tool list in which the two servers'
+// tools differ only by a "_2" suffix, which is exactly what a user reading it
+// will not know how to explain.
 func dedupeServers(parsed []parsedBlock, file string, errs []string) ([]ServerConfig, []string) {
 	seenNames := make(map[string]bool)
 	// Tool-name prefix → the server that claimed it. Two servers sharing one
@@ -72,13 +72,12 @@ func dedupeServers(parsed []parsedBlock, file string, errs []string) ([]ServerCo
 		}
 		seenNames[pb.srv.Name] = true
 
+		// A name with no usable characters never reaches here: parseServerBlock
+		// refuses it, since nothing can be built from it at all.
 		prefix := sanitizeName(pb.srv.Name)
-		switch prev, taken := prefixes[prefix]; {
-		case prefix == "":
-			errs = append(errs, fmt.Sprintf("%s block %d: server name %q has no character usable in a tool name — its tools are named without a server prefix", file, pb.blockNo, pb.srv.Name))
-		case taken:
+		if prev, taken := prefixes[prefix]; taken {
 			errs = append(errs, fmt.Sprintf("%s block %d: server name %q shares the tool-name prefix %q with %q — rename one, or the tools of the later server are suffixed _2 and cannot be told apart", file, pb.blockNo, pb.srv.Name, prefix, prev))
-		default:
+		} else {
 			prefixes[prefix] = pb.srv.Name
 		}
 
@@ -125,6 +124,15 @@ func parseServerBlock(block string, blockIdx int, file string) (ServerConfig, []
 
 	if fileCfg.Server == "" {
 		errs = append(errs, fmt.Sprintf("%s block %d: skipping block with empty server name", file, blockIdx+1))
+		return ServerConfig{}, errs, false
+	}
+	// A name whose every character sanitizeName drops cannot become a tool
+	// prefix. Its tools would still be callable — named without a server
+	// prefix at all — so nothing would say which server answers them, and two
+	// such servers would share one nameless space. Refused here, where the name
+	// is written and where it can be fixed.
+	if sanitizeName(fileCfg.Server) == "" {
+		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: its name has no character usable in a tool name — rename it with letters, digits, \"_\" or \"-\"", file, blockIdx+1, fileCfg.Server))
 		return ServerConfig{}, errs, false
 	}
 	return fileCfg.ToServerConfig(), errs, true

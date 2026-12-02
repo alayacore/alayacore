@@ -173,16 +173,21 @@ the same prefix (`a/b` and `a_b`). Both servers are kept — they are distinct
 servers with distinct tools — but the later one's tool names have to be
 suffixed `_2` to stay unique, which tells the model nothing about which server
 they belong to. So the pair is reported as a startup error naming both servers.
-A server name with no character usable in a tool name (`数据库`) is reported the
-same way: its tools work, but they carry no server prefix at all.
+A server name with no character usable in a tool name (`数据库`) is refused
+instead: nothing can be built from it into a tool prefix, so the server is
+skipped at startup and the error asks for a name made of letters, digits, `_`
+or `-`. Loading it would put its tools in the tool list with no server prefix
+at all — callable, but unattributable, and sharing one nameless space with any
+other such server.
 
 ### Length
 
 The names also have to fit: every provider caps a tool name at 64 characters of
 `[a-zA-Z0-9_-]`, and a name over that does not disable the one tool — the
-provider rejects the request the tool array is part of, so every turn fails from
-then on. Nobody involved can see the total: the user picks the server name, the
-server picks the tool name, and the cap applies to the two joined.
+provider rejects the request the tool array is part of, so nothing the session
+sends gets through from then on. Nobody involved can see the total: the user
+picks the server name, the server picks the tool name, and the cap applies to
+the two joined.
 
 So a name that does not fit is shortened, never sent as it is. The prefix and
 the namespace marker stay (one says which server answers, the other which

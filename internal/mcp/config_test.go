@@ -310,15 +310,19 @@ url: "https://c.example.com/mcp"
 	}
 }
 
-func TestLoadConfigs_ReportsServerNameWithNoUsableCharacters(t *testing.T) {
-	// Every character sanitizeName drops: the tools still work, but they are
-	// named without any server prefix at all, and nothing else says so.
+func TestLoadConfigs_RefusesServerNameWithNoUsableCharacters(t *testing.T) {
+	// Every character sanitizeName drops: nothing can be built into a tool
+	// prefix, so the server is refused where the name is written rather than
+	// loaded with tools that carry no server prefix at all.
 	content := `---
 server: 数据库
 url: "https://a.example.com/mcp"
 ---
 server: 文件
 url: "https://b.example.com/mcp"
+---
+server: db
+url: "https://c.example.com/mcp"
 ---
 `
 	dir := t.TempDir()
@@ -328,20 +332,21 @@ url: "https://b.example.com/mcp"
 	}
 
 	configs, errs := LoadConfigs(&config.Settings{MCPConfigPath: path})
-	if len(configs) != 2 {
-		t.Fatalf("expected both servers kept, got %d", len(configs))
+	if len(configs) != 1 || configs[0].Name != "db" {
+		t.Fatalf("expected only the usable server to load, got %v", configs)
 	}
 
 	for _, name := range []string{"数据库", "文件"} {
 		found := false
 		for _, w := range errs {
-			if strings.Contains(w, "no character usable in a tool name") && strings.Contains(w, name) {
+			if strings.Contains(w, "skipping server") && strings.Contains(w, `"`+name+`"`) &&
+				strings.Contains(w, "no character usable in a tool name") {
 				found = true
 				break
 			}
 		}
 		if !found {
-			t.Errorf("expected an error for server name %q, got: %v", name, errs)
+			t.Errorf("expected %q to be refused with a reason, got: %v", name, errs)
 		}
 	}
 }
