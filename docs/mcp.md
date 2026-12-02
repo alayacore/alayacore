@@ -212,12 +212,21 @@ In addition to the tools exposed by the server's `tools/list`, AlayaCore
 injects the following utility tools for each server that declares the
 corresponding capability:
 
-| Tool | Capability | Parameters | Description |
-|------|------------|------------|-------------|
-| `{server}_read_resource` | Resources | `uri` (required) | Read a resource by URI |
-| `{server}_list_resources` | Resources | none | List the resources and resource templates the server exposes |
-| `{server}_get_prompt` | Prompts | `name` (required), `arguments` (optional) | Get a prompt template with arguments |
-| `{server}_list_prompts` | Prompts | none | List the prompts the server exposes, with their arguments |
+| Tool | Capability | MCP method | Parameters | Description |
+|------|------------|------------|------------|-------------|
+| `{server}_list_resources` | Resources | `resources/list`, `resources/templates/list` | none | List the resources and resource templates the server exposes |
+| `{server}_read_resource` | Resources | `resources/read` | `uri` (required) | Read a resource by URI |
+| `{server}_list_prompts` | Prompts | `prompts/list` | none | List the prompts the server exposes, with their arguments |
+| `{server}_get_prompt` | Prompts | `prompts/get` | `name` (required), `arguments` (optional) | Get a prompt template with arguments |
+
+The names are the protocol's method names with `/` turned into `_`, so anyone who
+knows the spec can predict them. That is why the second prompt tool is `get_prompt`
+and not `read_prompt`: the method is `prompts/get`, and it answers with a prompt
+rendered from its arguments — messages to put in the conversation — where
+`resources/read` answers with the contents stored at a URI. `list_resources` is the
+one name that does not map to a single method: a template and a resource both answer
+"what can I read", and a second tool for the second half would be a step with no
+decision in it.
 
 The listing tools exist because a catalog is data, and data is asked for. What
 a server exposes used to be written into the system prompt — every resource URI,

@@ -109,6 +109,12 @@ func buildToolName(serverName, toolName string) string {
 // injectedToolName names a tool this client adds on top of a server's own
 // tools (the resource and prompt catalogs): "{server}_{verb}", one underscore.
 //
+// The verb is the protocol's own method name with "/" turned into "_":
+// resources/list, resources/read, prompts/list, prompts/get. So the four names are
+// predictable from the spec, and the asymmetry in them is the spec's — get_prompt
+// answers with a prompt rendered from its arguments, where read_resource answers
+// with the contents stored at a URI.
+//
 // The verbs are a closed set, none contains "__", and sanitizeName emits none
 // either — so an injected name never contains a double underscore. A server's
 // tool therefore cannot spell an injected name however it is called:
