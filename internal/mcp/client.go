@@ -894,8 +894,8 @@ func (c *Client) negotiateAndHandshake(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("handshake: %w", err)
 	}
 	if version != c.config.ProtoVersion {
-		return "", fmt.Errorf("protocol version mismatch: configured %q, server returned %q",
-			c.config.ProtoVersion, version)
+		return "", fmt.Errorf("protocol version mismatch: server returned %q, configured %q",
+			version, c.config.ProtoVersion)
 	}
 	return version, nil
 }

@@ -113,8 +113,9 @@ A provider that is rate-limiting (429), overloaded (529), or briefly unavailable
 attempt that delivered nothing: a connection that failed before any
 response (a timeout, a reset, an EOF where the response should have been —
 `Post "...": EOF`, which is what a local server leaves behind when it is killed
-mid-request) and a stream that ended with an error before it recorded anything. A
-transient failure therefore stays invisible unless it outlives the retry budget.
+mid-request, or an intermediary that drops the connection) and a stream that
+ended with an error before it recorded anything. A transient failure therefore
+stays invisible unless it outlives the retry budget.
 
 **Why the ambiguity does not stop the retry.** That last class is ambiguous: the
 provider may have generated — and billed — the answer before the response was
@@ -386,11 +387,15 @@ never returned to the idle pool, so the next request cannot inherit a hang; and
 a connection that dies while idle is reaped by `IdleConnTimeout`. The worst case
 is one hung request per dead idle connection in the pool, each of which `:cancel`
 ends locally. That is the whole reason this program speaks HTTP/1.1 only
-(`internal/httpx`). Under HTTP/2 every request to a host shares one connection,
-so the same silence would take every later request with it — the writes still
-succeeding, the reads never returning, no error to retry on — and nothing short
-of a restart would recover the session. A proxy is not an exception to any of
-this: `internal/llm/providers/proxy.go` starts from that same transport and
+(`internal/httpx`), in both places the protocol is decided: `Protocols` and the
+ALPN list the handshake offers. Miss the second and the client advertises `h2`,
+is handed an HTTP/2 connection, and fails its first request with `malformed
+HTTP response` or a bare `EOF`. Under HTTP/2 every request to a host shares one
+connection, so the same silence would take every later request with it — the
+writes still succeeding, the reads never returning, no error to retry on — and
+nothing short of a restart would recover the session. A proxy is not an
+exception to any of this: `internal/llm/providers/proxy.go` starts from that
+same transport and
 changes only how the endpoint is reached, and the SOCKS5 branch, the one place
 the dial function itself must be replaced, dials the proxy with
 `DefaultTransport`'s own dial function rather than with numbers of its own.
@@ -509,7 +514,7 @@ When wrapping errors with `fmt.Errorf("...: %w", ...)`, each layer must add **on
 | Transport (HTTP/stdio) | wire-level failure | `write: connection reset` | Transport doesn't know server name |
 | `sendRequest` | request failure | `no transport` / `marshal params: ...` / `ctx.Err()` | Callers always wrap with server name |
 | `stateError` | state info | `not ready (state=5)` / `server connection lost` | Callers always wrap with server name |
-| adapter (handshake) | version negotiation | `protocol version mismatch: server returned "X", configured "Y"` | Doesn't know server name |
+| adapter (handshake) | how the handshake ended | `handshake: <error>` — a transport failure is passed through as it arrived — or `protocol version mismatch: server returned "X", configured "Y"` | Doesn't know server name |
 | `Connect` | connection failure | `already connecting` / `not ready` | Callers always wrap with server name |
 | `connectServer` | server name (non-OAuth) | `"server": <error>` | Lower layer (`Connect`) doesn't include it |
 | `connectOAuth` | server name (OAuth steps) | `"server": pkce: <error>` | Lower layer (auth) doesn't include it |

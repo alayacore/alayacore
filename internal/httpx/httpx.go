@@ -20,7 +20,9 @@
 // that dies while idle is reaped by IdleConnTimeout.
 //
 // Everything else stays http.DefaultTransport's: the dial and TLS handshake
-// deadlines, keep-alive, and the idle limits. Only the protocol set is narrowed.
+// deadlines, keep-alive, and the idle limits. Only the protocol set is narrowed,
+// in both of the places that decide it: Protocols, and the ALPN list the
+// handshake offers — the half a server actually reads.
 //
 // One rule, one place: every HTTP client in this tree is built from
 // NewTransport. A second client that reached the network on its own would
@@ -28,6 +30,7 @@
 package httpx
 
 import (
+	"crypto/tls"
 	"fmt"
 	"net/http"
 )
@@ -53,5 +56,14 @@ func NewTransport() *http.Transport {
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	t.Protocols = protocols
+
+	// Not redundant with Protocols: Clone copies DefaultTransport's TLS config,
+	// whose NextProtos already lists "h2", and nothing trims that list once
+	// Protocols says HTTP/2 is off. The offer is what a server reads.
+	if t.TLSClientConfig == nil {
+		t.TLSClientConfig = new(tls.Config)
+	}
+	t.TLSClientConfig.NextProtos = []string{"http/1.1"}
+
 	return t
 }

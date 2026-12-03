@@ -16,7 +16,7 @@ import (
 func TestNewTransportOffersHTTP1Only(t *testing.T) {
 	tr := httpx.NewTransport()
 	if tr.Protocols == nil {
-		t.Fatal("Protocols is nil, so HTTP/2 may still be negotiated")
+		t.Fatal("Protocols is nil, so this package is not the one deciding the protocol set")
 	}
 	if !tr.Protocols.HTTP1() {
 		t.Error("HTTP/1.1 is not enabled")
@@ -26,6 +26,14 @@ func TestNewTransportOffersHTTP1Only(t *testing.T) {
 	}
 	if tr.Protocols.UnencryptedHTTP2() {
 		t.Error("unencrypted HTTP/2 is enabled")
+	}
+
+	// The offer, not Protocols, is what a server reads.
+	if tr.TLSClientConfig == nil {
+		t.Fatal("TLSClientConfig is nil, so the ALPN offer is not this package's")
+	}
+	if slices.Contains(tr.TLSClientConfig.NextProtos, "h2") {
+		t.Errorf("NextProtos = %v, want no h2 in the ALPN offer", tr.TLSClientConfig.NextProtos)
 	}
 }
 
@@ -60,14 +68,11 @@ func TestNewTransportKeepsDefaultDeadlines(t *testing.T) {
 func TestNewTransportDoesNotOfferHTTP2(t *testing.T) {
 	offered := handshakeOffer(t, func(rootCAs *x509.CertPool) *http.Client {
 		tr := httpx.NewTransport()
-		// The test server's certificate is signed by a CA only its own client
-		// trusts; nothing else about the transport is touched.
-		tr.TLSClientConfig = &tls.Config{RootCAs: rootCAs}
+		// Into the transport's own config, not a replacement: replacing it would
+		// throw away the ALPN offer this test exists to inspect.
+		tr.TLSClientConfig.RootCAs = rootCAs
 		return &http.Client{Transport: tr}
 	})
-	// Offering nothing is the standard HTTP/1.1 offer (it is what net/http does
-	// whenever HTTP/2 is not wired up), and it is enough: a server that answers
-	// an ALPN list without h2 with HTTP/2 is not a server that exists.
 	if slices.Contains(offered, "h2") {
 		t.Errorf("the client offered h2 (%v), so a server may select HTTP/2", offered)
 	}

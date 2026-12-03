@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -799,5 +800,11 @@ func TestNewHTTPTransportPinsHTTP1(t *testing.T) {
 	}
 	if ht.Protocols == nil || ht.Protocols.HTTP2() {
 		t.Errorf("Protocols = %v, want HTTP/1.1 only", ht.Protocols)
+	}
+	if ht.TLSClientConfig == nil {
+		t.Fatal("TLSClientConfig is nil, so the ALPN offer is not this package's")
+	}
+	if slices.Contains(ht.TLSClientConfig.NextProtos, "h2") {
+		t.Errorf("NextProtos = %v, want no h2 in the ALPN offer", ht.TLSClientConfig.NextProtos)
 	}
 }
