@@ -4,7 +4,12 @@ package terminal
 // command, so the two never have to agree by convention. The table is the
 // definition; the routing test is the contract applied.
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/alayacore/alayacore/internal/commands"
+)
 
 func TestParseSubmission(t *testing.T) {
 	tests := []struct {
@@ -52,5 +57,50 @@ func TestSubmissionGrammarRoutesLocally(t *testing.T) {
 	}
 	if m.promptBox.Value() != "" {
 		t.Errorf("a command should clear the input, got %q", m.promptBox.Value())
+	}
+}
+
+// A local command with no session command behind it answers for its own
+// arguments. Forwarding one — which is what ":help me" did — hands a name the
+// session has never heard of to the only side that cannot explain it, and the
+// user reads "unknown command: help" about a command they just used.
+//
+// The set is derived from the table, so a control added without a session
+// counterpart is covered the moment it is written down.
+func TestLocalCommandsWithoutASessionCommandRefuseTheirArguments(t *testing.T) {
+	checked := 0
+	for _, lc := range localCommands {
+		if _, inSession := commands.DefinitionOf(lc.name); inSession {
+			continue // a wrapper: it defers, and the session owns that shape
+		}
+		checked++
+		t.Run(lc.name, func(t *testing.T) {
+			m := newTestTerminal()
+			m.promptBox = m.promptBox.WithValue(":" + lc.name + " more")
+
+			next, cmd := m.handleSubmit()
+			if cmd == nil {
+				t.Fatalf(":%s with an argument was accepted in silence", lc.name)
+			}
+			msg := cmd()
+			refusal, ok := msg.(displayErrorMsg)
+			if !ok {
+				t.Fatalf(":%s with an argument answered %T, want a refusal", lc.name, msg)
+			}
+			if want := ":" + lc.name + " takes no arguments"; !strings.Contains(refusal.message, want) {
+				t.Errorf("refusal = %q, want it to say %q", refusal.message, want)
+			}
+			// Nothing acted and nothing was sent, so the line stays put to be
+			// corrected rather than disappearing as a sent command does.
+			if got := next.promptBox.Value(); got != ":"+lc.name+" more" {
+				t.Errorf("input = %q, want the refused line still there", got)
+			}
+			if next.helpOverlay.IsOpen() {
+				t.Error("a refused :help opened the overlay anyway")
+			}
+		})
+	}
+	if checked == 0 {
+		t.Error("no local command was checked — the table no longer has one the session does not")
 	}
 }

@@ -672,38 +672,117 @@ func (m Terminal) handleSubmit() (Terminal, Cmd) {
 	)
 }
 
+// localCommand is one command the TUI answers itself.
+//
+// What a local command does not inherit is a rule about arguments: whether it
+// takes them, and who reads them, is that command's own business, and run's
+// third return says so — false means "not mine after all, the session answers
+// this one". Two of the four below wrap a session command and defer when given
+// arguments, because the session owns that shape and the usage line that
+// refuses it; the other two have no session command behind them at all, so they
+// answer for their own arguments (nobody else can) and can grow some the day
+// they need them without this rule changing.
+type localCommand struct {
+	name string
+	// description is what the help list shows for a command the session does not
+	// have. The session's own row already describes the two wrappers, with their
+	// shape, so those descriptions are for a reader of this table.
+	description string
+	run         func(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool)
+}
+
+// localCommands is every command the TUI answers itself, in the order the help
+// list shows them: a slice for the order, with localHandlers built from it for
+// the lookup — the same shape as the session's own table (see
+// internal/agent/command_registry.go), because it is the same kind of thing.
+var localCommands = []localCommand{
+	{cmdQuit, "Quit the session (asks first)", localQuit},
+	{cmdCancel, "Cancel the running task (asks first)", localCancel},
+	{cmdSuspend, "Suspend process", localSuspend},
+	{cmdHelp, "Open help window", localHelp},
+}
+
+// localHandlers is localCommands indexed by name, built once. The two cannot
+// disagree: the map is derived from the slice.
+var localHandlers = func() map[string]localCommand {
+	handlers := make(map[string]localCommand, len(localCommands))
+	for _, lc := range localCommands {
+		handlers[lc.name] = lc
+	}
+	return handlers
+}()
+
+// localQuit opens the quit confirmation. An argument makes the request the
+// session's: ":quit foo" is a typo, and the session answers it with the usage
+// line instead of this taking the session down.
+func localQuit(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+	if sub.Args != "" {
+		return m, nil, false
+	}
+	m = m.openConfirmQuit()
+	m.confirmFromCommand = true
+	return m, nil, true
+}
+
+// localCancel opens the cancel confirmation, on the same rule: typed with an
+// argument (":cancel keep_steering") it is the user's own answer about the
+// queued steering, and that shape is the session's to check.
+func localCancel(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+	if sub.Args != "" {
+		return m, nil, false
+	}
+	m = m.openConfirmCancel()
+	m.confirmFromCommand = true
+	return m, nil, true
+}
+
+// localSuspend releases the terminal to the shell. It has no session command
+// behind it, so it answers for its own arguments: suspending on a word the user
+// did not mean is worse than saying the command takes none.
+func localSuspend(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+	if sub.Args != "" {
+		return m, localRefusal(cmdSuspend), true
+	}
+	m.promptBox = m.promptBox.WithValue("")
+	return m, Suspend, true
+}
+
+// localHelp opens the help window, on the same rule as localSuspend.
+func localHelp(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+	if sub.Args != "" {
+		return m, localRefusal(cmdHelp), true
+	}
+	m.promptBox = m.promptBox.WithValue("")
+	m = m.openHelpOverlay()
+	return m, nil, true
+}
+
+// localRefusal answers an adapter-local command given arguments it does not take.
+// It is said here rather than by the session because these commands have no
+// session command behind them — the vocabulary would refuse them as unknown, and
+// "unknown command: help" is a lie about a command the user just used. The input
+// is left in the prompt box to be corrected.
+func localRefusal(name string) Cmd {
+	return func() Msg { return displayErrorMsg{message: ":" + name + " takes no arguments"} }
+}
+
 // handleCommand processes a command line (the ":"-form, already parsed).
 //
 // The name is resolved through the short-form table first (commands.Canonical):
 // this is the input boundary, the one place a typed word becomes a frame, so a
 // nickname is resolved here and nowhere else. What the session sees — local
 // handler or CI frame alike — is the canonical name.
+//
+// The TUI's own commands are looked up by name and nothing else, so a local
+// command that takes arguments is a change inside its own run function. One that
+// reports it did not handle the request — a wrapper given arguments — falls
+// through to the session, which owns that shape.
 func (m Terminal) handleCommand(sub CommandSubmission) (Terminal, Cmd) {
 	name := commands.Canonical(sub.Name)
 
-	// An adapter-local command is matched on its name with no arguments: a
-	// command that carries arguments is the session's, which is what the old
-	// whole-string comparison did (":quit foo" is not the local quit).
-	if sub.Args == "" {
-		switch name {
-		case cmdQuit:
-			m = m.openConfirmQuit()
-			m.confirmFromCommand = true
-			return m, nil
-
-		case cmdCancel:
-			m = m.openConfirmCancel()
-			m.confirmFromCommand = true
-			return m, nil
-
-		case cmdSuspend:
-			m.promptBox = m.promptBox.WithValue("")
-			return m, Suspend
-
-		case cmdHelp:
-			m.promptBox = m.promptBox.WithValue("")
-			m = m.openHelpOverlay()
-			return m, nil
+	if lc, ok := localHandlers[name]; ok {
+		if next, cmd, mine := lc.run(m, sub); mine {
+			return next, cmd
 		}
 	}
 

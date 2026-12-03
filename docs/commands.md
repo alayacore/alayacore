@@ -214,13 +214,28 @@ the command (the TUI confirmation dialogs), or handles it entirely locally:
 |---------|-----|----------|----------|--------|
 | `:quit` / `:q` | Shows confirmation dialog, then sends `quit` and exits when the session ends | Sends `quit`, then exits (code 0) | Sends `quit`, then exits (code 0) | Not interpreted — raw CI/CO pass-through |
 | `:cancel` | Shows confirmation dialog, then forwards `:cancel` to the session — with queued steering, a second dialog decides whether the words go too (`:cancel` or `:cancel keep_steering`). Typed with the argument, it goes straight to the session: an explicit full form is the user's own answer, the way `:quit foo` is not the local quit | Sent to session | Sent to session | Not interpreted — raw CI/CO pass-through |
-| `:help` | Opens help overlay | Sent to session (unknown command) | Sent to session (unknown command) | Not interpreted — raw CI/CO pass-through |
-| `:suspend` | Suspends process (Ctrl+Z) | Not supported | Not supported | Not interpreted — raw CI/CO pass-through |
+| `:help` | Opens help overlay. An argument is refused by the TUI itself (`:help takes no arguments`) | Sent to session (unknown command) | Sent to session (unknown command) | Not interpreted — raw CI/CO pass-through |
+| `:suspend` | Suspends process (Ctrl+Z). An argument is refused by the TUI itself | Not supported | Not supported | Not interpreted — raw CI/CO pass-through |
 
 `:quit` appears in both tables: the session owns what quitting means — a `quit`
 CI frame ends the session, which is how a rawio client quits — while each
 adapter intercepts the user-facing `:quit`/`:q` to keep control of the
 confirmation and of the process exit code.
+
+An adapter-local control is matched by its **name**, and whether it takes
+arguments is that control's own business rather than a rule of the dispatch. Two
+kinds exist, and they answer differently when given one:
+
+- `:help` and `:suspend` exist only in the TUI, so the TUI answers for them —
+  including refusing an argument (`:help me` → `:help takes no arguments`). The
+  vocabulary has no such command and could only say "unknown command", which is a
+  lie about a command the user just used.
+- `:quit` and `:cancel` are session commands the TUI wraps, so a request that
+  carries arguments is the session's, and it answers with the shape it declares
+  (`:quit foo` → `REQUEST_INVALID_ARGS` with `usage: :quit`).
+
+Neither is silently ignored, and a control that later needs an argument reads it
+in its own entry — no rule about arguments has to change for it.
 
 ## :fork Details
 

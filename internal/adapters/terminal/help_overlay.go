@@ -60,11 +60,12 @@ func NewHelpOverlay(styles *Styles) HelpOverlay {
 }
 
 // commandHelpItems is the Commands section of the help list, derived from the
-// vocabulary (commands.Defs) rather than written out here: a hand-kept copy is
-// how this list came to disagree with the registry about `:tool_confirm`'s
-// argument and to miss the short forms. The two adapter-local controls are
-// appended — they are the TUI's own, with no session command behind them — and a
-// command that has a short form shows it.
+// tables rather than written out here: a hand-kept copy is how this list came to
+// disagree with the registry about `:tool_confirm`'s argument and to miss the
+// short forms. The session's vocabulary comes first (commands.Defs), then the
+// controls only this adapter has (localCommands) — one table each, so the list
+// cannot advertise a command the TUI does not have, and a command that has a
+// short form shows it.
 func commandHelpItems(nextID func() int) []HelpItem {
 	// The table holds one short form per command — a second would need a
 	// separator here — and TestShortFormsResolveToDispatchedCommands pins that.
@@ -73,7 +74,7 @@ func commandHelpItems(nextID func() int) []HelpItem {
 		shortFor[name] = short
 	}
 
-	items := make([]HelpItem, 0, len(commands.Defs)+2)
+	items := make([]HelpItem, 0, len(commands.Defs)+len(localCommands))
 	for _, def := range commands.Defs {
 		key := ":" + def.Name
 		if sig := def.Signature(); sig != "" {
@@ -85,10 +86,15 @@ func commandHelpItems(nextID func() int) []HelpItem {
 		}
 		items = append(items, HelpItem{ID: nextID(), Key: key, Description: description, Type: HelpItemCommand})
 	}
-	items = append(items,
-		HelpItem{ID: nextID(), Key: ":" + cmdSuspend, Description: "Suspend process", Type: HelpItemCommand},
-		HelpItem{ID: nextID(), Key: ":" + cmdHelp, Description: "Open help window", Type: HelpItemCommand},
-	)
+	// A local command that wraps a session command is already in the list above,
+	// with the shape the session enforces; only the ones with no session command
+	// behind them are added here.
+	for _, lc := range localCommands {
+		if _, inSession := commands.DefinitionOf(lc.name); inSession {
+			continue
+		}
+		items = append(items, HelpItem{ID: nextID(), Key: ":" + lc.name, Description: lc.description, Type: HelpItemCommand})
+	}
 	return items
 }
 

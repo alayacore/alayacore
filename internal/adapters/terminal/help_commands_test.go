@@ -56,11 +56,14 @@ func TestHelpCommandsAreTheVocabulary(t *testing.T) {
 
 	// The adapter's own controls are the only entries the vocabulary does not
 	// have: they never reach the session.
-	for _, local := range []string{cmdSuspend, cmdHelp} {
-		if _, ok := got[local]; !ok {
-			t.Errorf("the help list does not show the adapter-local :%s", local)
+	for _, lc := range localCommands {
+		if _, inSession := commands.DefinitionOf(lc.name); inSession {
+			continue
 		}
-		delete(got, local)
+		if _, ok := got[lc.name]; !ok {
+			t.Errorf("the help list does not show the adapter-local :%s", lc.name)
+		}
+		delete(got, lc.name)
 	}
 	for name := range got {
 		if _, ok := commands.DefinitionOf(name); !ok {
