@@ -90,10 +90,11 @@ func TestLocalCommandsWithoutASessionCommandRefuseTheirArguments(t *testing.T) {
 			if want := ":" + lc.name + " takes no arguments"; !strings.Contains(refusal.message, want) {
 				t.Errorf("refusal = %q, want it to say %q", refusal.message, want)
 			}
-			// Nothing acted and nothing was sent, so the line stays put to be
-			// corrected rather than disappearing as a sent command does.
-			if got := next.promptBox.Value(); got != ":"+lc.name+" more" {
-				t.Errorf("input = %q, want the refused line still there", got)
+			// Nothing acted and nothing was sent, but the line is consumed like
+			// every other command's: a refusal that left it in the box would be
+			// the only one that did.
+			if got := next.promptBox.Value(); got != "" {
+				t.Errorf("input = %q, want the refused command consumed like any other", got)
 			}
 			if next.helpOverlay.IsOpen() {
 				t.Error("a refused :help opened the overlay anyway")

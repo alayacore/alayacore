@@ -740,19 +740,19 @@ func localCancel(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
 // behind it, so it answers for its own arguments: suspending on a word the user
 // did not mean is worse than saying the command takes none.
 func localSuspend(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+	m.promptBox = m.promptBox.WithValue("")
 	if sub.Args != "" {
 		return m, localRefusal(cmdSuspend), true
 	}
-	m.promptBox = m.promptBox.WithValue("")
 	return m, Suspend, true
 }
 
 // localHelp opens the help window, on the same rule as localSuspend.
 func localHelp(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+	m.promptBox = m.promptBox.WithValue("")
 	if sub.Args != "" {
 		return m, localRefusal(cmdHelp), true
 	}
-	m.promptBox = m.promptBox.WithValue("")
 	m = m.openHelpOverlay()
 	return m, nil, true
 }
@@ -760,8 +760,9 @@ func localHelp(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
 // localRefusal answers an adapter-local command given arguments it does not take.
 // It is said here rather than by the session because these commands have no
 // session command behind them — the vocabulary would refuse them as unknown, and
-// "unknown command: help" is a lie about a command the user just used. The input
-// is left in the prompt box to be corrected.
+// "unknown command: help" is a lie about a command the user just used. The line
+// is consumed like any other command's: a refusal that left it in the box would
+// be the only one that did.
 func localRefusal(name string) Cmd {
 	return func() Msg { return displayErrorMsg{message: ":" + name + " takes no arguments"} }
 }
