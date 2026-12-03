@@ -373,7 +373,7 @@ func TestInputEndFrame_EndsTheRun(t *testing.T) {
 
 // After CE the stream is still usable for commands — that is what makes it a
 // half-close rather than a closed pipe, and it is what an OAuth callback needs
-// (it submits its :mcp_confirm on the pipe that just ended).
+// (it submits its :mcp_authorize on the pipe that just ended).
 func TestInputEndFrame_CommandsStillFlow(t *testing.T) {
 	// A running task keeps the session in its loop, so the conversation is
 	// still going when the input ends.

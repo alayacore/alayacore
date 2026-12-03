@@ -39,13 +39,13 @@ const (
 	CommandNameToolDecline       = "tool_decline"
 	CommandNameFork              = "fork"
 	CommandNameVideoConfig       = "video_config"
-	// The MCP auth trio: confirm one server's authorization, decline it, or
-	// skip MCP initialization altogether. "skip" and not "cancel": :cancel
-	// already means stopping the running task, and this name says which of the
-	// two things is being given up.
-	CommandNameMCPConfirm = "mcp_confirm"
-	CommandNameMCPDecline = "mcp_decline"
-	CommandNameMCPSkip    = "mcp_skip"
+	// The MCP auth trio: authorize one server with the code its browser login
+	// produced, decline it, or skip MCP initialization altogether. "skip" and
+	// not "cancel": :cancel already means stopping the running task, and this
+	// name says which of the two things is being given up.
+	CommandNameMCPAuthorize = "mcp_authorize"
+	CommandNameMCPDecline   = "mcp_decline"
+	CommandNameMCPSkip      = "mcp_skip"
 )
 
 // CancelArgKeepSteering is :cancel's one argument value: cancel the task but

@@ -36,7 +36,7 @@ func NewAdapter(cfg *app.Config) *Adapter {
 // while the session is loaded asynchronously. This avoids the long
 // "blank terminal" delay between pressing Enter and seeing the TUI.
 func (a *Adapter) Start() int {
-	// Note: OAuth MCP authorization is handled via the :mcp_confirm command
+	// Note: OAuth MCP authorization is handled via the :mcp_authorize command
 	// in the TUI, not synchronously before startup.
 
 	// Prepare the themes folder: creates it with the built-in themes on first

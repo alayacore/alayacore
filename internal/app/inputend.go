@@ -12,7 +12,7 @@ import (
 // That difference is the whole point. An adapter that closed its write end at
 // EOF would also end the command path, and a command may still have to reach
 // the session after the input is exhausted — a running OAuth callback submits
-// its :mcp_confirm through this same writer, and the session holds a prompt that
+// its :mcp_authorize through this same writer, and the session holds a prompt that
 // arrived before it was ready instead of refusing it.
 //
 // The error is deliberately dropped: a failure here means the session is gone or

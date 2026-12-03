@@ -37,7 +37,7 @@ func NewAdapter(cfg *app.Config) *Adapter {
 
 // stdinIsTerminal reports whether stdin is an interactive terminal. It is
 // used only to choose the MCP OAuth fallback policy: a terminal can still
-// receive a typed :mcp_confirm, a pipe cannot. Output rendering stays free
+// receive a typed :mcp_authorize, a pipe cannot. Output rendering stays free
 // of any terminal detection.
 func stdinIsTerminal() bool {
 	return term.IsTerminal(int(os.Stdin.Fd()))
@@ -45,7 +45,7 @@ func stdinIsTerminal() bool {
 
 // unresolvedPolicy builds plainio's fallback policy for a server whose
 // automatic OAuth authorization did not complete. On a terminal the manual
-// :mcp_confirm/:mcp_decline commands are printed and the flow keeps
+// :mcp_authorize/:mcp_decline commands are printed and the flow keeps
 // waiting; with piped (non-interactive) stdin there is nowhere to type
 // them, so the server is declined and MCP init can settle.
 func unresolvedPolicy(out *stdoutOutput, interactive bool) mcpauth.Unresolved {
@@ -81,7 +81,7 @@ func (a *Adapter) Start() int {
 	output := newStdoutOutput()
 
 	// stdin decides the MCP OAuth fallback policy: a terminal can still
-	// receive a typed :mcp_confirm, a pipe cannot. Prompts are not gated on
+	// receive a typed :mcp_authorize, a pipe cannot. Prompts are not gated on
 	// anything — the session holds one that arrives before it is ready.
 	interactive := stdinIsTerminal()
 
@@ -156,7 +156,7 @@ func (a *Adapter) Start() int {
 		// The stream is not closed here: say that the input has ended and let
 		// the session finish. The pipe must outlive this goroutine, because
 		// the session may still need to be steered — a running OAuth callback
-		// submits its :mcp_confirm here, after stdin is exhausted.
+		// submits its :mcp_authorize here, after stdin is exhausted.
 		app.SendInputEnd(input)
 		code := 0
 		// :quit/:q and EOF are both clean exits (code 0); only a stdin

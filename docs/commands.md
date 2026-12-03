@@ -44,7 +44,7 @@ values — it never reads, trims or splits the argument text itself. Every comma
 is one of two shapes.
 
 - **Tokens** — whitespace-separated, with an exact count. There is no quoting,
-  so a value containing a space cannot be one token: `:mcp_confirm <server> …`
+  so a value containing a space cannot be one token: `:mcp_authorize <server> …`
   answers `REQUEST_INVALID_ARGS` for a server name with a space in it, rather than
   looking up the first half. Too many tokens is `REQUEST_INVALID_ARGS` too — never
   silently ignored.
@@ -125,7 +125,7 @@ task of their own and answer asynchronously; they are under
 | `:tool_decline <call_id>` | Decline a pending tool execution | `{"call_id"}` |
 | `:reasoning_level_set <0\|1\|2>` | Set reasoning level (0=off, 1=normal, 2=max). Default: 1 — set the startup level with `--reasoning-level <0\|1\|2>` (CLI flag wins over the session file's saved `reasoning_level`) | `{"level"}` |
 | `:video_config <fps> <res>` | Set the default video FPS and resolution (`res`: 0=default, 1=max) applied to videos ingested after it — each video keeps the settings it was ingested with | `{"fps","res"}` |
-| `:mcp_confirm <server> <code> <redirect_uri> [iss]` | Complete the pending MCP authorization with an authorization code | `{"server"}` |
+| `:mcp_authorize <server> <code> <redirect_uri> [iss]` | Complete the pending MCP authorization with an authorization code | `{"server"}` |
 | `:mcp_decline <server>` | Decline the pending MCP authorization | `{"server"}` |
 | `:mcp_skip` | Skip MCP server initialization | `null` |
 | `:model_set <id>` | Switch to a model by numeric ID | `{"active_id","active_name"}` |

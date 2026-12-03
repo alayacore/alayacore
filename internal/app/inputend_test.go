@@ -33,13 +33,13 @@ func TestSendInputEnd_WritesTheFrame(t *testing.T) {
 }
 
 // The stream stays usable: the frame says "no more input", not "the stream is
-// closed". A command may still follow it (an OAuth callback's :mcp_confirm
+// closed". A command may still follow it (an OAuth callback's :mcp_authorize
 // arrives on this same writer, after the reader is done).
 func TestSendInputEnd_LeavesTheStreamUsable(t *testing.T) {
 	var buf bytes.Buffer
 
 	SendInputEnd(&buf)
-	if err := wire.WriteFrame(&buf, wire.TagCommandIn, `{"id":"c1","name":"mcp_confirm"}`); err != nil {
+	if err := wire.WriteFrame(&buf, wire.TagCommandIn, `{"id":"c1","name":"mcp_authorize"}`); err != nil {
 		t.Fatalf("write a command after CE: %v", err)
 	}
 

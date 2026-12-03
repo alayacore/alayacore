@@ -85,7 +85,7 @@ When a server requires OAuth authorization, plainio prints the
 authorization URL, starts a local callback server, and opens the browser
 automatically — once you authorize, the code is submitted for you. If
 the browser doesn't open, visit the printed URL and type
-`:mcp_confirm <server> <code> <redirect_uri>`; use `:mcp_decline
+`:mcp_authorize <server> <code> <redirect_uri>`; use `:mcp_decline
 <server>` to skip a server or `:mcp_skip` to abort MCP init. See
 [OAuth](oauth.md) for the full flow.
 
@@ -94,7 +94,7 @@ the browser doesn't open, visit the printed URL and type
 > out) and stdin is not a terminal, plainio **declines** the server instead
 > of printing manual commands — there is nothing to type them into. MCP
 > init then settles and your prompt runs without that server's tools.
-> Manual `:mcp_confirm`/`:mcp_decline` instructions are only printed on a
+> Manual `:mcp_authorize`/`:mcp_decline` instructions are only printed on a
 > terminal.
 
 > 💡 **Just want the final answer?** Use `--terseio` instead — it reads all

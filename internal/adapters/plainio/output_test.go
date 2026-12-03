@@ -498,7 +498,7 @@ func TestOutput_PrintManualFallback(t *testing.T) {
 	if !strings.Contains(text, `timed out`) {
 		t.Errorf("output = %q, want the reason line", text)
 	}
-	wantCmd := ":mcp_confirm github <code> http://127.0.0.1:4242/callback"
+	wantCmd := ":mcp_authorize github <code> http://127.0.0.1:4242/callback"
 	if !strings.Contains(text, "\n"+wantCmd+"\n") {
 		t.Errorf("output = %q, want the confirm command bare on its own line %q", text, wantCmd)
 	}
@@ -520,7 +520,7 @@ func TestUnresolvedPolicy(t *testing.T) {
 	if got := unresolvedPolicy(out, true)("github", "http://127.0.0.1:4242/callback", "timed out"); got != mcpauth.WaitManual {
 		t.Errorf("interactive policy = %v, want WaitManual", got)
 	}
-	if !strings.Contains(buf.String(), ":mcp_confirm github <code> http://127.0.0.1:4242/callback") {
+	if !strings.Contains(buf.String(), ":mcp_authorize github <code> http://127.0.0.1:4242/callback") {
 		t.Errorf("interactive output = %q, want manual instructions", buf.String())
 	}
 
@@ -528,7 +528,7 @@ func TestUnresolvedPolicy(t *testing.T) {
 	if got := unresolvedPolicy(out, false)("github", "http://127.0.0.1:4242/callback", "timed out"); got != mcpauth.Decline {
 		t.Errorf("non-interactive policy = %v, want Decline", got)
 	}
-	if !strings.Contains(buf.String(), "declining") || strings.Contains(buf.String(), ":mcp_confirm") {
+	if !strings.Contains(buf.String(), "declining") || strings.Contains(buf.String(), ":mcp_authorize") {
 		t.Errorf("non-interactive output = %q, want a decline notice and no manual command", buf.String())
 	}
 }

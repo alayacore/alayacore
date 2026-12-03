@@ -31,7 +31,7 @@ func RenderResult(name string, result json.RawMessage) string {
 		return "Session saved to " + data.Path
 	case CommandNameFork:
 		return fmt.Sprintf("Session forked to %s (up to content ID %d)", data.Path, data.HistoryID)
-	case CommandNameMCPConfirm:
+	case CommandNameMCPAuthorize:
 		return fmt.Sprintf("MCP auth code received for %q.", data.Server)
 	case CommandNameMCPDecline:
 		return fmt.Sprintf("MCP authorization for %q declined.", data.Server)

@@ -111,7 +111,7 @@ func TestFlow_SendsConfirmOnCallback(t *testing.T) {
 	env.flow.Start("github", "https://example.com/authorize?redirect_uri={{redirect_uri}}&state={{state}}")
 
 	got := <-env.ci.ch
-	want := "mcp_confirm github auth-code-123 http://127.0.0.1:4242/callback"
+	want := "mcp_authorize github auth-code-123 http://127.0.0.1:4242/callback"
 	if got != want {
 		t.Errorf("command = %q, want %q", got, want)
 	}
@@ -178,7 +178,7 @@ func TestFlow_UnresolvedDefaultsToDeclineOnTimeout(t *testing.T) {
 
 // The manual policy (plainio on a terminal) hands the server to the
 // adapter and keeps the flow alive without declining — the session
-// completes the server when the typed :mcp_confirm arrives.
+// completes the server when the typed :mcp_authorize arrives.
 func TestFlow_UnresolvedWaitManualKeepsWaiting(t *testing.T) {
 	env := newTestFlow()
 	env.flow.startServer = func(_, _, _ string) (<-chan platform.CallbackResult, string, func()) {
@@ -289,7 +289,7 @@ func TestFlow_ConnectedCancelsFlow(t *testing.T) {
 	}
 
 	env.flow.Start("github", "https://example.com/authorize")
-	env.flow.Connected("github") // authorization completed via manual :mcp_confirm
+	env.flow.Connected("github") // authorization completed via manual :mcp_authorize
 
 	select {
 	case <-env.fake.cleanupCh:
@@ -327,10 +327,10 @@ func TestFlow_TwoServersRunConcurrently(t *testing.T) {
 			t.Fatal("expected 2 commands (one per server)")
 		}
 	}
-	if !strings.Contains(got.String(), "mcp_confirm vercel code-v http://127.0.0.1:4242/callback") {
+	if !strings.Contains(got.String(), "mcp_authorize vercel code-v http://127.0.0.1:4242/callback") {
 		t.Errorf("commands = %q, want vercel confirm", got.String())
 	}
-	if !strings.Contains(got.String(), "mcp_confirm github code-v http://127.0.0.1:4242/callback") {
+	if !strings.Contains(got.String(), "mcp_authorize github code-v http://127.0.0.1:4242/callback") {
 		t.Errorf("commands = %q, want github confirm", got.String())
 	}
 }
@@ -363,14 +363,14 @@ func TestFlow_IgnoresDuplicateStartForSameServer(t *testing.T) {
 
 	close(env.fake.gate) // the one flow may finish now
 	got := <-env.ci.ch
-	if got != "mcp_confirm github code http://127.0.0.1:4242/callback" {
+	if got != "mcp_authorize github code http://127.0.0.1:4242/callback" {
 		t.Errorf("command = %q, want github confirm", got)
 	}
 	<-env.fake.cleanupCh
 }
 
 // TestFlow_SendsConfirmWithIss verifies that the RFC 9207 iss parameter
-// from the callback is forwarded as the 4th :mcp_confirm argument.
+// from the callback is forwarded as the 4th :mcp_authorize argument.
 func TestFlow_SendsConfirmWithIss(t *testing.T) {
 	env := newTestFlow()
 	env.flow.startServer = env.fake.start(platform.CallbackResult{
@@ -381,7 +381,7 @@ func TestFlow_SendsConfirmWithIss(t *testing.T) {
 	env.flow.Start("github", "https://example.com/authorize")
 
 	got := <-env.ci.ch
-	want := "mcp_confirm github auth-code-123 http://127.0.0.1:4242/callback https://auth.example.com"
+	want := "mcp_authorize github auth-code-123 http://127.0.0.1:4242/callback https://auth.example.com"
 	if got != want {
 		t.Errorf("command = %q, want %q", got, want)
 	}
@@ -397,7 +397,7 @@ func TestFlow_SendsConfirmWithoutIss(t *testing.T) {
 	env.flow.Start("github", "https://example.com/authorize")
 
 	got := <-env.ci.ch
-	want := "mcp_confirm github auth-code-123 http://127.0.0.1:4242/callback"
+	want := "mcp_authorize github auth-code-123 http://127.0.0.1:4242/callback"
 	if got != want {
 		t.Errorf("command = %q, want %q", got, want)
 	}
@@ -423,7 +423,7 @@ func TestFlow_WaitManualOnBrowserOpenFailureStillWaitsForCallback(t *testing.T) 
 
 	select {
 	case got := <-env.ci.ch:
-		if got != "mcp_confirm github code-1 http://127.0.0.1:4242/callback" {
+		if got != "mcp_authorize github code-1 http://127.0.0.1:4242/callback" {
 			t.Errorf("command = %q, want confirm after waiting past the open failure", got)
 		}
 	case <-time.After(2 * time.Second):

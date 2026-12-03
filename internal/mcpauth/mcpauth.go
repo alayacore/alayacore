@@ -5,7 +5,7 @@
 // package performs that automatically and without user typing: it starts a
 // loopback callback server, substitutes the {{redirect_uri}}/{{state}}
 // placeholders into the authorization URL, opens the browser, and — when
-// the provider redirects back — submits the code as an :mcp_confirm CI
+// the provider redirects back — submits the code as an :mcp_authorize CI
 // frame.
 //
 // The plainio and terseio adapters share this flow. Both read their real
@@ -50,7 +50,7 @@ const (
 	// code.
 	Decline Action = iota
 	// WaitManual keeps the flow alive after printing manual instructions,
-	// for an adapter whose user can still type :mcp_confirm (plainio on a
+	// for an adapter whose user can still type :mcp_authorize (plainio on a
 	// terminal). The session completes the server when that command arrives.
 	WaitManual
 )
@@ -123,7 +123,7 @@ func (f *Flow) Start(server, authURL string) {
 }
 
 // Connected stops the flow for one server: its authorization was completed
-// by another path (manual :mcp_confirm/:mcp_decline), so the callback
+// by another path (manual :mcp_authorize/:mcp_decline), so the callback
 // server is no longer needed.
 func (f *Flow) Connected(server string) {
 	f.mu.Lock()
@@ -188,7 +188,7 @@ func (f *Flow) run(server, authURL string, r *run) {
 			f.Decline(server)
 			return
 		}
-		f.Confirm(server, res.Code, redirectURI, res.Iss)
+		f.Authorize(server, res.Code, redirectURI, res.Iss)
 	case <-r.cancel:
 		// Server connected via another path, or MCP init finished/canceled.
 	case <-time.After(f.timeout):
@@ -212,9 +212,9 @@ func (f *Flow) unresolvedOrDecline(server, redirectURI, reason string) bool {
 	return false
 }
 
-// Confirm submits an authorization code as a :mcp_confirm CI frame.
-func (f *Flow) Confirm(server, code, redirectURI, iss string) {
-	cmd := fmt.Sprintf("%s %s %s %s", commands.CommandNameMCPConfirm, server, code, redirectURI)
+// Authorize submits an authorization code as a :mcp_authorize CI frame.
+func (f *Flow) Authorize(server, code, redirectURI, iss string) {
+	cmd := fmt.Sprintf("%s %s %s %s", commands.CommandNameMCPAuthorize, server, code, redirectURI)
 	if iss != "" {
 		cmd += " " + iss
 	}

@@ -808,7 +808,7 @@ func newSettingsSession() *Session {
 // :reasoning_level_set and :video_config change a default that the task's next
 // request, or the next video it stamps, picks up — a well-defined thing to ask
 // mid-task, and the same "from now on" the commands were documented to have.
-// :mcp_confirm and :mcp_decline hand an answer to the goroutine waiting for it,
+// :mcp_authorize and :mcp_decline hand an answer to the goroutine waiting for it,
 // and there is never a pending authorization while a task runs (Ready is what
 // lets a task start; "init in progress" is what these need), so the busy gate
 // could only replace an accurate refusal with a less accurate one.
@@ -848,13 +848,13 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 
 	// No MCP servers configured: the refusal must be about MCP, not about the
 	// task being in flight.
-	t.Run("mcp_confirm answers about MCP, not about being busy", func(t *testing.T) {
+	t.Run("mcp_authorize answers about MCP, not about being busy", func(t *testing.T) {
 		s := newSettingsSession()
 		s.activeTask = &taskHandle{}
 
-		joined := runCI(t, s, commands.CommandNameMCPConfirm, "github code http://127.0.0.1/cb")
+		joined := runCI(t, s, commands.CommandNameMCPAuthorize, "github code http://127.0.0.1/cb")
 		if strings.Contains(joined, `"code":"STATE_BUSY"`) {
-			t.Fatalf(":mcp_confirm was refused as busy: %s", joined)
+			t.Fatalf(":mcp_authorize was refused as busy: %s", joined)
 		}
 		if !strings.Contains(joined, `"code":"CONFIG_MISSING"`) {
 			t.Errorf("want CONFIG_MISSING (no MCP servers configured), got: %s", joined)
@@ -987,8 +987,8 @@ func TestMCPCommandsRejectTheWrongNumberOfTokens(t *testing.T) {
 		cmd  string
 		args string
 	}{
-		{"confirm: two tokens", commands.CommandNameMCPConfirm, "srv code"},
-		{"confirm: five tokens", commands.CommandNameMCPConfirm, "srv code uri iss extra"},
+		{"confirm: two tokens", commands.CommandNameMCPAuthorize, "srv code"},
+		{"confirm: five tokens", commands.CommandNameMCPAuthorize, "srv code uri iss extra"},
 		{"decline: a name with a space", commands.CommandNameMCPDecline, "my db"},
 		{"decline: nothing", commands.CommandNameMCPDecline, ""},
 	}

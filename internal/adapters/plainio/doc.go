@@ -5,7 +5,7 @@
 //
 // No terminal feature is used — no ANSI, no alternate screen, no TUI. stdin's
 // TTY-ness is consulted for exactly one decision, the MCP OAuth fallback: a
-// terminal can still answer a server by hand with :mcp_confirm, a pipe cannot, so
+// terminal can still answer a server by hand with :mcp_authorize, a pipe cannot, so
 // on a pipe the server is declined and initialization settles without it.
 //
 // The contract this mode promises — input rules, the output layout, exit codes,

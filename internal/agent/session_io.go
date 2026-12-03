@@ -805,7 +805,7 @@ func (s *Session) handleThemeSet(values []string) (any, error) {
 }
 
 // ============================================================================
-// MCP commands — handleMCPSkip, handleMCPConfirm, handleMCPDecline
+// MCP commands — handleMCPSkip, handleMCPAuthorize, handleMCPDecline
 //
 // These commands manage MCP server lifecycle: cancel initialization,
 // confirm an OAuth authorization code, or decline an authorization request.
@@ -842,14 +842,14 @@ func (s *Session) checkMCPReady() error {
 	return nil
 }
 
-// handleMCPConfirm handles the :mcp_confirm command.
+// handleMCPAuthorize handles the :mcp_authorize command.
 //
 // The optional 4th argument is the RFC 9207 `iss` parameter from the
 // authorization response. It is only available on the automatic callback
-// path; manual confirmation (pasting a code from the browser) omits it,
+// path; the manual path (pasting a code from the browser) omits it,
 // in which case issuer validation is skipped unless the authorization
 // server advertises mandatory support.
-func (s *Session) handleMCPConfirm(values []string) (any, error) {
+func (s *Session) handleMCPAuthorize(values []string) (any, error) {
 	// Three tokens, or four with the optional iss — the dispatcher refused every
 	// other count (Defs) and split these out, the absent iss included. Refusing
 	// it there is also why a server name holding a space cannot arrive as two

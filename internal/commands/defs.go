@@ -140,7 +140,7 @@ func (d Definition) Split(args string) ([]string, bool) {
 // handler table: the dispatcher starts them before it reaches the registry, but
 // they are commands an adapter sends and a help list shows.
 var Defs = []Definition{
-	def(CommandNameMCPConfirm, "Complete the pending MCP authorization",
+	def(CommandNameMCPAuthorize, "Complete the pending MCP authorization",
 		Token("server"), Token("code"), Token("redirect_uri"), Optional(Token("iss"))),
 	def(CommandNameMCPDecline, "Decline the pending MCP authorization", Token("server")),
 	def(CommandNameMCPSkip, "Skip MCP initialization"),

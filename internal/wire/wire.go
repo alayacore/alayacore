@@ -114,7 +114,7 @@ const (
 	// TagInputEnd is the control plane's half-close: the adapter has no more
 	// input (its stdin reached EOF). It is TCP's FIN, not a torn-down
 	// connection — no further *prompts* are coming, but commands may still
-	// arrive on the same stream (an OAuth callback submits its :mcp_confirm
+	// arrive on the same stream (an OAuth callback submits its :mcp_authorize
 	// through the pipe that just ended).
 	//
 	// It is a control frame, not user content: never staged, echoed, persisted,

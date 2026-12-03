@@ -59,7 +59,7 @@ be read as a complete one.
 The first `SM` frame of a session is the version frame:
 
 ```
-SM{"type":"version","data":{"message_version":19,"core_version":"<build-time version>"}}
+SM{"type":"version","data":{"message_version":20,"core_version":"<build-time version>"}}
 ```
 
 `message_version` identifies the wire format described in this document — the
@@ -752,7 +752,7 @@ The system-message samples follow with their schema.
 Complete wire values:
 
 ```
-SM-message-version.txt         {"type":"version","data":{"message_version":19,"core_version":"(set at build time)"}}
+SM-message-version.txt         {"type":"version","data":{"message_version":20,"core_version":"(set at build time)"}}
 SM-model.txt                   {"type":"model","data":{"active_id":4,"active_name":"DeepSeek / DeepSeek-V4 Flash","context_limit":1000000}}
 SM-model-list.txt              {"type":"model_list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol_type":"anthropic","base_url":"https://api.anthropic.com","api_key":"sk-ant-...","model_name":"claude-haiku-4-20260515","context_limit":200000,"max_tokens":0,"serial_tool_calls":false,"input_modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol_type":"openai","base_url":"https://api.deepseek.com/v1","api_key":"sk-ds-...","model_name":"deepseek-v4-flash","context_limit":1000000,"max_tokens":0,"serial_tool_calls":false,"input_modalities":null}]}}
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}
@@ -828,7 +828,7 @@ adapter correlates the CO's `command_id` with the CI it sent (the request carrie
 only the `id`, and the adapter tracks the mapping. Commands whose effect is
 self-evident in the UI (e.g. `cancel`, `theme_set`) render nothing — the
 state change itself is the confirmation. (`save`/`fork` render their path,
-`mcp_confirm`/`mcp_decline` render a status line.)
+`mcp_authorize`/`mcp_decline` render a status line.)
 
 **Important:** Command results travel exclusively via CO. SM `error`/`notify`
 messages are reserved for non-command events (task errors, MCP status, etc.).
@@ -885,7 +885,7 @@ the OAuth code, then respond with the code:
 
 | SM Received | Adapter Action | CI Response |
 |-------------|----------------|-------------|
-| `{"type":"mcp","data":{"status":"auth_required","server":"github","url":"https://..."}}` | Open browser to `url` (with `{{redirect_uri}}`/`{{state}}` replaced), start callback server | `{"command_id":"...","name":"mcp_confirm","args":"github <code> <redirect_uri>"}` |
+| `{"type":"mcp","data":{"status":"auth_required","server":"github","url":"https://..."}}` | Open browser to `url` (with `{{redirect_uri}}`/`{{state}}` replaced), start callback server | `{"command_id":"...","name":"mcp_authorize","args":"github <code> <redirect_uri>"}` |
 | User declines or flow fails | Send decline command | `{"command_id":"...","name":"mcp_decline","args":"github"}` |
 | User cancels entire init | Send cancel command | `{"command_id":"...","name":"mcp_skip"}` |
 
@@ -898,12 +898,12 @@ that the adapter must replace with real values before opening the browser:
 The terminal adapter implements this via `startMCPAuthFlow`
 (`internal/adapters/terminal/keybinds.go`): it starts
 `platform.StartCallbackServer`, opens the browser with
-`platform.OpenURL`, and writes the `mcp_confirm` CI frame on callback.
+`platform.OpenURL`, and writes the `mcp_authorize` CI frame on callback.
 The plainio and terseio adapters share the same automatic flow in
 `internal/mcpauth/mcpauth.go` (asynchronous; the URL is always printed).
 Where there is somewhere to type — plainio on a terminal — a callback that
 never arrives falls back to printing the manual
-`:mcp_confirm`/`:mcp_decline` commands; where there is not — plainio on
+`:mcp_authorize`/`:mcp_decline` commands; where there is not — plainio on
 piped stdin, and terseio always — the server is declined instead, so MCP
 init settles. rawio delegates the whole flow to the controlling process.
 
@@ -946,7 +946,7 @@ client speaking this protocol sends the full name.
 | `model_load` | — | `{"models":[...]}` |
 | `reasoning_level_set` | `<0\|1\|2>` | `{"level":...}` |
 | `video_config` | `<fps> <res>` | `{"fps":...,"res":...}` — sets the session **default** for videos ingested after it; each video keeps the settings it was ingested with |
-| `mcp_confirm` | `<server> <code> <redirect_uri> [iss]` | `{"server":...}` |
+| `mcp_authorize` | `<server> <code> <redirect_uri> [iss]` | `{"server":...}` |
 | `mcp_decline` | `<server>` | `{"server":...}` |
 | `mcp_skip` | — | `null` |
 | `continue` / `summarize` | — | `{"status":"started"}` (async; completion via SM `task` with `command_id`) |

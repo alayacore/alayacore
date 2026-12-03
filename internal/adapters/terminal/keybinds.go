@@ -15,7 +15,7 @@ import (
 
 // mcpAuthTimeout bounds the Phase 3 wait for the OAuth callback, mirroring
 // the plainio adapter. On expiry the flow stops the callback server and
-// tells the user to continue manually with :mcp_confirm.
+// tells the user to continue manually with :mcp_authorize.
 const mcpAuthTimeout = 5 * time.Minute
 
 // ============================================================================
@@ -339,7 +339,7 @@ func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
 						message: fmt.Sprintf("MCP auth callback error: %v", res.Err),
 					}
 				}
-				cmd := fmt.Sprintf(":%s %s %s %s", commands.CommandNameMCPConfirm, serverName, res.Code, redirectURI)
+				cmd := fmt.Sprintf(":%s %s %s %s", commands.CommandNameMCPAuthorize, serverName, res.Code, redirectURI)
 				if res.Iss != "" {
 					cmd += " " + res.Iss
 				}
@@ -348,7 +348,7 @@ func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
 			case <-time.After(mcpAuthTimeout):
 				cleanup()
 				return displayErrorMsg{
-					message: fmt.Sprintf("MCP authorization for %q timed out — continue manually with :mcp_confirm %s <code> <redirect_uri>",
+					message: fmt.Sprintf("MCP authorization for %q timed out — continue manually with :mcp_authorize %s <code> <redirect_uri>",
 						serverName, serverName),
 				}
 			}

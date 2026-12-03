@@ -358,21 +358,21 @@ refreshed automatically without user interaction. If there is no usable
 credential — the file is gone, or what it held was refused when the connection
 presented it — the authorization flow runs.
 
-## The `:mcp_confirm` Command
+## The `:mcp_authorize` Command
 
 In the **Terminal (TUI)** adapter, when a server requires OAuth
 authorization, a confirmation dialog is displayed. The user can:
 
 - **Accept**: Press Enter — opens the browser to the authorization URL
 - **Decline**: Press Esc — sends `:mcp_decline <server>` to skip the server
-- **Manual**: Type `:mcp_confirm <server> <code> <redirect_uri>` to
+- **Manual**: Type `:mcp_authorize <server> <code> <redirect_uri>` to
   provide an authorization code obtained out-of-band
 
 In the **PlainIO** adapter, when a server requires OAuth authorization,
 the adapter prints the authorization URL to stdout, starts a local
 callback server on `127.0.0.1` (replacing the `{{redirect_uri}}` and
 `{{state}}` placeholders), and tries to open the browser automatically.
-Once the code arrives, the adapter sends `:mcp_confirm` itself — no typing
+Once the code arrives, the adapter sends `:mcp_authorize` itself — no typing
 needed, which is what makes the flow work with a piped stdin, where there
 is nothing to type into at all. The output shows the filled-in URL:
 
@@ -390,7 +390,7 @@ authorization does not complete is **declined** rather than left pending —
 MCP init then settles and the prompt runs without that server's tools.
 
 > **Invariant:** the input stream stays open until the session exits. The
-> automatic flow submits its `:mcp_confirm` on that stream, and stdin is
+> automatic flow submits its `:mcp_authorize` on that stream, and stdin is
 > usually exhausted (and `CE` sent) long before the browser comes back — so an
 > adapter that closed it at EOF would turn every automatic authorization into a
 > silent decline: the write fails, the server is never authorized, and nothing
@@ -405,7 +405,7 @@ here never fires.
 ```
 [mcp: authorization for "github" timed out]
 [mcp: to finish by hand (code = the ?code= value in the redirect URL), type:]
-:mcp_confirm github <code> http://127.0.0.1:45231/callback
+:mcp_authorize github <code> http://127.0.0.1:45231/callback
 [mcp: to skip this server: :mcp_decline github]
 ```
 
