@@ -702,17 +702,15 @@ func TestHandleTaskDone_CleansUpConfirmChannels(t *testing.T) {
 
 // ":save <filename>" takes the whole tail as the path, trimmed of surrounding
 // whitespace: a trailing space would otherwise write a file whose name the
-// user can neither see nor retype.
+// user can neither see nor retype. The trimming is the declaration's reader
+// doing it, so the proof is a real request.
 func TestSaveSessionTrimsThePath(t *testing.T) {
 	want := filepath.Join(t.TempDir(), "my report.alaya")
 	s := newSaveSession()
 
-	res, err := s.saveSession("  " + want + "  ")
-	if err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	if got := res.(map[string]any)["path"]; got != want {
-		t.Errorf("path = %v, want %q", got, want)
+	joined := runCI(t, s, commands.CommandNameSave, "  "+want+"  ")
+	if !strings.Contains(joined, fmt.Sprintf(`"path":%q`, want)) {
+		t.Fatalf("the reported path is not the trimmed one: %s", joined)
 	}
 	if _, err := os.Stat(want); err != nil {
 		t.Errorf("no file at the path the command named: %v", err)
@@ -730,12 +728,9 @@ func TestSaveSessionWhitespaceOnlyUsesTheSessionFile(t *testing.T) {
 	s := newSaveSession()
 	s.SessionFile = path
 
-	res, err := s.saveSession("   ")
-	if err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	if got := res.(map[string]any)["path"]; got != path {
-		t.Errorf("path = %v, want the session file %q", got, path)
+	joined := runCI(t, s, commands.CommandNameSave, "   ")
+	if !strings.Contains(joined, fmt.Sprintf(`"path":%q`, path)) {
+		t.Errorf("a whitespace-only argument should use the session file %q: %s", path, joined)
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("the session file was not written: %v", err)
@@ -892,6 +887,32 @@ func TestVideoConfigRejectsExtraTokens(t *testing.T) {
 	// The declared shape still works.
 	if joined := runCI(t, s, commands.CommandNameVideoConfig, "5 1"); !strings.Contains(joined, `"fps":5`) {
 		t.Errorf("the declared shape should apply the setting, got: %s", joined)
+	}
+}
+
+// A tail the declaration accepts must reach the handler as the value the
+// declaration read, whatever whitespace surrounds it. Before the dispatcher was
+// the only reader, a handler's own reading decided: two of them handed the raw
+// tail to strconv.Atoi, so ":model_set 2 " — accepted by the shape check — was
+// refused as "invalid model ID: 2 ", and the ones that split on whitespace would
+// shred a value that legitimately contains spaces.
+func TestPaddedArgumentTailReachesTheHandlerAsTheDeclaredValue(t *testing.T) {
+	// The whole tail is the one argument: the padded id is read, then looked up.
+	s := newSettingsSession()
+	if joined := runCI(t, s, commands.CommandNameModelSet, " 0 "); !strings.Contains(joined, `"code":"REQUEST_MODEL_UNKNOWN"`) {
+		t.Errorf("a padded model id should be read as one value, got: %s", joined)
+	}
+
+	// One token.
+	s = newSettingsSession()
+	if joined := runCI(t, s, commands.CommandNameReasoningLevelSet, " 2 "); !strings.Contains(joined, `"level":2`) {
+		t.Errorf("a padded level should be read and applied, got: %s", joined)
+	}
+
+	// Two tokens, separated by a tab this time.
+	s = newSettingsSession()
+	if joined := runCI(t, s, commands.CommandNameVideoConfig, " 5\t1 "); !strings.Contains(joined, `"fps":5`) {
+		t.Errorf("padded fps/res should be read and applied, got: %s", joined)
 	}
 }
 

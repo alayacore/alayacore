@@ -102,7 +102,7 @@ func TestForkKeepsToolResults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newForkTestSession(tt.contents)
 			outPath := tempSessionPath(t, "fork")
-			res, err := s.handleFork(uitoa(tt.forkID) + " " + outPath)
+			res, err := s.handleFork([]string{uitoa(tt.forkID), outPath})
 			if err != nil {
 				t.Fatalf("fork: %v", err)
 			}
@@ -142,7 +142,7 @@ func TestForkDropsUncallableToolUse(t *testing.T) {
 	}
 	s := newForkTestSession(contents)
 	outPath := tempSessionPath(t, "orphan")
-	if _, err := s.handleFork("2 " + outPath); err != nil {
+	if _, err := s.handleFork([]string{"2", outPath}); err != nil {
 		t.Fatalf("fork: %v", err)
 	}
 	loaded, err := loadSession(outPath)
@@ -161,7 +161,7 @@ func TestForkUnknownID(t *testing.T) {
 	s := newForkTestSession([]llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
 	})
-	if _, err := s.handleFork("99 " + tempSessionPath(t, "none")); err == nil {
+	if _, err := s.handleFork([]string{"99", tempSessionPath(t, "none")}); err == nil {
 		t.Fatal("expected NOT_FOUND for an unknown history ID")
 	}
 }
@@ -228,7 +228,7 @@ func TestForkRefusesUnrepairableHistory(t *testing.T) {
 	s := newForkTestSession(contents)
 	outPath := tempSessionPath(t, "unrepairable")
 
-	if _, err := s.handleFork("4 " + outPath); err == nil {
+	if _, err := s.handleFork([]string{"4", outPath}); err == nil {
 		t.Fatal("expected the fork to be refused, got success")
 	} else if !strings.Contains(err.Error(), "ghost") {
 		t.Errorf("error should name the dangling call, got: %v", err)
@@ -238,7 +238,7 @@ func TestForkRefusesUnrepairableHistory(t *testing.T) {
 	}
 
 	// A cut before the dangling call is still valid and must succeed.
-	if _, err := s.handleFork("1 " + outPath); err != nil {
+	if _, err := s.handleFork([]string{"1", outPath}); err != nil {
 		t.Errorf("fork before the dangling call should succeed, got: %v", err)
 	}
 }
@@ -246,7 +246,9 @@ func TestForkRefusesUnrepairableHistory(t *testing.T) {
 // ":fork <history_id> <filename>" takes everything after the id as the
 // filename, because a path may contain spaces. Splitting the tail on
 // whitespace instead turned ":fork 5 my report.alaya" into a write to the file
-// "my" — the path the user did not ask for, reported back in the result.
+// "my" — the path the user did not ask for, reported back in the result. The
+// reading is the declaration's (commands.Defs: Token, Rest) and the dispatcher
+// is the only place it happens, so the proof drives a real request.
 func TestForkFilenameIsTheRestOfTheLine(t *testing.T) {
 	contents := []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
@@ -254,12 +256,9 @@ func TestForkFilenameIsTheRestOfTheLine(t *testing.T) {
 	s := newForkTestSession(contents)
 	outPath := tempSessionPath(t, "my report") // the space is the whole point
 
-	res, err := s.handleFork("1 " + outPath)
-	if err != nil {
-		t.Fatalf("fork: %v", err)
-	}
-	if got := res.(map[string]any)["path"]; got != outPath {
-		t.Errorf("reported path = %v, want %q", got, outPath)
+	joined := runCI(t, s, commands.CommandNameFork, "1 "+outPath)
+	if !strings.Contains(joined, fmt.Sprintf(`"path":%q`, outPath)) {
+		t.Fatalf("the reported path is not the one named: %s", joined)
 	}
 	if _, err := os.Stat(outPath); err != nil {
 		t.Errorf("no file at the path the command named: %v", err)
@@ -272,9 +271,11 @@ func TestForkFilenameIsTheRestOfTheLine(t *testing.T) {
 	}
 }
 
-// The two arguments are trimmed of surrounding whitespace: ":fork 1 out.alaya "
-// names out.alaya. A path whose name ends in a space is not something a user
-// can see, retype, or mean.
+// The arguments are trimmed of surrounding whitespace before the handler sees
+// them: ":fork 1 out.alaya " names out.alaya. A path whose name ends in a space
+// is not something a user can see, retype, or mean. The trimming belongs to the
+// declaration's reader, so the proof is a real request rather than a call the
+// handler's own string handling could satisfy.
 func TestForkTrimsSurroundingWhitespace(t *testing.T) {
 	contents := []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
@@ -282,12 +283,9 @@ func TestForkTrimsSurroundingWhitespace(t *testing.T) {
 	s := newForkTestSession(contents)
 	outPath := tempSessionPath(t, "trimmed")
 
-	res, err := s.handleFork("  1 \t " + outPath + "  \n")
-	if err != nil {
-		t.Fatalf("fork: %v", err)
-	}
-	if got := res.(map[string]any)["path"]; got != outPath {
-		t.Errorf("reported path = %v, want %q", got, outPath)
+	joined := runCI(t, s, commands.CommandNameFork, "  1 \t "+outPath+"  \n")
+	if !strings.Contains(joined, fmt.Sprintf(`"path":%q`, outPath)) {
+		t.Errorf("the reported path is not the trimmed one: %s", joined)
 	}
 	if _, err := os.Stat(outPath + " "); err == nil {
 		t.Error("a file whose name ends in a space was written")

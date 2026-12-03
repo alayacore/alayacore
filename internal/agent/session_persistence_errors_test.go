@@ -22,7 +22,7 @@ func TestSaveSessionErrorNamesTheOperationOnce(t *testing.T) {
 	// A path whose directory does not exist: the write is what fails.
 	path := filepath.Join(t.TempDir(), "nodir", "session.alaya")
 
-	_, err := s.saveSession(path)
+	_, err := s.saveSession([]string{path})
 	if err == nil {
 		t.Fatal("saveSession() succeeded for a path whose directory does not exist")
 	}

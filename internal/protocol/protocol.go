@@ -351,9 +351,10 @@ const (
 	ErrCodeIOWriteFailed = "IO_WRITE_FAILED" // a file could not be written: the session, the runtime settings
 
 	ErrCodeInternalNotInitialized = "INTERNAL_NOT_INITIALIZED" // a subsystem that should exist does not
-	// ErrCodeInternalUnclassified is the fallback for a handler that returned a
-	// bare error. It is a bug when it appears: every refusal above exists so
-	// that a client can act on the cause, and this one tells it nothing.
+	// ErrCodeInternalUnclassified names a bug inside the session: a handler that
+	// returned a bare error, or a command the registry dispatched with no
+	// declaration to read its arguments from. Every refusal above exists so that
+	// a client can act on the cause; this one tells it nothing.
 	ErrCodeInternalUnclassified = "INTERNAL_UNCLASSIFIED"
 )
 

@@ -38,7 +38,9 @@ CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","message":
 
 ## Arguments
 
-`args` is text: the agent decides how each command reads it, and every command
+`args` is text on the wire and nowhere else: the session core splits it once,
+with the declaration in `commands.Defs`, and a handler receives the resulting
+values — it never reads, trims or splits the argument text itself. Every command
 is one of two shapes.
 
 - **Tokens** — whitespace-separated, with an exact count. There is no quoting,
@@ -48,7 +50,12 @@ is one of two shapes.
   silently ignored.
 - **A free-text tail** — the rest of the line, spaces included, with
   surrounding whitespace trimmed: `:save [filename]`, `:fork <history_id>
-  <filename>`, `:theme_set <name>`.
+  <filename>`, `:theme_set <name>`. Only the last argument may be one, which is
+  what makes it safe for a value that is itself full of spaces: a JSON payload
+  (`{"name": "my model"}`) arrives byte for byte, newlines and all, and so does a
+  path like `my report.alaya`. Whitespace separates *declared* arguments and
+  nothing else; a command that needed a second such value would have to declare
+  a new way of reading, not lean on this one.
 
 A command whose usage line is empty (`:quit`, `:summarize`, `:continue`,
 `:model_load`, `:mcp_skip`) takes no arguments at all; a stray word is
@@ -93,7 +100,7 @@ whole string for the detail.
 | `IO_READ_FAILED` | a file could not be read: the model config, a theme file |
 | `IO_WRITE_FAILED` | a file could not be written: the session, the runtime settings |
 | `INTERNAL_NOT_INITIALIZED` | a subsystem that should exist does not |
-| `INTERNAL_UNCLASSIFIED` | a handler returned a bare error: a bug, since every refusal above names its cause |
+| `INTERNAL_UNCLASSIFIED` | a bug inside the session: a handler returned a bare error, or a command the registry dispatched had no declaration to read its arguments from |
 
 ## Commands
 

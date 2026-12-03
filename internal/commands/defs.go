@@ -22,8 +22,10 @@ func Token(label string) Arg { return Arg{label: label} }
 // be one, which Split enforces.
 func Rest(label string) Arg { return Arg{label: label, rest: true} }
 
-// Optional declares an argument that may be absent. Optional arguments come
-// last, which Split enforces.
+// Optional declares an argument that may be absent. An optional argument comes
+// last: TestDefsAreWellFormed refuses a table where one does not, and Split
+// trusts the shape it is given — a middle optional would leave the arguments
+// after it empty rather than refuse them.
 func Optional(a Arg) Arg { a.optional = true; return a }
 
 // Definition is one command's vocabulary: what it is called, what it does, and
@@ -95,11 +97,14 @@ func (d Definition) EndsWithRest() bool {
 // Split reads args into one value per declared argument, reporting whether the
 // tail has the declared shape. Absent optional arguments come back as "" — a
 // declared value is never empty (a token is a non-empty run, and an empty rest
-// counts as absent).
+// counts as absent). Every value is trimmed at its ends and kept byte for byte
+// inside, so a rest argument carries a JSON payload, a path with spaces, or a
+// multi-line blob unchanged.
 //
-// It is the one place the shape is interpreted: the dispatcher asks it whether
-// to refuse, and a handler that wants its arguments split asks it for the
-// values, so neither invents its own reading.
+// It is the one place the shape is interpreted. The dispatcher asks it once —
+// whether to refuse, and for the values — and hands those to the handler, which
+// never sees the tail: a second reading of the same text is how four of them
+// came to disagree, one of them splitting a JSON payload on its spaces.
 func (d Definition) Split(args string) ([]string, bool) {
 	values := make([]string, len(d.Args))
 	rest := strings.Trim(args, cmdSpace)
@@ -125,23 +130,6 @@ func (d Definition) Split(args string) ([]string, bool) {
 		return nil, false // more words than the command declares
 	}
 	return values, true
-}
-
-// Values reads a command's arguments by name, one per declared argument. It is
-// for a handler whose request the dispatcher has already vetted — reading, not
-// checking. A value the shape does not provide comes back empty, which the
-// handler's own value checks then reject; it never returns a short slice, so a
-// handler can index the arguments it declared.
-func Values(name, args string) []string {
-	d, ok := DefinitionOf(name)
-	if !ok {
-		return nil
-	}
-	values, _ := d.Split(args)
-	if values == nil {
-		values = make([]string, len(d.Args))
-	}
-	return values
 }
 
 // Defs is every command a session dispatches, in the order a command list should

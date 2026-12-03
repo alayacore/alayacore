@@ -32,6 +32,13 @@ func TestDefinitionSplit(t *testing.T) {
 	opt := def("opt", "", Token("a"), Optional(Token("b")))
 	none := def("none", "")
 
+	// A rest argument is taken verbatim, so the values that contain whitespace —
+	// a path with spaces, a JSON payload, a multi-line blob — survive intact.
+	// Splitting the tail into words instead turns `{"a": "b c"}` into three
+	// arguments and a model name into two.
+	payload := `{"name": "my model", "k": [1, 2]}`
+	multiLine := "{\n  \"a\": \"b c\",\n  \"d\": 2\n}"
+
 	tests := []struct {
 		name string
 		def  Definition
@@ -42,6 +49,8 @@ func TestDefinitionSplit(t *testing.T) {
 		{"rest takes the remainder", fork, "1 my report.alaya", []string{"1", "my report.alaya"}, true},
 		{"rest keeps doubled inner spaces", fork, "1 my  report.alaya", []string{"1", "my  report.alaya"}, true},
 		{"rest trims both ends", fork, "  1   my report.alaya  ", []string{"1", "my report.alaya"}, true},
+		{"rest keeps a JSON payload intact", fork, "1 " + payload + "  ", []string{"1", payload}, true},
+		{"rest keeps multi-line JSON intact", fork, "1 " + multiLine, []string{"1", multiLine}, true},
 		{"both arguments required", fork, "1", nil, false},
 		{"optional rest may be absent", save, "", []string{""}, true},
 		{"optional rest may be present", save, "out.alaya", []string{"out.alaya"}, true},

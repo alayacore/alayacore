@@ -194,13 +194,12 @@ func (s *Session) handleInputFrame(tag, value string, staged []llm.ContentPart) 
 // The cut is then extended to keep every kept tool call's result with it, and a
 // history whose pairing cannot be repaired is refused rather than written —
 // see forkEndIndex.
-// Usage: :fork <history_id> <filename>
-func (s *Session) handleFork(args string) (any, error) {
+func (s *Session) handleFork(values []string) (any, error) {
 	// Two arguments: the history id, then the filename — and the filename is
 	// everything after the id, because a path may contain spaces. The shape is
 	// the definition's (commands.Defs: Token, Rest); the dispatcher has already
-	// refused anything that does not match it, so this is reading, not checking.
-	values := commands.Values(commands.CommandNameFork, args)
+	// refused anything that does not match it and split the tail, so these are
+	// the values it read — the path byte for byte, spaces and all.
 	idStr, pathArg := values[0], values[1]
 
 	id, err := strconv.ParseUint(idStr, 10, 64)
@@ -308,16 +307,16 @@ func forkEndIndex(contents []llm.ContentPart, id uint64) int {
 
 // handleToolConfirmCmd processes a `:tool_confirm <id>` command.
 // It looks up the per-tool confirmation channel and allows the tool.
-func (s *Session) handleToolConfirmCmd(args string) (any, error) {
+func (s *Session) handleToolConfirmCmd(values []string) (any, error) {
 	// The dispatcher has already refused anything but one argument (Defs:
-	// Token("call_id")), so this reads the value rather than checking the shape.
-	return s.resolveToolConfirm(strings.TrimSpace(args), true)
+	// Token("call_id")) and split it out, so this is the value it read.
+	return s.resolveToolConfirm(values[0], true)
 }
 
 // handleToolDeclineCmd processes a `:tool_decline <id>` command.
 // It looks up the per-tool confirmation channel and denies the tool.
-func (s *Session) handleToolDeclineCmd(args string) (any, error) {
-	return s.resolveToolConfirm(strings.TrimSpace(args), false)
+func (s *Session) handleToolDeclineCmd(values []string) (any, error) {
+	return s.resolveToolConfirm(values[0], false)
 }
 
 // resolveToolConfirm looks up the confirmation channel and sends the decision.
@@ -571,10 +570,11 @@ func (s *Session) handleInputMsg(msg inputMsg) {
 		return
 	}
 
-	// command dispatch. CI frames carry the command name and argument text
-	// separately; each handler parses its argument string as appropriate
-	// for its command.
-	name := msg.cmd
+	// command dispatch. A CI frame carries the command name and its argument
+	// text separately; a short form (:q) resolves to its canonical name here,
+	// before anything looks a command up — which words name a command is the
+	// vocabulary package's business, not the dispatcher's.
+	name := commands.Canonical(msg.cmd)
 	args := msg.args
 	if name == "" {
 		s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: "empty command"})
@@ -586,8 +586,15 @@ func (s *Session) handleInputMsg(msg inputMsg) {
 	// silently reading it as something else hides the mistake. The shape lives
 	// in commands.Defs, which is also where the usage line an adapter shows
 	// comes from, so the check and the prose cannot drift apart.
-	if def, ok := commands.DefinitionOf(commands.Canonical(name)); ok {
-		if _, shaped := def.Split(args); !shaped {
+	//
+	// This is also the only place the tail is read: the values it produces are
+	// what a handler receives, so no handler holds the argument text and no
+	// second reading exists to disagree with the declaration.
+	var values []string
+	def, declared := commands.DefinitionOf(name)
+	if declared {
+		shaped := false
+		if values, shaped = def.Split(args); !shaped {
 			s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: commands.UsageLine(def.Name)})
 			return
 		}
@@ -595,7 +602,10 @@ func (s *Session) handleInputMsg(msg inputMsg) {
 
 	// Task commands — :continue and :summarize start a task goroutine.
 	// CO replies immediately ({"status":"started"} or an error); task
-	// completion is correlated via the task message's command_id.
+	// completion is correlated via the task message's command_id. They are
+	// dispatched here rather than through the registry because they write their
+	// own CO: the ack must be on the wire before the goroutine that answers
+	// asynchronously is started (see startTaskCommand).
 	switch name {
 	case commands.CommandNameContinue:
 		s.startTaskCommand(msg.commandID, s.runTaskContinue)
@@ -605,23 +615,28 @@ func (s *Session) handleInputMsg(msg inputMsg) {
 		return
 	}
 
-	// Registry commands — synchronous dispatch in the run() goroutine.
-	// Aliases (:q) resolve to their canonical name first: which words name
-	// a command is the vocabulary package's business, not the dispatcher's.
-	cmdDef, ok := lookupCommand(commands.Canonical(name))
+	cmdDef, ok := lookupCommand(name)
 	if !ok {
-		s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeRequestUnknownCommand, Message: fmt.Sprintf("unknown command: %s", name)})
+		s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeRequestUnknownCommand, Message: fmt.Sprintf("unknown command: %s", msg.cmd)})
+		return
+	}
+	// A handler whose command has no declaration would be handed no values at
+	// all. The registry and commands.Defs are asserted to be the same set, so
+	// this is a bug rather than a case; naming it beats indexing nil.
+	if !declared {
+		s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeInternalUnclassified,
+			Message: "command " + name + " has a handler but no entry in commands.Defs"})
 		return
 	}
 
-	s.execCommand(s.sessionCtx, msg.commandID, cmdDef, args)
+	s.execCommand(msg.commandID, cmdDef, values)
 }
 
 // execCommand runs a registered command handler and writes its CO result.
 // The handler is synchronous (runs in the run() goroutine), so the command ID
 // is passed directly and never needs to be stored on the Session.
-func (s *Session) execCommand(ctx context.Context, commandID string, cmdDef command, args string) {
-	result, err := cmdDef.Handler(s, ctx, args)
+func (s *Session) execCommand(commandID string, cmdDef command, values []string) {
+	result, err := cmdDef.Handler(s, values)
 	s.writeCmdResult(commandID, result, err)
 }
 
@@ -644,15 +659,15 @@ func (s *Session) checkModelManager() (*modelManager, error) {
 	return mm, nil
 }
 
-func (s *Session) handleModelSet(args string) (any, error) {
+func (s *Session) handleModelSet(values []string) (any, error) {
 	mm, err := s.checkModelManager()
 	if err != nil {
 		return nil, err
 	}
 
-	modelID, err := strconv.Atoi(args)
+	modelID, err := strconv.Atoi(values[0])
 	if err != nil {
-		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: fmt.Sprintf("model_set: invalid model ID: %s", args)}
+		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: fmt.Sprintf("model_set: invalid model ID: %s", values[0])}
 	}
 	model := mm.getModel(modelID)
 	if model == nil {
@@ -720,8 +735,8 @@ func (s *Session) handleModelLoad() (any, error) {
 // reasoning effort, video encoding parameters, and the active theme.
 // ============================================================================
 
-func (s *Session) handleReasoningLevelSet(args string) (any, error) {
-	level, err := strconv.Atoi(args)
+func (s *Session) handleReasoningLevelSet(values []string) (any, error) {
+	level, err := strconv.Atoi(values[0])
 	if err != nil || level < config.ReasoningLevelOff || level > config.ReasoningLevelMax {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: commands.UsageLine(commands.CommandNameReasoningLevelSet)}
 	}
@@ -729,21 +744,21 @@ func (s *Session) handleReasoningLevelSet(args string) (any, error) {
 	return map[string]any{"level": level}, nil
 }
 
-// handleVideoConfig sets the default video FPS and resolution for video attachments.
-// Usage: :video_config <fps> <resolution>
+// handleVideoConfig sets the default video FPS and resolution applied to videos
+// ingested from now on. The shape is the declaration's (commands.Defs: Token,
+// Token); what the two values mean is not:
 //
 //	fps: frames per second (positive integer, e.g. 2)
 //	res: 0=default, 1=max
-func (s *Session) handleVideoConfig(args string) (any, error) {
-	// Two tokens, which the dispatcher has already checked (Defs: Token, Token);
-	// what is left to reject is a value that is not a number in range.
+func (s *Session) handleVideoConfig(values []string) (any, error) {
+	// The dispatcher has already checked the shape and split it; what is left to
+	// reject is a value that is not a number in range.
 	usage := commands.UsageLine(commands.CommandNameVideoConfig)
-	fields := strings.Fields(args)
-	fps, err := strconv.Atoi(fields[0])
+	fps, err := strconv.Atoi(values[0])
 	if err != nil || fps < 1 {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: usage}
 	}
-	res, err := strconv.Atoi(fields[1])
+	res, err := strconv.Atoi(values[1])
 	if err != nil || res < 0 || res > 1 {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: usage}
 	}
@@ -754,14 +769,14 @@ func (s *Session) handleVideoConfig(args string) (any, error) {
 // handleThemeSet sets the active theme, persists it to runtime config,
 // and sends updated system info so adapters receive the full theme data.
 // Rejected with UNAVAILABLE when NoTheme is set (non-TUI modes).
-func (s *Session) handleThemeSet(args string) (any, error) {
+func (s *Session) handleThemeSet(values []string) (any, error) {
 	if s.NoTheme {
 		return nil, &cmdErr{Code: protocol.ErrCodeConfigUnsupported, Message: "theme management is not available in this mode"}
 	}
-	// ":theme_set <name>" — the name is the whole tail, trimmed: a theme is
-	// named by its file (my theme.conf → "my theme"), so inner spaces are part
-	// of the name and invisible whitespace at the ends is not.
-	name := strings.TrimSpace(args)
+	// ":theme_set <name>" — the name is the whole tail: a theme is named by its
+	// file (my theme.conf → "my theme"), so inner spaces are part of the name and
+	// the surrounding whitespace the dispatcher trimmed is not.
+	name := values[0]
 
 	// Validate that the theme exists before persisting.
 	if s.ThemesFolder != "" {
@@ -829,46 +844,36 @@ func (s *Session) checkMCPReady() error {
 
 // handleMCPConfirm handles the :mcp_confirm command.
 //
-// Usage: :mcp_confirm <server> <code> <redirect_uri> [iss]
-//
 // The optional 4th argument is the RFC 9207 `iss` parameter from the
 // authorization response. It is only available on the automatic callback
 // path; manual confirmation (pasting a code from the browser) omits it,
 // in which case issuer validation is skipped unless the authorization
 // server advertises mandatory support.
-func (s *Session) handleMCPConfirm(_ context.Context, args string) (any, error) {
+func (s *Session) handleMCPConfirm(values []string) (any, error) {
 	// Three tokens, or four with the optional iss — the dispatcher refused every
-	// other count (Defs). Refusing it there is also why a server name holding a
-	// space cannot arrive as two tokens and answer NOT_FOUND for the first half.
-	fields := strings.Fields(args)
+	// other count (Defs) and split these out, the absent iss included. Refusing
+	// it there is also why a server name holding a space cannot arrive as two
+	// tokens and answer NOT_FOUND for the first half.
 	if err := s.checkMCPReady(); err != nil {
 		return nil, err
 	}
 
-	server := fields[0]
-	code := fields[1]
-	redirectURI := fields[2]
-	iss := ""
-	if len(fields) >= 4 {
-		iss = fields[3]
-	}
+	server, code, redirectURI, iss := values[0], values[1], values[2], values[3]
 	if !s.mcpService.SendAuthCodeResult(server, code, redirectURI, iss) {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestNotFound, Message: fmt.Sprintf("No pending authorization for MCP server %q.", server)}
 	}
 	return map[string]any{"server": server}, nil
 }
 
-// handleMCPDecline handles the :mcp_decline command.
-//
-// Usage: :mcp_decline <server>
-func (s *Session) handleMCPDecline(args string) (any, error) {
-	// One server name, which the dispatcher has already checked (Defs).
-	fields := strings.Fields(args)
+// handleMCPDecline declines the pending authorization for one MCP server, the
+// command's one argument (commands.Defs: Token("server"), which the dispatcher
+// has already checked and split).
+func (s *Session) handleMCPDecline(values []string) (any, error) {
 	if err := s.checkMCPReady(); err != nil {
 		return nil, err
 	}
 
-	server := fields[0]
+	server := values[0]
 	if !s.mcpService.SendAuthCodeResult(server, "", "", "") {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestNotFound, Message: fmt.Sprintf("No pending authorization for MCP server %q.", server)}
 	}
@@ -882,12 +887,13 @@ func (s *Session) handleMCPDecline(args string) (any, error) {
 // cancelTask aborts the currently running task (if any).
 // ============================================================================
 
-func (s *Session) saveSession(args string) (any, error) {
+func (s *Session) saveSession(values []string) (any, error) {
+	// ":save [filename]" — the filename is the whole tail, and the surrounding
+	// whitespace the dispatcher trimmed is not part of it: "…alaya " names a file
+	// the user can see, not one ending in a space.
+	filename := values[0]
+
 	var path string
-	// ":save [filename]" — the filename is the whole tail, and its surrounding
-	// whitespace is trimmed: "…alaya " names a file the user can see, not one
-	// ending in a space.
-	filename := strings.TrimSpace(args)
 	if filename == "" {
 		if s.SessionFile == "" {
 			return nil, &cmdErr{Code: protocol.ErrCodeConfigMissing, Message: "no session file set"}
@@ -907,7 +913,7 @@ func (s *Session) saveSession(args string) (any, error) {
 // deferred prompt is dropped, no new work is accepted, and run() returns as
 // soon as nothing is in flight — a task already running still finishes.
 // Idempotent.
-func (s *Session) handleQuit(_ string) (any, error) {
+func (s *Session) handleQuit() (any, error) {
 	s.quitting = true
 	if s.pending != nil {
 		// A prompt held for MCP readiness will not run: the session is leaving.
@@ -924,8 +930,8 @@ func (s *Session) handleQuit(_ string) (any, error) {
 // reject is a word the command does not declare. The bare form is the dropped
 // queue — the behavior :cancel has always had, and the one an adapter's
 // keybinding and a SIGINT handler can express, since neither carries arguments.
-func cancelSteeringFate(args string) (steeringOnCancel, error) {
-	switch strings.TrimSpace(args) {
+func cancelSteeringFate(values []string) (steeringOnCancel, error) {
+	switch values[0] {
 	case "":
 		return dropQueuedSteering, nil
 	case commands.CancelArgKeepSteering:

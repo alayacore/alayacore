@@ -9,8 +9,6 @@ package agent
 // commands.Defs, which an adapter shows too (see command's own comment).
 
 import (
-	"context"
-
 	"github.com/alayacore/alayacore/internal/commands"
 )
 
@@ -23,11 +21,18 @@ import (
 // says so in a notify.
 //
 // commandHandler is a function that handles a command.
-// args is everything after the first space (empty string if no args).
+//
+// values holds one string per argument the command declares, in declared order,
+// and is the only form a handler sees: the dispatcher split the request's tail
+// with the declaration (commands.Defs.Split) and hands the result over, so no
+// handler reads, trims or splits argument text of its own. An argument the
+// request did not supply comes back "" (an absent optional), which the handler's
+// own value checks then reject.
+//
 // It returns the structured result (serialized into CO result on success)
 // and an error (serialized into a CmdError object on failure). The command
 // ID is transport-level state — handlers never see it.
-type commandHandler func(s *Session, ctx context.Context, args string) (any, error)
+type commandHandler func(s *Session, values []string) (any, error)
 
 // cmdErr is an error carrying a machine-readable code for the CO error
 // object. Handlers may return plain errors (code defaults to
@@ -40,8 +45,8 @@ type cmdErr struct {
 
 func (e cmdErr) Error() string { return e.Message }
 
-// command is the session's half of a command: its handler and when that handler
-// may run. The name, description and usage are vocabulary
+// command is the session's half of a command: its name and the handler that runs
+// it. The name, description, argument shape and usage are vocabulary
 // (commands.Defs) — an adapter shows the same table, and one of the two keeping
 // a copy is how the help list drifted from the registry.
 type command struct {
@@ -49,8 +54,9 @@ type command struct {
 	Handler commandHandler
 }
 
-// lookupCommand returns the handler for name, or false when the name is not a
-// command this session dispatches.
+// lookupCommand returns the handler for name, or false when the registry does
+// not have that command. (:continue and :summarize are dispatched before the
+// registry is consulted and are deliberately absent — see handleInputMsg.)
 func lookupCommand(name string) (command, bool) {
 	cmd, ok := commandHandlers[name]
 	return cmd, ok
@@ -66,42 +72,42 @@ var commandHandlers = func() map[string]command {
 	return handlers
 }()
 
-// commandDefs is every command the session dispatches, with its handler. The
+// commandDefs is every command the registry dispatches, with its handler. The
 // names come from the shared commands package — the same table an
 // adapter renders — so neither side can introduce a spelling of its own.
 var commandDefs = []command{
 	{commands.CommandNameQuit,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleQuit(args) }},
+		func(s *Session, _ []string) (any, error) { return s.handleQuit() }},
 	{commands.CommandNameCancel,
-		func(s *Session, _ context.Context, args string) (any, error) {
-			fate, err := cancelSteeringFate(args)
+		func(s *Session, values []string) (any, error) {
+			fate, err := cancelSteeringFate(values)
 			if err != nil {
 				return nil, err
 			}
 			return s.cancelTask(fate)
 		}},
 	{commands.CommandNameSave,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.saveSession(args) }},
+		func(s *Session, values []string) (any, error) { return s.saveSession(values) }},
 	{commands.CommandNameModelSet,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleModelSet(args) }},
+		func(s *Session, values []string) (any, error) { return s.handleModelSet(values) }},
 	{commands.CommandNameModelLoad,
-		func(s *Session, _ context.Context, _ string) (any, error) { return s.handleModelLoad() }},
+		func(s *Session, _ []string) (any, error) { return s.handleModelLoad() }},
 	{commands.CommandNameReasoningLevelSet,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleReasoningLevelSet(args) }},
+		func(s *Session, values []string) (any, error) { return s.handleReasoningLevelSet(values) }},
 	{commands.CommandNameThemeSet,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleThemeSet(args) }},
+		func(s *Session, values []string) (any, error) { return s.handleThemeSet(values) }},
 	{commands.CommandNameToolConfirm,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleToolConfirmCmd(args) }},
+		func(s *Session, values []string) (any, error) { return s.handleToolConfirmCmd(values) }},
 	{commands.CommandNameToolDecline,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleToolDeclineCmd(args) }},
+		func(s *Session, values []string) (any, error) { return s.handleToolDeclineCmd(values) }},
 	{commands.CommandNameFork,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleFork(args) }},
+		func(s *Session, values []string) (any, error) { return s.handleFork(values) }},
 	{commands.CommandNameVideoConfig,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleVideoConfig(args) }},
+		func(s *Session, values []string) (any, error) { return s.handleVideoConfig(values) }},
 	{commands.CommandNameMCPConfirm,
-		func(s *Session, ctx context.Context, args string) (any, error) { return s.handleMCPConfirm(ctx, args) }},
+		func(s *Session, values []string) (any, error) { return s.handleMCPConfirm(values) }},
 	{commands.CommandNameMCPDecline,
-		func(s *Session, _ context.Context, args string) (any, error) { return s.handleMCPDecline(args) }},
+		func(s *Session, values []string) (any, error) { return s.handleMCPDecline(values) }},
 	{commands.CommandNameMCPSkip,
-		func(s *Session, _ context.Context, _ string) (any, error) { return s.handleMCPSkip() }},
+		func(s *Session, _ []string) (any, error) { return s.handleMCPSkip() }},
 }

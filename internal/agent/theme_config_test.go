@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
@@ -137,7 +138,7 @@ func TestThemeSetRejectsUnreadableThemesFolder(t *testing.T) {
 	}
 	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")))
 
-	_, err := s.handleThemeSet("theme-dark")
+	_, err := s.handleThemeSet([]string{"theme-dark"})
 	if err == nil {
 		t.Fatal("handleThemeSet succeeded for a themes folder it cannot read")
 	}
@@ -156,7 +157,8 @@ func TestThemeSetRejectsUnreadableThemesFolder(t *testing.T) {
 // ":theme_set <name>" trims its argument. A theme is named by its file
 // (my theme.conf → "my theme"), so inner spaces are the name and surrounding
 // whitespace is not: ":theme_set  my theme  " used to look for the file
-// " my theme .conf" and answer NOT_FOUND for a theme that exists.
+// " my theme .conf" and answer NOT_FOUND for a theme that exists. The trimming
+// belongs to the declaration's reader, so the proof is a real request.
 func TestThemeSetTrimsTheName(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "my theme.conf"), nil, 0o644); err != nil {
@@ -169,12 +171,9 @@ func TestThemeSetTrimsTheName(t *testing.T) {
 	}
 	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")))
 
-	res, err := s.handleThemeSet("  my theme  ")
-	if err != nil {
-		t.Fatalf("handleThemeSet: %v", err)
-	}
-	if got := res.(map[string]any)["name"]; got != "my theme" {
-		t.Errorf("reported name = %v, want %q", got, "my theme")
+	joined := runCI(t, s, commands.CommandNameThemeSet, "  my theme  ")
+	if !strings.Contains(joined, `"name":"my theme"`) {
+		t.Fatalf("the reported name is not the trimmed one: %s", joined)
 	}
 	if got := s.modelService.runtimeMgr.getActiveTheme(); got != "my theme" {
 		t.Errorf("persisted theme = %q, want %q", got, "my theme")

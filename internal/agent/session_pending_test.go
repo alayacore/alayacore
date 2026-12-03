@@ -254,7 +254,7 @@ func TestQuitDropsHeldPrompt(t *testing.T) {
 		runState:      runState{pending: []llm.ContentPart{&llm.TextPart{Text: "held"}}},
 	}
 
-	if _, err := s.handleQuit(""); err != nil {
+	if _, err := s.handleQuit(); err != nil {
 		t.Fatalf("handleQuit() = %v, want success", err)
 	}
 	if s.pending != nil {
