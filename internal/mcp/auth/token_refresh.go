@@ -29,6 +29,15 @@ func (e *refreshRefusedError) Error() string {
 	return fmt.Sprintf("token endpoint refused the refresh with %d: %s", e.Status, e.Body)
 }
 
+// isRefused reports whether a refresh failed by the authorization server's
+// decision rather than by its silence. The distinction is the one that decides
+// whether a credential is dead: a 4xx is about the grant, a timeout or a 5xx is
+// about the network.
+func isRefused(err error) bool {
+	var refused *refreshRefusedError
+	return errors.As(err, &refused)
+}
+
 // RefreshConfig holds the parameters needed to refresh an access token.
 type RefreshConfig struct {
 	// TokenEndpoint is the OAuth token endpoint URL.
@@ -60,13 +69,17 @@ type RefreshConfig struct {
 //  1. On first Token() call, try loading from disk via TokenStore.
 //  2. If the cached token is expired and has a refresh_token, use the
 //     refresh grant to obtain a new token automatically.
-//  3. If refresh fails (e.g. the refresh token was revoked too), the credential
-//     is dead. Token() falls back to the inner provider, which for the
-//     authorization-code flow holds that same token — so the caller sees the
-//     same refusal, not a new authorization. ForceRefresh is the path that
-//     discards it, and discarding it is what lets the next start authorize
-//     again (needsPersistedAuth reads a stored token as "nothing to do").
-//  4. After any successful token acquisition (refresh or inner provider),
+//  3. If the authorization server refuses that refresh, the credential is dead:
+//     it is discarded (memory and disk), the refusal is recorded, and Token()
+//     returns ErrReauthorizationRequired. Nothing here then offers that
+//     credential again — not the cache, not the disk, and not the inner
+//     provider, which for the authorization-code flow holds the same token.
+//     Discarding is what brings the prompt back: a stored token reads as
+//     "nothing to do", so keeping it is what would keep the question from being
+//     asked at all.
+//  4. A refresh that fails without an answer — a timeout, a 5xx — is not a
+//     decision. The credential stays and the inner provider is tried.
+//  5. After any successful token acquisition (refresh or inner provider),
 //     persist the token to disk.
 type PersistentTokenProvider struct {
 	inner    TokenProvider
@@ -74,7 +87,17 @@ type PersistentTokenProvider struct {
 	serverID string // identifier for this server's token on disk
 	refresh  *RefreshConfig
 	mu       sync.Mutex
-	cached   *Token
+
+	// cached is the token this provider last obtained or loaded.
+	cached *Token
+
+	// refused is the authorization server's decision about this credential,
+	// kept for the life of the provider. The cache and the file can be cleared;
+	// the inner provider holds a copy that cannot, so without this the next
+	// Token() hands out the credential the server just refused. A provider is
+	// built per connection (setupAuth), so a fresh authorization starts from one
+	// that never heard the refusal.
+	refused error
 }
 
 // NewPersistentTokenProvider creates a provider that caches in-memory,
@@ -97,6 +120,11 @@ func NewPersistentTokenProvider(inner TokenProvider, store TokenStore, serverID 
 
 // Token returns a valid access token, using refresh or fallback as needed.
 func (p *PersistentTokenProvider) Token(ctx context.Context) (*Token, error) {
+	// A refusal already ended this credential; nothing below is a way around it.
+	if err := p.refusal(); err != nil {
+		return nil, err
+	}
+
 	tok := p.getCached()
 
 	// Fast path: cached token is still valid.
@@ -121,8 +149,11 @@ func (p *PersistentTokenProvider) Token(ctx context.Context) (*Token, error) {
 			p.persistToken(newTok)
 			cp := *newTok
 			return &cp, nil
+		} else if isRefused(err) {
+			// A refusal is the end of the sequence; only an unanswered refresh
+			// falls through to the fallback.
+			return nil, p.refuse(ctx, fmt.Sprintf("refresh failed: %v", err))
 		}
-		// Refresh failed — fall through to inner provider.
 	}
 
 	// Try inner provider as fallback.
@@ -151,6 +182,32 @@ func (p *PersistentTokenProvider) setCached(tok *Token) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.cached = tok
+}
+
+// refusal returns the decision that ended this credential, or nil.
+func (p *PersistentTokenProvider) refusal() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.refused
+}
+
+// refuse acts on a refusal: the credential is discarded, memory and disk, the
+// decision is recorded, and the caller gets the error that ends the attempt.
+//
+// All three parts are one act because they answer one fact. The discard is what
+// makes the next start ask; the record is what stops this process from spending
+// the grant again on every later request, since the inner provider still holds a
+// copy that no discard here can reach.
+func (p *PersistentTokenProvider) refuse(ctx context.Context, detail string) error {
+	err := fmt.Errorf("%w (%s); re-authorize this server", ErrReauthorizationRequired, detail)
+	if delErr := p.InvalidateToken(ctx); delErr != nil {
+		err = fmt.Errorf("%w (%s; and the stored token could not be removed: %v); re-authorize this server",
+			ErrReauthorizationRequired, detail, delErr)
+	}
+	p.mu.Lock()
+	p.refused = err
+	p.mu.Unlock()
+	return err
 }
 
 // tryLoadFromDisk attempts to load a token from the TokenStore.
@@ -214,11 +271,16 @@ func (p *PersistentTokenProvider) tokenFromInner(ctx context.Context) (*Token, e
 
 	// If inner returned an expired token that has a refresh token, try refreshing.
 	if !newTok.Valid() && newTok.RefreshToken != "" && p.canRefresh() {
-		if refreshed, refreshErr := p.refreshToken(ctx, newTok.RefreshToken); refreshErr == nil {
+		refreshed, refreshErr := p.refreshToken(ctx, newTok.RefreshToken)
+		if refreshErr == nil {
 			p.setCached(refreshed)
 			p.persistToken(refreshed)
 			cp := *refreshed
 			return &cp, nil
+		}
+		if isRefused(refreshErr) {
+			// The fallback is the same credential, not a second chance at it.
+			return nil, p.refuse(ctx, fmt.Sprintf("refresh failed: %v", refreshErr))
 		}
 	}
 
@@ -378,8 +440,8 @@ type Refresher interface {
 //
 // On success the new token is cached and persisted. When the authorization
 // server refuses the refresh — or there is no refresh grant to spend — the
-// stored credential is discarded, memory and disk, and the error wraps
-// ErrReauthorizationRequired. Discarding is the point: keeping a token the
+// credential is discarded and the refusal recorded (see refuse), and the error
+// wraps ErrReauthorizationRequired. Discarding is the point: keeping a token the
 // server refuses produces the same 401 on every later request including the next
 // start, because needsPersistedAuth reads "a token with a refresh token" as "no
 // authorization needed" and would never ask again.
@@ -388,6 +450,10 @@ type Refresher interface {
 // That is the absence of a decision about the credential, so the credential
 // stays and the caller gets the transport's own error.
 func (p *PersistentTokenProvider) ForceRefresh(ctx context.Context) error {
+	if err := p.refusal(); err != nil {
+		return err
+	}
+
 	tok := p.getCached()
 	if tok == nil {
 		tok = p.tryLoadFromDisk()
@@ -403,33 +469,27 @@ func (p *PersistentTokenProvider) ForceRefresh(ctx context.Context) error {
 		// The authorization server never answered, so it has said nothing about
 		// this credential: keep it and report the failure as what it is. The next
 		// request tries again, and a restart still has a token to start from.
-		var refused *refreshRefusedError
-		if !errors.As(refreshErr, &refused) {
+		if !isRefused(refreshErr) {
 			return refreshErr
 		}
-		if delErr := p.InvalidateToken(ctx); delErr != nil {
-			return fmt.Errorf("%w (refresh failed: %v; and the stored token could not be removed: %v); re-authorize this server",
-				ErrReauthorizationRequired, refreshErr, delErr)
-		}
-		return fmt.Errorf("%w (refresh failed: %v); re-authorize this server", ErrReauthorizationRequired, refreshErr)
+		return p.refuse(ctx, fmt.Sprintf("refresh failed: %v", refreshErr))
 	}
 
 	// Nothing to refresh with: a token issued without a refresh grant, or a
 	// provider built without refresh configuration. Dead either way.
-	if err := p.InvalidateToken(ctx); err != nil {
-		return fmt.Errorf("%w (no refresh token; and the stored token could not be removed: %v); re-authorize this server",
-			ErrReauthorizationRequired, err)
-	}
-	return fmt.Errorf("%w (no refresh token); re-authorize this server", ErrReauthorizationRequired)
+	return p.refuse(ctx, "no refresh token")
 }
 
 // InvalidateToken clears the cached token and deletes the persisted one from
-// disk, so the next Token() call falls back to the inner provider — in practice
-// a fresh authorization.
+// disk.
 //
-// Its caller is ForceRefresh, and only after a refresh the server refused: the
-// delete is the part that costs an authorization, so it is spent on the case
-// that has already proved the credential is dead, never on a bare 401.
+// Its caller is refuse, and only after a decision: the delete is the part that
+// costs an authorization, so it is spent on the case that has already proved the
+// credential is dead — a refresh the authorization server refused, or no grant
+// to spend — never on a bare 401, and never on a refresh that went unanswered.
+//
+// The cache and the file are all it can reach: the inner provider holds the same
+// credential, which is why refuse also records the decision.
 func (p *PersistentTokenProvider) InvalidateToken(_ context.Context) error {
 	p.mu.Lock()
 	p.cached = nil

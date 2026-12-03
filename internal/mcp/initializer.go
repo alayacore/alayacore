@@ -380,8 +380,9 @@ func (in *Initializer) connectServer(ctx context.Context, c *Client) error {
 }
 
 // connectOAuth connects with the credentials this server's authorization
-// server issued, running the interactive flow first when those credentials are
-// missing or do not belong to it.
+// server issued, running the interactive flow when those credentials are
+// missing, do not belong to it, or are refused when the connection presents
+// them.
 //
 // Metadata discovery happens even when a token sits on disk: the token belongs
 // to the authorization server that issued it, and the server it is for may have
@@ -411,7 +412,14 @@ func (in *Initializer) connectOAuth(ctx context.Context, c *Client) error {
 
 	// 2. Reuse the cached token only if this authorization server issued it.
 	if c.loadPersistedToken(meta.Issuer) {
-		return connectReady(ctx, c)
+		err = connectReady(ctx, c)
+		if err == nil || !errors.Is(err, auth.ErrReauthorizationRequired) {
+			return err
+		}
+		// ForceRefresh is the only thing that discards a credential, and it has
+		// already run: this client is in the state a server with no token is in,
+		// and the flow below is the question that state is answered with.
+		c.debugf("MCP: %q: the stored credential was refused (%v); authorizing again", c.Name(), err)
 	}
 
 	authMethod, err := auth.SelectAuthMethod(meta, cfg.ClientSecret != "")

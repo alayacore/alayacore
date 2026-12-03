@@ -279,13 +279,29 @@ grant_type=refresh_token
   }
 ```
 
+As with the exchange, the `Authorization` header appears only when a client
+secret is configured (see [Which client authentication is
+used](#which-client-authentication-is-used)); a public client sends `client_id`
+in the body and no client authentication at all. For the protocol revisions that
+define it, the request also carries the RFC 8707 `resource` indicator naming the
+MCP server.
+
 If the authorization server refuses the refresh — the refresh token expired or
 was revoked — AlayaCore discards the stored credential (memory and disk) and
 answers the request with an error saying the server needs authorization again.
-It does not re-send the request with the refused token, and it does not restart
-the authorization flow mid-session: that flow runs at startup, so the next start
-asks. Deleting `~/.alayacore/mcp-cache/{server}.conf` by hand does the same
-thing, and was the only way to do it before.
+It does not re-send the request with the refused token, and nothing later in the
+same run offers it again either: the decision is recorded, so a second request
+reports it instead of spending the grant a second time.
+
+Discarding is what brings the prompt back. When the refusal lands during
+startup's handshake, the same start asks: the connection that failed with
+`re-authorize this server` is answered by running the authorization flow, and no
+restart is needed. A refusal that lands *after* startup, on a tool call, still
+ends that call with the error — the tool list and instructions the session runs
+on [are frozen](architecture.md#mcp-content), so a fresh credential would not
+change them — and the next start asks. Deleting
+`~/.alayacore/mcp-cache/{server}.conf` by hand is the manual form of the same
+reset, and was the only way out before the discard existed.
 
 A refresh that fails without an answer — a timeout, a 503 — is not a refusal.
 The credential is kept and the request fails with the transport's error, so a
@@ -299,6 +315,25 @@ in the refresh logic ever looks at it. That case arrives as a 401 on a request,
 which AlayaCore answers by forcing one refresh rather than by sending the same
 token again — a retry with the credential the server just refused can only be
 refused again.
+
+That answer needs a refresh grant to spend, and the two credentials without one
+end differently:
+
+- A `static` credential (`auth-type: static`) cannot produce a different one, so
+  the request is retried once with the same token and the server's refusal —
+  `POST: status 401 …` — is what the caller sees.
+- An `authorization_code` credential issued without a refresh token has nothing
+  to renew either, so it is discarded and the request ends with the same
+  "re-authorize" error a refused refresh produces.
+
+A server that refuses with something other than 401 — a 403 from a gateway, or an
+error carried inside a 200 response — never reaches that branch, so nothing is
+discarded and the next start reuses the credential the server keeps refusing.
+When every request fails that way, deleting `~/.alayacore/mcp-cache/{server}.conf`
+by hand is what makes the next start ask. Discarding on a 403 is deliberately not
+done: a gateway that blocks a request and a credential missing a scope produce the
+same status, and spending an authorization on that guess costs more than the
+escape it would save.
 
 ## Token Storage
 
@@ -318,10 +353,10 @@ client_auth_method: "client_secret_basic"
 The format uses the same key-value syntax as `mcp.conf`, with JSON-encoded
 values for arrays and maps.
 
-On restart, tokens are loaded from disk. If the stored token is
-expired, it is refreshed automatically without user interaction. If the file is
-gone — discarded because the authorization server refused its refresh — the
-authorization flow runs again.
+On start, tokens are loaded from disk. If the stored token is expired, it is
+refreshed automatically without user interaction. If there is no usable
+credential — the file is gone, or what it held was refused when the connection
+presented it — the authorization flow runs.
 
 ## The `:mcp_confirm` Command
 
