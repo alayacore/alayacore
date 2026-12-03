@@ -298,12 +298,6 @@ func (d *Decoder) splitter() *lines.Splitter {
 	return d.sp
 }
 
-// newDecoder returns a Decoder with the bound spelled out, so a test can reach
-// the limit without allocating it. Everything else uses the zero value.
-func newDecoder(limit int) *Decoder {
-	return &Decoder{sp: lines.NewSplitter(limit)}
-}
-
 // Feed appends bytes received from the stream.
 func (d *Decoder) Feed(p []byte) {
 	d.splitter().Feed(p)

@@ -72,31 +72,6 @@ var contentDisplayTagFor = map[protocol.Plane]map[string]string{
 	},
 }
 
-// displayTagFrame maps a display tag back to the wire tag and content kind it
-// travels as: the inverse of contentDisplayTag, and the vocabulary's other
-// direction. Tests name a window by the tag the renderer uses, so feeding one a
-// frame the way a session would needs this mapping rather than a second copy of
-// it.
-func displayTagFrame(displayTag string) (wireTag, kind string, ok bool) {
-	switch displayTag {
-	case tagUserText:
-		return wire.TagUserX, protocol.TypeText, true
-	case tagUserImage:
-		return wire.TagUserX, protocol.TypeImage, true
-	case tagUserVideo:
-		return wire.TagUserX, protocol.TypeVideo, true
-	case tagUserAudio:
-		return wire.TagUserX, protocol.TypeAudio, true
-	case tagUserDoc:
-		return wire.TagUserX, protocol.TypeDocument, true
-	case tagAssistantText:
-		return wire.TagAssistantX, protocol.TypeText, true
-	case tagAssistantReasoning:
-		return wire.TagAssistantX, protocol.TypeReasoning, true
-	}
-	return "", "", false
-}
-
 // mediaLabel returns the display label for a user-media display tag.
 func mediaLabel(displayTag string) string {
 	switch displayTag {
