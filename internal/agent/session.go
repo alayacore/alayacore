@@ -124,7 +124,8 @@ type runState struct {
 
 	// mcpService drives the entire MCP initialization lifecycle.
 	// The run() goroutine reads from its Events() channel and reacts:
-	//   "auth_required" → shows dialog, sends :mcp_authorize <code> <redirect_uri>
+	//   "auth_required" → shows dialog, sends :mcp_authorize with the code
+	//                     and the redirect_uri the browser came back with
 	//   "done"         → applies tools, marks MCP ready
 	mcpService *mcpService
 }

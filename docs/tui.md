@@ -1209,8 +1209,10 @@ The help overlay is organized into four sections:
 - **Commands** — colon commands available in the input field. Generated from the
   command vocabulary (`commands.Defs`), the same table the session dispatches
   from, so the list cannot disagree with what a command is called or what
-  arguments it takes; the two adapter-local controls (`:help`, `:suspend`) are
-  appended because they never reach the session
+  arguments it takes; the adapter's own controls are appended from its own table
+  (`localCommands`) — those with no session command behind them, `:help` and
+  `:suspend`, since the rest are already listed with the shape the session
+  enforces
 - **Global Shortcuts** — keybindings that work from any context
 - **Prompt** — the keys the prompt box itself owns (line break, delete word, clear)
 - **Display Mode** — navigation and editing keys for the display area

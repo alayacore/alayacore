@@ -149,6 +149,21 @@ report "$hits" 'a retired CO error code spelled as a literal — use protocol.Er
 hits=$(grep -rnE "\b($old_codes)\b" --include=*.md docs adapter-guide README.md README.zh-CN.md 2>/dev/null)
 report "$hits" 'a retired CO error code in prose — docs/commands.md has the table'
 
+# ── 7. Retired command names ───────────────────────────────────────────────
+# Protocol v20 renamed :mcp_confirm to :mcp_authorize: the command carries the
+# authorization code the browser produced, and "confirm" in this vocabulary
+# already means answering a pending tool call (:tool_confirm). Nothing should
+# spell the old name — a literal sends a command the core answers with
+# REQUEST_UNKNOWN_COMMAND, and a comment teaches a name the wire no longer has.
+# docs/architecture.md is exempt because its version history is where a retired
+# name belongs: it is the record of the rename, not a reader's instruction.
+retired_cmds='\bmcp_confirm\b'
+hits=$(grep -rnE "$retired_cmds" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
+report "$hits" 'a command name retired by protocol v20 — say :mcp_authorize'
+hits=$(grep -rnE "$retired_cmds" --include=*.md docs adapter-guide README.md README.zh-CN.md 2>/dev/null |
+	grep -v '^docs/architecture.md:')
+report "$hits" 'a command name retired by protocol v20 — say :mcp_authorize'
+
 # ── 6. One spelling for English, everywhere ───────────────────────────────
 # The British form of each pair; the American one is the tree's. Two deliberate
 # absences. "cancelled" is an MCP spec method name (internal/mcp/types.go
