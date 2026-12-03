@@ -55,19 +55,41 @@ func TestHelpCommandsAreTheVocabulary(t *testing.T) {
 	}
 
 	// The adapter's own controls are the only entries the vocabulary does not
-	// have: they never reach the session.
+	// have: they never reach the session, and their help text lives in the local
+	// table — which is what carrying it means.
 	for _, lc := range localCommands {
-		if _, inSession := commands.DefinitionOf(lc.name); inSession {
+		if lc.help == "" {
 			continue
 		}
-		if _, ok := got[lc.name]; !ok {
+		item, ok := got[lc.name]
+		if !ok {
 			t.Errorf("the help list does not show the adapter-local :%s", lc.name)
+			continue
+		}
+		if item.Description != lc.help {
+			t.Errorf(":%s says %q; localCommands says %q", lc.name, item.Description, lc.help)
 		}
 		delete(got, lc.name)
 	}
 	for name := range got {
 		if _, ok := commands.DefinitionOf(name); !ok {
 			t.Errorf("the help list shows :%s, which is neither a command nor an adapter-local control", name)
+		}
+	}
+}
+
+// A local command carries help text exactly when the session has no command of
+// that name: a wrapper's row is the session's own, with the shape the session
+// enforces, and a second row would say the same thing twice. This is the check
+// that lets the help list decide from the field rather than from a lookup.
+func TestLocalCommandsCarryHelpTextExactlyWhenTheSessionDoesNot(t *testing.T) {
+	for _, lc := range localCommands {
+		_, inSession := commands.DefinitionOf(lc.name)
+		switch {
+		case inSession && lc.help != "":
+			t.Errorf(":%s is a session command, so its help row is the session's — drop the local text or the list shows it twice", lc.name)
+		case !inSession && lc.help == "":
+			t.Errorf(":%s has no session command behind it, so this table is the only place its help row can come from", lc.name)
 		}
 	}
 }

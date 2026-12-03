@@ -1,9 +1,5 @@
 package terminal
 
-// HelpOverlay manages a help overlay that displays keybindings and commands.
-// It provides a filter input to search items, following the same pattern
-// as ModelSelector.
-
 import (
 	"fmt"
 	"strings"
@@ -29,11 +25,12 @@ type HelpItem struct {
 	searchStr   string
 }
 
-// HelpOverlay manages a help overlay that displays keybindings and commands.
-// HelpOverlay is an overlay showing keybindings and commands.
+// HelpOverlay is an overlay showing keybindings and commands, following the
+// same pattern as ModelSelector: a filter input searches the items.
 //
-// All fields are Elm UI state (value types, copied on every WithXxx).
-// No external dependencies — help items are built from static definitions.
+// All fields are Elm UI state (value types, copied on every WithXxx). No
+// external dependencies — help items are built from static definitions
+// (commandHelpItems).
 type HelpOverlay struct {
 	FilteredListCore
 
@@ -87,13 +84,14 @@ func commandHelpItems(nextID func() int) []HelpItem {
 		items = append(items, HelpItem{ID: nextID(), Key: key, Description: description, Type: HelpItemCommand})
 	}
 	// A local command that wraps a session command is already in the list above,
-	// with the shape the session enforces; only the ones with no session command
-	// behind them are added here.
+	// with the shape the session enforces; only the ones that carry help text of
+	// their own — the controls with no session command behind them — are added
+	// here.
 	for _, lc := range localCommands {
-		if _, inSession := commands.DefinitionOf(lc.name); inSession {
+		if lc.help == "" {
 			continue
 		}
-		items = append(items, HelpItem{ID: nextID(), Key: ":" + lc.name, Description: lc.description, Type: HelpItemCommand})
+		items = append(items, HelpItem{ID: nextID(), Key: ":" + lc.name, Description: lc.help, Type: HelpItemCommand})
 	}
 	return items
 }

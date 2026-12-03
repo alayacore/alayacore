@@ -684,11 +684,13 @@ func (m Terminal) handleSubmit() (Terminal, Cmd) {
 // they need them without this rule changing.
 type localCommand struct {
 	name string
-	// description is what the help list shows for a command the session does not
-	// have. The session's own row already describes the two wrappers, with their
-	// shape, so those descriptions are for a reader of this table.
-	description string
-	run         func(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool)
+	// help is the row the help list shows for this command, and it is set
+	// exactly when the session has no command of that name: a wrapper's row is
+	// the session's own, with the shape the session enforces, and a second one
+	// would say the same thing twice. TestLocalCommandsCarryHelpTextExactlyWhen
+	// TheSessionDoesNot keeps the two in step.
+	help string
+	run  func(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool)
 }
 
 // localCommands is every command the TUI answers itself, in the order the help
@@ -696,10 +698,14 @@ type localCommand struct {
 // the lookup — the same shape as the session's own table (see
 // internal/agent/command_registry.go), because it is the same kind of thing.
 var localCommands = []localCommand{
-	{cmdQuit, "Quit the session (asks first)", localQuit},
-	{cmdCancel, "Cancel the running task (asks first)", localCancel},
-	{cmdSuspend, "Suspend process", localSuspend},
-	{cmdHelp, "Open help window", localHelp},
+	// Wrappers around a session command: they add the dialog and leave the
+	// arguments to the session.
+	{name: cmdQuit, run: localQuit},
+	{name: cmdCancel, run: localCancel},
+	// Controls the session has never heard of, so this table is also the only
+	// place their help rows can come from.
+	{name: cmdSuspend, help: "Suspend process", run: localSuspend},
+	{name: cmdHelp, help: "Open help window", run: localHelp},
 }
 
 // localHandlers is localCommands indexed by name, built once. The two cannot
