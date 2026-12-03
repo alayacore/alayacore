@@ -431,14 +431,9 @@ func (m DisplayModel) YOffset() int {
 // updateContent updates the viewport content from the window buffer.
 // Uses m.blocked to determine whether to render with dimmed colors.
 //
-// Early-exits when contentDirty is false: navigation/scroll/style
-// mutations set the flag (see With* / Move* / Scroll* methods), and the
-// tick handler that runs 4×/sec is the primary caller. Without the
-// early-exit, an idle tick would lock the window buffer, walk every
-// visible window's cache, allocate a strings.Builder, and join lines
-// even when nothing rendering-relevant has changed — producing the
-// exact same content the screen renderer's same-content check then
-// discards.
+// It early-exits when contentDirty is false: the display's mutators and the
+// tick handler that runs 4×/sec are its callers, and the field's comment says
+// why an idle tick must not render.
 //
 // contentDirty is also forced on when the underlying window buffer is
 // dirty (content appended, window invalidated by resize/theme): the

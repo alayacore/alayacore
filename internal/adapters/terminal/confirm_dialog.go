@@ -1,29 +1,5 @@
 package terminal
 
-// ConfirmDialog renders a centered floating overlay for confirmation dialogs.
-// Used for quit, cancel, tool-confirm, MCP OAuth auth, and two persistent
-// progress windows: MCP init, and the two phases of waiting for a task to finish
-// after a quit (waiting, then canceling).
-//
-// A cancel with queued steering is two dialogs, not one: ConfirmCancel asks
-// whether to stop the task, and ConfirmCancelSteering — opened only when the
-// status snapshot reports queued words — asks what happens to them. Each is a
-// real binary question; a single dialog would have to offer three outcomes with
-// two keys.
-//
-// Rendering follows the shared overlay pattern (see ModelSelector):
-//   - SetSize stores the terminal dimensions
-//   - View renders with RenderOpenBox
-//   - RenderOverlay CUP-anchors the box rows over the base content, joining
-//     a long single-line description preview into one soft-wrap run when the
-//     box spans the full terminal width (see RenderOverlay)
-//
-// Key handling: y/Y = confirm, n/N/esc = cancel, e (tool confirms with
-// input) = open the full tool input in $EDITOR (view-only). The cancel-steering
-// step reads them differently, because its question is different: y = drop the
-// queued words, n = keep them, esc = withdraw the cancel (nothing has been sent
-// yet, so there is nothing to undo).
-
 import (
 	"fmt"
 	"strings"
@@ -43,19 +19,42 @@ type ConfirmKind int
 
 const (
 	ConfirmNone           ConfirmKind = iota // No dialog active
-	ConfirmQuit                              // Confirm exit
-	ConfirmCancel                            // Confirm cancel current request
-	ConfirmCancelSteering                    // Confirm whether that cancel also drops queued steering
-	ConfirmTool                              // Confirm tool execution
-	ConfirmMCPAuth                           // Confirm MCP OAuth authorization (temporary)
-	ConfirmMCPInit                           // MCP servers initializing (persistent)
-	ConfirmQuitWaiting                       // Exit accepted, waiting for the running task (persistent)
-	ConfirmQuitCanceling                     // Exit accepted, that task told to stop (persistent)
+	ConfirmQuit                              // Asks "Exit AlayaCore?"
+	ConfirmCancel                            // Asks "Cancel current task?"
+	ConfirmCancelSteering                    // Asks "Discard the queued steering?"
+	ConfirmTool                              // Asks "Allow <tool> to run?"
+	ConfirmMCPAuth                           // Asks "Authorize MCP server <name>?"
+
+	// The three below are progress windows rather than questions: no key
+	// answers them, and the code that opened one is what closes it.
+	ConfirmMCPInit       // Shows "Initializing MCP servers…"
+	ConfirmQuitWaiting   // Shows "Waiting for the task to finish…"
+	ConfirmQuitCanceling // Shows "Canceling the task…"
 )
 
-// ConfirmDialog manages a floating confirmation overlay: quit/cancel
-// prompts, tool-execution confirmations, MCP OAuth authorization, and the
-// MCP-initialization progress dialog.
+// ConfirmDialog renders a centered floating overlay for confirmation dialogs:
+// the five questions above — quit, cancel, cancel's steering fate, tool
+// execution, and one MCP server's authorization — and the three progress
+// windows.
+//
+// A cancel with queued steering is two dialogs, not one: ConfirmCancel asks
+// whether to stop the task, and ConfirmCancelSteering — opened only when the
+// status snapshot reports queued words — asks what happens to them. Each is a
+// real binary question; a single dialog would have to offer three outcomes with
+// two keys.
+//
+// Rendering follows the shared overlay pattern (see ModelSelector):
+//   - SetSize stores the terminal dimensions
+//   - View renders with RenderOpenBox
+//   - RenderOverlay CUP-anchors the box rows over the base content, joining
+//     a long single-line description preview into one soft-wrap run when the
+//     box spans the full terminal width (see RenderOverlay)
+//
+// Key handling: y/Y = confirm, n/N/esc = cancel, e (tool confirms with
+// input) = open the full tool input in $EDITOR (view-only). The cancel-steering
+// step reads them differently, because its question is different: y = drop the
+// queued words, n = keep them, esc = withdraw the cancel (nothing has been sent
+// yet, so there is nothing to undo).
 //
 // Field groups:
 //
@@ -158,7 +157,8 @@ func (cd ConfirmDialog) OpenCancelSteering() ConfirmDialog {
 	return cd
 }
 
-// OpenMCPAuth opens the dialog for confirming MCP OAuth authorization.
+// OpenMCPAuth opens the dialog that asks whether to authorize one MCP server,
+// showing the URL the browser would be sent to.
 func (cd ConfirmDialog) OpenMCPAuth(serverName, serverURL string) ConfirmDialog {
 	cd = cd.open(ConfirmMCPAuth)
 	cd.toolID = serverName
