@@ -14,11 +14,11 @@ package protocol
 // the vocabulary and its decoder cannot disagree about what a type is called.
 //
 // The two theme payloads (theme, theme_list) are the exception and stay in
-// internal/agent: they carry theme.Theme, and internal/theme reaches
-// internal/tools through internal/config (the .conf reader). Naming that type
-// here would drag the tool layer into every package that reads a frame — and
-// into the test build of the tool layer itself, which imports this package. The
-// terminal's copy of those two shapes is pinned by a drift test instead.
+// internal/agent: they carry theme.Theme, and internal/theme imports the tool
+// layer, internal/llm and internal/config. Naming that type here would drag
+// those into every package that reads a frame — and into the test build of the
+// tool layer itself, which imports this package. The terminal's copy of those
+// two shapes is pinned by a drift test instead.
 
 import "encoding/json"
 

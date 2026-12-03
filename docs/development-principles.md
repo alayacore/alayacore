@@ -78,8 +78,7 @@ That applies to every system-message payload an adapter reads, not only to
 `ModelInfo`, and `protocol.DecodeSystemMsg` is the one decoder: the agent
 encodes a payload, an adapter switches on the decoded type, and neither keeps a
 copy of the shape. The two theme payloads are the exception, for the reason
-`internal/protocol/sm.go` states (they carry `theme.Theme`, and `internal/theme` reaches
-the tool layer, which reads frames in its own tests).
+`internal/protocol/sm.go` states.
 
 ```
 internal/protocol/  ← System-message payloads and their decoder, the protocol
