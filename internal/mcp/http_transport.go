@@ -368,6 +368,12 @@ func (t *HTTPTransport) StartGETStream(ctx context.Context) (func(), error) {
 		t.adapter.EnrichRequest(httpReq, "", nil)
 	}
 
+	// The stream is a request to the same protected endpoint, so it presents the
+	// same credential.
+	if authErr := t.setAuthHeader(ctx, httpReq); authErr != nil {
+		return nil, authErr
+	}
+
 	resp, err := t.httpClient.Do(httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("GET SSE: %w", err)
@@ -497,6 +503,28 @@ func (t *HTTPTransport) readSSELoop(ctx context.Context, sr *sseReadCloser, hand
 // HTTP Request Helpers
 // ============================================================================
 
+// setAuthHeader presents this transport's credential on one request. Both kinds
+// of request carry it — the POSTs and the GET notification stream — because the
+// server judges each on its own Authorization header.
+//
+// A provider that cannot produce a token is a reason not to send: an
+// unauthenticated request comes back 401, and the caller hears the server's
+// refusal instead of the provider's, which is the only place the reason and the
+// fix are named.
+func (t *HTTPTransport) setAuthHeader(ctx context.Context, req *http.Request) error {
+	if t.authProvider == nil {
+		return nil
+	}
+	tok, err := t.authProvider.Token(ctx)
+	if err != nil {
+		return err
+	}
+	if tok != nil {
+		req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+	}
+	return nil
+}
+
 // doPOST sends an HTTP POST with the JSON-RPC message.
 func (t *HTTPTransport) doPOST(ctx context.Context, req jsonrpcRequest) (*http.Response, error) {
 	resp, err := t.doPOSTOnce(ctx, req)
@@ -516,9 +544,8 @@ func (t *HTTPTransport) doPOST(ctx context.Context, req jsonrpcRequest) (*http.R
 	//
 	// A refresh the authorization server refuses ends the attempt instead of
 	// re-sending. The credential has already been discarded by then, and the
-	// error carries auth.ErrReauthorizationRequired — so the next start asks the
-	// user to authorize again rather than replaying a token that will be refused
-	// for the rest of its life.
+	// error carries auth.ErrReauthorizationRequired: authorization is the only
+	// way out, and it is not something a transport can retry.
 	if resp.StatusCode == http.StatusUnauthorized && t.authProvider != nil {
 		resp.Body.Close()
 		if refresher, ok := t.authProvider.(auth.Refresher); ok {
@@ -560,11 +587,8 @@ func (t *HTTPTransport) doPOSTOnce(ctx context.Context, req jsonrpcRequest) (*ht
 	}
 
 	// Inject auth token if available.
-	if t.authProvider != nil {
-		tok, tokErr := t.authProvider.Token(ctx)
-		if tokErr == nil && tok != nil {
-			httpReq.Header.Set("Authorization", "Bearer "+tok.AccessToken)
-		}
+	if authErr := t.setAuthHeader(ctx, httpReq); authErr != nil {
+		return nil, authErr
 	}
 
 	resp, err := t.httpClient.Do(httpReq)

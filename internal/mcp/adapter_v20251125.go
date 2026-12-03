@@ -82,6 +82,13 @@ type AdapterV20251125 struct {
 	httpClient  *http.Client
 	endpointURL string
 
+	// auth presents this connection's credential on the two requests the
+	// adapter sends itself — the reply to a server request, and the session
+	// DELETE on close. They go to the same protected endpoint as everything the
+	// transport sends, so they carry the same credential; installed by
+	// OnTransportReady, nil when there is no provider to ask.
+	auth func(context.Context, *http.Request) error
+
 	// getSSECancel cancels the GET SSE stream context.
 	getSSECancel context.CancelFunc
 	// getSSEClose terminates the GET SSE stream by closing its response body.
@@ -198,6 +205,11 @@ func (a *AdapterV20251125) ServerRequestHandler(ctx context.Context, id requestI
 	if a.sessionID != "" {
 		httpReq.Header.Set("MCP-Session-Id", a.sessionID)
 	}
+	if a.auth != nil {
+		if authErr := a.auth(reqCtx, httpReq); authErr != nil {
+			return authErr
+		}
+	}
 
 	r, err := a.httpClient.Do(httpReq)
 	if err != nil {
@@ -258,6 +270,7 @@ func (a *AdapterV20251125) OnTransportReady(ctx context.Context, transport *HTTP
 
 	a.httpClient = transport.httpClient
 	a.endpointURL = transport.endpointURL
+	a.auth = transport.setAuthHeader
 
 	closeFn, err := transport.StartGETStream(getCtx)
 	if err != nil {
@@ -304,6 +317,11 @@ func (a *AdapterV20251125) sendSessionDelete(ctx context.Context) {
 	}
 	req.Header.Set("MCP-Protocol-Version", a.ProtocolVersion())
 	req.Header.Set("MCP-Session-Id", a.sessionID)
+	if a.auth != nil {
+		if authErr := a.auth(reqCtx, req); authErr != nil {
+			return
+		}
+	}
 
 	resp, err := a.httpClient.Do(req)
 	if err != nil {

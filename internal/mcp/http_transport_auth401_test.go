@@ -173,3 +173,41 @@ func TestDoPOST_StaticTokenStillRetriesOnce(t *testing.T) {
 		t.Errorf("requests = %d, want 2 (one retry)", n)
 	}
 }
+
+// deadTokenProvider is a TokenProvider that has already been told its
+// credential is not coming back: Token() can only report that.
+type deadTokenProvider struct{ err error }
+
+func (p *deadTokenProvider) Token(context.Context) (*auth.Token, error) { return nil, p.err }
+
+// TestDoPOST_RefusedCredentialSendsNothing: a provider that answers with
+// ErrReauthorizationRequired has no credential to present, so no request is
+// made. Sending it anyway would go out unauthenticated, come back 401, and
+// report the server's refusal instead of the real reason — the credential, and
+// the one action that fixes it.
+func TestDoPOST_RefusedCredentialSendsNothing(t *testing.T) {
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	tr, err := NewHTTPTransport(srv.URL, "")
+	if err != nil {
+		t.Fatalf("NewHTTPTransport: %v", err)
+	}
+	tr.SetAuthProvider(&deadTokenProvider{err: auth.ErrReauthorizationRequired})
+
+	resp, err := tr.doPOST(context.Background(), jsonrpcRequest{JSONRPC: "2.0", Method: "tools/list"})
+	if resp != nil {
+		resp.Body.Close()
+		t.Fatalf("doPOST() returned a response (%d) alongside the error", resp.StatusCode)
+	}
+	if !errors.Is(err, auth.ErrReauthorizationRequired) {
+		t.Fatalf("doPOST() error = %v, want the provider's own error", err)
+	}
+	if n := atomic.LoadInt32(&hits); n != 0 {
+		t.Errorf("the server saw %d requests, want none — there was no credential to present", n)
+	}
+}
