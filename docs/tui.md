@@ -492,6 +492,11 @@ opens the segment being typed — `/` on Unix, `\` on Windows, where either
 separator is accepted when read.
 Type a path fragment to filter files, or type a new absolute path to navigate.
 
+The picker reopens in the directory it was last in — while that directory still
+exists — so attaching a second file from the same place does not mean walking back to
+it. The memory lasts for the process, not across runs, and a directory that has been
+removed falls back to the working directory the program started in.
+
 The root is not deletable: `Backspace`, `Ctrl+H`, `Delete` and both kills stop at
 it, so no delete leaves the box without a directory to list.
 

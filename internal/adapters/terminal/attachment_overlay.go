@@ -33,6 +33,10 @@ type AttachmentOverlay struct {
 	filtered   []fileEntry
 	currentDir string
 	mode       attachmentMode
+	// lastDir is the directory the picker was last in, so the next open starts
+	// there instead of walking the reader back down from the working directory.
+	// Remembered for the life of the process: nothing here outlives it.
+	lastDir string
 
 	// savedLocalPath preserves the local-mode input value when switching to URL
 	// mode, so it can be restored when switching back.
@@ -94,9 +98,24 @@ func (aw AttachmentOverlay) Open() AttachmentOverlay {
 	aw.ScrollIdx = 0
 	aw.SelectedIdx = 0
 	aw.selectedPath = ""
-	aw.currentDir, _ = os.Getwd()
+	aw.currentDir = aw.openDir()
 	aw = aw.withListedDirValue()
 	return aw.loadDir(aw.currentDir)
+}
+
+// openDir is where an opened picker starts: the directory it was in last time,
+// while that directory is still there, so attaching a second file from the same
+// place is not a walk back to it. Otherwise the working directory the program
+// started in — a remembered path that has been removed falls back rather than
+// leaving the picker listing nothing.
+func (aw AttachmentOverlay) openDir() string {
+	if aw.lastDir != "" {
+		if info, err := os.Stat(aw.lastDir); err == nil && info.IsDir() {
+			return aw.lastDir
+		}
+	}
+	dir, _ := os.Getwd()
+	return dir
 }
 
 // withListedDirValue writes the directory being listed into the input, with the
@@ -107,6 +126,7 @@ func (aw AttachmentOverlay) withListedDirValue() AttachmentOverlay {
 }
 
 func (aw AttachmentOverlay) loadDir(dir string) AttachmentOverlay {
+	aw.lastDir = dir
 	aw.entries = aw.readDir(dir)
 	aw.filtered = make([]fileEntry, len(aw.entries))
 	copy(aw.filtered, aw.entries)

@@ -253,6 +253,47 @@ func TestNavigatingSelectsTheNewListingsFirstRow(t *testing.T) {
 	}
 }
 
+// TestPickerReopensWhereItWas pins the picker's memory of the last directory, so a
+// second attachment from the same place is not a walk back down to it. The memory
+// is the process's and dies with it; a directory that no longer exists falls back to
+// the working directory rather than leaving the picker listing nothing.
+func TestPickerReopensWhereItWas(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "photo.png"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	aw := NewAttachmentOverlay(DefaultStyles()).Open()
+	aw.FilterInput = aw.FilterInput.WithValue(dirValue(dir))
+	aw = aw.updateFiltered()
+	// A fragment typed after the directory belongs to that visit, not the next one.
+	aw.FilterInput = aw.FilterInput.WithValue(dirValue(dir) + "pho")
+	aw.State = FilteredListClosed // what picking a file does before the close
+
+	aw = aw.Open()
+
+	if got, want := filepath.Clean(aw.currentDir), filepath.Clean(dir); got != want {
+		t.Errorf("reopened listing %q, want %q", got, want)
+	}
+	if got, want := aw.FilterInput.Value(), dirValue(dir); got != want {
+		t.Errorf("reopened with %q in the box, want %q", got, want)
+	}
+
+	// The remembered directory is gone by the next open: fall back to where the
+	// program started rather than open on a listing that is not there.
+	wantCwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	aw = aw.Open()
+	if got, want := filepath.Clean(aw.currentDir), filepath.Clean(wantCwd); got != want {
+		t.Errorf("after the directory was removed the picker lists %q, want %q", got, want)
+	}
+}
+
 // TestCtrlUKillsToTheRootAndKeepsIt pins the floors of the two backward kills
 // against each other: ^U deletes more than ^W, so it cannot leave the box less
 // anchored than ^W would — the character ^W refuses to delete is not the one ^U
