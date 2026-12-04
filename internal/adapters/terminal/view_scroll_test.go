@@ -18,6 +18,10 @@ package terminal
 // arrow a host produces for a notch — and `Ctrl+E`/`Ctrl+Y` are that same motion
 // in the one spelling a wheel notch cannot produce.
 //
+// One thing follows from the notch being the same message as the key, and it is
+// why down is not a dead direction at the bottom: the notch that arrives on the
+// document's last line re-attaches following (follow_catchup_test.go).
+//
 // The pointer's keys are `j`/`k`, `H`/`M`/`L`, `f`/`b` for prompts, and `G` for
 // the transcript's two ends. List overlays are not this file's subject: a picker
 // has no viewport apart from its selection, so its arrows move the selection.
@@ -60,19 +64,25 @@ func TestArrowDownScrollsTheViewportAndLeavesThePointerAlone(t *testing.T) {
 		t.Fatalf("cursor = %d, want -1: a fresh transcript follows the tail", m.GetWindowCursor())
 	}
 
-	// One notch up first: at the live edge itself, down has nowhere to go.
-	m = press(m, "\x1b[A")
-	if got := m.YOffset(); got != bottom-1 {
-		t.Fatalf("after up: YOffset = %d, want %d", got, bottom-1)
+	// Two notches up, so the one back stays short of the live edge: the notch
+	// that ARRIVES there re-attaches following and puts the pointer on the last
+	// window (follow_catchup_test.go), and this test is about the notch that
+	// does not arrive.
+	m = press(m, "\x1b[A\x1b[A")
+	if got := m.YOffset(); got != bottom-2 {
+		t.Fatalf("after up: YOffset = %d, want %d", got, bottom-2)
 	}
 
 	m = press(m, "\x1b[B")
 
-	if got := m.YOffset(); got != bottom {
-		t.Errorf("YOffset = %d, want %d: one notch, one line", got, bottom)
+	if got := m.YOffset(); got != bottom-1 {
+		t.Errorf("YOffset = %d, want %d: one notch, one line", got, bottom-1)
 	}
 	if m.GetWindowCursor() != -1 {
 		t.Errorf("cursor = %d, want -1: an arrow must not move the pointer", m.GetWindowCursor())
+	}
+	if m.autoFollow {
+		t.Error("auto-follow on: one line short of the live edge, scrolling down is not a request to watch it")
 	}
 }
 
@@ -91,7 +101,7 @@ func TestArrowUpScrollsAndTurnsAutoFollowOff(t *testing.T) {
 }
 
 func TestArrowDownAtTheLiveEdgeIsInert(t *testing.T) {
-	m := tallTranscript(t).GotoBottom()
+	m := tallTranscript(t).GotoBottom().updateContent()
 	before := m.YOffset()
 
 	m = press(m, "\x1b[B\x1b[B\x1b[B")
@@ -101,6 +111,13 @@ func TestArrowDownAtTheLiveEdgeIsInert(t *testing.T) {
 	}
 	if !m.autoFollow {
 		t.Error("auto-follow off: rolling down at the live edge is not a departure from it")
+	}
+	// Inert means no render either: a wheel spin at the tail is the most
+	// frequent thing this pane sees, and ScrollDown marks the content dirty
+	// unconditionally — this guard is what keeps a notch from rebuilding the
+	// viewport with the same pixels in it.
+	if m.contentDirty {
+		t.Error("a notch at the live edge marked the content dirty: it must not re-render")
 	}
 }
 

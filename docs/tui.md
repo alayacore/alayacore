@@ -124,7 +124,8 @@ it by writing the arrow keys' own bytes, `ESC [ A` and `ESC [ B`, into the input
 stream: gesture and keystroke are then literally the same message, there is no
 second thing to bind, and whatever the arrows do *is* the wheel's behavior — one
 line per arrow a host produces for a notch, releasing auto-follow on the way up
-and staying inert at the live edge on the way down. Bound to the cursor instead,
+and re-attaching it on the notch that arrives back at the bottom (see
+[Auto-Follow](#auto-follow)). Bound to the cursor instead,
 that same stream is a motion auto-follow refuses at the live edge (rolling down
 appears to do nothing) and one that steps whole windows at a time (rolling up
 jumps): the feel this replaced.
@@ -616,7 +617,7 @@ Auto-follow is enabled by default at startup. When enabled, the viewport
 automatically scrolls to keep the newest content visible as it arrives.
 
 Auto-follow is disabled by any navigation that actually moves the cursor or
-scrolls the viewport. Three things re-enable it, all meaning "take me to what is
+scrolls the viewport. Four things re-enable it, all meaning "take me to what is
 happening now":
 
 - **`G`, bare.**
@@ -628,6 +629,16 @@ happening now":
   The view follows the session's own idle → in-progress edge rather than a list
   of command names, so a task-starting command added later is covered without
   teaching the TUI what a command means.
+- **Catching up with the bottom by scrolling down.** The downward scroll keys
+  (`↓`/`Ctrl+E`, `Ctrl+D`/`PgDn` — and so every mouse wheel notch, which arrives
+  as the arrows' own bytes) re-attach following when their scroll arrives on the
+  transcript's last line: a reader parked at the live edge *is* asking to watch
+  what lands there, and nothing has to be pressed after the scroll. Leaving the
+  bottom releases following and arriving at it restores it — one rule, two
+  edges — which is why no pointer key is on this list: a motion that ends on a
+  **window** is not an arrival at the document's edge. `j` on the last window
+  has nowhere left to go, and re-attaching there would make one key mean two
+  things depending on which window the cursor happened to sit on.
 
 An empty prompt box, and a command that appends no transcript (`:save`,
 `:cancel`, `:tool_confirm`, …), move nothing.
@@ -641,8 +652,8 @@ While auto-follow is active:
 | `:continue` / `:summarize` | Start a task | ✅ Re-enables |
 | `j` | Move cursor down | ❌ No-op (race protection) |
 | `L` | Move cursor to bottom | ❌ No-op (race protection) |
-| `↓` / `Ctrl+E` | Scroll down one line | ❌ No-op when at bottom |
-| `Ctrl+D` / `PgDn` | Scroll down half screen | ❌ No-op when at bottom |
+| `↓` / `Ctrl+E` | Scroll down one line | ❌ No-op at bottom (the notch that arrives re-attaches) |
+| `Ctrl+D` / `PgDn` | Scroll down half screen | ❌ No-op at bottom (the scroll that arrives re-attaches) |
 | `k` | Move cursor up | ✅ If cursor actually moves |
 | `H` | Move to top of visible area | ✅ If cursor actually moves |
 | `M` | Move to center of visible area | ✅ If cursor actually moves |
@@ -744,8 +755,12 @@ behavior, the boundaries and the cost.
 The state reads on the **live edge** — the one row between the last message
 and the prompt box's top rule, which is where the newest line arrives. It says
 `- following -` while auto-follow is on, counts what the viewport hides
-otherwise (`- 12 lines hidden -`), and stays blank when it has nothing to say
-(scrolled back to the last line: the whole transcript is on screen).
+otherwise (`- 12 lines hidden -`), and stays blank when it has nothing to say:
+the whole transcript is on screen and following is off, which is the state the
+pointer keys leave behind — `k` on the live edge releases following and keeps
+the viewport where it is (scrolling back down to the bottom re-attaches it; see
+[Auto-Follow](#auto-follow)). Nothing is hidden and nothing there is being
+followed, so the row states neither.
 
 It carries a second fact while a prompt is waiting: **`steering queued`**. The
 words a user typed mid-task are accepted the moment they are sent but reach the

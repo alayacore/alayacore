@@ -133,6 +133,9 @@ func (m DisplayModel) Update(msg Msg) (DisplayModel, []Result) {
 	// `PgUp`/`PgDn` are the same motion in this table (one handler, one table row)
 	// so they take the same rule; a scroll cannot fail — it clamps — so nothing is
 	// run N times here.
+	//
+	// The case closes with attachAtLiveEdge: arriving at the document's last line
+	// re-attaches following, and it is the arrival that asks for it, not the key.
 	case keyCtrlD, keyPgDown:
 		lines := max(1, m.GetHeight()/2)
 		if hasCount {
@@ -143,7 +146,7 @@ func (m DisplayModel) Update(msg Msg) (DisplayModel, []Result) {
 			m = m.ScrollDown(lines)
 			m = m.updateContent()
 		}
-		return m, nil
+		return m.attachAtLiveEdge(), nil
 
 	case keyCtrlU, keyPgUp:
 		lines := max(1, m.GetHeight()/2)
@@ -188,13 +191,16 @@ func (m DisplayModel) Update(msg Msg) (DisplayModel, []Result) {
 	// for a second reason: it was the only binding that needed a terminal to
 	// report a modified arrow, and a modified arrow is not what a wheel
 	// synthesizes. The parser still decodes them.
+	//
+	// The case closes with the same rule (attachAtLiveEdge): a wheel notch is this
+	// key, so catching up with the live edge needs no `G` after it.
 	case keyDown, keyCtrlE:
 		if !m.AtBottom() {
 			m = m.MarkUserScrolled()
 			m = m.ScrollDown(n)
 			m = m.updateContent()
 		}
-		return m, nil
+		return m.attachAtLiveEdge(), nil
 
 	case keyUp, keyCtrlY:
 		m = m.MarkUserScrolled()
@@ -722,8 +728,9 @@ func (m DisplayModel) MoveWindowCursorUp() (DisplayModel, bool) {
 }
 
 // MarkUserScrolled disables auto-follow. It is the single method the scroll and
-// viewport keys call, so the state transition has one name: arrows, `Ctrl-E`/
-// `Ctrl-Y`, `Ctrl-D`/`Ctrl-U`, and the counted `G`.
+// viewport keys call to leave the live edge, so that transition has one name:
+// arrows, `Ctrl-E`/`Ctrl-Y`, `Ctrl-D`/`Ctrl-U`, and the counted `G`. Arriving
+// back at the edge is the other half of the pair (attachAtLiveEdge, below).
 func (m DisplayModel) MarkUserScrolled() DisplayModel {
 	if !m.autoFollow {
 		return m
@@ -731,6 +738,27 @@ func (m DisplayModel) MarkUserScrolled() DisplayModel {
 	m.autoFollow = false
 	m.contentDirty = true
 	return m
+}
+
+// attachAtLiveEdge re-attaches following when a downward scroll has arrived at
+// the document's last line: it is MarkUserScrolled's inverse, and the pair is the
+// whole vertical-follow rule. The condition belongs to the position rather than
+// to the key, which is why it is checked here and not at the call sites — a
+// future downward motion that ends on the last line gets the same answer by
+// calling this.
+//
+// Both refusals are the rule too. While following, the reader is in the steady
+// state a wheel spin spends its notches in, and re-rendering on each of them
+// (ScrollDown marks the content dirty unconditionally) is what this guard
+// prevents; above the bottom, finishing the scroll is the reader's own business.
+// The upward keys have no counterpart here, and that asymmetry is the honest
+// one: following exists only at the bottom edge. The argument is in
+// docs/tui.md → Auto-Follow.
+func (m DisplayModel) attachAtLiveEdge() DisplayModel {
+	if m.autoFollow || !m.AtBottom() {
+		return m
+	}
+	return m.FollowLatest()
 }
 
 // EnsureWindowCursorVisible scrolls the viewport only if the cursor window is
