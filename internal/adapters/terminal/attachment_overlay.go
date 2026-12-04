@@ -430,6 +430,7 @@ func (aw AttachmentOverlay) updateFiltered() AttachmentOverlay {
 
 	aw.lastFilterValue = search
 
+	dirBefore := aw.currentDir
 	var filter string
 	aw, filter = aw.navigateByPath(search)
 
@@ -446,10 +447,16 @@ func (aw AttachmentOverlay) updateFiltered() AttachmentOverlay {
 		}
 	}
 
-	if prevSelectedIdx >= 0 && prevSelectedIdx < len(aw.filtered) {
-		aw.SelectedIdx = prevSelectedIdx
-	} else {
-		aw.SelectedIdx = 0
+	// A directory that changed hands drops the row number with it: an index into
+	// the old listing means nothing in the new one, whose landing row loadDir has
+	// already chosen (firstContentRow). Within one directory the number still
+	// means something — typing narrows the list around the row the reader was on.
+	if aw.currentDir == dirBefore {
+		if prevSelectedIdx >= 0 && prevSelectedIdx < len(aw.filtered) {
+			aw.SelectedIdx = prevSelectedIdx
+		} else {
+			aw.SelectedIdx = 0
+		}
 	}
 	aw.FilteredListCore = aw.FilteredListCore.ClampSelection(len(aw.filtered))
 	aw.FilteredListCore = aw.FilteredListCore.EnsureVisible()

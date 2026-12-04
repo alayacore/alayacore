@@ -214,6 +214,45 @@ func TestPickerListsTheDirectoryTheInputNames(t *testing.T) {
 	}
 }
 
+// TestNavigatingSelectsTheNewListingsFirstRow pins the landing after a directory
+// changes hands. A row number is an index into the listing on screen, so carrying
+// it across a navigation selects an arbitrary row of a list the reader has not
+// seen yet — on Windows, at a volume root, that row can be another drive. Within
+// one directory the same number does mean something, which the second half checks.
+func TestNavigatingSelectsTheNewListingsFirstRow(t *testing.T) {
+	// Both directories hold more rows than the index below, so a selection that
+	// fails to reset is reported at the value rather than hidden by a clamp.
+	from, to := t.TempDir(), t.TempDir()
+	for _, dir := range []string{from, to} {
+		for _, name := range []string{"alpha", "beta", "gamma"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	aw := NewAttachmentOverlay(DefaultStyles()).Open()
+	aw.FilterInput = aw.FilterInput.WithValue(dirValue(from))
+	aw = aw.updateFiltered()
+	aw.SelectedIdx = 2
+
+	aw.FilterInput = aw.FilterInput.WithValue(dirValue(to))
+	aw = aw.updateFiltered()
+
+	if got, want := aw.SelectedIdx, firstContentRow(aw.entries); got != want {
+		t.Errorf("navigating left the selection on row %d, want the new listing's first content row %d", got, want)
+	}
+
+	// Typing is not navigating: the row the reader is on is kept while the list
+	// narrows around it.
+	aw.SelectedIdx = 1
+	aw.FilterInput = aw.FilterInput.WithValue(dirValue(to) + "a")
+	aw = aw.updateFiltered()
+	if got := aw.SelectedIdx; got != 1 {
+		t.Errorf("typing moved the selection from row 1 to row %d, want it kept", got)
+	}
+}
+
 // TestCtrlUKillsToTheRootAndKeepsIt pins the floors of the two backward kills
 // against each other: ^U deletes more than ^W, so it cannot leave the box less
 // anchored than ^W would — the character ^W refuses to delete is not the one ^U
