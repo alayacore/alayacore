@@ -246,7 +246,9 @@ func encodeV14(tag, value string) ([]byte, error) {
 	// framed this way. Nothing in a session file comes close (the current bound is
 	// 64MB), but the conversion has to be a total function, and a wrapped length
 	// would produce a file that reads as something else entirely.
-	if len(value) > math.MaxUint32 {
+	// uint64(len(...)) rather than len(...): an int is 32 bits on GOARCH=386 and
+	// GOARCH=arm, where MaxUint32 does not fit and this line would not compile.
+	if uint64(len(value)) > math.MaxUint32 {
 		return nil, fmt.Errorf("%s frame's value is %d bytes, too long for the v14 length field", tag, len(value))
 	}
 	frame := make([]byte, 6+len(value))
