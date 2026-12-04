@@ -202,10 +202,6 @@ func (fl FilteredListCore) handleFilterFocusedKey(msg KeyMsg, key Chord) (Filter
 		return fl, FilteredListResult{Handled: true, FilterChanged: true}
 	}
 
-	if key == keyCtrlU || key == keyCtrlD {
-		return fl, FilteredListResult{Handled: true}
-	}
-
 	oldValue := fl.FilterInput.Value()
 	var results []Result
 	fl.FilterInput, results = fl.FilterInput.Update(msg)

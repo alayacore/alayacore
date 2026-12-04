@@ -178,21 +178,35 @@ func (aw AttachmentOverlay) updateForKeyMsg(msg KeyMsg) (AttachmentOverlay, []Re
 		return aw.toggleMode(), nil
 	}
 
-	// Ctrl+W deletes a whole path segment; plain Backspace stays the
-	// single-character delete every other box has. A control byte is what the
-	// chord has to be: shift+backspace is a plain backspace on most terminals,
-	// ctrl+backspace arrives as ctrl+h (the help window), and the CSI-u forms
-	// that could carry either are ones key_parser.go does not read — see
-	// docs/tui.md, "Why Shift+Enter is not the line break". This program binds
+	// Ctrl+W deletes a whole path segment; plain Backspace stays a character at a
+	// time, on the root floor every delete in this box keeps (rootEnd). A control
+	// byte is what the chord has to be: shift+backspace is a plain backspace on
+	// most terminals, ctrl+backspace arrives as ctrl+h (the help window), and the
+	// CSI-u forms that could carry either are ones key_parser.go does not read —
+	// see docs/tui.md, "Why Shift+Enter is not the line break". This program binds
 	// no Alt chords — and could not add one on these five bytes even if it
 	// wanted to, since `key_parser.go` holds `ESC ]`/`ESC P`/`ESC X`/`ESC ^`/`ESC _`
-	// as a terminal reply in progress rather than reading them as a chord. Local mode
-	// only, and only while the path input has focus: URL text and the list
+	// as a terminal reply in progress rather than reading them as a chord. Local
+	// mode only, and only while the path input has focus: URL text and the list
 	// itself take the normal keys.
 	if key == keyCtrlW && aw.mode == modeLocal && aw.FilterInputFocused {
 		aw = aw.deletePathSegment()
 		aw = aw.updateFiltered()
 		return aw, nil
+	}
+
+	// Ctrl+U deletes further than ^W, so it keeps the same floor: a delete that
+	// takes more cannot leave the box less anchored (deleteToRootEnd). A URL has
+	// no root to keep, so URL mode falls through to the field's own line kill.
+	if key == keyCtrlU && aw.mode == modeLocal && aw.FilterInputFocused {
+		aw = aw.deleteToRootEnd()
+		aw = aw.updateFiltered()
+		return aw, nil
+	}
+
+	// Backspace, ^H and Delete answer one character at a time on that same floor.
+	if next, handled := aw.deleteCharacter(key); handled {
+		return next, nil
 	}
 
 	// Ctrl+C: do nothing in local mode (neither clear input nor reset directory).
@@ -479,10 +493,10 @@ func dirValue(dir string) string {
 
 // rootEnd is where the root of value ends, counted in runes: the volume and the
 // separators after it (`C:` → `C:\`), or a leading separator where no volume
-// owns the path. A segment delete never reaches before it, so the box always
-// keeps a directory to list. Text with no root at all — a relative path, which
-// the picker only holds if os.Getwd failed — has an end of 0 and deletes down to
-// its start, as it always did.
+// owns the path. No delete reaches before it, so the box always keeps a directory
+// to list. Text with no root at all — a relative path, which the picker only holds
+// if os.Getwd failed — has an end of 0 and deletes down to its start, as it always
+// did.
 func rootEnd(value string) int {
 	n := len(filepath.VolumeName(value))
 	for n < len(value) && isPathSep(value[n]) {
@@ -523,9 +537,56 @@ func (aw AttachmentOverlay) deletePathSegment() AttachmentOverlay {
 		}
 	}
 
-	aw.FilterInput = aw.FilterInput.WithValue(string(runes[:deleteFrom]) + string(runes[pos:]))
-	aw.FilterInput = aw.FilterInput.WithCaretPos(deleteFrom)
+	aw = aw.deletePathRange(deleteFrom, pos)
 	return aw
+}
+
+// deletePathRange removes value[from:to] from the path input and leaves the caret
+// at from. All four deletes this box floors are ranges — a character either side of
+// the caret, a segment, the prefix — so the arithmetic that keeps the caret with
+// the text lives here, where the floor is, and not in the field, which has no path
+// to keep.
+func (aw AttachmentOverlay) deletePathRange(from, to int) AttachmentOverlay {
+	runes := []rune(aw.FilterInput.Value())
+	if from < 0 || from >= to || to > len(runes) {
+		return aw
+	}
+	aw.FilterInput = aw.FilterInput.WithValue(string(runes[:from]) + string(runes[to:]))
+	aw.FilterInput = aw.FilterInput.WithCaretPos(from)
+	return aw
+}
+
+// deleteToRootEnd removes everything between the root of the path and the caret,
+// and keeps the root — the floor rootEnd names:
+//
+//	"/abc/def/"   (caret at end)  →  "/"
+//	`C:\abc\def\` (caret at end)  →  `C:\`    (Windows)
+func (aw AttachmentOverlay) deleteToRootEnd() AttachmentOverlay {
+	return aw.deletePathRange(rootEnd(aw.FilterInput.Value()), aw.FilterInput.CaretPos())
+}
+
+// deleteCharacter answers Backspace, ^H and Delete while the path input has focus,
+// one character at a time and never one of the root's (rootEnd). At the floor the
+// chord is answered rather than handed on: the field below has no floor of its own.
+func (aw AttachmentOverlay) deleteCharacter(key Chord) (AttachmentOverlay, bool) {
+	if aw.mode != modeLocal || !aw.FilterInputFocused {
+		return aw, false
+	}
+	pos := aw.FilterInput.CaretPos()
+	floor := rootEnd(aw.FilterInput.Value())
+	switch key {
+	case keyBackspace, keyCtrlH:
+		if pos > floor {
+			aw = aw.deletePathRange(pos-1, pos)
+		}
+	case keyDelete:
+		if pos >= floor {
+			aw = aw.deletePathRange(pos, pos+1)
+		}
+	default:
+		return aw, false
+	}
+	return aw.updateFiltered(), true
 }
 
 func (aw AttachmentOverlay) View() View {

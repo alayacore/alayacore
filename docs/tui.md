@@ -226,11 +226,17 @@ so the borrowings above are the exceptions, not the rule.
 | `Space` | Toggle window fold (fold/unfold) |
 | `r` | Toggle markdown rendering (unfolded assistant text/reasoning) |
 
-Four of these act only while the **prompt** has focus: `Ctrl+H`, `Ctrl+W` and
-`Ctrl+U` edit the draft, and `Ctrl+C` clears it. `Ctrl+U` is therefore two keys in
-one — the draft's line kill at the prompt, the viewport's half-screen scroll in
-the display — the same split `Ctrl+O` makes between the draft and the window under
-the pointer.
+`Ctrl+J`, `Ctrl+A` and `Ctrl+X` act only while the **prompt** has focus: they
+need a draft to break, a picker to open, a history position to fork from. The
+three kills — `Ctrl+H`, `Ctrl+W`, `Ctrl+U` — belong to the text field every box is
+built from (`InputField`), so they edit whichever box has focus: the draft at the
+prompt box, the filter at a selector's. `Ctrl+U` is therefore two keys in one —
+the line kill in a box, the viewport's half-screen scroll in the display — the
+same split `Ctrl+O` makes between the draft and the window under the pointer.
+`Ctrl+C` clears that box too: the draft and its attachments at the prompt box, the
+filter at a selector's. The attachment picker's path box is the exception — it holds
+a path, so every delete stops at the root and `Ctrl+W` takes a segment rather than a
+word, and `Ctrl+C` there is inert; [its keys](#attachment-picker) have the rest.
 
 ### Why `Shift+Enter` is not the line break
 
@@ -486,13 +492,18 @@ opens the segment being typed — `/` on Unix, `\` on Windows, where either
 separator is accepted when read.
 Type a path fragment to filter files, or type a new absolute path to navigate.
 
+The root is not deletable: `Backspace`, `Ctrl+H`, `Delete` and both kills stop at
+it, so no delete leaves the box without a directory to list.
+
 | Key | Action |
 |-----|--------|
 | `Tab` | Toggle focus between path input and file list |
 | `j` | Move selection down |
 | `k` | Move selection up |
-| `Backspace` | Delete one character, as in every other box |
-| `Ctrl+W` | Delete the last path segment (`/abc/def/` → `/abc/`, `C:\a\b\` → `C:\a\`); the root survives |
+| `Backspace` (`Ctrl+H`) | Delete one character |
+| `Delete` | Delete one character forward |
+| `Ctrl+W` | Delete the last path segment (`/abc/def/` → `/abc/`, `C:\a\b\` → `C:\a\`) |
+| `Ctrl+U` | Delete back to the root (`/abc/def/` → `/`, `C:\a\b\` → `C:\`) |
 | `Enter` on dir | Append directory name to path input |
 | `Enter` on file | Add file as attachment and close |
 | `Ctrl+A` | Switch to URL mode |
@@ -1236,7 +1247,7 @@ The help overlay is organized into four sections:
   `:suspend`, since the rest are already listed with the shape the session
   enforces
 - **Global Shortcuts** — keybindings that work from any context
-- **Prompt** — the keys the prompt box itself owns (line break, delete word, clear)
+- **Prompt** — the keys that edit the draft: line break, the three kills, clear
 - **Display Mode** — navigation and editing keys for the display area
 
 The help overlay uses the same size, position, and overlay pattern as the model selector and theme selector.

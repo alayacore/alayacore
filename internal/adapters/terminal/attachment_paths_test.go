@@ -185,8 +185,8 @@ func TestPickerListsTheDirectoryTheInputNames(t *testing.T) {
 		t.Fatalf("filtering moved the listing to %q, want %q", got, wantRoot)
 	}
 
-	// Plain Backspace deletes one character, like every other box: "do" loses
-	// the "o", and the listing stays where it was.
+	// Plain Backspace deletes one character, as the field beneath always has:
+	// "do" loses the "o", and the listing stays where it was.
 	aw, _ = aw.Update(KeyPressMsg{Text: "backspace", Code: KeyBackspace})
 	if want := dirValue(root) + "d"; aw.FilterInput.Value() != want {
 		t.Errorf("after Backspace the input holds %q, want %q", aw.FilterInput.Value(), want)
@@ -211,6 +211,86 @@ func TestPickerListsTheDirectoryTheInputNames(t *testing.T) {
 	}
 	if info, err := os.Stat(aw.currentDir); err != nil || !info.IsDir() {
 		t.Errorf("after two Ctrl+Ws the picker lists %q, which is not a directory", aw.currentDir)
+	}
+}
+
+// TestCtrlUKillsToTheRootAndKeepsIt pins the floors of the two backward kills
+// against each other: ^U deletes more than ^W, so it cannot leave the box less
+// anchored than ^W would — the character ^W refuses to delete is not the one ^U
+// gets to delete.
+func TestCtrlUKillsToTheRootAndKeepsIt(t *testing.T) {
+	// t.TempDir is rooted on every platform, so the value below has a root to
+	// keep: "/" on Unix, `C:\` on Windows.
+	root := t.TempDir()
+	wantRoot := filepath.VolumeName(root) + string(filepath.Separator)
+
+	aw := NewAttachmentOverlay(DefaultStyles()).Open()
+	aw.FilterInput = aw.FilterInput.WithValue(dirValue(root) + "docs")
+	aw = aw.updateFiltered()
+
+	// Ctrl+U is a control byte, not a chord a test may spell: parsing it covers
+	// the wire form with the binding, as the ^W cases above do.
+	killToRoot := parseKeyBytes(t, []byte{0x15}, keyCtrlU)
+	aw, _ = aw.Update(killToRoot)
+
+	if got := aw.FilterInput.Value(); got != wantRoot {
+		t.Errorf("Ctrl+U left %q in the box, want %q", got, wantRoot)
+	}
+	if got, want := filepath.Clean(aw.currentDir), filepath.Clean(wantRoot); got != want {
+		t.Errorf("after Ctrl+U the picker lists %q, want %q", got, want)
+	}
+
+	// At the root there is nothing left to delete, so a second one is inert:
+	// what the segment delete refuses to remove, this does not remove either.
+	aw, _ = aw.Update(killToRoot)
+	if got := aw.FilterInput.Value(); got != wantRoot {
+		t.Errorf("a second Ctrl+U left %q, want %q still", got, wantRoot)
+	}
+}
+
+// TestNoDeleteRemovesThePathRoot pins the rule the whole edit set keeps, from the
+// direction a new binding would break it: nothing deletes the root. Backspace and
+// ^H are one action in two bytes, Delete is the same character from the other side
+// of the caret, and the two kills stop where they stop.
+func TestNoDeleteRemovesThePathRoot(t *testing.T) {
+	root := t.TempDir()
+	wantRoot := filepath.VolumeName(root) + string(filepath.Separator)
+	rootRunes := len([]rune(wantRoot))
+
+	for _, tc := range []struct {
+		name  string
+		value string
+		caret int // -1: at the end of the value
+		key   KeyMsg
+		want  string
+	}{
+		// At the root there is nothing left to take: the root is what the box
+		// keeps so that it still names a directory.
+		{"backspace at the root", wantRoot, -1, parseKeyBytes(t, []byte{0x7f}, keyBackspace), wantRoot},
+		{"ctrl+h at the root", wantRoot, -1, parseKeyBytes(t, []byte{0x08}, keyCtrlH), wantRoot},
+		{"delete at the root", wantRoot, 0, KeyPressMsg{Code: KeyDelete}, wantRoot},
+		{"ctrl+w at the root", wantRoot, -1, parseKeyBytes(t, []byte{0x17}, keyCtrlW), wantRoot},
+		{"ctrl+u at the root", wantRoot, -1, parseKeyBytes(t, []byte{0x15}, keyCtrlU), wantRoot},
+
+		// Above it the same keys are the field's again: one character, whichever
+		// side of the caret it is on.
+		{"backspace inside the path", wantRoot + "docs", -1, parseKeyBytes(t, []byte{0x7f}, keyBackspace), wantRoot + "doc"},
+		{"delete inside the path", wantRoot + "docs", rootRunes, KeyPressMsg{Code: KeyDelete}, wantRoot + "ocs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			aw := NewAttachmentOverlay(DefaultStyles()).Open()
+			aw.FilterInput = aw.FilterInput.WithValue(tc.value)
+			if tc.caret >= 0 {
+				aw.FilterInput = aw.FilterInput.WithCaretPos(tc.caret)
+			}
+			aw = aw.updateFiltered()
+
+			aw, _ = aw.Update(tc.key)
+
+			if got := aw.FilterInput.Value(); got != tc.want {
+				t.Errorf("left %q in the box, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

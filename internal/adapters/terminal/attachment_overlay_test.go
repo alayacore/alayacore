@@ -144,3 +144,41 @@ func TestSegmentDeleteKeyIsCtrlW(t *testing.T) {
 		t.Errorf("Ctrl+W with the list focused changed the text to %q, want it untouched", got)
 	}
 }
+
+// TestPathDeletesAreThePathInputsAlone pins the gate both halves of the delete set
+// share: away from the path input — a URL box, or the list with focus — these keys
+// are the field's or nobody's, and no root floor applies.
+func TestPathDeletesAreThePathInputsAlone(t *testing.T) {
+	killLine := parseKeyBytes(t, []byte{0x15}, keyCtrlU)
+	backspace := parseKeyBytes(t, []byte{0x7f}, keyBackspace)
+
+	// A rooted value is the only one that tells the two rules apart: on an http
+	// URL rootEnd is 0, so the path floor would delete exactly what the field's
+	// kill deletes, and the test would pass without the mode gate it is here for.
+	url := NewAttachmentOverlay(DefaultStyles()).Open().switchToURL()
+	url.FilterInput = url.FilterInput.WithValue("/files/a.png")
+	url, _ = url.Update(killLine)
+	if got := url.FilterInput.Value(); got != "" {
+		t.Errorf("Ctrl+U in URL mode gave %q, want the box emptied: a URL has no root to keep", got)
+	}
+
+	// The same is true of the character delete, and again only a rooted value can
+	// say so: with the caret on the root, what decides is the mode gate and not
+	// the floor.
+	url.FilterInput = url.FilterInput.WithValue("/f").WithCaretPos(1)
+	url, _ = url.Update(backspace)
+	if got, want := url.FilterInput.Value(), "f"; got != want {
+		t.Errorf("Backspace in URL mode left %q, want %q: a URL has no root to keep", got, want)
+	}
+
+	// With the list focused the box is not being edited, so neither half touches it.
+	for _, key := range []KeyMsg{killLine, backspace} {
+		list := NewAttachmentOverlay(DefaultStyles()).Open()
+		list.FilterInput = list.FilterInput.WithValue("/home/wallace/projects/")
+		list.FilterInputFocused = false
+		list, _ = list.Update(key)
+		if got := list.FilterInput.Value(); got != "/home/wallace/projects/" {
+			t.Errorf("%s with the list focused changed the text to %q, want it untouched", key.Chord(), got)
+		}
+	}
+}
