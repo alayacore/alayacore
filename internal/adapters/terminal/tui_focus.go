@@ -44,13 +44,14 @@ func (m Terminal) focusPrompt() Terminal {
 	return m
 }
 
-// focusDisplay switches focus to the display window.
+// focusDisplay switches focus to the display window, giving the pane a window
+// cursor when it has none so that the pane's keys have something to act on.
+// Nothing else moves: focusing a pane is not a request to watch the live edge, so
+// the viewport stays where the reader left it and following is untouched.
 func (m Terminal) focusDisplay() Terminal {
 	m.focusedWindow = focusDisplay
 	m.display = m.display.WithDisplayFocused(true)
-	if m.display.GetWindowCursor() < 0 {
-		m.display = m.display.WithWindowCursorToLastWindow()
-	}
+	m.display = m.display.ParkWindowCursorOnScreen()
 	return m
 }
 
@@ -277,7 +278,7 @@ const (
 	targetNothing inputTarget = iota
 	// targetPrompt is the prompt box, the only text box outside an overlay.
 	targetPrompt
-	// targetDisplay is the scrollback pane: commands, no text.
+	// targetDisplay is the display pane: commands, no text.
 	targetDisplay
 	// targetOverlayFilter is an open overlay's filter box.
 	targetOverlayFilter

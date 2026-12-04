@@ -6,7 +6,7 @@ package terminal
 //   - Sending — a gesture. Enter submits a prompt, and that prompt plus the
 //     answer it asks for are exactly what the sender wants to watch. With
 //     follow off they would be appended below a viewport left parked in the
-//     scrollback, where a silent Enter reads as a prompt that never went.
+//     transcript, where a silent Enter reads as a prompt that never went.
 //   - A task beginning — a session fact, consumed from the idle → in-progress
 //     edge. :continue and :summarize start a task without submitting anything,
 //     and the adapter must not name them to know it: the edge is what the
@@ -95,5 +95,28 @@ func TestTaskStartReturnsTheViewToTheLiveEdge(t *testing.T) {
 	}
 	if got := m.display.LinesBelow(); got != 0 {
 		t.Errorf("%d lines still below the viewport after a task started", got)
+	}
+}
+
+// TestFocusLeavesTheViewAtTheLiveEdgeAlone is `Tab`: focusing the display gives
+// the pane a window cursor, because the pane's keys act on one, and does nothing
+// else. The auto-follow table says the key never re-enables following, and the
+// reason is the one the submit test states from the other side — a focus change
+// is not a request to watch the tail, so it must not carry a reader who scrolled
+// back to the bottom, and it must not release following either.
+func TestFocusLeavesTheViewAtTheLiveEdgeAlone(t *testing.T) {
+	m, _ := scrolledBackTranscript(t)
+	offset := m.display.YOffset()
+
+	m = m.toggleFocus()
+
+	if m.display.autoFollow {
+		t.Error("focusing the display re-enabled auto-follow")
+	}
+	if got := m.display.YOffset(); got != offset {
+		t.Errorf("focusing the display moved the viewport: %d -> %d", offset, got)
+	}
+	if got := m.display.GetWindowCursor(); got < 0 {
+		t.Error("the focused display pane has no window cursor: its keys would have nothing to act on")
 	}
 }

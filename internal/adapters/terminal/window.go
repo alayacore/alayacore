@@ -832,7 +832,7 @@ func (w *Window) unfoldedTitle(styles *Styles) (plain, styled string) {
 // step, answer or tool call is more urgent than another (the resting accent is
 // the prompt box's — docs/tui.md, "Fold Mode"). SYSTEM ERROR keeps the error
 // color, because an error has to be recognizable at a glance and from the far
-// end of a scrollback.
+// end of the transcript.
 //
 // A tool window's name is the exception, and it is not this function's
 // business: it takes toolNameStyle in both fold states, so folding a window

@@ -78,6 +78,17 @@ report "$hits" 'the folded state is folded/unfolded'
 hits=$(grep -rnE '\b(expanded|Expanded)\b' docs/tui.md docs/internal/virtual-rendering-performance.md 2>/dev/null)
 report "$hits" 'the folded state is folded/unfolded'
 
+# ── 4. The retired word for what the display shows ─────────────────────────
+# docs/vocabulary.md names the document the display shows the *transcript*, and
+# retires "scrollback" for it. Only that half is checked: "content area" is also
+# retired by the page but has a second, legitimate sense (a window's padded
+# rows), and a word grep cannot tell from a claim is not one this script gets to
+# report. Six mentions outlived the page, in Go comments and in prose, because
+# nothing here read either — the page is a list, and a list is read by people.
+hits=$(grep -rnE '\bscrollback' --include=*.go --include=*.md . 2>/dev/null |
+	grep -v '^\./misc/' | grep -v '^\./docs/vocabulary\.md:')
+report "$hits" 'the document the display shows is the transcript'
+
 # ── 4. A usage line is rendered, not spelled ───────────────────────────────
 # commands.Defs owns a command's argument shape and commands.UsageLine renders
 # it; a handler that wrote its own "usage: :name <args>" drifted from the table

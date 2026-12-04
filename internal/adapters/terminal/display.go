@@ -853,8 +853,9 @@ func (m DisplayModel) ClampWindowCursor() DisplayModel {
 // WithWindowCursorToLastWindow parks the cursor on the last visible window and
 // re-enables auto-follow. It is the one place auto-follow comes back on —
 // setWindowCursor and clearWindowCursor only ever turn it off — so every caller is a
-// deliberate "take me to what is happening now": FollowLatest (`G`,
-// submitting, a task starting) and focusDisplay's cursorless case.
+// deliberate "take me to what is happening now": FollowLatest (`G`, submitting,
+// a task starting, and the downward scroll that catches up with the bottom), and
+// the tick, whose job while following is to keep the pointer riding the edge.
 func (m DisplayModel) WithWindowCursorToLastWindow() DisplayModel {
 	i := m.windowBuffer.LastVisibleIndex()
 	if i >= 0 {
@@ -872,7 +873,7 @@ func (m DisplayModel) WithWindowCursorToLastWindow() DisplayModel {
 // Two things mean it — `G`, and submitting a prompt. A send is a
 // request to watch the answer, so the prompt the session echoes back and
 // everything streamed after it must land in view instead of below a viewport
-// left parked in the scrollback (where a silent Enter reads as a prompt that
+// left parked in the transcript (where a silent Enter reads as a prompt that
 // never went).
 // The third caller is not a gesture but the session's own report that a task
 // began (see Terminal.handleDisplayRefresh), which is the same request made by
@@ -887,6 +888,35 @@ func (m DisplayModel) WithWindowCursorToLastWindow() DisplayModel {
 // updateContent would not be drawn until content happened to follow.
 func (m DisplayModel) FollowLatest() DisplayModel {
 	return m.WithWindowCursorToLastWindow().GotoBottom().updateContent()
+}
+
+// ParkWindowCursorOnScreen gives an unset window cursor the bottom-most window
+// the viewport shows, and leaves everything else alone — the viewport, and
+// following with it. It is what focusing the display pane needs: the pane's keys
+// act on the window under the pointer, so a pane with no pointer has nothing to
+// act on, while a focus change is not a request to watch the tail (`Tab` moves
+// neither the view nor the follow state, which the auto-follow table states).
+//
+// Bottom-most on screen rather than the last window in the transcript, because
+// the reader is looking at what the viewport shows. At the live edge the two are
+// the same window; under a scrolled-back viewport the transcript's last window is
+// off screen, and a pointer there would highlight nothing and hand `Space` a
+// message to fold that the reader cannot see.
+func (m DisplayModel) ParkWindowCursorOnScreen() DisplayModel {
+	if m.windowCursor >= 0 {
+		return m
+	}
+	onScreen := m.windowsOnScreen()
+	if len(onScreen) == 0 {
+		return m
+	}
+	// Assigned directly, not through setWindowCursor: those calls turn following
+	// off, and a pointer this method placed is not a departure from the live edge
+	// — it is the pane being told where the reader already is. ClampWindowCursor
+	// keeps its state the same way.
+	m.windowCursor = onScreen[len(onScreen)-1]
+	m.contentDirty = true
+	return m
 }
 
 func (m DisplayModel) ToggleWindowFold() (DisplayModel, bool) {

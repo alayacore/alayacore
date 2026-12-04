@@ -53,7 +53,10 @@ window's own line, the same rule a fold uses), and `Ctrl+O` shows the window's c
 in the editor, so the target is evident in every case. What is not offered is a
 scrolling pointer: a view motion that retargeted the pointer would be a second
 `H`/`M`/`L` with a different step, and the selection would move without being
-asked.
+asked. Focusing the display is the one time a pointer is placed for the reader:
+a pane with no pointer has nothing for those keys to act on, so `Tab` gives it
+the bottom-most window the viewport shows — where the reader is looking — and
+moves neither the viewport nor the follow state.
 
 Uppercase keys are bound only where vi spells the same gesture with the same
 letter: `H`/`M`/`L` are vi's own top/middle/bottom of the screen, and `G` is its
@@ -623,7 +626,7 @@ happening now":
 - **`G`, bare.**
 - **Submitting a prompt.** A send is a request to watch the answer: the prompt the
   session echoes back and everything streamed after it must not land below a
-  viewport left parked in the scrollback, where a silent `Enter` reads as a
+  viewport left parked in the transcript, where a silent `Enter` reads as a
   prompt that never went. Sending while a task runs (steering) counts too.
 - **A task starting.** `:continue` and `:summarize` start one without a prompt.
   The view follows the session's own idle → in-progress edge rather than a list
@@ -647,7 +650,7 @@ While auto-follow is active:
 | Key | Behavior | Disables auto-follow? |
 |-----|----------|-----------------------|
 | `G` | Follow the last window | ✅ Re-enables |
-| `NG` | Jump to the N-th window | ❌ Never (a counted jump) |
+| `NG` | Jump to the N-th window (`1G` is the first) | ✅ Always (a jump is not a request to watch) |
 | `Enter` | Submit prompt | ✅ Re-enables (empty box: ❌) |
 | `:continue` / `:summarize` | Start a task | ✅ Re-enables |
 | `j` | Move cursor down | ❌ No-op (race protection) |
@@ -659,7 +662,6 @@ While auto-follow is active:
 | `M` | Move to center of visible area | ✅ If cursor actually moves |
 | `f` | Jump to next user prompt | ✅ If cursor actually moves |
 | `b` | Jump to previous user prompt | ✅ If cursor actually moves |
-| `1G` | Go to the first window | ✅ Always |
 | `↑` / `Ctrl+Y` | Scroll up one line | ✅ Always |
 | `Ctrl+U` / `PgUp` | Scroll up half screen | ✅ Always |
 | `Ctrl+O` | Open in editor | ✅ Always |
@@ -832,7 +834,7 @@ Press `Space` on any window to fold it — the window becomes one line: the fold
 
 **Folding does not move the viewport.** A fold changes only a window's body, so the line that names it — the row the cursor highlight sits on — keeps its document position, and the window reads as folding in place. Only a line above the viewport top moves: the [sticky window line](#sticky-window-line) — a message taller than the viewport, scrolled until its own line is pinned to the screen top — would otherwise fold to the viewport's bottom edge, and `DisplayModel.anchorWindowCursor` instead pulls the offset up to the window's own line so the header, and the cursor on it, return to row 0 (the same rule applies to a window scrolled entirely past the top). At or below the top the offset is untouched; near the transcript's end its own clamp still decides how high the header can settle; and under [auto-follow](#auto-follow) the live edge wins — the viewport re-seats to the new bottom. `r` uses the same anchor, because a markdown table's cell padding can shrink a pinned message the same way ([Markdown Rendering](#markdown-rendering)). `fold_anchor_test.go` pins the cases.
 
-**The line is one style**, with one exception. The marker, the label and the timestamp — everything that names the window — are painted with a single `Style`: `lineStyleForTag`'s, bold, in the label color (muted) for **every** window type, because a user's task, a reasoning step, an answer, a tool call and a system notification are all the same kind of thing — conversation — and none of them earns its line an accent. The single color exception is `SYSTEM ERROR`, which keeps the error color because an error has to be recognizable at a glance and from the far end of a scrollback. (The accent in this UI belongs to the prompt box at the bottom of the screen — the one live surface — and, transiently, to the cursor's own line: the highlight is the only thing that borrows it, and no window *type* carries it. Every line above the prompt is a record.)
+**The line is one style**, with one exception. The marker, the label and the timestamp — everything that names the window — are painted with a single `Style`: `lineStyleForTag`'s, bold, in the label color (muted) for **every** window type, because a user's task, a reasoning step, an answer, a tool call and a system notification are all the same kind of thing — conversation — and none of them earns its line an accent. The single color exception is `SYSTEM ERROR`, which keeps the error color because an error has to be recognizable at a glance and from the far end of the transcript. (The accent in this UI belongs to the prompt box at the bottom of the screen — the one live surface — and, transiently, to the cursor's own line: the highlight is the only thing that borrows it, and no window *type* carries it. Every line above the prompt is a record.)
 
 The exception is a tool window's **name**, which is the row's payload rather than its chrome: it takes `toolNameStyle` (the tool-content color, bold) in the folded row and in the unfolded one, so folding a window never repaints the token that says which tool ran. In the normal register this is the same color the line is drawn in; the two part company only under the cursor, where the highlight covers what names the window and leaves the name and the arguments in the content color. The other thing on the line that is *not* chrome is a folded window's content summary: it stays muted, and stays muted under the cursor too. The cursor register is the same object with those colors swapped for the accent color (`Styles.Selected()`), which is why the highlight needs no per-glyph logic.
 
