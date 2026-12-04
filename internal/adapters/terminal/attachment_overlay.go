@@ -110,7 +110,7 @@ func (aw AttachmentOverlay) loadDir(dir string) AttachmentOverlay {
 	aw.entries = aw.readDir(dir)
 	aw.filtered = make([]fileEntry, len(aw.entries))
 	copy(aw.filtered, aw.entries)
-	aw.SelectedIdx = 0
+	aw.SelectedIdx = firstContentRow(aw.entries)
 	aw.ScrollIdx = 0
 	aw.FilteredListCore = aw.FilteredListCore.ClampSelection(len(aw.filtered))
 	aw.FilteredListCore = aw.FilteredListCore.EnsureVisible()
@@ -123,6 +123,12 @@ func (aw AttachmentOverlay) readDir(dir string) []fileEntry {
 		return nil
 	}
 	result := []fileEntry{}
+	if isVolumeRoot(dir) {
+		// The volumes first, and the row count is the reason: the list is eight
+		// rows tall (SelectorListRows) and a volume's own entries are usually more
+		// than that, so a row appended below them is one nobody scrolls to.
+		result = append(result, volumeRows(dir)...)
+	}
 	for _, e := range entries {
 		name := e.Name()
 		result = append(result, fileEntry{
@@ -325,8 +331,14 @@ func (aw AttachmentOverlay) handleURLEntry() AttachmentOverlay {
 
 func (aw AttachmentOverlay) autocompleteDir(dirName string) AttachmentOverlay {
 	// currentDir is the directory on screen, so the chosen entry is appended to
-	// it rather than to whatever partial text is in the box.
-	aw.FilterInput = aw.FilterInput.WithValue(dirValue(filepath.Join(aw.currentDir, dirName)))
+	// it rather than to whatever partial text is in the box. A volume row is the
+	// exception: it is already a root of its own, and joining it would spell
+	// `C:\D:\`.
+	dir := dirName
+	if !isVolumeRoot(dirName) {
+		dir = filepath.Join(aw.currentDir, dirName)
+	}
+	aw.FilterInput = aw.FilterInput.WithValue(dirValue(dir))
 	aw.lastFilterValue = "\x00"
 	return aw.updateFiltered()
 }
@@ -653,7 +665,7 @@ func (aw AttachmentOverlay) renderLocalBody(sb *strings.Builder, boxWidth int) {
 		isSelected := i == aw.SelectedIdx
 
 		name := e.name
-		if e.isDir {
+		if e.isDir && !hasTrailingSep(name) {
 			name += "/"
 		}
 

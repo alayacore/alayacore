@@ -495,6 +495,11 @@ Type a path fragment to filter files, or type a new absolute path to navigate.
 The root is not deletable: `Backspace`, `Ctrl+H`, `Delete` and both kills stop at
 it, so no delete leaves the box without a directory to list.
 
+On Windows a path's root is a volume, so a box floored at `C:\` could never name
+`D:\` by deleting. At a volume root the other volumes are therefore listed above the
+directory's own entries (`D:\`, …) and choosing one navigates there; the floor stops
+deletes, not the reader.
+
 | Key | Action |
 |-----|--------|
 | `Tab` | Toggle focus between path input and file list |
