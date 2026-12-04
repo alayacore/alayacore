@@ -728,7 +728,7 @@ func (m Terminal) handleSessionLoadedMsg() Terminal {
 	if m.out.WindowBuffer().WindowCount() > 0 {
 		m = m.updateStatus()
 		m = m.updateDisplayHeight()
-		if m.display.shouldFollow() {
+		if m.display.ridesLiveEdge() {
 			m.display = m.display.WithWindowCursorToLastWindow()
 		}
 		m.display = m.display.updateContent()
@@ -798,7 +798,7 @@ func (m Terminal) handleDisplayRefresh() Terminal {
 	if m.out.WindowBuffer().WindowCount() > 0 {
 		m = m.updateStatus()
 		m = m.updateDisplayHeight()
-		if m.display.shouldFollow() {
+		if m.display.ridesLiveEdge() {
 			m.display = m.display.WithWindowCursorToLastWindow()
 		}
 		m.display = m.display.updateContent()

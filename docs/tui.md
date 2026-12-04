@@ -638,10 +638,15 @@ meaning "take me to what is happening now":
   arrives on the transcript's last line: a reader parked at the live edge *is*
   asking to watch what lands there, and nothing has to be pressed after the
   scroll. Leaving the bottom releases following and arriving at it restores it —
-  one rule, two edges — which is why no pointer key is on this list: a motion
-  that ends on a **window** is not an arrival at the document's edge. `j` on the
-  last window has nowhere left to go, and re-attaching there would make one key
-  mean two things depending on which window the cursor happened to sit on.
+  one rule, two edges.
+
+  It re-attaches the **view**, and the window cursor stays where the reader left
+  it, then and on every frame after: a scroll names no window, so it may not
+  retarget the pointer (see [Navigation](#navigation) — "no scrolling pointer").
+  What the catch-up does not bring back is the pointer riding the newest message;
+  that is a gesture, and `G` is it. This is also why no pointer key is on this
+  list: a motion that ends on a **window** is not an arrival at the document's
+  edge, and `j` on the last window has nowhere left to go.
 
 An empty prompt box, and a command that appends no transcript (`:save`,
 `:cancel`, `:tool_confirm`, …), move nothing.
@@ -653,10 +658,10 @@ While auto-follow is active:
 | `NG` | Jump to the N-th window (`1G` is the first) | ✅ Always (a jump is not a request to watch) |
 | `Enter` | Submit prompt | ✅ Re-enables (empty box: ❌) |
 | `:continue` / `:summarize` | Start a task | ✅ Re-enables |
-| `j` | Move cursor down | ❌ No-op (race protection) |
-| `L` | Move cursor to bottom | ❌ No-op (race protection) |
-| `↓` / `Ctrl+E` | Scroll down one line | ❌ No-op at bottom (the notch that arrives re-attaches) |
-| `Ctrl+D` / `PgDn` | Scroll down half screen | ❌ No-op at bottom (the scroll that arrives re-attaches) |
+| `j` | Move cursor down | ✅ If cursor actually moves (inert while the pointer rides the edge) |
+| `L` | Move cursor to bottom | ✅ If cursor actually moves (inert while the pointer rides the edge) |
+| `↓` / `Ctrl+E` | Scroll down one line | ❌ No-op at bottom (the notch that arrives re-attaches following) |
+| `Ctrl+D` / `PgDn` | Scroll down half screen | ❌ No-op at bottom (the scroll that arrives re-attaches following) |
 | `k` | Move cursor up | ✅ If cursor actually moves |
 | `H` | Move to top of visible area | ✅ If cursor actually moves |
 | `M` | Move to center of visible area | ✅ If cursor actually moves |

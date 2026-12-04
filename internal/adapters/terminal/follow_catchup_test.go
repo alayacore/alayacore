@@ -23,7 +23,14 @@ package terminal
 // leaving the bottom releases, arriving at it re-attaches. The doc is
 // docs/tui.md → Auto-Follow.
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/alayacore/alayacore/internal/wire"
+	"github.com/alayacore/alayacore/internal/wiretest"
+)
 
 // scrolledJustAboveTheLiveEdge is the state the rule starts from: a transcript
 // taller than its viewport, following off, one line still below.
@@ -62,22 +69,21 @@ func TestScrollDownToTheLiveEdgeReattachesFollowing(t *testing.T) {
 			if got := liveEdgeText(m.shouldFollow(), m.LinesBelow(), false); got != liveEdgeFollowing {
 				t.Errorf("live edge = %q, want %q: the row is the feedback for the gesture", got, liveEdgeFollowing)
 			}
-			// Following parks the window cursor on the last window, here as
-			// everywhere else. Pinned because it is the rule's one visible cost
-			// (a highlight appears where the transcript had none) and because the
-			// tick's own WithWindowCursorToLastWindow would place it on the next
-			// frame anyway: doing it now makes the frame consistent instead of
-			// resolving a quarter-second later.
-			if got, want := m.GetWindowCursor(), m.windowBuffer.LastVisibleIndex(); got != want {
-				t.Errorf("window cursor = %d, want %d: following parks it on the last window", got, want)
+			// The window cursor does not move. This is the promise the scroll
+			// keys make — `Ctrl+D`/`Ctrl+E` scroll, they do not retarget the
+			// pointer — and the reason following is two facts rather than one:
+			// the catch-up attaches the viewport and nothing else, here and on
+			// every frame after (TestCatchUpDoesNotHandThePointerToTheTick).
+			if got := m.GetWindowCursor(); got != -1 {
+				t.Errorf("window cursor = %d, want -1: a scroll names no window", got)
 			}
 		})
 	}
 }
 
 // TestCatchUpCostsThePointerNothing is the way into the hole above — one `k` at
-// the live edge — where the window cursor is already where following wants it,
-// so catching up moves nothing on screen.
+// the live edge — where the window cursor is already on the last window, so
+// catching up moves nothing on screen at all.
 func TestCatchUpCostsThePointerNothing(t *testing.T) {
 	m := tallTranscript(t).GotoBottom().updateContent()
 
@@ -184,5 +190,113 @@ func TestCatchUpOnATranscriptThatFits(t *testing.T) {
 
 	if !m.autoFollow {
 		t.Error("following still off: nothing here can be scrolled, so the notch asked to watch the tail")
+	}
+}
+
+// TestScrollKeysNeverMoveTheWindowCursor is the promise, stated as a test: the
+// pointer is the reader's, the viewport is the scroll's. A key from the second
+// family may move the view anywhere — including to the bottom, where following
+// comes back on — and the pointer stays exactly where the reader left it.
+func TestScrollKeysNeverMoveTheWindowCursor(t *testing.T) {
+	m := press(tallTranscript(t), "kkk")
+	if got, want := m.GetWindowCursor(), m.windowBuffer.LastVisibleIndex()-2; got != want {
+		t.Fatalf("fixture cursor = %d, want %d (two windows above the last)", got, want)
+	}
+	picked := m.GetWindowCursor()
+
+	m = press(m, "\x1b[A\x1b[A") // leave the live edge: following off
+	m = press(m, "\x04")         // Ctrl+D back to the bottom: the catch-up
+
+	if !m.autoFollow {
+		t.Fatal("fixture did not catch up; the case below proves nothing")
+	}
+	if got := m.GetWindowCursor(); got != picked {
+		t.Errorf("Ctrl+D moved the window cursor %d → %d: a scroll names no window", picked, got)
+	}
+	if m.ridesLiveEdge() {
+		t.Error("the catch-up handed the pointer to the tick: every later frame would move it")
+	}
+}
+
+// TestScrollKeysLeaveThePointerToTheReader is the same promise for the keys
+// around the edge: the pointer keeps its own motions after a catch-up, which is
+// what makes `j` a motion rather than a no-op here.
+func TestScrollKeysLeaveThePointerToTheReader(t *testing.T) {
+	m := tallTranscript(t)
+	m = press(m, "kk") // place the pointer two windows above the last
+	picked := m.GetWindowCursor()
+
+	m = press(m, "\x1b[A")       // following off
+	m = press(m, "\x1b[B\x1b[B") // back down to the bottom
+
+	if !m.autoFollow {
+		t.Fatal("fixture did not catch up")
+	}
+	if got := m.GetWindowCursor(); got != picked {
+		t.Fatalf("the scroll keys moved the window cursor %d → %d", picked, got)
+	}
+
+	m = press(m, "j")
+
+	if got := m.GetWindowCursor(); got != picked+1 {
+		t.Errorf("j after a catch-up: window cursor = %d, want %d — the pointer's own motions still move it", got, picked+1)
+	}
+	if m.autoFollow {
+		t.Error("j kept following on: a pointer motion releases the view, as it always has")
+	}
+}
+
+// TestCatchUpDoesNotHandThePointerToTheTick is the half that a one-line change
+// to attachAtLiveEdge could not reach: the tick re-parks the pointer while
+// following, and it must ask whether the pointer RIDES the edge, not whether the
+// viewport follows it. Pinned through a real frame — the appended window and
+// handleTick are what used to move the pointer a quarter-second after the
+// scroll.
+func TestCatchUpDoesNotHandThePointerToTheTick(t *testing.T) {
+	m := newTestTerminal()
+	w, ok := m.out.(*outputWriter)
+	if !ok {
+		t.Fatalf("fixture writer is %T, want *outputWriter", w)
+	}
+	for i := range 6 {
+		w.WindowBuffer().AppendOrUpdate(tagAssistantText, fmt.Sprintf("w%d", i), strings.Repeat("line\n", 6))
+	}
+	m.display = m.display.updateContent()
+
+	m.display = press(m.display, "kk") // -1 → the last window → the one above it
+	picked := m.display.GetWindowCursor()
+	if picked != w.WindowBuffer().LastVisibleIndex()-1 {
+		t.Fatalf("fixture cursor = %d, want the window above the last one", picked)
+	}
+	m.display = press(m.display, "\x1b[A") // leave the live edge
+	m.display = press(m.display, "\x1b[B") // and catch up with it
+	if !m.display.autoFollow {
+		t.Fatal("fixture did not catch up")
+	}
+
+	// A frame arrives. This is where following used to take the pointer.
+	if _, err := m.out.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("a1", "new answer"))); err != nil {
+		t.Fatalf("write frame: %v", err)
+	}
+	m, _ = m.handleTick()
+
+	if got := m.display.GetWindowCursor(); got != picked {
+		t.Errorf("a frame moved the window cursor %d → %d after a catch-up: following the view is not following the pointer",
+			picked, got)
+	}
+
+	// `G` is the gesture that names a window, and it still hands the pointer to
+	// the tick: the convenience the catch-up must not take away.
+	m.display = m.display.FollowLatest()
+	if !m.display.ridesLiveEdge() {
+		t.Fatal("G did not put the pointer back on the live edge")
+	}
+	if _, err := m.out.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("a2", "another answer"))); err != nil {
+		t.Fatalf("write frame: %v", err)
+	}
+	m, _ = m.handleTick()
+
+	if got, want := m.display.GetWindowCursor(), w.WindowBuffer().LastVisibleIndex(); got != want {
+		t.Errorf("window cursor = %d, want %d: while the pointer rides the edge the tick advances it", got, want)
 	}
 }

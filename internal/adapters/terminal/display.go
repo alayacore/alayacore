@@ -15,14 +15,21 @@ import (
 
 type DisplayModel struct {
 	// ── Elm UI state (value types, copied on every WithXxx) ─
-	scrollView     ScrollView // viewport into the window buffer content
-	height         int        // display area height (viewport height)
-	count          int        // count prefix typed but not yet spent (0 = none); see pushCount
-	windowCursor   int        // currently selected window index (-1 = none)
-	autoFollow     bool       // true on init and after FollowLatest (`G`, submit); disabled by navigation
-	displayFocused bool       // whether the display pane has input focus
-	blocked        bool       // true when an overlay is active (dim rendering)
-	lastContent    string     // cached last rendered output for change detection
+	scrollView   ScrollView // viewport into the window buffer content
+	height       int        // display area height (viewport height)
+	count        int        // count prefix typed but not yet spent (0 = none); see pushCount
+	windowCursor int        // currently selected window index (-1 = none)
+	autoFollow   bool       // true on init and after FollowLatest (`G`, submit); disabled by navigation
+
+	// cursorRides is the other half of following: the window cursor rides the
+	// newest window, and the tick advances it as the session appends. Only a
+	// gesture that names a window turns it on (`G`, submitting, a task
+	// starting). The scroll's arrival at the bottom attaches the viewport and
+	// leaves the pointer where the reader put it.
+	cursorRides    bool
+	displayFocused bool   // whether the display pane has input focus
+	blocked        bool   // true when an overlay is active (dim rendering)
+	lastContent    string // cached last rendered output for change detection
 
 	// contentDirty is true when the next updateContent call must rebuild
 	// the rendered output. It is cleared after a successful render. The
@@ -48,6 +55,7 @@ func NewDisplayModel(windowBuffer *WindowBuffer, styles *Styles) DisplayModel {
 		height:         DefaultHeight,
 		windowCursor:   -1,
 		autoFollow:     true,
+		cursorRides:    true, // the session opens following, pointer and all
 		displayFocused: false,
 		blocked:        false,
 		// The first render must run so lastContent is populated.
@@ -521,8 +529,19 @@ func (m DisplayModel) GotoBottom() DisplayModel {
 	return m
 }
 
+// shouldFollow reports whether the viewport is pinned to the newest line. It is
+// the live-edge row's position fact, and it says nothing about the pointer.
 func (m DisplayModel) shouldFollow() bool {
 	return m.autoFollow
+}
+
+// ridesLiveEdge reports whether the window cursor rides the newest window: it
+// was placed there by a gesture that named a window, and the tick keeps it there
+// as the session appends. Following entered by a scroll arrival leaves it false,
+// which is what keeps the scroll keys off the pointer — now and on every frame
+// after (the tick asks this, not shouldFollow).
+func (m DisplayModel) ridesLiveEdge() bool {
+	return m.autoFollow && m.cursorRides
 }
 
 // LinesBelow returns how many transcript lines the viewport hides below
@@ -626,12 +645,16 @@ func (m DisplayModel) GetWindowCursorHistoryID() uint64 {
 
 // setWindowCursor sets the window cursor and disables auto-follow.
 // Only WithWindowCursorToLastWindow re-enables auto-follow afterwards.
+//
+// A pointer this method moved is the reader's own choice, so the ride ends with
+// the pin: the tick must not take the window they picked away from them.
 func (m DisplayModel) setWindowCursor(i int) DisplayModel {
 	if m.windowCursor == i && !m.autoFollow {
 		return m
 	}
 	m.windowCursor = i
 	m.autoFollow = false
+	m.cursorRides = false
 	m.contentDirty = true
 	return m
 }
@@ -643,6 +666,7 @@ func (m DisplayModel) clearWindowCursor() DisplayModel {
 	}
 	m.windowCursor = -1
 	m.autoFollow = false
+	m.cursorRides = false
 	m.contentDirty = true
 	return m
 }
@@ -665,15 +689,18 @@ func (m DisplayModel) WithWindowCursor(index int) DisplayModel {
 }
 
 // MoveWindowCursorDown moves the window cursor down, skipping invisible windows.
-// When auto-follow is active this is a no-op: new windows may have been
-// appended to the buffer between ticks, making the cursor appear to be
+// While the pointer rides the live edge this is a no-op: new windows may have
+// been appended to the buffer between ticks, making the cursor appear to be
 // "not at the last window" even though the user never moved.  Allowing j
 // to move in that case would silently jump to a window the user can't see
-// and disable auto-follow.  While auto-following, only the tick handler
+// and disable the ride.  While it rides, only the tick handler
 // (SetCursorToLastWindow) advances the cursor — FollowLatest is what put it
 // there, and this key must not move it.
+//
+// The guard is the ride, not following: after a catch-up the pointer is the
+// reader's, and `j` is a motion like any other.
 func (m DisplayModel) MoveWindowCursorDown() (DisplayModel, bool) {
-	if m.autoFollow {
+	if m.ridesLiveEdge() {
 		return m, false
 	}
 	if m.windowBuffer.WindowCount() == 0 {
@@ -736,6 +763,7 @@ func (m DisplayModel) MarkUserScrolled() DisplayModel {
 		return m
 	}
 	m.autoFollow = false
+	m.cursorRides = false
 	m.contentDirty = true
 	return m
 }
@@ -747,18 +775,24 @@ func (m DisplayModel) MarkUserScrolled() DisplayModel {
 // future downward motion that ends on the last line gets the same answer by
 // calling this.
 //
+// It attaches the view and nothing else: not setting cursorRides is the whole of
+// that promise, and the pointer stays where the reader put it — now, and on every
+// frame after, because the tick asks ridesLiveEdge rather than shouldFollow. A
+// scroll names no window. (docs/tui.md → Auto-Follow has the argument.)
+//
 // Both refusals are the rule too. While following, the reader is in the steady
 // state a wheel spin spends its notches in, and re-rendering on each of them
 // (ScrollDown marks the content dirty unconditionally) is what this guard
 // prevents; above the bottom, finishing the scroll is the reader's own business.
-// The upward keys have no counterpart here, and that asymmetry is the honest
-// one: following exists only at the bottom edge. The argument is in
-// docs/tui.md → Auto-Follow.
 func (m DisplayModel) attachAtLiveEdge() DisplayModel {
 	if m.autoFollow || !m.AtBottom() {
 		return m
 	}
-	return m.FollowLatest()
+	m.autoFollow = true
+	// The pointer is not part of this: a scroll names no window.
+	m.cursorRides = false
+	m.contentDirty = true
+	return m.GotoBottom().updateContent()
 }
 
 // EnsureWindowCursorVisible scrolls the viewport only if the cursor window is
@@ -864,6 +898,7 @@ func (m DisplayModel) WithWindowCursorToLastWindow() DisplayModel {
 		m.windowCursor = -1
 	}
 	m.autoFollow = true
+	m.cursorRides = true
 	m.contentDirty = true
 	return m
 }
@@ -974,9 +1009,9 @@ func (m DisplayModel) MoveWindowCursorToTop(n int) (DisplayModel, bool) {
 // bottom-most window on screen, and a count past the top edge clamps to the
 // window H begins at.
 //
-// No-op when auto-follow is active (same race as MoveWindowCursorDown).
+// No-op while the pointer rides the live edge (same race as MoveWindowCursorDown).
 func (m DisplayModel) MoveWindowCursorToBottom(n int) (DisplayModel, bool) {
-	if m.autoFollow {
+	if m.ridesLiveEdge() {
 		return m, false
 	}
 	onScreen := m.windowsOnScreen()
