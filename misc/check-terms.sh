@@ -47,6 +47,17 @@ retired="$retired"'|\b(ScrollCursorToTop|WithCursorToLastWindow|GetCursorWindowC
 hits=$(grep -rnE "$retired" --include=*.go "$pkg" 2>/dev/null)
 report "$hits" 'a name retired by docs/vocabulary.md — use its replacement'
 
+# ── 1b. …and the page's prose retirements, where nothing reads a comment ────
+# docs/vocabulary.md names the document the display shows the *transcript* and
+# retires "scrollback" for it. Only that half of the pair is checked: "content
+# area" is retired too but has a second, legitimate sense (a window's padded
+# rows), and a word grep cannot tell from a claim is not one this script gets to
+# report. Six mentions outlived the page, in Go comments and in prose, because
+# nothing here read either — the page is a list, and a list is read by people.
+hits=$(grep -rnE '\bscrollback' --include=*.go --include=*.md . 2>/dev/null |
+	grep -v '^\./misc/' | grep -v '^\./docs/vocabulary\.md:')
+report "$hits" 'the document the display shows is the transcript'
+
 # ── 2. New declarations of the owned words, outside the files that own them ─
 # screen.go/program.go own the terminal's cursor, display.go/window.go/
 # window_buffer.go the window cursor, input_field.go/prompt_input.go the caret.
@@ -77,17 +88,6 @@ report "$hits" 'the folded state is folded/unfolded'
 
 hits=$(grep -rnE '\b(expanded|Expanded)\b' docs/tui.md docs/internal/virtual-rendering-performance.md 2>/dev/null)
 report "$hits" 'the folded state is folded/unfolded'
-
-# ── 4. The retired word for what the display shows ─────────────────────────
-# docs/vocabulary.md names the document the display shows the *transcript*, and
-# retires "scrollback" for it. Only that half is checked: "content area" is also
-# retired by the page but has a second, legitimate sense (a window's padded
-# rows), and a word grep cannot tell from a claim is not one this script gets to
-# report. Six mentions outlived the page, in Go comments and in prose, because
-# nothing here read either — the page is a list, and a list is read by people.
-hits=$(grep -rnE '\bscrollback' --include=*.go --include=*.md . 2>/dev/null |
-	grep -v '^\./misc/' | grep -v '^\./docs/vocabulary\.md:')
-report "$hits" 'the document the display shows is the transcript'
 
 # ── 4. A usage line is rendered, not spelled ───────────────────────────────
 # commands.Defs owns a command's argument shape and commands.UsageLine renders

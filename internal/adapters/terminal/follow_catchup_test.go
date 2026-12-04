@@ -5,8 +5,8 @@ package terminal
 // The rule is a position, not a key: a downward scroll that arrives on the
 // document's last line leaves the reader exactly where new output lands, which
 // is the state a bare `G`, a submit and a task start all mean. Every key that
-// scrolls DOWN is a spelling of it (`↓`, `Ctrl+E`, `Ctrl+D`, `PgDn`, and so every
-// mouse wheel notch, which arrives as the arrows' own bytes). No key that moves
+// scrolls DOWN is a spelling of it — `↓`, `Ctrl+E`, `Ctrl+D`, `PgDn` — and the
+// wheel is too, because a notch arrives as `↓`'s own bytes. No key that moves
 // the window cursor is: `j` on the last window has nowhere left to go, and a
 // motion that ends on a window is not an arrival at the document's edge. That
 // boundary is the test below, and it is what keeps one key from meaning two
@@ -151,6 +151,16 @@ func TestPointerKeysDoNotReattach(t *testing.T) {
 
 	if m.autoFollow {
 		t.Error("j on the last window re-attached following: a pointer motion that cannot move is not a request to watch the tail")
+	}
+
+	// `L` is the pointer's own way to the bottom of the screen and the tempting
+	// one to fold into the scroll's rule: it names the same place the catch-up
+	// does. It ends on a window, so it is not an arrival — and on the last window
+	// it is a no-op, which is exactly the shape `j` has here.
+	m = press(m, "L")
+
+	if m.autoFollow {
+		t.Error("L at the bottom of the screen re-attached following")
 	}
 }
 

@@ -53,10 +53,10 @@ window's own line, the same rule a fold uses), and `Ctrl+O` shows the window's c
 in the editor, so the target is evident in every case. What is not offered is a
 scrolling pointer: a view motion that retargeted the pointer would be a second
 `H`/`M`/`L` with a different step, and the selection would move without being
-asked. Focusing the display is the one time a pointer is placed for the reader:
-a pane with no pointer has nothing for those keys to act on, so `Tab` gives it
-the bottom-most window the viewport shows — where the reader is looking — and
-moves neither the viewport nor the follow state.
+asked. `Tab` is the one motion that places a pointer without naming a window: a
+pane with no pointer has nothing for those keys to act on, so it gets the
+bottom-most window the viewport shows — where the reader is looking — and
+neither the viewport nor the follow state moves.
 
 Uppercase keys are bound only where vi spells the same gesture with the same
 letter: `H`/`M`/`L` are vi's own top/middle/bottom of the screen, and `G` is its
@@ -620,8 +620,8 @@ Auto-follow is enabled by default at startup. When enabled, the viewport
 automatically scrolls to keep the newest content visible as it arrives.
 
 Auto-follow is disabled by any navigation that actually moves the cursor or
-scrolls the viewport. Four things re-enable it, all meaning "take me to what is
-happening now":
+scrolls the viewport away from the last line. Four things re-enable it, all
+meaning "take me to what is happening now":
 
 - **`G`, bare.**
 - **Submitting a prompt.** A send is a request to watch the answer: the prompt the
@@ -633,15 +633,15 @@ happening now":
   of command names, so a task-starting command added later is covered without
   teaching the TUI what a command means.
 - **Catching up with the bottom by scrolling down.** The downward scroll keys
-  (`↓`/`Ctrl+E`, `Ctrl+D`/`PgDn` — and so every mouse wheel notch, which arrives
-  as the arrows' own bytes) re-attach following when their scroll arrives on the
-  transcript's last line: a reader parked at the live edge *is* asking to watch
-  what lands there, and nothing has to be pressed after the scroll. Leaving the
-  bottom releases following and arriving at it restores it — one rule, two
-  edges — which is why no pointer key is on this list: a motion that ends on a
-  **window** is not an arrival at the document's edge. `j` on the last window
-  has nowhere left to go, and re-attaching there would make one key mean two
-  things depending on which window the cursor happened to sit on.
+  (`↓`/`Ctrl+E` one line, `Ctrl+D`/`PgDn` half a screen — and every mouse wheel
+  notch, which arrives as `↓`'s own bytes) re-attach following when their scroll
+  arrives on the transcript's last line: a reader parked at the live edge *is*
+  asking to watch what lands there, and nothing has to be pressed after the
+  scroll. Leaving the bottom releases following and arriving at it restores it —
+  one rule, two edges — which is why no pointer key is on this list: a motion
+  that ends on a **window** is not an arrival at the document's edge. `j` on the
+  last window has nowhere left to go, and re-attaching there would make one key
+  mean two things depending on which window the cursor happened to sit on.
 
 An empty prompt box, and a command that appends no transcript (`:save`,
 `:cancel`, `:tool_confirm`, …), move nothing.

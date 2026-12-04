@@ -1,6 +1,6 @@
 package terminal
 
-// What returns the view to the live edge. Two things do, and they are
+// What returns the view to the live edge. Four things do, and they are
 // different kinds of fact:
 //
 //   - Sending — a gesture. Enter submits a prompt, and that prompt plus the
@@ -11,10 +11,16 @@ package terminal
 //     edge. :continue and :summarize start a task without submitting anything,
 //     and the adapter must not name them to know it: the edge is what the
 //     status bar already reports.
+//   - `G`, bare — the same request as the first two, spelled as a motion.
+//   - Arriving at the bottom by scrolling down — a position rather than a
+//     gesture: the downward scroll re-attaches following when its scroll reaches
+//     the transcript's last line, and follow_catchup_test.go is the rule's home.
 //
 // Everything else must leave the view alone: an empty prompt box, a `:` command
-// that produces no transcript (cancel, save, tool_confirm, …). The state under
-// test is the one ↑/Ctrl+U leave behind.
+// that produces no transcript (cancel, save, tool_confirm, …), and a focus
+// change — `Tab` gives the display pane a window cursor and moves nothing else
+// (TestFocusLeavesTheViewAtTheLiveEdgeAlone). The state under test is the one
+// ↑/Ctrl+U leave behind.
 //
 // Where a task starts without a prompt, the session state is the writer's, so
 // the frame-level half of that rule — the one-shot edge — is pinned in
