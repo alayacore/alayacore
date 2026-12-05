@@ -138,7 +138,7 @@ func (r *textRenderer) bodyStyled(lines []visualLine, styles *Styles) []visualLi
 		// and escapes charge no cells, so the row draws the same width as before
 		// and needs the same spaces after it. Dropping it here would take the
 		// padding off every dimmed row, which is every row an overlay draws.
-		colored[i] = visualLine{Text: styles.Body.Render(l.Text), Pad: l.Pad, Cont: l.Cont}
+		colored[i] = visualLine{Text: styles.Body.Render(l.Text), Cells: l.Cells, Cont: l.Cont}
 	}
 	r.colored = colored
 	r.coloredDirty = false
@@ -335,14 +335,17 @@ func (r *textRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	summary, ellipsisOffset := foldedSummary(r.summaryContent(r.rawContent()), summaryWidth)
 	line += summary
 	line = truncateWithSuffix(line, max(0, width-foldedPrefixWidth)) // safety net
+	// The row is measured where it is plain and short — at most the column budget
+	// — so its width costs a walk of what is drawn, not of the message behind it.
+	cells := cellWidth(line)
 
 	if label == "" {
 		if styles == nil {
-			return line, 1
+			return line, cells
 		}
-		return styles.System.Render(line), 1
+		return styles.System.Render(line), cells
 	}
-	return renderFoldedLineWithEllipsis(line, label, ellipsisOffset, r.tag, styles), 1
+	return renderFoldedLineWithEllipsis(line, label, ellipsisOffset, r.tag, styles), cells
 }
 
 // renderFoldedLineWithEllipsis styles a folded line: the label

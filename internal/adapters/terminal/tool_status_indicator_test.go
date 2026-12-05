@@ -210,12 +210,12 @@ func TestUserPromptFolded(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				ur := &userRenderer{textParts: tc.textParts}
-				line, count := ur.BuildFolded(tc.width, styles)
-				if count != 1 {
-					t.Fatalf("lineCount = %d, want 1", count)
-				}
+				line, cells := ur.BuildFolded(tc.width, styles)
 				if got := stripANSI(line); got != tc.wantExact {
 					t.Errorf("got %q, want %q", got, tc.wantExact)
+				}
+				if want := cellWidth(tc.wantExact); cells != want {
+					t.Errorf("cells = %d, want %d (the row's width)", cells, want)
 				}
 			})
 		}

@@ -196,13 +196,14 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 // input line is read.
 func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	if styles == nil {
-		return "", 1
+		return "", 0
 	}
 	// UF-only windows (no tool name) render like plain text: no label,
 	// so the whole summary uses the muted color. An over-long first line
 	// keeps its tail with a leading "…" (dim) like every other summary.
 	if r.isUF && r.name == "" {
-		return renderUFOnlyFolded(r, width, styles), 1
+		text, cells := renderUFOnlyFolded(r, width, styles)
+		return text, cells
 	}
 
 	labelStyle := lineStyleForTag(r.Tag(), styles)
@@ -219,15 +220,16 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 		line += " " + inputFirst
 	}
 	line = truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
+	cells := cellWidth(line)
 
-	return renderToolFoldedLine(line, labelStyle, dotStyle, dot, r.name, inputFirstHasEllipsis, styles), 1
+	return renderToolFoldedLine(line, labelStyle, dotStyle, dot, r.name, inputFirstHasEllipsis, styles), cells
 }
 
 // renderUFOnlyFolded renders the folded view for UF-only tool
 // windows (no tool name, no AF frame): plain muted text with head+tail
 // truncation (same as text windows) so the user sees both the topic and
 // the latest content.
-func renderUFOnlyFolded(r *toolRenderer, width int, styles *Styles) string {
+func renderUFOnlyFolded(r *toolRenderer, width int, styles *Styles) (string, int) {
 	first := firstLine(prepareContent(r.output))
 	head, tail, truncated := headAndTailParts(priceSummary(first), max(0, width-foldedPrefixWidth))
 	var sb strings.Builder
@@ -235,10 +237,10 @@ func renderUFOnlyFolded(r *toolRenderer, width int, styles *Styles) string {
 		sb.WriteString(styles.System.Render(head))
 		sb.WriteString(styles.Status.Render("…"))
 		sb.WriteString(styles.System.Render(tail))
-		return sb.String()
+		return sb.String(), cellWidth(head) + 1 + cellWidth(tail)
 	}
 	sb.WriteString(styles.System.Render(head))
-	return sb.String()
+	return sb.String(), cellWidth(head)
 }
 
 // toolFoldedInput returns the input portion that follows the tool

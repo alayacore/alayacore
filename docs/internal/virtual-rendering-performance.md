@@ -42,7 +42,7 @@ changes, each removing work a frame did and threw away:
    of the folded frame: the same message was priced four times over per frame.
 4. **`windowFragment` no longer measures every row of the window** to draw ≤40
    of them. The per-window width cache is gone, and what a row needs after it
-   rides along in `visualLine.Pad`, so `renderVirtual` writes that many spaces
+   rides along in `visualLine.Cells`, so `renderVirtual` writes that many spaces
    instead of measuring the row to work them out. This was the one change of the
    five with a cost; the cost is closed, and both the cost and the closing are
    measured where it landed.
@@ -81,8 +81,8 @@ bisect.
 Working as designed:
 
 - ✅ **Virtual rendering** — ~12x less work than rendering every window, and
-  30x lighter: 100 windows at viewport 30 costs 1.38μs and 3,776 B/op with the
-  viewport clip, against 16.7μs and 113,105 B/op without it
+  30x lighter: 100 windows at viewport 30 costs 1.32μs and 3,756 B/op with the
+  viewport clip, against 14.8μs and 113,104 B/op without it
   (`GetAllWithVirtual` / `GetAllWithoutVirtual`). Neither side moved in this
   revision; the ratio is quoted from inside one batch because the unclipped side
   is the noisiest benchmark in the file and has landed anywhere from 14.6μs to
@@ -94,7 +94,7 @@ Working as designed:
 - ✅ **Incremental line height tracking** — `TryLineCount` from `wrappedLines`,
   no render, against the 273ns a whole `ensureLineHeights` pass with 1 dirty
   window costs
-- ✅ **Streaming stays under 1ms** — 1.61μs per full cycle (append + line
+- ✅ **Streaming stays under 1ms** — 1.59μs per full cycle (append + line
   tracking + viewport render) against a 250ms tick, so the frame is ~0.0006% of
   the budget
 - ✅ **Custom ScrollView** — 40 bytes of state holding the pre-clipped visible
@@ -103,7 +103,7 @@ Working as designed:
 - ✅ **Soft-wrap fragment viewport** — `renderVirtual` clips to visual lines
   and emits continuous per-window fragments (`\n` only between windows), and
   measures a row's width only where it pads one, so a viewport render of 100
-  windows costs 1.71μs (`WindowBufferGetAll`) and never touches the windows
+  windows costs 1.56μs (`WindowBufferGetAll`) and never touches the windows
   outside it — nor the rows of the ones inside it that are off screen (see
   [Soft-Wrap Fragment Rendering](#soft-wrap-fragment-rendering))
 
@@ -213,9 +213,9 @@ Minimum of 10 runs at `-benchtime 1s`, except the last row (see its section).
 
 | Metric | Value | Memory | Allocs |
 |--------|-------|--------|-------:|
-| Average full cycle (append + line tracking + GetAll), `StreamingUpdateWithVirtualRendering` | **1.61μs** | 4,004 B | 40 |
-| Incremental append only, `JustAppendUpdate` | **46ns** | 81 B | 0 |
-| Small delta streaming (append + line tracking), `StreamingSmallDelta` | **267ns** | 217 B | 5 |
+| Average full cycle (append + line tracking + GetAll), `StreamingUpdateWithVirtualRendering` | **1.59μs** | 3,991 B | 34 |
+| Incremental append only, `JustAppendUpdate` | **61ns** | 81 B | 0 |
+| Small delta streaming (append + line tracking), `StreamingSmallDelta` | **266ns** | 223 B | 5 |
 | Long content incremental append (26KB message), `AppendVsFullWrap_LongContent/incremental` | **0.30μs** (median, `-benchtime 300x`) | 214 B | 5 |
 | Budget | < 1ms (target), 250ms (actual tick) | | |
 
@@ -286,7 +286,9 @@ rather than empirical: `ensureLineHeights` touches the one dirty window and
 iterates the history. A probe at 50, 100 and 400 history windows reported the
 same per-frame memory and allocation count at each, with the times inside
 run-to-run noise; those figures were 4,491 B and 93 allocs when the probe was
-run and are 4,004 B and 40 today, the wrap's per-line and per-byte allocations
+run and are 3,991 B and 34 today — the frame stopped measuring rows in between
+([the tail erase](#the-tail-erase-measured-every-row-found-and-fixed)) — the wrap's
+per-line and per-byte allocations
 having gone ([wrapContent](#wrapcontent)). The structural claim is what the probe
 was for, and it is unchanged: the incremental path is O(delta), independent of
 history length.
@@ -303,8 +305,8 @@ it measured 1.41μs and 17.5μs.
 
 | Scenario | Time | Memory | Allocs | Speedup |
 |----------|------|--------|-------:|:-------:|
-| `GetAll` with virtual rendering (100 windows) | **1.38μs** | 3,776 B | 35 | **12.1x** |
-| `GetAll` without virtual rendering (100 windows) | **16.7μs** | 113,105 B | 14 | baseline |
+| `GetAll` with virtual rendering (100 windows) | **1.32μs** | 3,756 B | 29 | **11.2x** |
+| `GetAll` without virtual rendering (100 windows) | **14.8μs** | 113,104 B | 14 | baseline |
 
 Memory is the sharper claim and it does not depend on the clock: **30x less
 allocated per frame**, because the clipped side builds 30 rows and the unclipped
@@ -377,9 +379,9 @@ section. Minimum of 10 runs at `-benchtime 1s`; of 4 for the fourth row.
 
 | Scenario | Value | Memory | Allocs |
 |----------|------:|--------|-------:|
-| `GetAll` viewport render of the whole session | **6.75μs** | 46,464 B | 51 |
-| 20 cursor moves (j/k) through it | **145μs** | 929,787 B | 1,040 |
-| Delta into a folded **tool** window (Uf preview) | **104ns** | 88 B | 2 |
+| `GetAll` viewport render of the whole session | **6.22μs** | 46,336 B | 11 |
+| 20 cursor moves (j/k) through it | **132μs** | 927,221 B | 240 |
+| Delta into a folded **tool** window (Uf preview) | **131ns** | 88 B | 2 |
 | Delta into a folded **text** window, 2KB content | **3.75μs** | 4,776 B | 51 |
 
 The three figures this section quoted before 2026-09-28 were deleted on the
@@ -733,7 +735,7 @@ window only. Its other windows held ASCII, whose rows a hard wrap breaks at exac
 the width, so they asked for no padding and never reached the line that carries the
 count across; and its tool window was `edit_file`, whose rows `RenderDiffContent`
 colors, while `styleBodyLines` hands an escaped row back untouched. Dropping
-`Pad: l.Pad` from `styleBodyLines` passed the whole package. The sweep now puts
+`Cells: l.Cells` from `styleBodyLines` passed the whole package. The sweep now puts
 wide content in all three kinds of window and tallies which of them produced a
 padded row under the dimmed register, so its coverage is a checked fact rather than
 an intention, and the frame-level case runs over both registers and all three kinds
@@ -877,7 +879,7 @@ unfolded streaming frame, measured after each change in isolation.
    escape-aware iterator is slower than the table's ASCII run. What works is not
    measuring at all. `hardwrapCells` charges cells per cluster in order to find the
    breaks, so what a row needs after it is known at the moment the row is made and
-   expensive at every point after; it now rides along in `visualLine.Pad`, an int32
+   expensive at every point after; it now rides along in `visualLine.Cells`, an int32
    that fits in the padding `Cont`'s bool already leaves in the struct, and
    `renderVirtual` writes that many spaces instead of measuring the row to work
    them out. **`GetAllDimmed/dimmed` is back at 2.4μs and 13,104 B — the same bytes
@@ -1051,12 +1053,12 @@ at viewport 30; the folded session is the 120-window one at viewport 40.
 
 | Benchmark | Value |
 |-----------|------:|
-| `WindowBufferGetAll` | **1.71μs** |
+| `WindowBufferGetAll` | **1.56μs** |
 | `WindowBufferDeltaWithGetAll` | **1.89μs** |
 | `VirtualRenderingWindowCursorMovement` | **39.3μs** |
 | `VirtualRenderingScroll` | **64.0μs** |
-| `StreamingUpdateWithVirtualRendering` | **1.61μs** |
-| `FoldedSessionGetAll` | **6.75μs** |
+| `StreamingUpdateWithVirtualRendering` | **1.59μs** |
+| `FoldedSessionGetAll` | **6.18μs** |
 
 The folded row was dropped from this table on 2026-09-28 as unmeasurable and is
 restored: the benchmark exists (see
@@ -1318,6 +1320,52 @@ paid, which is why this row halved. A folded window answers with the summary row
 instead, and that row's cost is the subject of
 [The fold summary materialized every cluster](#the-fold-summary-materialized-every-cluster-found-and-fixed).
 
+### The tail erase measured every row (found and fixed)
+
+`da9de70e` (2026-11-22) made a frame decide, row by row, whether to write an EL:
+a row that reaches the last column must not be erased, because the hosts disagree
+about what an erase does with the cursor held on the last cell, and conhost erased
+the cell the row had just drawn. The decision needs the row's width, and the frame
+answered it by measuring the row it had written — a *styled* row, which costs 377ns
+and three allocations to measure, against 37ns and none for a plain one.
+
+Nothing measured a row in a frame before that. The wrap charges cells to find its
+breaks and carried the padding that came out of them, so the second pass was new
+work over everything a frame draws, and it priced itself into seven rows here:
+
+| Benchmark | with `da9de70e` | this revision | this file said |
+|-----------|------------------|---------------|----------------|
+| `GetAllWithVirtual` | 4.30μs / 5,388 B / 47 | **1.32μs / 3,756 B / 29** | 1.38μs / 3,776 B / 35 |
+| `WindowBufferGetAll` | 4.51μs / 7,424 B / 46 | **1.56μs / 6,064 B / 31** | 1.71μs |
+| `FoldedSessionGetAll` | 36.5μs / 59,139 B / 131 | **6.18μs / 46,336 B / 11** | 6.75μs / 46,464 B / 51 |
+| `FoldedSessionWindowCursorMovement` | 736μs / 1,183,315 B / 2,642 | **132μs / 927,221 B / 240** | 145μs / 929,787 B / 1,040 |
+| `StreamingUpdateWithVirtualRendering` | 4.63μs / 5,618 B / 52 | **1.59μs / 3,991 B / 34** | 1.61μs / 4,004 B / 40 |
+| `StreamingUpdateWithIncremental` (`-benchtime 200x`) | 4.44μs / 5,565 B / 52 | **1.34μs / 3,932 B / 34** | 1.54μs / 3,956 B / 40 |
+| `StreamingUpdateWithoutIncremental` (`-benchtime 200x`) | 8.53μs / 8,081 B / 86 | **5.23μs / 6,450 B / 68** | 5.33μs / 6,409 B / 71 |
+
+Method: minimum of 6 runs at `-benchtime 1s` (3 at the pinned `200x`) on the
+reference machine at the tree that carries this change. The parent of
+`da9de70e` was measured for the two rows the bisect landed on and reproduces
+this file's figures — 1.37μs for `GetAllWithVirtual`, 6.21μs for
+`FoldedSessionGetAll` — so the column above is the commit's cost and not the
+file's age.
+
+The fix is to stop asking twice: the row carries the width it was made with.
+`visualLine.Pad` became `visualLine.Cells` — the same int32 in the same slot, so
+the struct is still 24 bytes (`TestVisualLineCarriesItsWidthForFree`) — the wrap
+fills it from the `widths` it already computed, and the two builders that compose
+a window's own row (`buildUnfoldedHeader`, `BuildFolded`) report theirs from the
+plain line they built, where a measurement is a walk of what is drawn rather than
+of the message behind it. `renderVirtual` reads the count for the padding it writes
+and hands it to `eraseTailAfterCells` for the erase. The rows a frame anchors
+itself with — a live edge, a box rule, a status bar — still go through the
+measuring form, because each is built once and written once.
+
+One row this change costs instead of saving: `FoldedToolStreamingDelta` reads
+**131ns** against the 104ns this file carried, because a folded tool row's width
+is now measured on the line it built. That measurement is a plain row of at most
+the column budget, and it is the price of the count; it is the only one.
+
 ## What moved, and what moved it
 
 The 2026-09-28 interim re-measurement concluded that most of this file's
@@ -1481,7 +1529,7 @@ the folded *row* — see
 ## Why Rate Limiting Isn't Needed
 
 1. **UI refresh is polled at 250ms intervals** — data ingestion itself is not throttled
-2. **Render overhead is well under 0.01%** of wall time during streaming (1.61μs per 250ms tick ≈ 0.0006%). The one thing that ever threatened this claim was the folded text summary, which spent 5.4% of a tick at 128KB of reasoning text while it materialized every cluster twice per frame and then escaped the whole message to cut 75 cells out of it; it spends 0.005% now ([the finding](#the-fold-summary-materialized-every-cluster-found-and-fixed)). The caveat that remains is about growth rather than this figure: window content is not capped, so a frame costs more the longer the message it draws — see [What is left in the frame path](#what-is-left-in-the-frame-path)
+2. **Render overhead is well under 0.01%** of wall time during streaming (1.59μs per 250ms tick ≈ 0.0006%). The one thing that ever threatened this claim was the folded text summary, which spent 5.4% of a tick at 128KB of reasoning text while it materialized every cluster twice per frame and then escaped the whole message to cut 75 cells out of it; it spends 0.005% now ([the finding](#the-fold-summary-materialized-every-cluster-found-and-fixed)). The caveat that remains is about growth rather than this figure: window content is not capped, so a frame costs more the longer the message it draws — see [What is left in the frame path](#what-is-left-in-the-frame-path)
 3. **`updateContent()` skips unchanged content** efficiently — the one deliberate exception is the executing-tool spinner refresh (`InvalidateRunningToolSpinners`), which invalidates pending tool windows per tick so the header spinner keeps rotating during silent commands; it costs a 33ns scan and 0 allocations, plus the one window's row in the frame that follows, only while a tool executes (see [tool-spinner-refresh.md](tool-spinner-refresh.md)). That row is a tool window's, so it reads the first input line — the cheap summary, not the O(content) one
 4. **Incremental append is O(delta)** — no quadratic accumulation for long responses
 

@@ -996,9 +996,9 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 			// every body row the window has: the pin does not draw the window's
 			// last row either, so "N lines hidden" covers every body row and is
 			// still exactly true.
-			row := w.pinnedLine0(startLine-winStart, windowCursorIndex == i)
+			row, cells := w.pinnedLine0(startLine-winStart, windowCursorIndex == i)
 			sb.WriteString(row)
-			sb.WriteString(eraseTailAfter(row, wb.width))
+			sb.WriteString(eraseTailAfterCells(cells, wb.width))
 			emittedRows++
 		}
 		// The pin ends its own row, so the newline under it separates it from
@@ -1034,7 +1034,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 				// charged cells to find the break, so the padding is worked out
 				// once per row built rather than measured once per row drawn per
 				// frame, and a redraw that rebuilds nothing measures nothing.
-				if pad := int(vl.Pad); pad > 0 {
+				if pad := wb.width - int(vl.Cells); pad > 0 {
 					sb.WriteString(strings.Repeat(" ", pad))
 				}
 			} else if j < len(lines)-1 {
@@ -1044,7 +1044,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 				// would otherwise leave residue. A row that already reaches
 				// the last column has no tail, and an EL there would erase
 				// the cell this row just drew (fillsLastColumn).
-				sb.WriteString(eraseTailAfter(vl.Text, wb.width))
+				sb.WriteString(eraseTailAfterCells(int(vl.Cells), wb.width))
 			}
 		}
 		// Clear the fragment's last row to the end of the line: it is not
@@ -1056,7 +1056,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 		// just drew — the folded summary and the window's own line both end
 		// up exactly the width (fillsLastColumn).
 		if n := len(lines); n > 0 {
-			sb.WriteString(eraseTailAfter(lines[n-1].Text, wb.width))
+			sb.WriteString(eraseTailAfterCells(int(lines[n-1].Cells), wb.width))
 		} else {
 			sb.WriteString(ansi.EraseLine(0))
 		}
@@ -1090,7 +1090,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 // here: the marker is part of the cached row, and the row is the same
 // width in both registers.
 //
-// Padding comes back with the rows, as visualLine.Pad. renderVirtual needs it
+// Padding comes back with the rows, as visualLine.Cells. renderVirtual needs it
 // only where it pads a row for a soft wrap, and it reads it there, so nothing in a
 // frame measures a row. There used to be a per-window cache of widths instead,
 // filled for EVERY row on the first fragment after a rebuild — and during streaming
@@ -1125,7 +1125,7 @@ func (wb *WindowBuffer) windowFragment(w *Window, from, to int, isWindowCursor, 
 	// render. from != 0 means row 0 (and its highlight) is off-screen.
 	if from == 0 && isWindowCursor {
 		first := lines[0]
-		lines = append([]visualLine{{Text: w.cursorLine0(), Cont: first.Cont}}, lines[1:]...)
+		lines = append([]visualLine{{Text: w.cursorLine0(), Cells: first.Cells, Cont: first.Cont}}, lines[1:]...)
 	}
 	return lines
 }

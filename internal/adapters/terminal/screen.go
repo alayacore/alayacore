@@ -983,16 +983,22 @@ func fillsLastColumn(cells, width int) bool {
 // fillsLastColumn). block is the text just written, escapes included; a block of
 // several rows is measured by its LAST row, which is the one the EL would land on.
 //
-// The measurement is one strip of at most a screen width. These are the rows a
-// frame anchors itself — a live edge, a box rule, a status bar, a window's own
-// line — not the per-row measurement the padding path deliberately does without
-// (wrap.go → visualLine.Pad): a caller that already has the count (screen.go →
-// positionedRow.cells) uses fillsLastColumn directly instead.
+// The measurement is one strip of at most a screen width, and it is for the rows a
+// frame anchors itself with — a live edge, a box rule, a status bar — which are
+// built once and written once. A row that comes with its cell count
+// (wrap.go → visualLine.Cells) goes to eraseTailAfterCells instead, because
+// measuring such a row per frame is what made this the most expensive thing a
+// frame did (a styled row costs 380ns to measure and allocates three times).
 func eraseTailAfter(block string, width int) string {
 	if i := strings.LastIndexByte(block, '\n'); i >= 0 {
 		block = block[i+1:]
 	}
-	if fillsLastColumn(cellWidth(block), width) {
+	return eraseTailAfterCells(cellWidth(block), width)
+}
+
+// eraseTailAfterCells is eraseTailAfter for a row whose width is already known.
+func eraseTailAfterCells(cells, width int) string {
+	if fillsLastColumn(cells, width) {
 		return ""
 	}
 	return ansi.EraseLine(0)

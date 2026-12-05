@@ -35,7 +35,7 @@ func styleBodyLines(lines []visualLine, styles *Styles) []visualLine {
 			out[i] = l
 			continue
 		}
-		out[i] = visualLine{Text: styles.Body.Render(l.Text), Pad: l.Pad, Cont: l.Cont}
+		out[i] = visualLine{Text: styles.Body.Render(l.Text), Cells: l.Cells, Cont: l.Cont}
 	}
 	return out
 }

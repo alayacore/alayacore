@@ -40,9 +40,11 @@ func TestFoldedToolLineKeepsRunesWhole(t *testing.T) {
 		for _, input := range inputs {
 			for width := 4; width <= 80; width++ {
 				tr := &toolRenderer{name: name, toolInput: input, status: ToolStatusSuccess}
-				line, count := tr.BuildFolded(width, styles)
-				if count != 1 {
-					t.Fatalf("name=%q width=%d: lineCount = %d, want 1", name, width, count)
+				line, cells := tr.BuildFolded(width, styles)
+				// The folded form is one row; what it reports is that row's width,
+				// which the frame pads and erases from without measuring it.
+				if want := cellWidth(line); cells != want {
+					t.Fatalf("name=%q width=%d: cells = %d, want %d (the row's width)", name, width, cells, want)
 				}
 				plain := stripANSI(line)
 				if !utf8.ValidString(line) {

@@ -202,11 +202,12 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 		plainLine += "…" + tail
 	}
 	line := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net
+	cells := cellWidth(line)
 
 	return foldedRow{
 		line: line, label: label, labelText: "USER PROMPT", head: head, tail: tail,
 		truncated: truncated, media: mediaSummary,
-	}.style(styles), 1
+	}.style(styles), cells
 }
 
 // foldedRow is a user window's folded line: the plain row as it will be
@@ -238,21 +239,20 @@ type foldedRow struct {
 // in the content's muted color rather than showing half a badge in bold.
 func (row foldedRow) style(styles *Styles) string {
 	labelStyle := lineStyleForTag(tagUserText, styles)
-	if len(row.line) <= len(row.labelText) {
+	if len(row.line) <= len(row.label) {
+		// The truncation cut into the label column: the whole row is the label.
 		return labelStyle.Render(row.line)
 	}
+	// The column padding is not the label: the label text goes out in the row's
+	// register and the padding plain, so the cursor's underline marks the label
+	// and stops at it. The text end is a rune boundary — a truncation can leave
+	// an ellipsis where the text ends.
+	textEnd := runeBoundary(row.line, len(row.labelText))
 	var rendered strings.Builder
-	rendered.WriteString(labelStyle.Render(row.line[:len(row.labelText)]))
+	rendered.WriteString(labelStyle.Render(row.line[:textEnd]))
+	rendered.WriteString(row.line[textEnd:len(row.label)])
 
-	// The column padding is not the label: it goes out plain, so the cursor's
-	// underline marks the label and stops at it. The rest starts after it.
-	padEnd := min(len(row.label), len(row.line))
-	rendered.WriteString(row.line[len(row.labelText):padEnd])
-	if padEnd == len(row.line) {
-		return rendered.String()
-	}
-
-	rest := row.line[padEnd:]
+	rest := row.line[len(row.label):]
 	mediaRun := 0
 	if strings.HasPrefix(rest, row.media) {
 		mediaRun = min(len(row.media), len(row.head))

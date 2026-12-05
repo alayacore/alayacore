@@ -466,8 +466,13 @@ func readLink(p []byte, l *link) {
 // pins the equality rather than assuming it.
 type visualLine struct {
 	Text string
-	Pad  int32
-	Cont bool
+	// Cells is the row's display width, counted when the row was made: the wrap
+	// charges cells to find its breaks and the folded builders measure the plain
+	// line before styling it. Nothing in a frame measures a row — the frame asks
+	// this for the two questions it has (how far to pad a soft-wrap break, and
+	// whether an erase would land on the last cell it drew).
+	Cells int32
+	Cont  bool
 }
 
 // joinVisualLines joins visual rows the way they render: continuation
@@ -541,11 +546,7 @@ func wrapVisualLines(s string, width int) []visualLine {
 			// carry trailing spaces. A row wider than the width — the unbreakable
 			// cluster that gets a line to itself — pads to nothing, which is what
 			// measuring it in the frame used to decide too.
-			var pad int32
-			if i < len(rows)-1 {
-				pad = int32(max(0, width-widths[i])) //nolint:gosec // G115: bounded by width, and non-negative by the max
-			}
-			out = append(out, visualLine{Text: r, Pad: pad, Cont: i > 0})
+			out = append(out, visualLine{Text: r, Cells: int32(widths[i]), Cont: i > 0}) //nolint:gosec // G115: bounded by width
 		}
 	}
 	return out
@@ -560,8 +561,11 @@ func appendDeltaToVisualLines(lines []visualLine, delta string, width int) []vis
 	if width <= 0 {
 		last := lines[len(lines)-1]
 		last.Text += delta
-		// last.Pad carries over unchanged and was zero: this is its part's last
-		// row, which no frame pads, and at this width none could.
+		// At this width no frame pads and no erase can land on a drawn cell
+		// (fillsLastColumn wants a positive width), but the row still carries a
+		// count, and a count that stopped matching its row would be a lie waiting
+		// for a width.
+		last.Cells = int32(cellWidth(last.Text)) //nolint:gosec // G115: a row's width, far below the int32 ceiling
 		lines[len(lines)-1] = last
 		return lines
 	}

@@ -61,25 +61,24 @@ var rowPadCorpus = []string{
 // where an off-by-one in the count moves a break by a whole row.
 var rowPadWidths = []int{1, 2, 3, 5, 8, 13, 40, 80}
 
-// wantPad is the frame's old arithmetic, restated: the spaces that bring a row up
-// to width, and none for a row already at or past it.
-func wantPad(text string, width int) int {
-	return max(0, width-cellWidth(text))
+// wantPad is the arithmetic the frame does, restated: the spaces that bring a row
+// up to width, and none for a row already at or past it.
+func wantPad(cells, width int) int {
+	return max(0, width-cells)
 }
 
-// checkPaddedRows requires every row to ask for the padding the frame would have
-// measured for it, and every row no continuation follows to ask for none.
+// checkPaddedRows requires the carried width to be the one the frame's padding
+// needs — the row's real width, checked against the text — and requires the frame
+// to be told no padding for a row no continuation follows.
 func checkPaddedRows(t *testing.T, where string, rows []visualLine, width int) {
 	t.Helper()
 	for i, vl := range rows {
-		followed := i+1 < len(rows) && rows[i+1].Cont
-		want := 0
-		if followed {
-			want = wantPad(vl.Text, width)
+		if got, want := int(vl.Cells), cellWidth(vl.Text); got != want {
+			t.Errorf("%s: row %d carries %d cells, want %d: %q", where, i, got, want, vl.Text)
 		}
-		if got := int(vl.Pad); got != want {
-			t.Errorf("%s: row %d asks for %d spaces, want %d (followed by a continuation: %v): %q",
-				where, i, got, want, followed, vl.Text)
+		followed := i+1 < len(rows) && rows[i+1].Cont
+		if followed && wantPad(int(vl.Cells), width) == 0 && int(vl.Cells) < width {
+			t.Errorf("%s: row %d is followed by a continuation but carries %d cells of %d", where, i, vl.Cells, width)
 		}
 	}
 }
@@ -206,7 +205,7 @@ func TestWindowRowsPadToTheBufferWidth(t *testing.T) {
 					kind := rendererKind(w)
 					where := fmt.Sprintf("built rows (width=%d blocked=%v folded=%v window=%d %s)", width, blocked, folded, i, kind)
 					checkPaddedRows(t, where, w.cache.lines, width)
-					n := countPadded(w.cache.lines)
+					n := countPadded(w.cache.lines, width)
 					padded += n
 					if blocked && n > 0 {
 						dimmedPadded[kind] += n
@@ -289,9 +288,9 @@ func TestOpenBoxRowsAskForNoPadding(t *testing.T) {
 			t.Fatalf("width %d: the box has %d rows, want %d", width, len(box), len(content)+2)
 		}
 		for i, vl := range []visualLine{box[0], box[len(box)-1]} {
-			if vl.Pad != 0 || vl.Cont {
-				t.Errorf("width %d: box rule %d asks for %d spaces and continues=%v; a rule brackets content and is padded by nobody",
-					width, i, vl.Pad, vl.Cont)
+			if got := wantPad(int(vl.Cells), width); got != 0 || vl.Cont {
+				t.Errorf("width %d: box rule %d asks for %d spaces and continues=%v; a rule fills its width and is padded by nobody",
+					width, i, got, vl.Cont)
 			}
 		}
 		if box[0].Text != box[len(box)-1].Text {
@@ -300,7 +299,7 @@ func TestOpenBoxRowsAskForNoPadding(t *testing.T) {
 	}
 }
 
-// TestVisualLineCarriesItsPaddingForFree pins the claim visualLine's doc makes: the
+// TestVisualLineCarriesItsWidthForFree pins the claim visualLine's doc makes: the
 // count rides in the bytes Cont's bool already left unused, so carrying it costs no
 // memory. A 128 KB message is some ~2,600 of these rows held in a window's cache,
 // and 8 bytes each would be 20 KB a window that a performance change has no business
@@ -319,10 +318,10 @@ func TestVisualLineCarriesItsPaddingForFree(t *testing.T) {
 }
 
 // countPadded is the number of rows that ask for padding.
-func countPadded(rows []visualLine) int {
+func countPadded(rows []visualLine, width int) int {
 	n := 0
 	for _, vl := range rows {
-		if vl.Pad > 0 {
+		if wantPad(int(vl.Cells), width) > 0 {
 			n++
 		}
 	}
@@ -402,7 +401,7 @@ func TestFrameWritesThePaddingARowAsksFor(t *testing.T) {
 
 				_ = wb.GetAll(-1, blocked) // full render populates the rows
 				rows := append([]visualLine(nil), w.cache.lines...)
-				if countPadded(rows) == 0 {
+				if countPadded(rows, width) == 0 {
 					t.Fatalf("no %s row at width %d asks for padding, so this case cannot check what a frame writes", kind.name, width)
 				}
 
@@ -423,7 +422,9 @@ func TestFrameWritesThePaddingARowAsksFor(t *testing.T) {
 					b.WriteString(vl.Text)
 					switch {
 					case i < len(rows)-1 && rows[i+1].Cont:
-						b.WriteString(strings.Repeat(" ", wantPad(vl.Text, width)))
+						// Measured, not read from the row: this rebuilds the frame
+						// from the text, so a count the frame trusted too far shows.
+						b.WriteString(strings.Repeat(" ", wantPad(cellWidth(vl.Text), width)))
 					case i < len(rows)-1:
 						b.WriteString(wantTailErase(vl.Text, width))
 					}

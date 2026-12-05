@@ -178,13 +178,13 @@ func TestUserPromptFoldedMediaSummary(t *testing.T) {
 		},
 	}
 
-	line, count := ur.BuildFolded(100, styles)
-	if count != 1 {
-		t.Fatalf("folded lineCount = %d, want 1", count)
-	}
+	line, cells := ur.BuildFolded(100, styles)
 	want := "USER PROMPT     📷2 🎵1 analyze this"
 	if got := stripANSI(line); got != want {
 		t.Errorf("BuildFolded() = %q, want %q", got, want)
+	}
+	if wantCells := cellWidth(want); cells != wantCells {
+		t.Errorf("BuildFolded() cells = %d, want %d (the row's width)", cells, wantCells)
 	}
 }
 

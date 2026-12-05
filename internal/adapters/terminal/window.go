@@ -68,11 +68,13 @@ type WindowRendering interface {
 	// BuildFolded returns the single-line folded representation of
 	// the window (label + content summary, truncated to fit width), WITHOUT
 	// the leading fold marker — Window.Render composes row 0 (marker +
-	// this). lineCount is always 1. Long-form text windows summarize the escaped HEAD + "…"
+	// this) — and its display width, so the row that composes it carries a
+	// cell count no frame has to measure (wrap.go → visualLine.Cells).
+	// Long-form text windows summarize the escaped HEAD + "…"
 	// + TAIL of the content (see foldedSummary / headAndTailParts);
 	// short system messages use TAIL-only (see tailParts). Tool windows
 	// summarize the first input line. Truncation markers are rendered dim.
-	BuildFolded(width int, styles *Styles) (inner string, lineCount int)
+	BuildFolded(width int, styles *Styles) (inner string, cells int)
 
 	// Invalidate clears any cached rendering state.
 	Invalidate()
@@ -134,10 +136,11 @@ type renderCache struct {
 	//
 	// Built on first request, not by Render: the folded variant costs a
 	// second BuildFolded, which for a text window is a pass over the whole
-	// content to derive its head + "…" + tail (BenchmarkFoldedTextStreamingDelta
-	// prices the frame that contains one: 3.8μs at 2 KB of content, 64μs at
-	// 128 KB). Render runs for every window on every content change, and
-	// exactly one window at a time is under the cursor.
+	// content to derive its head + "…" + tail — the frame that contains one is
+	// what BenchmarkFoldedTextStreamingDelta prices, and docs/internal/
+	// virtual-rendering-performance.md quotes it. Render runs for every window
+	// on every content change, and exactly one window at a time is under the
+	// cursor.
 	// line0CursorDone tells "not built yet" from "built and empty".
 	line0Cursor     string
 	line0CursorDone bool
@@ -157,6 +160,7 @@ type renderCache struct {
 	// does not move the viewport (streaming, a status flip, a keystroke
 	// elsewhere) re-reads this and pays nothing: see Window.pinnedLine0.
 	pinnedRow    string
+	pinnedCells  int
 	pinnedAbove  int
 	pinnedCursor bool
 	pinnedDone   bool
@@ -489,14 +493,17 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// clusters rather than build a list of them (width.go). They used to
 		// build it, twice per frame, at ~430 B per byte of message —
 		// BenchmarkFoldedTextStreamingDelta is the benchmark that prices it.
-		summary, _ := w.renderer.BuildFolded(width, styles)
+		summary, cells := w.renderer.BuildFolded(width, styles)
 		// Row 0 carries no padding, and nothing here has to work out that it
 		// carries none: it is never followed by a continuation
 		// (TestWindowRow0IsNeverSoftWrapped), so no frame pads it. Measuring it
 		// anyway, to fill a field nothing reads, cost a Strip of a styled row per
 		// window per rebuild — some 30μs across the 50 windows
 		// BenchmarkWindowBufferResize rebuilds.
-		w.cache.lines = []visualLine{{Text: w.lineStyle(styles).Render(w.markerChar()) + " " + summary}}
+		w.cache.lines = []visualLine{{
+			Text:  w.lineStyle(styles).Render(w.markerChar()) + " " + summary,
+			Cells: int32(cells + foldedPrefixWidth), //nolint:gosec // G115: bounded by width
+		}}
 		w.cache.lineCount = 1
 	} else {
 		// Unfolded: the window's own line — marker + label, the timestamp
@@ -509,7 +516,8 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		lines := make([]visualLine, 0, len(contentLines)+1)
 		// The header is row 0 and carries no padding, for the reason the folded
 		// branch gives.
-		lines = append(lines, visualLine{Text: w.buildUnfoldedHeader(width, styles, "")})
+		header, headerCells := w.buildUnfoldedHeader(width, styles, "")
+		lines = append(lines, visualLine{Text: header, Cells: int32(headerCells)}) //nolint:gosec // G115: bounded by width
 		lines = append(lines, contentLines...)
 		w.cache.lines = lines
 		w.cache.lineCount = len(lines)
@@ -590,7 +598,7 @@ func (w *Window) cursorLine0() string {
 		w.cache.line0Cursor = w.lineStyle(styles).Render(w.markerChar()) + " " + inner
 		return w.cache.line0Cursor
 	}
-	w.cache.line0Cursor = w.buildUnfoldedHeader(w.cache.width, styles, "")
+	w.cache.line0Cursor, _ = w.buildUnfoldedHeader(w.cache.width, styles, "")
 	return w.cache.line0Cursor
 }
 
@@ -617,19 +625,19 @@ func (w *Window) cursorLine0() string {
 // changes (a scroll step that crosses one of its rows) and the frame reuses
 // it otherwise (streaming, a keystroke elsewhere), where the cost is one
 // comparison — no render, no measure, no allocation.
-func (w *Window) pinnedLine0(linesAbove int, isWindowCursor bool) string {
+func (w *Window) pinnedLine0(linesAbove int, isWindowCursor bool) (string, int) {
 	if w.cache.pinnedDone && w.cache.pinnedAbove == linesAbove && w.cache.pinnedCursor == isWindowCursor {
-		return w.cache.pinnedRow
+		return w.cache.pinnedRow, w.cache.pinnedCells
 	}
 	styles := w.cache.frameStyles
 	if isWindowCursor {
 		styles = styles.Selected()
 	}
-	w.cache.pinnedRow = w.buildUnfoldedHeader(w.cache.width, styles, lineCountText(linesAbove))
+	w.cache.pinnedRow, w.cache.pinnedCells = w.buildUnfoldedHeader(w.cache.width, styles, lineCountText(linesAbove))
 	w.cache.pinnedAbove = linesAbove
 	w.cache.pinnedCursor = isWindowCursor
 	w.cache.pinnedDone = true
-	return w.cache.pinnedRow
+	return w.cache.pinnedRow, w.cache.pinnedCells
 }
 
 // renderCursor renders the cached window with the cursor's highlight. Row 0
@@ -711,9 +719,12 @@ func (w *Window) windowLabel() string {
 //
 // annotation is the pinned row's "<n> lines hidden" (see pinnedLine0) or ""
 // for every other row; an empty annotation changes nothing.
-func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation string) string {
+// buildUnfoldedHeader builds a window's own line, and reports its display width:
+// the row keeps that count (visualLine.Cells), so a frame never measures a styled
+// row to learn it.
+func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation string) (string, int) {
 	if width <= 0 {
-		return ""
+		return "", 0
 	}
 	lineStyle := w.lineStyle(styles)
 	marker := lineStyle.Render(w.markerChar())
@@ -722,7 +733,7 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 		// A window type with no label (see unfoldedTitle): the marker stands
 		// alone, and there is nothing for a timestamp to be right-aligned
 		// against.
-		return takeCells(marker, width)
+		return takeCells(marker, width), min(1, width)
 	}
 
 	// The annotation is a separate field from the timestamp, and this UI
@@ -745,7 +756,7 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 
 	budget := width - foldedPrefixWidth // cells left for label + gap + time
 	if budget < 1 {
-		return takeCells(marker, width)
+		return takeCells(marker, width), min(1, width)
 	}
 	// The metadata that can follow the label, in the order it yields: the
 	// timestamp with the annotation, the timestamp alone, nothing. An
@@ -755,21 +766,25 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 	fits := func(extra int) bool {
 		return !w.CreatedAt.IsZero() && cellWidth(plain)+extra <= budget-1-timeStampWidth
 	}
+	// Both fitting branches spend the whole budget — the gap absorbs what the
+	// label and the timestamp do not — so the row is exactly the width.
 	switch {
 	case annotation != "" && fits(annCells):
 		gap := budget - cellWidth(plain) - annCells - timeStampWidth
 		return marker + " " + styled + strings.Repeat(" ", gap) +
 			lineStyle.Render(annotation) + " " + lineStyle.Render("|") + " " +
-			lineStyle.Render(w.timeStamp())
+			lineStyle.Render(w.timeStamp()), width
 	case fits(0):
 		gap := budget - cellWidth(plain) - timeStampWidth
-		return marker + " " + styled + strings.Repeat(" ", gap) + lineStyle.Render(w.timeStamp())
+		return marker + " " + styled + strings.Repeat(" ", gap) + lineStyle.Render(w.timeStamp()), width
 	}
+	// No room for the timestamp: the label takes what is left and yields the
+	// ellipsis, and the row is as wide as what survived.
 	if cellWidth(plain) > budget {
 		plain = takeCells(plain, budget-1) + "…"
 		styled = lineStyle.Render(plain)
 	}
-	return marker + " " + styled
+	return marker + " " + styled, foldedPrefixWidth + cellWidth(plain)
 }
 
 // timeStamp returns the window's arrival time — when the adapter created

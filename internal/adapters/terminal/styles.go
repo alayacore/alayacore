@@ -119,9 +119,10 @@ func (s *Styles) RenderOpenBoxLines(lines []visualLine, width int, borderColor c
 	// in it is a soft-wrap predecessor, and the one caller flattens the result to a
 	// string without a frame ever reading it.
 	out := make([]visualLine, 0, len(lines)+2)
-	out = append(out, visualLine{Text: rule})
+	ruleCells := int32(max(0, width)) //nolint:gosec // G115: a screen width, far below the int32 ceiling
+	out = append(out, visualLine{Text: rule, Cells: ruleCells})
 	out = append(out, lines...)
-	out = append(out, visualLine{Text: rule})
+	out = append(out, visualLine{Text: rule, Cells: ruleCells})
 	return out
 }
 
