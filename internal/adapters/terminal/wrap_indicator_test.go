@@ -201,7 +201,7 @@ func TestFoldedLabelColors(t *testing.T) {
 	// REASONING: label plain bold (no italic, no color); content summary
 	// muted (uniform with all folded window types).
 	line := findLine("REASONING")
-	if !strings.Contains(line, labelBold.Render(padLabel("REASONING"))) {
+	if !strings.Contains(line, columnLabel(labelBold, "REASONING")) {
 		t.Errorf("REASONING label should be plain bold (no color): %q", line)
 	}
 	if !strings.Contains(stripANSI(line), "thinking about the plan") {
@@ -213,7 +213,7 @@ func TestFoldedLabelColors(t *testing.T) {
 
 	// ASSISTANT: label plain bold, content muted.
 	line = findLine("ASSISTANT")
-	if !strings.Contains(line, labelBold.Render(padLabel("ASSISTANT"))) {
+	if !strings.Contains(line, columnLabel(labelBold, "ASSISTANT")) {
 		t.Errorf("ASSISTANT label should be plain bold (no color): %q", line)
 	}
 	if !strings.Contains(stripANSI(line), "all edits are in place") {
@@ -225,7 +225,7 @@ func TestFoldedLabelColors(t *testing.T) {
 
 	// SYSTEM NOTIFY: label keeps the label color (muted).
 	line = findLine("SYSTEM NOTIFY")
-	if !strings.Contains(line, labelBold.Render(padLabel("SYSTEM NOTIFY"))) {
+	if !strings.Contains(line, columnLabel(labelBold, "SYSTEM NOTIFY")) {
 		t.Errorf("SYSTEM NOTIFY label should keep the label (muted) color: %q", line)
 	}
 	if !strings.Contains(line, styles.System.Render("nothing to cancel")) {
@@ -235,7 +235,7 @@ func TestFoldedLabelColors(t *testing.T) {
 	// SYSTEM ERROR: label keeps its Error (red) color + bold (uniform with
 	// every other label), content muted.
 	line = findLine("SYSTEM ERROR")
-	if !strings.Contains(line, styles.Error.Bold(true).Render(padLabel("SYSTEM ERROR"))) {
+	if !strings.Contains(line, columnLabel(styles.Error.Bold(true), "SYSTEM ERROR")) {
 		t.Errorf("SYSTEM ERROR label should keep the Error (red) color: %q", line)
 	}
 	if !strings.Contains(line, styles.System.Render("session failed")) {

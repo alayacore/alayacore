@@ -67,6 +67,29 @@ func TestWindowLineIsOneStyle(t *testing.T) {
 	}
 }
 
+// TestUserPromptFoldedLabelColumnIsPlain: a folded user row builds its label
+// column the same way — the label in the row's register, the padding to the
+// column outside it — so the cursor's underline marks "USER PROMPT" and stops,
+// and the summary behind it keeps the muted style.
+func TestUserPromptFoldedLabelColumnIsPlain(t *testing.T) {
+	const width = 60
+	styles := DefaultStyles()
+	wb := NewWindowBuffer(width, styles)
+	idx := wb.AppendOrUpdate(tagUserText, "u-1", "what is lisp?")
+	pinCreatedAt(wb)
+	wb.ToggleFold(idx)
+
+	// The marker takes the row's register too, so the expectation starts with it.
+	row := firstRow(wb.GetAll(idx, false))
+	cursor := cursorLineStyle(styles)
+	if want := cursor.Render(foldArrow) + " " + columnLabel(cursor, "USER PROMPT"); !strings.HasPrefix(row, want) {
+		t.Errorf("folded user row:\n  got:  %q\n  want prefix: %q", row, want)
+	}
+	if !strings.Contains(row, styles.System.Render("what is lisp?")) {
+		t.Errorf("folded user row: the summary behind the label should stay muted: %q", row)
+	}
+}
+
 // TestWindowLineFoldedIsOneStyle: the folded row's marker and label
 // share one style too; the content summary behind them is the exception by
 // design — it is content, and it keeps the muted color even under the
@@ -80,7 +103,7 @@ func TestWindowLineFoldedIsOneStyle(t *testing.T) {
 	wb.ToggleFold(idx)
 
 	rowWith := func(st Style) string {
-		return st.Render(foldArrow) + " " + st.Render(padLabel("ASSISTANT")) + styles.System.Render("hello there")
+		return st.Render(foldArrow) + " " + columnLabel(st, "ASSISTANT") + styles.System.Render("hello there")
 	}
 	if got, want := firstRow(wb.GetAll(-1, false)), rowWith(lineStyle(styles)); got != want {
 		t.Errorf("plain folded line:\n  got:  %q\n  want: %q", got, want)
@@ -88,6 +111,46 @@ func TestWindowLineFoldedIsOneStyle(t *testing.T) {
 	if got, want := firstRow(wb.GetAll(idx, false)), rowWith(cursorLineStyle(styles)); got != want {
 		t.Errorf("cursor folded line:\n  got:  %q\n  want: %q", got, want)
 	}
+}
+
+// TestCursorRegisterIsColorAndUnderline: the register is the accent color and the
+// same fact for a terminal that cannot tell that color from the row's own — a
+// monochrome theme, a remapped palette. Naming both here is what keeps the second
+// half from being dropped as decoration.
+func TestCursorRegisterIsColorAndUnderline(t *testing.T) {
+	styles := DefaultStyles()
+	want := lineStyle(styles).Foreground(styles.ColorAccent).Underline(true).Render("ASSISTANT")
+	if got := cursorLineStyle(styles).Render("ASSISTANT"); got != want {
+		t.Errorf("cursor register:\n  got:  %q\n  want: %q", got, want)
+	}
+}
+
+// TestOverlayTakesTheUnderlineWithTheColor: an overlay dims the accent to the dim
+// color, which is how the highlight disappears while a modal owns the screen. The
+// underline is not a color, so it has to be dropped on purpose — a mark that
+// outlived the accent would put the cursor back in front of the modal.
+func TestOverlayTakesTheUnderlineWithTheColor(t *testing.T) {
+	const width = 60
+	styles := DefaultStyles()
+	wb := NewWindowBuffer(width, styles)
+	idx := wb.AppendOrUpdate(tagAssistantText, "at-1", "hello there")
+	pinCreatedAt(wb)
+
+	if got, want := firstRow(wb.GetAll(idx, true)), firstRow(wb.GetAll(-1, true)); got != want {
+		t.Errorf("the cursor row differs from the plain row under an overlay:\n  cursor: %q\n  plain:  %q", got, want)
+	}
+	if got, want := firstRow(wb.GetAll(idx, false)), firstRow(wb.GetAll(-1, false)); got == want {
+		t.Error("the cursor row carries no mark at all, so the overlay case proves nothing")
+	}
+}
+
+// columnLabel renders a folded row's label column the way the row now assembles
+// it: the label text in its register, then the padding to the fixed column
+// outside the styled run — which is what lets the cursor's underline stop at the
+// text instead of ruling the column (renderFoldedLineWithEllipsis,
+// foldedRow.style).
+func columnLabel(st Style, label string) string {
+	return st.Render(label) + strings.Repeat(" ", FoldedLabelWidth-cellWidth(label))
 }
 
 // styleRun returns the escape-delimited run a plain token is painted with
@@ -213,7 +276,7 @@ func TestWindowCursorHighlightBlockedIsDim(t *testing.T) {
 	}
 
 	wb.ToggleFold(idx)
-	wantFolded := dimLine.Render(foldArrow) + " " + dimLine.Render(padLabel("ASSISTANT")) +
+	wantFolded := dimLine.Render(foldArrow) + " " + columnLabel(dimLine, "ASSISTANT") +
 		styles.System.Foreground(styles.ColorDim).Render("hello there")
 	if got := firstRow(wb.GetAll(idx, true)); got != wantFolded {
 		t.Errorf("blocked folded line:\n  got:  %q\n  want: %q", got, wantFolded)
@@ -243,7 +306,7 @@ func TestWindowCursorHighlightInViewportFragments(t *testing.T) {
 	if !strings.Contains(got, cursorLineStyle(styles).Render(foldArrow)) {
 		t.Errorf("folded fragment should highlight the marker: %q", got)
 	}
-	if !strings.Contains(got, cursorLineStyle(styles).Render(padLabel("ASSISTANT"))) {
+	if !strings.Contains(got, columnLabel(cursorLineStyle(styles), "ASSISTANT")) {
 		t.Errorf("folded fragment should highlight the label: %q", got)
 	}
 	// Scrolled into the window: nothing of row 0 is on screen, so there is
@@ -264,7 +327,7 @@ func TestWindowCursorHighlightFollowsContent(t *testing.T) {
 	idx := wb.AppendOrUpdate(tagAssistantReasoning, "ar-1", "first")
 	pinCreatedAt(wb)
 
-	if got := wb.GetAll(idx, false); !strings.Contains(got, cursorLineStyle(styles).Render(padLabel("REASONING"))) {
+	if got := wb.GetAll(idx, false); !strings.Contains(got, columnLabel(cursorLineStyle(styles), "REASONING")) {
 		t.Fatalf("initial cursor render should highlight the label: %q", got)
 	}
 
@@ -275,7 +338,7 @@ func TestWindowCursorHighlightFollowsContent(t *testing.T) {
 	wb.AppendOrUpdate(tagAssistantReasoning, "ar-1", "second thought")
 	pinCreatedAt(wb)
 	got := wb.GetAll(idx, false)
-	if !strings.Contains(got, cursorLineStyle(styles).Render(padLabel("REASONING"))) {
+	if !strings.Contains(got, columnLabel(cursorLineStyle(styles), "REASONING")) {
 		t.Errorf("highlight must survive a content change: %q", got)
 	}
 	if !strings.Contains(got, styles.System.Render("firstsecond thought")) {

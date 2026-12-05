@@ -204,7 +204,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	line := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net
 
 	return foldedRow{
-		line: line, label: label, head: head, tail: tail,
+		line: line, label: label, labelText: "USER PROMPT", head: head, tail: tail,
 		truncated: truncated, media: mediaSummary,
 	}.style(styles), 1
 }
@@ -219,6 +219,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 type foldedRow struct {
 	line      string // plain, already truncated to the row's width
 	label     string // the padded label column; a prefix of line
+	labelText string // the label without that column padding
 	head      string // content kept from the front, after the label
 	tail      string // content kept from the back; "" when nothing was cut
 	truncated bool   // head+tail truncation cut into the content
@@ -237,13 +238,21 @@ type foldedRow struct {
 // in the content's muted color rather than showing half a badge in bold.
 func (row foldedRow) style(styles *Styles) string {
 	labelStyle := lineStyleForTag(tagUserText, styles)
-	if len(row.line) <= len(row.label) {
+	if len(row.line) <= len(row.labelText) {
 		return labelStyle.Render(row.line)
 	}
 	var rendered strings.Builder
-	rendered.WriteString(labelStyle.Render(row.line[:len(row.label)]))
+	rendered.WriteString(labelStyle.Render(row.line[:len(row.labelText)]))
 
-	rest := row.line[len(row.label):]
+	// The column padding is not the label: it goes out plain, so the cursor's
+	// underline marks the label and stops at it. The rest starts after it.
+	padEnd := min(len(row.label), len(row.line))
+	rendered.WriteString(row.line[len(row.labelText):padEnd])
+	if padEnd == len(row.line) {
+		return rendered.String()
+	}
+
+	rest := row.line[padEnd:]
 	mediaRun := 0
 	if strings.HasPrefix(rest, row.media) {
 		mediaRun = min(len(row.media), len(row.head))

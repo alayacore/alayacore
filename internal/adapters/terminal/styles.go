@@ -81,6 +81,11 @@ type Styles struct {
 	ColorDim     color.Color
 	ColorMuted   color.Color
 	ColorWarning color.Color
+
+	// dimmed marks the Styles Dimmed() produced. Selected() reads it, because
+	// the underline it adds is not a color and would otherwise outlive the
+	// accent Dimmed() replaces.
+	dimmed bool
 }
 
 // RenderOpenBoxLines renders an open box from VISUAL content lines (each
@@ -254,12 +259,21 @@ func (s *Styles) Dimmed() *Styles {
 		ColorDim:     s.ColorDim,
 		ColorMuted:   s.ColorDim,
 		ColorWarning: s.ColorDim,
+
+		// The accent drawn here is the dim color, which is how the cursor's
+		// highlight disappears under an overlay. Selected() reads this to drop
+		// the underline with it: a mark that outlived the color would put the
+		// cursor back in front of a modal that owns the screen.
+		dimmed: true,
 	}
 }
 
 // Selected returns a copy of Styles in which the window-chrome styles carry
-// the accent color: the register a window's own line is drawn in while the
-// window cursor is on it.
+// the accent color and an underline: the register a window's own line is drawn
+// in while the window cursor is on it. The underline is the same fact for a
+// terminal that cannot tell the accent from the color beside it — a monochrome
+// theme, a remapped palette — and it covers exactly the cells the color does,
+// because both are attributes of the one Style each field is drawn with.
 //
 // Only the styles that name a window are swapped — Label and Error, which are
 // exactly the colors lineStyleForTag can return. Everything else keeps its
@@ -277,7 +291,8 @@ func (s *Styles) Selected() *Styles {
 		return nil
 	}
 	c := *s
-	c.Label = c.Label.Foreground(s.ColorAccent)
-	c.Error = c.Error.Foreground(s.ColorAccent)
+	mark := !s.dimmed
+	c.Label = c.Label.Foreground(s.ColorAccent).Underline(mark)
+	c.Error = c.Error.Foreground(s.ColorAccent).Underline(mark)
 	return &c
 }

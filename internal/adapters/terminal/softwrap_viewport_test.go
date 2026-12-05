@@ -338,7 +338,7 @@ func TestRenderVirtualWindowCursorHighlight(t *testing.T) {
 	if !containsANSI(out) {
 		t.Error("cursor render should color the top rule's label")
 	}
-	wantLabel := NewStyle().Bold(true).Foreground(styles.ColorAccent).Render("ASSISTANT")
+	wantLabel := cursorLineStyle(styles).Render("ASSISTANT")
 	if !strings.Contains(out, wantLabel) {
 		t.Errorf("cursor window label is not in the accent color: %q", out)
 	}
@@ -358,7 +358,7 @@ func TestRenderVirtualWindowCursorHighlight(t *testing.T) {
 	// pinned, so the cursor still shows — on the pinned row.
 	wb.SetViewportPosition(2, 5)
 	out = wb.GetAll(idx, false)
-	if !strings.HasPrefix(out, NewStyle().Bold(true).Foreground(styles.ColorAccent).Render(unfoldArrow)+" ") {
+	if !strings.HasPrefix(out, cursorLineStyle(styles).Render(unfoldArrow)+" ") {
 		t.Errorf("the pinned row should carry the cursor highlight: %q", out)
 	}
 	if !strings.Contains(out, wantLabel) {
@@ -368,7 +368,7 @@ func TestRenderVirtualWindowCursorHighlight(t *testing.T) {
 	wb.AppendOrUpdate(tagAssistantText, "other-1", "another window")
 	other, _ := wb.LookupID("other-1")
 	out = wb.GetAll(other, false)
-	if strings.HasPrefix(out, NewStyle().Bold(true).Foreground(styles.ColorAccent).Render(unfoldArrow)+" ") {
+	if strings.HasPrefix(out, cursorLineStyle(styles).Render(unfoldArrow)+" ") {
 		t.Errorf("the pinned row of a non-cursor window must not be highlighted: %q", out)
 	}
 }

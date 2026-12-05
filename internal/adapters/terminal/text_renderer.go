@@ -364,7 +364,14 @@ func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, tag st
 	// cut with is multi-byte, so the offset has to land on a rune boundary
 	// (see runeBoundary).
 	labelEnd := runeBoundary(line, len(labelPart))
-	styledLabel := lineStyleForTag(tag, styles).Render(line[:labelEnd])
+	// The padding that widens the label to its column belongs to the column, not
+	// to the label: it goes out unstyled, so the cursor's underline marks the
+	// text and stops at it (buildUnfoldedHeader pads the same way).
+	textEnd := runeBoundary(line, len(label))
+	styledLabel := lineStyleForTag(tag, styles).Render(line[:textEnd])
+	if textEnd < labelEnd {
+		styledLabel += line[textEnd:labelEnd]
+	}
 	if len(line) <= labelEnd {
 		return styledLabel
 	}

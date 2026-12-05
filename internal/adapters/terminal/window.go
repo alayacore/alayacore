@@ -125,10 +125,10 @@ type renderCache struct {
 	joined     string
 	joinedDone bool
 
-	// line0Cursor is row 0 rendered in the cursor's register: a folded
-	// line's marker and label column recolored (its content summary keeps
-	// the muted color), an unfolded line's whole row — marker, label and
-	// timestamp — in the accent color. ScreenCursor rendering swaps row 0 for
+	// line0Cursor is row 0 rendered in the cursor's register — the accent
+	// color and an underline: a folded line's marker and label column (its
+	// content summary keeps the muted color), an unfolded line's whole row —
+	// marker, label and timestamp. ScreenCursor rendering swaps row 0 for
 	// it; the row is the same width as the cached one, so the rest of the
 	// window (and all width accounting) is reused as-is.
 	//
@@ -404,8 +404,8 @@ func (w *Window) SetMarkdownDefault(on bool) {
 //     a window is opened by this line and closed by the next window's own
 //     (the prompt box closes the last one).
 //
-// The cursor highlight recolors row 0 — marker and label (and, on an
-// unfolded line, the timestamp), never a folded line's content summary.
+// The cursor highlight recolors and underlines row 0 — marker and label (and,
+// on an unfolded line, the timestamp), never a folded line's content summary.
 // The markers are layout constants, not theme values (constants.go).
 //
 // The rows and their join are separate work, and not every caller wants
@@ -578,9 +578,9 @@ func (w *Window) cursorLine0() string {
 	}
 	w.cache.line0CursorDone = true
 	// Selected() swaps every color that names a window (label, error) for
-	// the accent color, so the line's chrome — marker, label, timestamp —
-	// comes out highlighted as one unit. A tool window's name is content and
-	// keeps toolNameStyle, so it is not part of that unit.
+	// the accent color and underlines it, so the line's chrome — marker,
+	// label, timestamp — comes out highlighted as one unit. A tool window's
+	// name is content and keeps toolNameStyle, so it is not part of that unit.
 	styles := w.cache.frameStyles.Selected()
 	if w.Folded {
 		// The summary is content and keeps its muted color; the marker and
