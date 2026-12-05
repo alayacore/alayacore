@@ -818,7 +818,7 @@ lands. The row says the fact, the session clears it
 when it splices or drops the batch, and the words themselves then appear in the
 transcript: "waiting" is followed by them arriving, and nothing in between.
 
-Why a word and not a count (it used to read `2 steering`): the session takes the
+Why a word and not a count: the session takes the
 whole queue in one take — one splice or one drop, never piecemeal — so "how many"
 is not a fact a reader can act on, and a number suggests a queue that drains a
 prompt at a time. The one question the count might answer is already answered
@@ -942,11 +942,9 @@ viewport clips the window buffer to the visible **visual lines** and renders
 only the windows that overlap them — typically 1-3 windows per frame, down
 from the buffered window range of the old model. A fragment costs what it draws
 and nothing else: the rows come from the window's cache without being joined
-into a string, and a row's display width is measured only where the frame pads
-it for a soft wrap. Across the soft-wrap refactor (`fa211241^` → `7d391db5`,
-both ends measured back to back on one machine) `GetAll` went from
-7.10μs and 44,160 B/op to 2.58μs and 12,104 B/op — **~64% faster** — and the
-current tree measures 1.71μs and 6,080 B/op (`BenchmarkWindowBufferGetAll`). See
+into a string, and each row carries the display width it was made with, so
+nothing in a frame measures a row. A viewport render of 100 windows costs
+1.56μs and 6,064 B/op (`BenchmarkWindowBufferGetAll`). See
 [performance analysis](internal/virtual-rendering-performance.md) for details.
 
 ### Sentinel values
@@ -1033,9 +1031,8 @@ One environment variable is worth naming, because it looks like support and
 is not: `RUNEWIDTH_EASTASIAN` is read by `x/ansi` at init and makes it charge
 Ambiguous glyphs two cells. Nothing in the adapter reads `x/ansi`'s copy of the
 options any more — `width.go` holds its own, and every breaker and cutter is
-`width.go`'s too — so the variable cannot move a row. (It used to: with it set,
-8 top-level tests in this package failed. Now the whole package passes with it
-set.) **Double-width-ambiguous is not a supported mode**; the assumption is
+`width.go`'s too — so the variable cannot move a row. **Double-width-ambiguous is
+not a supported mode**; the assumption is
 written down here rather than left to a library default. Making it a real mode
 means either a capability probe for what the terminal actually does, or an
 ASCII glyph set for rules and grids — both product decisions, not bug fixes.
@@ -1133,11 +1130,9 @@ Measuring and cutting both go through `width.go`, against one table
   frames `⠋…⠏` (which the status bar's indicator draws while a task runs; its
   idle cell is the still braille cell `⠿`, the union of those six dots). These
   are the glyphs the layout reserves
-  exactly one column for, which is why the help bars use an ASCII `|` where they used to draw
-  `│`. The heavier `▶ ▼` are Ambiguous too (`▶` Extended_Pictographic as
-  well), and the reasoning marker `✦` — Neutral, and drawn even at level 0 —
-  was deleted as decoration rather than replaced. All of it is the glyph
-  policy in `constants.go`.
+  exactly one column for, which is why the help bars use an ASCII `|` — one cell in
+  every terminal — and no box-drawing bar. The heavier `▶ ▼` are Ambiguous too (`▶` Extended_Pictographic as
+  well). All of it is the glyph policy in `constants.go`.
 - East-Asian **Ambiguous** glyphs (`─ │ ├ ┼ →`, and the marks `… — ∞`) also
   occupy **1 cell** — the app-wide assumption behind every width calculation:
   the prompt box's rules are literally `strings.Repeat("─", width)`, and table
@@ -1162,8 +1157,7 @@ terminal draws. `width.go` ignores it by construction, and so does every
 breaker and cutter, which are all `width.go`'s (`hardwrapCells`,
 `keepCells`/`dropCells`/`cutCells`). Double-width Ambiguous is therefore
 **not a supported mode**, and setting the variable on an ordinary terminal
-changes nothing the layout depends on — the whole package's test suite passes
-with it set, where 8 top-level tests used to fail.
+changes nothing the layout depends on.
 
 ### When the host wraps differently
 

@@ -24,9 +24,8 @@ knowing, also sets `ENABLE_VIRTUAL_TERMINAL_INPUT` in its `makeRaw`. On the byte
 path that is what makes keystrokes arrive as the sequences `key_parser.go`
 parses. Since the events rewrite the program no longer reads that byte stream:
 the mode is still set, and it is still restored by `term.Restore`, but nothing in
-this tree depends on it. It never touches the output handle; that is the half
-`console_windows.go` added after the Bubble Tea fork that used to do it was
-removed (4edb5a85).
+this tree depends on it. It never touches the output handle; that half is
+`console_windows.go`'s own.
 
 ## What the two reports were
 
@@ -312,8 +311,8 @@ it can see a paste that never reaches the prompt without knowing that `PasteMsg`
 exists, and without importing anything from this package. It is build-tagged
 `linux` for the reason this file states twice (on Windows the program reads console
 events, and a runner has no console to hand it), and skipped under `-short` because
-it spawns a process and waits on paint timing. Five of its six cases fail against
-the commit before `fbd3dbae`, which is the only reason to trust it passing here.
+it spawns a process and waits on paint timing. Five of its six cases fail without
+the fix it guards, which is the only reason to trust it passing here.
 
 Covered by tests that run there:
 

@@ -15,7 +15,7 @@ Root cause chain:
    is **delta-driven**: `Af` argument deltas, `Uf` preview deltas, and
    final `UF` frames all call `w.Invalidate()`. A silent tool emits none
    of these.
-3. The idle-tick path short-circuits by design (perf commit `7134442b`):
+3. The idle-tick path short-circuits by design:
    `handleDisplayRefresh` → `DrainDirty() == false` → no render, and
    `DisplayModel.updateContent` early-exits on `!contentDirty &&
    !IsDirty`. Even the `Program.run` same-content check would skip a

@@ -184,17 +184,16 @@ apart with the right-hand border landing on a wrap point.
 
 ## What never happens
 
-- **No truncation.** No `…` is ever inserted into a table cell. (The previous
-  design shrank columns and cut cells to hold every row to one visual line; that
-  invariant, and the truncation with it, is gone.)
+- **No truncation.** No `…` is ever inserted into a table cell: a cell wraps, and
+  a record may span several rows.
 - **No word-boundary detection.** Breaks are character-level, matching what the
   terminal would do to the same text. The one exception is whitespace sitting
   exactly on a break: the space a line broke on is dropped from the continuation,
   where prose keeps it as a stray leading space.
 - **No tunable threshold.** There is no minimum column measure, no minimum value
-  measure and no starting column width to adjust. Three such constants existed
-  during development and every one was deleted after measurement showed it either
-  shadowed another gate or could not bind at all.
+  measure and no starting column width to adjust: a threshold that cannot bind is
+  not a knob, and each of the three either shadowed another gate or could not
+  bind at any width the layout allows.
 - **No styling.** The grid is plain text.
 
 ## Two known limits

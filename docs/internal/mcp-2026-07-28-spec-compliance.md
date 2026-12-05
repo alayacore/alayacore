@@ -11,15 +11,14 @@ implementation and the released specification.
 ## Summary
 
 The draft → release transition introduced **no breaking changes** for our
-implementation. The only post-release schema change (`271ecc9a` in
-modelcontextprotocol) touched `subscriptions/listen` envelopes, which we do
-not implement.
+implementation. The only post-release schema change in the
+specification's own repository touched `subscriptions/listen` envelopes, which we
+do not implement.
 
 A second review against the released text (2026-12) found four more MUST-level
-gaps and two robustness defects that the release check had missed — the OAuth
-half was read against the pre-release draft, where the credential-binding and
-metadata-validation paragraphs did not yet exist. All are fixed; the table
-below is the complete list. What remains is a list of deliberate feature-scope
+gaps and two robustness defects; the OAuth half had been read against the
+pre-release draft, where the credential-binding and metadata-validation paragraphs
+did not exist yet. All are fixed, and the table below is the complete list. What remains is a list of deliberate feature-scope
 decisions, all declared in the adapter doc comment.
 
 ## Release-verified: draft vs 2026-07-28 schema
@@ -33,17 +32,17 @@ The sole released-schema fix (`SubscriptionsListenResultMeta` rename +
 
 | # | Gap | Spec requirement | Fix |
 |---|-----|------------------|-----|
-| 1 | OAuth `resource` parameter (RFC 8707) missing from authorization / token / refresh requests | MUST be included in both authorization and token requests; MUST use the canonical MCP server URL | `4383487`, `651848a` — `AuthCodeConfig.Resource` / `RefreshConfig.Resource`, sent only for proto-version `2026-07-28` |
-| 2 | OAuth `iss` parameter (RFC 9207) not validated before redeeming the authorization code | MUST validate a present `iss` against the recorded issuer (exact match, no RFC 3986 normalization); reject absent `iss` when the AS advertises `authorization_response_iss_parameter_supported` | `b069468` — `auth.ValidateIssParam`, callback captures `iss`, threaded through `:mcp_authorize` |
-| 3 | `x-mcp-header` constraint violations silently skipped instead of rejecting the tool | MUST reject tool definitions with violating annotations (exclude from `tools/list`, log warning): RFC 9110 token header names, case-insensitive uniqueness, primitive types only (no `number`), statically-reachable placement, integer safe range ±2⁵³ | `08a919c` — `validateXMcpHeaderAnnotations` + `ListTools` filtering (2026-07-28 + HTTP only) |
-| 4 | `Mcp-Name` header not Base64 sentinel-encoded for unsafe values | MUST encode values that are not safe plain-ASCII header values as `=?base64?...?=` (also re-encode values matching the sentinel pattern) | `296cec7` — `EnrichRequest` routes `Mcp-Name` through `encodeHeaderValue` |
-| 5 | Leftovers from pre-release drafts | Released `Tool` has no `execution`/`taskSupport` (tasks → extension); `DiscoverResult` has no top-level `serverInfo` (server identity in `_meta.io.modelcontextprotocol/serverInfo`); `ping` removed from 2026-07-28; `resources` capability has `subscribe` + `listChanged` | `310e4dc` — removed `ToolExecution`, parse `_meta` serverInfo in handshake, dropped unused `Client.Ping()`, added `ServerResourceCapabilities.Subscribe` |
-| 6 | Persisted credentials not bound to the authorization server that issued them | MUST key persisted credentials by the issuer identifier, MUST NOT reuse them with a different authorization server, MUST re-register when it changes (SEP-2352) | `c44e836a` — `Token.Issuer` persisted, `Client.loadPersistedToken` reuses a token only when its issuer is the one just discovered; anything else is deleted and re-authorized |
-| 7 | Authorization server metadata accepted without checking its `issuer` | MUST be identical to the issuer identifier the well-known URL was built from; otherwise MUST NOT use it (RFC 8414 §3.3 / OIDC Discovery §4.3) | `d41941a4` — `fetchMetadata` compares against the expected issuer and refuses a mismatch |
-| 8 | Well-known URLs wrong for an issuer with a path component | MUST try path-insertion forms first: `{origin}/.well-known/oauth-authorization-server{path}`, then the OIDC equivalents (RFC 8414 §3.1) | `d41941a4` — `wellKnownURLs` builds all three candidates for a pathed issuer |
-| 9 | An empty `x-mcp-header` parameter value produced no header | MUST mirror a parameter that has a value, including the empty string; a server MUST reject a body value the header does not mirror | `390b478b` — `encodeHeaderValue` reports "mirrorable" separately from "encoded", and `formatSafeInteger` reports out-of-range explicitly |
-| 10 | An HTTP error status was decoded as a successful response | The `-3202x` codes are specified with `400 Bad Request`; an intermediary is only required to send the status, not a JSON-RPC body | `418fce91` — `SendReceive` answers the status first, keeping the server's JSON-RPC error when there is one |
-| 11 | 2026-07-28 connections answered server-to-client requests | The revision removed them and forbids the client writing JSON-RPC responses | `edd4e1a5` — `StdioTransport` stays silent when the revision has no server requests |
+| 1 | OAuth `resource` parameter (RFC 8707) missing from authorization / token / refresh requests | MUST be included in both authorization and token requests; MUST use the canonical MCP server URL | `AuthCodeConfig.Resource` / `RefreshConfig.Resource`, sent only for proto-version `2026-07-28` |
+| 2 | OAuth `iss` parameter (RFC 9207) not validated before redeeming the authorization code | MUST validate a present `iss` against the recorded issuer (exact match, no RFC 3986 normalization); reject absent `iss` when the AS advertises `authorization_response_iss_parameter_supported` | `auth.ValidateIssParam`, callback captures `iss`, threaded through `:mcp_authorize` |
+| 3 | `x-mcp-header` constraint violations silently skipped instead of rejecting the tool | MUST reject tool definitions with violating annotations (exclude from `tools/list`, log warning): RFC 9110 token header names, case-insensitive uniqueness, primitive types only (no `number`), statically-reachable placement, integer safe range ±2⁵³ | `validateXMcpHeaderAnnotations` + `ListTools` filtering (2026-07-28 + HTTP only) |
+| 4 | `Mcp-Name` header not Base64 sentinel-encoded for unsafe values | MUST encode values that are not safe plain-ASCII header values as `=?base64?...?=` (also re-encode values matching the sentinel pattern) | `EnrichRequest` routes `Mcp-Name` through `encodeHeaderValue` |
+| 5 | Leftovers from pre-release drafts | Released `Tool` has no `execution`/`taskSupport` (tasks → extension); `DiscoverResult` has no top-level `serverInfo` (server identity in `_meta.io.modelcontextprotocol/serverInfo`); `ping` removed from 2026-07-28; `resources` capability has `subscribe` + `listChanged` | The 2026-07-28 adapter carries none of them: `serverInfo` is read from `_meta` in the handshake, the client has no `Ping`, and `ServerResourceCapabilities` carries `Subscribe`/`ListChanged` |
+| 6 | Persisted credentials not bound to the authorization server that issued them | MUST key persisted credentials by the issuer identifier, MUST NOT reuse them with a different authorization server, MUST re-register when it changes (SEP-2352) | `Token.Issuer` persisted, `Client.loadPersistedToken` reuses a token only when its issuer is the one just discovered; anything else is deleted and re-authorized |
+| 7 | Authorization server metadata accepted without checking its `issuer` | MUST be identical to the issuer identifier the well-known URL was built from; otherwise MUST NOT use it (RFC 8414 §3.3 / OIDC Discovery §4.3) | `fetchMetadata` compares against the expected issuer and refuses a mismatch |
+| 8 | Well-known URLs wrong for an issuer with a path component | MUST try path-insertion forms first: `{origin}/.well-known/oauth-authorization-server{path}`, then the OIDC equivalents (RFC 8414 §3.1) | `wellKnownURLs` builds all three candidates for a pathed issuer |
+| 9 | An empty `x-mcp-header` parameter value produced no header | MUST mirror a parameter that has a value, including the empty string; a server MUST reject a body value the header does not mirror | `encodeHeaderValue` reports "mirrorable" separately from "encoded", and `formatSafeInteger` reports out-of-range explicitly |
+| 10 | An HTTP error status was decoded as a successful response | The `-3202x` codes are specified with `400 Bad Request`; an intermediary is only required to send the status, not a JSON-RPC body | `SendReceive` answers the status first, keeping the server's JSON-RPC error when there is one |
+| 11 | 2026-07-28 connections answered server-to-client requests | The revision removed them and forbids the client writing JSON-RPC responses | `StdioTransport` stays silent when the revision has no server requests |
 
 ## Deliberate feature-scope decisions (declared in `adapter_v20260728.go`)
 

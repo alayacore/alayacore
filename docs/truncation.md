@@ -38,8 +38,8 @@ Files larger than 64KB are truncated at a line boundary with metadata:
 - **Individual lines are capped at 1MB while scanning.** A longer line is kept up
   to the cap and the remainder is dropped without being buffered, still counting
   as one line — that is what keeps a file made of very long single lines readable
-  at all (they used to fail the whole read, in `start_line`/`num_lines` ranges
-  too, because the line had to be tokenized just to be counted). The 64KB budget
+  at all, because a line has to be tokenized just to be counted, so an uncapped
+  one would fail the whole read, `start_line`/`num_lines` ranges included. The 64KB budget
   is the smaller bound on what a reply carries, so a line cut by the cap is
   reported by the budget's wording — including the one case a `start_line` cannot
   reach: a first line longer than the whole budget says its remainder needs
