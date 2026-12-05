@@ -53,9 +53,9 @@ var (
 	keyNCapital = Chord{Code: 'N'}
 	keyCCapital = Chord{Code: 'C'}
 
-	// The endpoints of the transcript are `G`: bare for the last window (follow
-	// it), counted for an absolute window (`1G` is the first). It is vi's own
-	// letter for the last line.
+	// The endpoints of the transcript are `G`: bare for the last window, counted
+	// for an absolute window (`1G` is the first). It is vi's own letter for the
+	// last line.
 	keyG = Chord{Code: 'G'}
 
 	keyColon = Chord{Code: ':'}

@@ -104,10 +104,10 @@ const (
 	// check to bill each dash at two cells.
 	liveEdgeFrame = "-"
 
-	// liveEdgeFollowing is the label while auto-follow pins the viewport
-	// to the newest line. The word is the one the docs use for `G`
-	// ("Follow the last window"), so pressing it and watching this appear
-	// explains the key without a manual.
+	// liveEdgeFollowing is the label while auto-follow pins the viewport to the
+	// newest line. "Following" is the word docs/tui.md uses for that state, and
+	// the keys that reach it are listed there (Auto-Follow) — `G` is a jump, and
+	// a jump is not one of them.
 	liveEdgeFollowing = "following"
 
 	// liveEdgeSteering is the label while the session holds a prompt for the

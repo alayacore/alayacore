@@ -147,7 +147,7 @@ func buildHelpItems() []HelpItem {
 		HelpItem{ID: nextID(), Key: "j/k", Description: "Move window cursor", Type: HelpItemKey},
 		HelpItem{ID: nextID(), Key: "Down/Up, Ctrl+E/Y", Description: "Scroll one line (wheel too)", Type: HelpItemKey},
 		HelpItem{ID: nextID(), Key: "Ctrl+D/U, PgDn/PgUp", Description: "Scroll half screen", Type: HelpItemKey},
-		HelpItem{ID: nextID(), Key: "G/1G", Description: "Follow last / go to N", Type: HelpItemKey},
+		HelpItem{ID: nextID(), Key: "G/1G", Description: "Go to last / N-th window", Type: HelpItemKey},
 		HelpItem{ID: nextID(), Key: "H/M/L", Description: "Window cursor top/mid/btm", Type: HelpItemKey},
 		HelpItem{ID: nextID(), Key: "f/b", Description: "Next/prev prompt", Type: HelpItemKey},
 		HelpItem{ID: nextID(), Key: ":", Description: "Enter command mode", Type: HelpItemKey},

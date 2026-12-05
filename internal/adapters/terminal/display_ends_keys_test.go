@@ -140,7 +140,10 @@ func TestZeroIsNotACount(t *testing.T) {
 	if got, want := m.GetWindowCursor(), 2; got != want {
 		t.Errorf("`0G` left the cursor on window %d, want %d (the same as `G`)", got, want)
 	}
-	if !m.autoFollow {
-		t.Error("`0G` should follow the last window, as `G` does")
+	if got := m.LinesBelow(); got != 0 {
+		t.Errorf("`0G` left %d lines below the viewport: it takes the view to the last window, as `G` does", got)
+	}
+	if m.autoFollow {
+		t.Error("`0G` turned following on: it is `G`, and a jump is not a request to watch")
 	}
 }

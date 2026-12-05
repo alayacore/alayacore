@@ -229,7 +229,7 @@ func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
 
 	// Start: autoFollow is true by default (the display opens following)
 	// Simulate `G`: enables auto-follow
-	display = display.FollowLatest()
+	display = atTheTail(display)
 	display = display.GotoBottom()
 	display = display.updateContent()
 
@@ -258,7 +258,7 @@ func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
 	}
 
 	// Now press `G` again — re-enables auto-follow
-	display = display.FollowLatest()
+	display = atTheTail(display)
 	display = display.GotoBottom()
 	display = display.updateContent()
 
@@ -294,7 +294,7 @@ func TestJStepsIntoAWindowAppendedSinceTheTick(t *testing.T) {
 	wb.AppendOrUpdate(tagAssistantText, "w2", strings.Repeat("line\n", 5))
 	wb.AppendOrUpdate(tagAssistantText, "w3", strings.Repeat("line\n", 5))
 	display = display.WithHeight(20)
-	display = display.FollowLatest()
+	display = atTheTail(display)
 	if !display.autoFollow {
 		t.Fatal("G did not turn following on")
 	}

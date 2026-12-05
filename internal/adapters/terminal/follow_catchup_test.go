@@ -285,7 +285,7 @@ func TestCatchUpDoesNotHandThePointerToTheTick(t *testing.T) {
 	// `G` names a window, so it places the pointer — on the last one there is at
 	// that moment. A frame after it leaves the pointer alone: only a gesture
 	// moves it.
-	m.display = m.display.FollowLatest()
+	m.display = atTheTail(m.display)
 	landed := m.display.GetWindowCursor()
 	if landed != w.WindowBuffer().LastVisibleIndex() {
 		t.Fatalf("G left the pointer on %d, want the last window %d", landed, w.WindowBuffer().LastVisibleIndex())

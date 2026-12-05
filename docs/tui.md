@@ -17,7 +17,7 @@ architecture.
 | `↑` / `Ctrl+Y` | Scroll up one line |
 | `Ctrl+D` / `PgDn` | Scroll down half screen |
 | `Ctrl+U` / `PgUp` | Scroll up half screen |
-| `G` | Follow the last window |
+| `G` | Go to the last window |
 | `1G` … `NG` | Go to the N-th visible window, in document order |
 | `H` | Move cursor to top window in visible area |
 | `M` | Move cursor to middle window in visible area |
@@ -104,9 +104,10 @@ instead would put `1H` through `10H` on the same window whenever that window is
 taller than the screen: a count that visibly does nothing, which is the one
 failure mode a count must not have.
 
-`G` is the one absolute motion: bare it is the last window and a request to
-follow it, counted it is window N of the visible ones, resolved from the top of
-the transcript rather than from the cursor (`1G` the first). It also completes the
+`G` is the one absolute motion: bare it is the last window, counted it is window
+N of the visible ones, resolved from the top of the transcript rather than from
+the cursor (`1G` the first). Neither turns following on — a jump is not a request
+to watch ([Auto-Follow](#auto-follow)). It also completes the
 pointer's two ends, which used to be `<`/`>` with `Home`/`End` beside them: `G`
 and `1G` are the same two places in vi's spelling, one key family instead of two,
 and `0G` is `G` because a leading zero is not a count.
@@ -647,11 +648,11 @@ Tool windows separate the tool call's arguments from its result with a dimmed `�
 Auto-follow is enabled by default at startup. When enabled, the viewport
 automatically scrolls to keep the newest content visible as it arrives.
 
-Auto-follow is disabled by any navigation that actually moves the cursor or
-scrolls the viewport away from the last line. Four things re-enable it, all
-meaning "take me to what is happening now":
+Auto-follow is disabled by navigation that moves the viewport away from the last
+line, and by any pointer motion that moves the pointer: a window the reader
+selected is not the live edge, whatever row it lands on. Three things turn it
+back on, all meaning "take me to what is happening now":
 
-- **`G`, bare.**
 - **Submitting a prompt.** A send is a request to watch the answer: the prompt the
   session echoes back and everything streamed after it must not land below a
   viewport left parked in the transcript, where a silent `Enter` reads as a
@@ -674,15 +675,19 @@ meaning "take me to what is happening now":
   **window** is not an arrival at the document's edge, and `j` on the last window
   has nowhere left to go.
 
-Of the four, only bare `G` names a window, and it moves the window cursor once —
-to the last window there is at that moment. Nothing advances it after that: no
-frame and no tick moves the pointer, so `G` is a jump to the tail, not a promise
-to keep the pointer on it (press `G` again to re-target the newest message). The
-other three carry the view and leave the pointer where the reader left it: a
-submit and a task starting are requests to **see**, not to **select**, and a
-pointer they moved would be a selection the reader never made — invisible, too,
-since the highlight is painted only while the display owns the keyboard and
-`Enter` only submits while the prompt does.
+None of the three moves the window cursor. A submit and a task starting are
+requests to **see**, not to **select**: a pointer they moved would be a selection
+the reader never made — invisible, too, since the highlight is painted only while
+the display owns the keyboard and `Enter` only submits while the prompt does. A
+scroll names no window either.
+
+`G` is the other side of that rule: it names a window and never touches
+following. Bare, it puts the pointer on the last window there is at that moment
+and takes the viewport to the bottom. At the live edge that changes nothing;
+from a scrolled-back viewport the reader arrives at the bottom with following
+still off, and the next downward notch attaches it. Nothing advances the pointer
+afterwards: no frame and no tick moves it, so `G` names the last window as it is
+then, not as whatever arrives next.
 
 An empty prompt box, and a command that appends no transcript (`:save`,
 `:cancel`, `:tool_confirm`, …), move nothing.
@@ -690,7 +695,7 @@ An empty prompt box, and a command that appends no transcript (`:save`,
 While auto-follow is active:
 | Key | Behavior | What it does to following |
 |-----|----------|---------------------------|
-| `G` | Follow the last window (and take the pointer there, once) | Turns it on |
+| `G` | Go to the last window: pointer there, viewport to the bottom | Leaves it alone — a jump is not a request to watch |
 | `NG` | Jump to the N-th window (`1G` is the first) | Turns it off — a jump is not a request to watch |
 | `Enter` | Submit prompt | Turns it on for the view, leaving the pointer (empty box: nothing) |
 | `:continue` / `:summarize` | Start a task | Turns it on for the view, leaving the pointer |

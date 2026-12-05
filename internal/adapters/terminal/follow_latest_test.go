@@ -1,6 +1,6 @@
 package terminal
 
-// What returns the view to the live edge. Four things do, and they are
+// What returns the view to the live edge. Three things do, and they are
 // different kinds of fact:
 //
 //   - Sending — a gesture. Enter submits a prompt, and that prompt plus the
@@ -11,13 +11,13 @@ package terminal
 //     edge. :continue and :summarize start a task without submitting anything,
 //     and the adapter must not name them to know it: the edge is what the
 //     status bar already reports.
-//   - `G`, bare — the same request as the first two, spelled as a motion.
 //   - Arriving at the bottom by scrolling down — a position rather than a
 //     gesture: the downward scroll re-attaches following when its scroll reaches
 //     the transcript's last line, and follow_catchup_test.go is the rule's home.
 //
-// Only `G` names a window, so only `G` moves the pointer (FollowView is the rest);
-// the tests below pin both halves.
+// None of the three moves the pointer, and the keys that do move it (`G` with
+// its count, and the pointer motions) never turn following on. The tests below
+// pin both halves.
 //
 // Everything else must leave the view alone: an empty prompt box, a `:` command
 // that produces no transcript (cancel, save, tool_confirm, …), and a focus
@@ -131,6 +131,13 @@ func TestFocusLeavesTheViewAtTheLiveEdgeAlone(t *testing.T) {
 	}
 }
 
+// atTheTail is the state bare `G` leaves: the pointer on the last window, and the
+// view following it.
+func atTheTail(d DisplayModel) DisplayModel {
+	d.windowCursor = d.windowBuffer.LastVisibleIndex()
+	return d.FollowView()
+}
+
 // pointerAbove is the fixture for the "the view moved, the pointer did not"
 // cases: several windows, the pointer on one of them, and the viewport scrolled
 // back so the pointer is the reader's own choice and not the live edge.
@@ -199,28 +206,51 @@ func TestTaskStartMovesTheViewAndNotThePointer(t *testing.T) {
 	}
 }
 
-// TestBareGIsTheGestureThatNamesAWindow is the other half: after a submit that
-// moved only the view, `G` still takes the pointer to the tail, because `G` is
-// the follow that names a window.
-func TestBareGIsTheGestureThatNamesAWindow(t *testing.T) {
-	m, w, picked := pointerAbove(t)
-	m.promptBox = m.promptBox.WithValue("what next?")
-	m, _ = m.handleSubmit()
+// TestBareGIsAJumpAndLeavesFollowing is the whole of `G`: it names the last
+// window and takes the viewport to the bottom, and it does not turn following on
+// — a jump is not a request to watch, the rule a counted `G` states from the
+// other side. From a scrolled-back viewport the reader arrives at the bottom with
+// following still off, and the next downward notch attaches it.
+func TestBareGIsAJumpAndLeavesFollowing(t *testing.T) {
+	m := press(tallTranscript(t), "kkk")
+	if m.autoFollow {
+		t.Fatal("fixture kept following on; the scrolled-back view is the state under test")
+	}
+	picked := m.GetWindowCursor()
 
-	// `G` is the pane's key, so the pane takes the keyboard first.
-	model, _ := m.Update(KeyPressMsg(Key{Code: KeyTab}))
-	m = model.(Terminal)
-	if m.display.GetWindowCursor() != picked {
-		t.Fatalf("fixture cursor = %d, want %d: Tab moved a pointer it found", m.display.GetWindowCursor(), picked)
+	m = press(m, "G")
+
+	if got, want := m.GetWindowCursor(), m.windowBuffer.LastVisibleIndex(); got != want {
+		t.Fatalf("G left the pointer on %d, want the last window (%d); it was on %d", got, want, picked)
+	}
+	if got := m.LinesBelow(); got != 0 {
+		t.Errorf("%d lines below the viewport after G: the view goes to the last window too", got)
+	}
+	if m.autoFollow {
+		t.Error("G turned following on: a jump is not a request to watch")
 	}
 
-	model, _ = m.Update(KeyPressMsg(Key{Code: 'G'}))
-	m = model.(Terminal)
+	m = press(m, "\x1b[B") // the ordinary way back to the tail
 
-	if got, want := m.display.GetWindowCursor(), w.WindowBuffer().LastVisibleIndex(); got != want {
-		t.Fatalf("G left the pointer on %d, want the last window (%d); it started at %d", got, want, picked)
+	if !m.autoFollow {
+		t.Error("a downward notch at the bottom did not re-attach following")
 	}
-	if !m.display.autoFollow {
-		t.Error("G did not turn following on")
+}
+
+// TestBareGLeavesFollowingOnAtTheLiveEdge is the other half: at the tail the jump
+// has nothing to change, so a reader watching output keeps watching it.
+func TestBareGLeavesFollowingOnAtTheLiveEdge(t *testing.T) {
+	m := atTheTail(tallTranscript(t))
+	if !m.autoFollow {
+		t.Fatal("fixture is not following")
+	}
+
+	m = press(m, "G")
+
+	if !m.autoFollow {
+		t.Error("G turned following off at the live edge: a jump leaves it as it found it")
+	}
+	if got, want := m.GetWindowCursor(), m.windowBuffer.LastVisibleIndex(); got != want {
+		t.Errorf("window cursor = %d, want the last window %d", got, want)
 	}
 }

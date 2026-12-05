@@ -19,7 +19,7 @@ type DisplayModel struct {
 	height       int        // display area height (viewport height)
 	count        int        // count prefix typed but not yet spent (0 = none); see pushCount
 	windowCursor int        // currently selected window index (-1 = none)
-	autoFollow   bool       // true on init and after FollowView/FollowLatest; disabled by navigation
+	autoFollow   bool       // true on init and after FollowView; disabled by navigation
 
 	displayFocused bool   // whether the display pane has input focus
 	blocked        bool   // true when an overlay is active (dim rendering)
@@ -208,15 +208,15 @@ func (m DisplayModel) Update(msg Msg) (DisplayModel, []Result) {
 		return m.updateContent(), nil
 
 	// `G` is the transcript's other end, and the only absolute motion here:
-	// bare, it is the last window and a request to follow it; counted, it is
-	// window N of the visible windows, in document order.
+	// bare, it is the last window; counted, it is window N of the visible
+	// windows, in document order. Both are jumps, and a jump is not a request to
+	// watch the live edge, so neither turns following on.
 	//
-	// A counted G is a jump, and a jump is never a request to watch the live
-	// edge — following goes off before the move, or updateContent would pull
-	// the viewport straight back to the bottom whenever the cursor already sat
-	// where the count points (`WithWindowCursor` preserves autoFollow when the
-	// index does not change, so on a single window taller than the screen the
-	// key would do nothing at all).
+	// A counted G turns it off before the move, or updateContent would pull the
+	// viewport straight back to the bottom whenever the cursor already sat where
+	// the count points (`WithWindowCursor` preserves autoFollow when the index
+	// does not change, so on a single window taller than the screen the key
+	// would do nothing at all).
 	//
 	// There is no top-of-document jump here, and that is the decision rather than
 	// an omission: `1G` places the cursor on the first window exactly as `j`
@@ -226,7 +226,10 @@ func (m DisplayModel) Update(msg Msg) (DisplayModel, []Result) {
 	// counts the rows that are hidden, and the scroll keys reach the rest.
 	case keyG:
 		if !hasCount {
-			return m.FollowLatest(), nil
+			// Assigned directly, not through WithWindowCursor: the helper
+			// disables following, and a jump leaves it as it found it.
+			m.windowCursor = m.windowBuffer.LastVisibleIndex()
+			return m.GotoBottom().updateContent(), nil
 		}
 		// A counted G counts down from the top of the transcript and stops where
 		// the count runs out: `10G` is the tenth window, and `999G` in a
@@ -627,8 +630,8 @@ func (m DisplayModel) GetWindowCursorHistoryID() uint64 {
 }
 
 // setWindowCursor sets the window cursor and disables auto-follow: a pointer the
-// reader placed is a departure from the live edge. Only FollowLatest and
-// FollowView re-enable following afterwards.
+// reader placed is a departure from the live edge. Only FollowView re-enables
+// following afterwards.
 func (m DisplayModel) setWindowCursor(i int) DisplayModel {
 	if m.windowCursor == i && !m.autoFollow {
 		return m
@@ -651,8 +654,8 @@ func (m DisplayModel) clearWindowCursor() DisplayModel {
 }
 
 // If the index points to an invisible window, the nearest visible window is chosen instead.
-// Disables auto-follow only if the cursor actually moves; only FollowLatest and
-// FollowView re-enable it afterwards.
+// Disables auto-follow only if the cursor actually moves; only FollowView
+// re-enables it afterwards.
 func (m DisplayModel) WithWindowCursor(index int) DisplayModel {
 	if index < 0 || m.windowBuffer.WindowCount() == 0 {
 		return m.clearWindowCursor()
@@ -817,18 +820,6 @@ func (m DisplayModel) anchorWindowCursor() DisplayModel {
 		m.contentDirty = true
 	}
 	return m
-}
-
-// FollowLatest is `G`, bare: the one follow that names a window, so the pointer
-// goes to the last one too. Submit and a task starting ask for the view alone —
-// FollowView (docs/tui.md → Auto-Follow).
-//
-// The render is part of the gesture: View paints a cached clip and nothing
-// repaints between frames, so a jump that skipped updateContent would sit
-// undrawn until content happened to follow.
-func (m DisplayModel) FollowLatest() DisplayModel {
-	m.windowCursor = m.windowBuffer.LastVisibleIndex()
-	return m.FollowView()
 }
 
 // FollowView is the follow that names no window: the viewport goes to the live

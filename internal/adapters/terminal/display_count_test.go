@@ -214,7 +214,7 @@ func TestCountedGCountsDownFromTheTop(t *testing.T) {
 
 	// While following, the same: the jump takes the end and stops following, which
 	// is what makes a big count the way to say "the newest, and hold still".
-	following := countFixture(20, 6).FollowLatest()
+	following := atTheTail(countFixture(20, 6))
 	after := pressWithCount(t, following, 999, Key{Code: 'G'})
 	if after.autoFollow {
 		t.Error("`999G` left auto-follow on")
