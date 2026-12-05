@@ -172,10 +172,9 @@ func (m DisplayModel) Update(msg Msg) (DisplayModel, []Result) {
 	// sending no wheel input at all, and loses nothing by it — its users still move
 	// half a screen at a time with `Ctrl+U`/`Ctrl+D` and `PgUp`/`PgDn`.
 	//
-	// Bound to the pointer instead, that same stream is a motion auto-follow
-	// refuses at the live edge (MoveWindowCursorDown returns straight away, so
-	// rolling down looked dead) and that steps whole windows at a time (rolling
-	// up jumped): the feel this replaced.
+	// Bound to the pointer instead, that same stream would step whole windows at
+	// a time (rolling up jumps) and, at the live edge, do nothing at all — there
+	// is no window below the last one: the feel this replaced.
 	//
 	// `Ctrl+E`/`Ctrl+Y` are the same motion and are here for the one thing the
 	// arrows cannot give it: a spelling that is not also a wheel notch. vi binds

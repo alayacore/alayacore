@@ -136,9 +136,9 @@ second thing to bind, and whatever the arrows do *is* the wheel's behavior — o
 line per arrow a host produces for a notch, releasing auto-follow on the way up
 and re-attaching it on the notch that arrives back at the bottom (see
 [Auto-Follow](#auto-follow)). Bound to the cursor instead,
-that same stream is a motion auto-follow refuses at the live edge (rolling down
-appears to do nothing) and one that steps whole windows at a time (rolling up
-jumps): the feel this replaced.
+that same stream steps whole windows at a time (rolling up jumps) and does
+nothing at all at the live edge, where there is no window below the last one: the
+feel this replaced.
 
 Where a host synthesizes nothing for the wheel, nothing here changed for it: it
 still sends no wheel input, and `Ctrl+U`/`Ctrl+D` and `PgUp`/`PgDn` remain the
@@ -688,27 +688,27 @@ An empty prompt box, and a command that appends no transcript (`:save`,
 `:cancel`, `:tool_confirm`, …), move nothing.
 
 While auto-follow is active:
-| Key | Behavior | Disables auto-follow? |
-|-----|----------|-----------------------|
-| `G` | Follow the last window (and take the pointer there, once) | ✅ Re-enables |
-| `NG` | Jump to the N-th window (`1G` is the first) | ✅ Always (a jump is not a request to watch) |
-| `Enter` | Submit prompt | ✅ Re-enables the view (pointer: unchanged; empty box: ❌) |
-| `:continue` / `:summarize` | Start a task | ✅ Re-enables the view (pointer: unchanged) |
-| `j` | Move cursor down | ✅ If cursor actually moves |
-| `L` | Move cursor to bottom | ✅ If cursor actually moves |
-| `↓` / `Ctrl+E` | Scroll down one line | ❌ No-op at bottom (the notch that arrives re-attaches following) |
-| `Ctrl+D` / `PgDn` | Scroll down half screen | ❌ No-op at bottom (the scroll that arrives re-attaches following) |
-| `k` | Move cursor up | ✅ If cursor actually moves |
-| `H` | Move to top of visible area | ✅ If cursor actually moves |
-| `M` | Move to center of visible area | ✅ If cursor actually moves |
-| `f` | Jump to next user prompt | ✅ If cursor actually moves |
-| `b` | Jump to previous user prompt | ✅ If cursor actually moves |
-| `↑` / `Ctrl+Y` | Scroll up one line | ✅ Always |
-| `Ctrl+U` / `PgUp` | Scroll up half screen | ✅ Always |
-| `Ctrl+O` | Open in editor | ✅ Always |
-| `Space` | Toggle window fold | ❌ Never |
-| `r` | Toggle markdown rendering | ❌ Never |
-| `Tab` | Toggle focus | ❌ Never |
+| Key | Behavior | What it does to following |
+|-----|----------|---------------------------|
+| `G` | Follow the last window (and take the pointer there, once) | Turns it on |
+| `NG` | Jump to the N-th window (`1G` is the first) | Turns it off — a jump is not a request to watch |
+| `Enter` | Submit prompt | Turns it on for the view, leaving the pointer (empty box: nothing) |
+| `:continue` / `:summarize` | Start a task | Turns it on for the view, leaving the pointer |
+| `j` | Move cursor down | Turns it off if the pointer moves |
+| `L` | Move cursor to bottom | Turns it off if the pointer moves |
+| `↓` / `Ctrl+E` | Scroll down one line | Nothing at the bottom; the notch that arrives re-attaches it |
+| `Ctrl+D` / `PgDn` | Scroll down half screen | Nothing at the bottom; the scroll that arrives re-attaches it |
+| `k` | Move cursor up | Turns it off if the pointer moves |
+| `H` | Move to top of visible area | Turns it off if the pointer moves |
+| `M` | Move to center of visible area | Turns it off if the pointer moves |
+| `f` | Jump to next user prompt | Turns it off if the pointer moves |
+| `b` | Jump to previous user prompt | Turns it off if the pointer moves |
+| `↑` / `Ctrl+Y` | Scroll up one line | Turns it off |
+| `Ctrl+U` / `PgUp` | Scroll up half screen | Turns it off |
+| `Ctrl+O` | Open in editor | Turns it off when the pointer holds content |
+| `Space` | Toggle window fold | Leaves it alone |
+| `r` | Toggle markdown rendering | Leaves it alone |
+| `Tab` | Toggle focus | Leaves it alone |
 
 ### Sticky Window Line
 

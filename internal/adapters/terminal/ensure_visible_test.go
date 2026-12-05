@@ -282,10 +282,10 @@ func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
 	}
 }
 
-// TestJStepsIntoAWindowAppendedSinceTheTick is the rule that replaced the ride:
-// the pointer is not special while following, so `j` steps into the window that
-// appeared between ticks, exactly as it steps into any other. Reaching a window
-// releases following — a pointer motion is not an arrival at the document's edge.
+// TestJStepsIntoAWindowAppendedSinceTheTick: the pointer is not special while
+// following, so `j` steps into the window that appeared between ticks, exactly as
+// it steps into any other. Reaching a window releases following — a pointer
+// motion is not an arrival at the document's edge.
 func TestJStepsIntoAWindowAppendedSinceTheTick(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
 	display := NewDisplayModel(wb, DefaultStyles())
