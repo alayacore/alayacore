@@ -185,7 +185,7 @@ func TestFoldNearTranscriptEndClampsToTheBottom(t *testing.T) {
 func TestFoldUnderAutoFollowKeepsTheLiveEdge(t *testing.T) {
 	wb, _ := foldAnchorFixture(t, 0)
 	dm := NewDisplayModel(wb, DefaultStyles()).WithHeight(anchorViewport).WithDisplayFocused(true)
-	dm = dm.WithWindowCursorToLastWindow() // cursor on the tall last window + auto-follow on
+	dm = dm.FollowLatest() // cursor on the tall last window + auto-follow on
 	dm = dm.updateContent()
 
 	if row := topRow(dm); !strings.HasPrefix(row, unfoldArrow+" ASSISTANT") {

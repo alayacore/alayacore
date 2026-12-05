@@ -213,9 +213,6 @@ func TestScrollKeysNeverMoveTheWindowCursor(t *testing.T) {
 	if got := m.GetWindowCursor(); got != picked {
 		t.Errorf("Ctrl+D moved the window cursor %d → %d: a scroll names no window", picked, got)
 	}
-	if m.ridesLiveEdge() {
-		t.Error("the catch-up handed the pointer to the tick: every later frame would move it")
-	}
 }
 
 // TestScrollKeysLeaveThePointerToTheReader is the same promise for the keys
@@ -285,18 +282,20 @@ func TestCatchUpDoesNotHandThePointerToTheTick(t *testing.T) {
 			picked, got)
 	}
 
-	// `G` is the gesture that names a window, and it still hands the pointer to
-	// the tick: the convenience the catch-up must not take away.
+	// `G` names a window, so it places the pointer — on the last one there is at
+	// that moment. A frame after it leaves the pointer alone: only a gesture
+	// moves it.
 	m.display = m.display.FollowLatest()
-	if !m.display.ridesLiveEdge() {
-		t.Fatal("G did not put the pointer back on the live edge")
+	landed := m.display.GetWindowCursor()
+	if landed != w.WindowBuffer().LastVisibleIndex() {
+		t.Fatalf("G left the pointer on %d, want the last window %d", landed, w.WindowBuffer().LastVisibleIndex())
 	}
 	if _, err := m.out.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("a2", "another answer"))); err != nil {
 		t.Fatalf("write frame: %v", err)
 	}
 	m, _ = m.handleTick()
 
-	if got, want := m.display.GetWindowCursor(), w.WindowBuffer().LastVisibleIndex(); got != want {
-		t.Errorf("window cursor = %d, want %d: while the pointer rides the edge the tick advances it", got, want)
+	if got := m.display.GetWindowCursor(); got != landed {
+		t.Errorf("a frame moved the pointer %d → %d: nothing but a gesture places it", landed, got)
 	}
 }

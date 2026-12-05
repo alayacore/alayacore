@@ -47,16 +47,23 @@ cursor; the two things it would reach for instead are `j`/`k` and `M`.
 
 One consequence, stated rather than papered over: **scrolling can leave the
 pointer off screen**, which vi never does. It stays where it was put, so `Space`,
-`Space`, `r` and `Ctrl+O` act on a window the reader cannot see. `Space` and `r` reveal it by
-themselves (`DisplayModel.anchorWindowCursor` pulls the viewport back to the
-window's own line, the same rule a fold uses), and `Ctrl+O` shows the window's content
-in the editor, so the target is evident in every case. What is not offered is a
+`r` and `Ctrl+O` act on a window the reader cannot see. `Space` and `r` reveal it
+when the viewport is the reader's: `DisplayModel.anchorWindowCursor` pulls the
+offset back to the window's own line, the same rule a fold uses. Under
+[auto-follow](#auto-follow) that reveal does not happen — the live edge wins and
+the viewport re-seats to the bottom, so the fold or the re-render lands on a
+window still off screen ([Fold Mode](#fold-mode) states the same rule from the
+fold's side). `Ctrl+O` shows the window's content in the editor either way, so
+that target is evident in every case. What is not offered is a
 scrolling pointer: a view motion that retargeted the pointer would be a second
 `H`/`M`/`L` with a different step, and the selection would move without being
 asked. `Tab` is the one motion that places a pointer without naming a window: a
 pane with no pointer has nothing for those keys to act on, so it gets the
 bottom-most window the viewport shows — where the reader is looking — and
-neither the viewport nor the follow state moves.
+neither the viewport nor the follow state moves. A pointer that is already set is
+left alone, out of sight or not: the follow gestures move the view and say nothing
+about the pointer ([Auto-Follow](#auto-follow)), so a stale one is the reader's to
+use — and using it is what reveals it, as above.
 
 Uppercase keys are bound only where vi spells the same gesture with the same
 letter: `H`/`M`/`L` are vi's own top/middle/bottom of the screen, and `G` is its
@@ -648,11 +655,13 @@ meaning "take me to what is happening now":
 - **Submitting a prompt.** A send is a request to watch the answer: the prompt the
   session echoes back and everything streamed after it must not land below a
   viewport left parked in the transcript, where a silent `Enter` reads as a
-  prompt that never went. Sending while a task runs (steering) counts too.
+  prompt that never went. Sending while a task runs (steering) counts too — that
+  one crosses no task edge, so the send itself is all there is to go on. The view
+  only; the pointer does not move.
 - **A task starting.** `:continue` and `:summarize` start one without a prompt.
   The view follows the session's own idle → in-progress edge rather than a list
   of command names, so a task-starting command added later is covered without
-  teaching the TUI what a command means.
+  teaching the TUI what a command means. Again the view only.
 - **Catching up with the bottom by scrolling down.** The downward scroll keys
   (`↓`/`Ctrl+E` one line, `Ctrl+D`/`PgDn` half a screen — and every mouse wheel
   notch, which arrives as `↓`'s own bytes) re-attach following when their scroll
@@ -661,13 +670,19 @@ meaning "take me to what is happening now":
   scroll. Leaving the bottom releases following and arriving at it restores it —
   one rule, two edges.
 
-  It re-attaches the **view**, and the window cursor stays where the reader left
-  it, then and on every frame after: a scroll names no window, so it may not
-  retarget the pointer (see [Navigation](#navigation) — "no scrolling pointer").
-  What the catch-up does not bring back is the pointer riding the newest message;
-  that is a gesture, and `G` is it. This is also why no pointer key is on this
-  list: a motion that ends on a **window** is not an arrival at the document's
-  edge, and `j` on the last window has nowhere left to go.
+  This is also why no pointer key is on this list: a motion that ends on a
+  **window** is not an arrival at the document's edge, and `j` on the last window
+  has nowhere left to go.
+
+Of the four, only bare `G` names a window, and it moves the window cursor once —
+to the last window there is at that moment. Nothing advances it after that: no
+frame and no tick moves the pointer, so `G` is a jump to the tail, not a promise
+to keep the pointer on it (press `G` again to re-target the newest message). The
+other three carry the view and leave the pointer where the reader left it: a
+submit and a task starting are requests to **see**, not to **select**, and a
+pointer they moved would be a selection the reader never made — invisible, too,
+since the highlight is painted only while the display owns the keyboard and
+`Enter` only submits while the prompt does.
 
 An empty prompt box, and a command that appends no transcript (`:save`,
 `:cancel`, `:tool_confirm`, …), move nothing.
@@ -675,12 +690,12 @@ An empty prompt box, and a command that appends no transcript (`:save`,
 While auto-follow is active:
 | Key | Behavior | Disables auto-follow? |
 |-----|----------|-----------------------|
-| `G` | Follow the last window | ✅ Re-enables |
+| `G` | Follow the last window (and take the pointer there, once) | ✅ Re-enables |
 | `NG` | Jump to the N-th window (`1G` is the first) | ✅ Always (a jump is not a request to watch) |
-| `Enter` | Submit prompt | ✅ Re-enables (empty box: ❌) |
-| `:continue` / `:summarize` | Start a task | ✅ Re-enables |
-| `j` | Move cursor down | ✅ If cursor actually moves (inert while the pointer rides the edge) |
-| `L` | Move cursor to bottom | ✅ If cursor actually moves (inert while the pointer rides the edge) |
+| `Enter` | Submit prompt | ✅ Re-enables the view (pointer: unchanged; empty box: ❌) |
+| `:continue` / `:summarize` | Start a task | ✅ Re-enables the view (pointer: unchanged) |
+| `j` | Move cursor down | ✅ If cursor actually moves |
+| `L` | Move cursor to bottom | ✅ If cursor actually moves |
 | `↓` / `Ctrl+E` | Scroll down one line | ❌ No-op at bottom (the notch that arrives re-attaches following) |
 | `Ctrl+D` / `PgDn` | Scroll down half screen | ❌ No-op at bottom (the scroll that arrives re-attaches following) |
 | `k` | Move cursor up | ✅ If cursor actually moves |

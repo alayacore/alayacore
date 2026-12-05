@@ -570,11 +570,6 @@ func (m Terminal) handleScreenSize(msg ScreenSizeMsg) Terminal {
 	m = m.updateComponentSizes(msg.Width, msg.Height)
 	m = m.updateDisplayHeight()
 
-	// Clamp cursor to valid bounds (windows may have been removed) but
-	// don't scroll to make it visible — the user's scroll position is
-	// preserved across resizes and suspend/resume cycles.
-	m.display = m.display.ClampWindowCursor()
-
 	// Re-render display content with new width (windowBuffer was marked dirty by SetScreenWidth)
 	m.display = m.display.updateContent()
 
@@ -728,9 +723,6 @@ func (m Terminal) handleSessionLoadedMsg() Terminal {
 	if m.out.WindowBuffer().WindowCount() > 0 {
 		m = m.updateStatus()
 		m = m.updateDisplayHeight()
-		if m.display.ridesLiveEdge() {
-			m.display = m.display.WithWindowCursorToLastWindow()
-		}
 		m.display = m.display.updateContent()
 	}
 
@@ -770,12 +762,13 @@ func (m Terminal) handleDisplayRefresh() Terminal {
 
 	// A task began — a submitted prompt, :continue, :summarize, or any future
 	// command that starts one. What follows is what the sender asked to watch,
-	// so the view returns to the live edge and follows, as it does on Enter.
-	// Above the dirty check on purpose: the refresh below only re-arms follow
-	// when it is already on, and this edge must not depend on a frame happening
-	// to mark the buffer dirty.
+	// so the view returns to the live edge and follows, as it does on Enter —
+	// and, as on Enter, the view alone: starting a task names no window.
+	// Above the dirty check on purpose: this edge must not depend on a frame
+	// happening to mark the buffer dirty — a tick that drains nothing returns
+	// before the block below would ever run.
 	if m.out.ConsumeTaskStarted() {
-		m.display = m.display.FollowLatest()
+		m.display = m.display.FollowView()
 	}
 
 	// While a tool executes, its spinner must keep rotating even when the
@@ -798,9 +791,6 @@ func (m Terminal) handleDisplayRefresh() Terminal {
 	if m.out.WindowBuffer().WindowCount() > 0 {
 		m = m.updateStatus()
 		m = m.updateDisplayHeight()
-		if m.display.ridesLiveEdge() {
-			m.display = m.display.WithWindowCursorToLastWindow()
-		}
 		m.display = m.display.updateContent()
 	}
 

@@ -19,14 +19,8 @@ type DisplayModel struct {
 	height       int        // display area height (viewport height)
 	count        int        // count prefix typed but not yet spent (0 = none); see pushCount
 	windowCursor int        // currently selected window index (-1 = none)
-	autoFollow   bool       // true on init and after FollowLatest (`G`, submit); disabled by navigation
+	autoFollow   bool       // true on init and after FollowView/FollowLatest; disabled by navigation
 
-	// cursorRides is the other half of following: the window cursor rides the
-	// newest window, and the tick advances it as the session appends. Only a
-	// gesture that names a window turns it on (`G`, submitting, a task
-	// starting). The scroll's arrival at the bottom attaches the viewport and
-	// leaves the pointer where the reader put it.
-	cursorRides    bool
 	displayFocused bool   // whether the display pane has input focus
 	blocked        bool   // true when an overlay is active (dim rendering)
 	lastContent    string // cached last rendered output for change detection
@@ -55,7 +49,6 @@ func NewDisplayModel(windowBuffer *WindowBuffer, styles *Styles) DisplayModel {
 		height:         DefaultHeight,
 		windowCursor:   -1,
 		autoFollow:     true,
-		cursorRides:    true, // the session opens following, pointer and all
 		displayFocused: false,
 		blocked:        false,
 		// The first render must run so lastContent is populated.
@@ -535,15 +528,6 @@ func (m DisplayModel) shouldFollow() bool {
 	return m.autoFollow
 }
 
-// ridesLiveEdge reports whether the window cursor rides the newest window: it
-// was placed there by a gesture that named a window, and the tick keeps it there
-// as the session appends. Following entered by a scroll arrival leaves it false,
-// which is what keeps the scroll keys off the pointer — now and on every frame
-// after (the tick asks this, not shouldFollow).
-func (m DisplayModel) ridesLiveEdge() bool {
-	return m.autoFollow && m.cursorRides
-}
-
 // LinesBelow returns how many transcript lines the viewport hides below
 // its bottom edge (0 when it shows the document's last line). Read by the
 // live-edge marker (live_edge.go) to tell a scrolled-back user how much
@@ -643,18 +627,15 @@ func (m DisplayModel) GetWindowCursorHistoryID() uint64 {
 	return w.HistoryID
 }
 
-// setWindowCursor sets the window cursor and disables auto-follow.
-// Only WithWindowCursorToLastWindow re-enables auto-follow afterwards.
-//
-// A pointer this method moved is the reader's own choice, so the ride ends with
-// the pin: the tick must not take the window they picked away from them.
+// setWindowCursor sets the window cursor and disables auto-follow: a pointer the
+// reader placed is a departure from the live edge. Only FollowLatest and
+// FollowView re-enable following afterwards.
 func (m DisplayModel) setWindowCursor(i int) DisplayModel {
 	if m.windowCursor == i && !m.autoFollow {
 		return m
 	}
 	m.windowCursor = i
 	m.autoFollow = false
-	m.cursorRides = false
 	m.contentDirty = true
 	return m
 }
@@ -666,14 +647,13 @@ func (m DisplayModel) clearWindowCursor() DisplayModel {
 	}
 	m.windowCursor = -1
 	m.autoFollow = false
-	m.cursorRides = false
 	m.contentDirty = true
 	return m
 }
 
 // If the index points to an invisible window, the nearest visible window is chosen instead.
-// Disables auto-follow only if the cursor actually moves; only
-// WithWindowCursorToLastWindow re-enables it.
+// Disables auto-follow only if the cursor actually moves; only FollowLatest and
+// FollowView re-enable it afterwards.
 func (m DisplayModel) WithWindowCursor(index int) DisplayModel {
 	if index < 0 || m.windowBuffer.WindowCount() == 0 {
 		return m.clearWindowCursor()
@@ -689,20 +669,7 @@ func (m DisplayModel) WithWindowCursor(index int) DisplayModel {
 }
 
 // MoveWindowCursorDown moves the window cursor down, skipping invisible windows.
-// While the pointer rides the live edge this is a no-op: new windows may have
-// been appended to the buffer between ticks, making the cursor appear to be
-// "not at the last window" even though the user never moved.  Allowing j
-// to move in that case would silently jump to a window the user can't see
-// and disable the ride.  While it rides, only the tick handler
-// (SetCursorToLastWindow) advances the cursor — FollowLatest is what put it
-// there, and this key must not move it.
-//
-// The guard is the ride, not following: after a catch-up the pointer is the
-// reader's, and `j` is a motion like any other.
 func (m DisplayModel) MoveWindowCursorDown() (DisplayModel, bool) {
-	if m.ridesLiveEdge() {
-		return m, false
-	}
 	if m.windowBuffer.WindowCount() == 0 {
 		return m, false
 	}
@@ -763,7 +730,6 @@ func (m DisplayModel) MarkUserScrolled() DisplayModel {
 		return m
 	}
 	m.autoFollow = false
-	m.cursorRides = false
 	m.contentDirty = true
 	return m
 }
@@ -775,11 +741,6 @@ func (m DisplayModel) MarkUserScrolled() DisplayModel {
 // future downward motion that ends on the last line gets the same answer by
 // calling this.
 //
-// It attaches the view and nothing else: not setting cursorRides is the whole of
-// that promise, and the pointer stays where the reader put it — now, and on every
-// frame after, because the tick asks ridesLiveEdge rather than shouldFollow. A
-// scroll names no window. (docs/tui.md → Auto-Follow has the argument.)
-//
 // Both refusals are the rule too. While following, the reader is in the steady
 // state a wheel spin spends its notches in, and re-rendering on each of them
 // (ScrollDown marks the content dirty unconditionally) is what this guard
@@ -788,11 +749,7 @@ func (m DisplayModel) attachAtLiveEdge() DisplayModel {
 	if m.autoFollow || !m.AtBottom() {
 		return m
 	}
-	m.autoFollow = true
-	// The pointer is not part of this: a scroll names no window.
-	m.cursorRides = false
-	m.contentDirty = true
-	return m.GotoBottom().updateContent()
+	return m.FollowView()
 }
 
 // EnsureWindowCursorVisible scrolls the viewport only if the cursor window is
@@ -863,66 +820,24 @@ func (m DisplayModel) anchorWindowCursor() DisplayModel {
 	return m
 }
 
-// ClampWindowCursor clamps the window cursor to a visible window without
-// scrolling, preserving the user's scroll position: this is what a resize needs,
-// where only the bounds are corrected and the viewport is meant to stay put.
-func (m DisplayModel) ClampWindowCursor() DisplayModel {
-	if m.windowBuffer.WindowCount() == 0 {
-		m.windowCursor = -1
-		return m
-	}
-	// ScreenCursor is intentionally unset or negative — normalize to -1
-	if m.windowCursor < 0 {
-		m.windowCursor = -1
-		return m
-	}
-	// Use NearestVisibleIndex to handle out-of-bounds or invisible cursor.
-	// Note: we assign directly instead of using setWindowCursor because ClampWindowCursor
-	// intentionally does NOT modify autoFollow — it's a silent correction that
-	// preserves the user's scroll/follow state.
-	m.windowCursor = m.windowBuffer.NearestVisibleIndex(m.windowCursor)
-	return m
-}
-
-// WithWindowCursorToLastWindow parks the cursor on the last visible window and
-// re-enables auto-follow. It is the one place auto-follow comes back on —
-// setWindowCursor and clearWindowCursor only ever turn it off — so every caller is a
-// deliberate "take me to what is happening now": FollowLatest (`G`, submitting,
-// a task starting, and the downward scroll that catches up with the bottom), and
-// the tick, whose job while following is to keep the pointer riding the edge.
-func (m DisplayModel) WithWindowCursorToLastWindow() DisplayModel {
-	i := m.windowBuffer.LastVisibleIndex()
-	if i >= 0 {
-		m.windowCursor = i
-	} else {
-		m.windowCursor = -1
-	}
-	m.autoFollow = true
-	m.cursorRides = true
-	m.contentDirty = true
-	return m
-}
-
-// FollowLatest is the "take me to what is happening now" gesture: park the
-// cursor on the last window, re-enable auto-follow, and paint the live edge.
-// Two things mean it — `G`, and submitting a prompt. A send is a
-// request to watch the answer, so the prompt the session echoes back and
-// everything streamed after it must land in view instead of below a viewport
-// left parked in the transcript (where a silent Enter reads as a prompt that
-// never went).
-// The third caller is not a gesture but the session's own report that a task
-// began (see Terminal.handleDisplayRefresh), which is the same request made by
-// a command: :continue and :summarize.
+// FollowLatest is `G`, bare: the one follow that names a window, so the pointer
+// goes to the last one too. Submit and a task starting ask for the view alone —
+// FollowView (docs/tui.md → Auto-Follow).
 //
-// At submit time the echo has not arrived yet, so the cursor lands on the last
-// window there is and the tick handler's WithWindowCursorToLastWindow advances it as
-// the session's frames append windows — the same state `G` leaves the display in.
-//
-// The render belongs to the gesture: View paints scrollView's cached clip, and
-// a tick returns early when no output delta arrived, so a jump that skipped
-// updateContent would not be drawn until content happened to follow.
+// The render is part of the gesture: View paints a cached clip and nothing
+// repaints between frames, so a jump that skipped updateContent would sit
+// undrawn until content happened to follow.
 func (m DisplayModel) FollowLatest() DisplayModel {
-	return m.WithWindowCursorToLastWindow().GotoBottom().updateContent()
+	m.windowCursor = m.windowBuffer.LastVisibleIndex()
+	return m.FollowView()
+}
+
+// FollowView is the follow that names no window: the viewport goes to the live
+// edge and follows, and the pointer stays where the reader put it.
+func (m DisplayModel) FollowView() DisplayModel {
+	m.autoFollow = true
+	m.contentDirty = true
+	return m.updateContent()
 }
 
 // ParkWindowCursorOnScreen gives an unset window cursor the bottom-most window
@@ -947,8 +862,7 @@ func (m DisplayModel) ParkWindowCursorOnScreen() DisplayModel {
 	}
 	// Assigned directly, not through setWindowCursor: those calls turn following
 	// off, and a pointer this method placed is not a departure from the live edge
-	// — it is the pane being told where the reader already is. ClampWindowCursor
-	// keeps its state the same way.
+	// — it is the pane being told where the reader already is.
 	m.windowCursor = onScreen[len(onScreen)-1]
 	m.contentDirty = true
 	return m
@@ -1008,12 +922,7 @@ func (m DisplayModel) MoveWindowCursorToTop(n int) (DisplayModel, bool) {
 // viewport's bottom edge, the mirror of MoveWindowCursorToTop: n=1 is the
 // bottom-most window on screen, and a count past the top edge clamps to the
 // window H begins at.
-//
-// No-op while the pointer rides the live edge (same race as MoveWindowCursorDown).
 func (m DisplayModel) MoveWindowCursorToBottom(n int) (DisplayModel, bool) {
-	if m.ridesLiveEdge() {
-		return m, false
-	}
 	onScreen := m.windowsOnScreen()
 	if len(onScreen) == 0 {
 		return m, false

@@ -45,47 +45,6 @@ func TestTerminalResizeWindowCursorValidation(t *testing.T) {
 	}
 }
 
-// TestTerminalResizeClampsWindowCursor tests that cursor is clamped when windows
-// change height during resize.
-func TestTerminalResizeClampsWindowCursor(t *testing.T) {
-	output := NewTerminalOutput(DefaultStyles())
-	input := nopWriteCloser{}
-	terminal := NewTerminal(Options{
-		Out: output, Input: input,
-		Width: 80, Height: 24,
-		Theme: theme.DefaultTheme(), ThemeName: "theme-dark",
-	})
-
-	output.windowBuffer.AppendOrUpdate(tagAssistantText, "window-1", "Short")
-	output.windowBuffer.AppendOrUpdate(tagAssistantText, "window-2", "Content")
-
-	// Manually set cursor to an invalid value (simulating a bug scenario)
-	terminal.display.windowCursor = 10
-
-	// Simulate resize
-	resizeMsg := ScreenSizeMsg{
-		Width:  100,
-		Height: 30,
-	}
-
-	model, _ := terminal.Update(resizeMsg)
-	terminal, ok := model.(Terminal)
-	if !ok {
-		t.Fatalf("Expected *Terminal, got %T", model)
-	}
-
-	// ScreenCursor should be clamped to valid range
-	cursor := terminal.display.GetWindowCursor()
-	if cursor < -1 || cursor >= 2 {
-		t.Errorf("ScreenCursor %d should be clamped to [-1, 1] after resize", cursor)
-	}
-
-	// Should be clamped to last window (index 1)
-	if cursor != 1 {
-		t.Errorf("Expected cursor clamped to 1 (last window), got %d", cursor)
-	}
-}
-
 // TestTerminalResizeUpdatesDisplayContent tests that display content is
 // immediately re-rendered when the terminal is resized (fixes blank display bug).
 func TestTerminalResizeUpdatesDisplayContent(t *testing.T) {

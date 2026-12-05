@@ -227,9 +227,9 @@ func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
 	display = display.WithHeight(10)
 	display = display.updateContent()
 
-	// Start: autoFollow is true by default (SetCursorToLastWindow from init)
+	// Start: autoFollow is true by default (the display opens following)
 	// Simulate `G`: enables auto-follow
-	display = display.WithWindowCursorToLastWindow()
+	display = display.FollowLatest()
 	display = display.GotoBottom()
 	display = display.updateContent()
 
@@ -258,7 +258,7 @@ func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
 	}
 
 	// Now press `G` again — re-enables auto-follow
-	display = display.WithWindowCursorToLastWindow()
+	display = display.FollowLatest()
 	display = display.GotoBottom()
 	display = display.updateContent()
 
@@ -282,85 +282,37 @@ func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
 	}
 }
 
-// TestAutoFollow_JNoOpWhenNewWindowBetweenTicks is a regression test for a
-// race where a new window is appended to the buffer between key events and
-// the periodic tick.  Before the fix, pressing j while auto-following would
-// silently move the cursor to the (invisible) new window and disable
-// auto-follow, because MoveWindowCursorDown checked windowCount at the
-// moment of the keypress rather than honoring the auto-follow invariant.
-//
-// Expected behavior: when auto-follow is active, j (MoveWindowCursorDown)
-// and L (MoveWindowCursorToBottom) are always no-ops.
-func TestAutoFollow_JNoOpWhenNewWindowBetweenTicks(t *testing.T) {
+// TestJStepsIntoAWindowAppendedSinceTheTick is the rule that replaced the ride:
+// the pointer is not special while following, so `j` steps into the window that
+// appeared between ticks, exactly as it steps into any other. Reaching a window
+// releases following — a pointer motion is not an arrival at the document's edge.
+func TestJStepsIntoAWindowAppendedSinceTheTick(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
 	display := NewDisplayModel(wb, DefaultStyles())
 
 	wb.AppendOrUpdate(tagAssistantText, "w1", strings.Repeat("line\n", 5))
 	wb.AppendOrUpdate(tagAssistantText, "w2", strings.Repeat("line\n", 5))
 	wb.AppendOrUpdate(tagAssistantText, "w3", strings.Repeat("line\n", 5))
-
 	display = display.WithHeight(20)
-	display = display.updateContent()
-
-	// Simulate `G`: cursor at last window, auto-follow enabled.
-	display = display.WithWindowCursorToLastWindow()
-	display = display.GotoBottom()
-	display = display.updateContent()
-
+	display = display.FollowLatest()
 	if !display.autoFollow {
-		t.Fatal("expected autoFollow=true after `G`")
+		t.Fatal("G did not turn following on")
 	}
-	windowCursorBefore := display.GetWindowCursor()
-	t.Logf("After `G`: cursor=%d, autoFollow=%v", windowCursorBefore, display.autoFollow)
-
-	// Press j while at the last window — should be a no-op.
-	var moved bool
-	display, moved = display.MoveWindowCursorDown()
-	if moved {
-		t.Fatal("j at last window with autoFollow should be a no-op")
-	}
-	if !display.autoFollow {
-		t.Fatal("autoFollow should still be true after j at last window")
+	if got := display.GetWindowCursor(); got != 2 {
+		t.Fatalf("G left the pointer on %d, want the last window (2)", got)
 	}
 
-	// Now a new window arrives between ticks (buffer updated, tick not yet fired).
 	wb.AppendOrUpdate(tagAssistantText, "w4", strings.Repeat("line\n", 5))
-	// Window count is now 4; cursor is still at old last (index 2).
-	// Before the fix, pressing j here would move cursor to index 3 and
-	// disable auto-follow.
 
-	display, moved = display.MoveWindowCursorDown()
-	if moved {
-		t.Errorf("j with autoFollow should be no-op even after new window; cursor=%d, windowCount=%d",
-			display.GetWindowCursor(), wb.WindowCount())
+	display, moved := display.MoveWindowCursorDown()
+	if !moved {
+		t.Fatal("j did not step into the window appended since the tick")
 	}
-	if !display.autoFollow {
-		t.Error("autoFollow should NOT be disabled by j when a new window was appended between ticks")
+	if got, want := display.GetWindowCursor(), 3; got != want {
+		t.Errorf("window cursor = %d, want %d", got, want)
 	}
-	if display.GetWindowCursor() != windowCursorBefore {
-		t.Errorf("cursor should stay at %d, got %d", windowCursorBefore, display.GetWindowCursor())
-	}
-
-	// L (MoveWindowCursorToBottom) should also be a no-op while auto-following.
-	display, moved = display.MoveWindowCursorToBottom(1)
-	if moved {
-		t.Errorf("L with autoFollow should be no-op; cursor=%d", display.GetWindowCursor())
-	}
-	if !display.autoFollow {
-		t.Error("autoFollow should NOT be disabled by L when auto-following")
-	}
-
-	// Now simulate the tick handler: SetCursorToLastWindow advances cursor
-	// to the new last window and keeps auto-follow.
-	display = display.WithWindowCursorToLastWindow()
-	display = display.GotoBottom()
-	display = display.updateContent()
-
-	if display.GetWindowCursor() != 3 {
-		t.Errorf("after tick, cursor should be at last window (3), got %d", display.GetWindowCursor())
-	}
-	if !display.autoFollow {
-		t.Error("autoFollow should still be true after tick")
+	if display.autoFollow {
+		t.Error("j kept following on: a pointer motion releases the view")
 	}
 }
 

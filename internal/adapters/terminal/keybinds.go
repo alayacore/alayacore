@@ -660,11 +660,13 @@ func (m Terminal) handleSubmit() (Terminal, Cmd) {
 	m = m.clearAttachments()
 
 	// Sending is a request to watch the answer, so the view goes back to the
-	// live edge and follows — the gesture `G` makes, on the one act that always
-	// deserves it. Placed after the empty-prompt return above, so Enter on an
-	// empty box moves nothing, and after the command branch, so ":save" and
-	// friends leave the reader where they are.
-	m.display = m.display.FollowLatest()
+	// live edge and follows. The view only: a send names no window, so the
+	// window cursor stays where the reader put it (FollowView — `G` is the
+	// gesture that also names one). Placed after the empty-prompt return above,
+	// so Enter on an empty box moves nothing, and after the command branch, so
+	// ":save" and friends leave the reader where they are. Before the Cmd runs,
+	// too: a send that fails still puts its error where the reader can see it.
+	m.display = m.display.FollowView()
 
 	return m, Batch(
 		submitCmd(writer, attachments, prompt.Text),
