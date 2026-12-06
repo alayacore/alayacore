@@ -336,12 +336,10 @@ func TestPinnedAnnotationYieldsToTheTimestamp(t *testing.T) {
 	t.Logf("label + '%s | ' + timestamp first fit at width %d", count, firstWithCount)
 }
 
-// TestPinnedAnnotationUnderTheWindowCursor: with the cursor on the pinned window,
-// the count, the " | " separator and the timestamp all take the accent
-// color with the rest of the chrome — the row is one color, and " | "
-// separates the two fields by its two spaces rather than by a second color.
-// (The separator used to stay dim in every register; that second color is
-// gone, so it is no longer a cursor accident either way.)
+// TestPinnedAnnotationUnderTheWindowCursor: with the cursor on the pinned
+// window, the count and the timestamp take the accent color with the rest of
+// the row's text, while the " | " separator between them keeps the row's
+// resting style — it is structure, not text (restingLineStyle).
 func TestPinnedAnnotationUnderTheWindowCursor(t *testing.T) {
 	styles := DefaultStyles()
 	wb := stickyWideFixture()
@@ -355,8 +353,8 @@ func TestPinnedAnnotationUnderTheWindowCursor(t *testing.T) {
 		t.Errorf("the count should highlight with the row under the cursor:\n"+
 			"  got:  %q\n  want: %q", got, want)
 	}
-	if got, want := styleRun(row, "|"), cursorLineStyle(styles).Render("|"); got != want {
-		t.Errorf("the separator should highlight with the row under the cursor:\n"+
+	if got, want := styleRun(row, "|"), lineStyle(styles).Render("|"); got != want {
+		t.Errorf("the separator should keep the row's resting style under the cursor:\n"+
 			"  got:  %q\n  want: %q", got, want)
 	}
 	stamp := pinnedTime.Format(timeStampLayout)
@@ -528,7 +526,8 @@ func TestStickyPinAddsNoAllocations(t *testing.T) {
 
 // TestStickyPinFollowsTheWindowCursor: the pinned row is the window's own line, so
 // when the cursor is on that window it is the highlighted variant — the
-// selected window's line stays visible while its body scrolls.
+// selected window's line stays visible while its body scrolls. The marker
+// keeps the row's resting style; the label carries the highlight.
 func TestStickyPinFollowsTheWindowCursor(t *testing.T) {
 	styles := DefaultStyles()
 	wb := stickyFixture()
@@ -536,8 +535,11 @@ func TestStickyPinFollowsTheWindowCursor(t *testing.T) {
 	pinCreatedAt(wb)
 
 	cursorRow := firstRow(wb.GetAll(0, false))
-	if !strings.HasPrefix(cursorRow, cursorLineStyle(styles).Render(unfoldArrow)+" ") {
-		t.Errorf("with the cursor on the scrolled window its pinned row should be highlighted: %q", cursorRow)
+	if !strings.HasPrefix(cursorRow, lineStyle(styles).Render(unfoldArrow)+" ") {
+		t.Errorf("the pinned row should keep the marker in the row's resting style: %q", cursorRow)
+	}
+	if !strings.Contains(cursorRow, cursorLineStyle(styles).Render("ASSISTANT")) {
+		t.Errorf("with the cursor on the scrolled window its pinned label should be highlighted: %q", cursorRow)
 	}
 	// …and only then: with the cursor elsewhere the pinned row is the plain
 	// one.

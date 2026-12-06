@@ -46,8 +46,40 @@ func TestHandleToolInputEvent(t *testing.T) {
 		t.Errorf("Expected ToolStatusError, got %v", wb.WindowAt(0).RawStatus())
 	}
 
-	// Try to update non-existent window (should not crash)
+	// A result with no call becomes a SYSTEM ERROR window rather than a
+	// tool window (TestToolOutputWithoutCallIsAnError pins the shape).
 	wb.HandleToolOutput("nonexistent", "output", false, 0)
+}
+
+// TestToolOutputWithoutCallIsAnError: a UF result with no prior AF is a
+// malformed stream. The adapter reports it as SYSTEM ERROR with the same
+// wording the session loader uses, instead of inventing a tool window whose
+// ✓ would claim a call that never arrived.
+func TestToolOutputWithoutCallIsAnError(t *testing.T) {
+	wb := NewWindowBuffer(80, DefaultStyles())
+	wb.HandleToolOutput("call_1", "orphan output", false, 7)
+
+	if wb.WindowCount() != 1 {
+		t.Fatalf("windows = %d, want 1 (the error window)", wb.WindowCount())
+	}
+	w := wb.WindowAt(0)
+	if got := w.Tag(); got != TagWindowSE {
+		t.Errorf("window tag = %q, want %q (SYSTEM ERROR)", got, TagWindowSE)
+	}
+	if !w.Folded {
+		t.Error("the error window should be folded like every system message")
+	}
+	if w.HistoryID != 7 {
+		t.Errorf("history id = %d, want 7", w.HistoryID)
+	}
+	plain := stripANSI(wb.GetAll(-1, false))
+	want := `tool result "call_1" answers no tool call`
+	if !strings.Contains(plain, want) {
+		t.Errorf("error row = %q, want it to carry %q", plain, want)
+	}
+	if strings.Contains(plain, "orphan output") {
+		t.Errorf("the orphaned result must not be displayed as a tool output: %q", plain)
+	}
 }
 
 func TestRenderWindowContentWithStatus(t *testing.T) {

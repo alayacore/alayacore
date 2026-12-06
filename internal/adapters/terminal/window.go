@@ -128,11 +128,12 @@ type renderCache struct {
 	joinedDone bool
 
 	// line0Cursor is row 0 rendered in the cursor's register — the accent
-	// color and an underline: a folded line's marker and label column (its
-	// content summary keeps the muted color), an unfolded line's whole row —
-	// marker, label and timestamp. ScreenCursor rendering swaps row 0 for
-	// it; the row is the same width as the cached one, so the rest of the
-	// window (and all width accounting) is reused as-is.
+	// color and an underline on the label column (a folded line's content
+	// summary keeps the muted color) and, unfolded, on the label, timestamp
+	// and pinned count. The fold marker and the field bar keep the resting
+	// style. ScreenCursor rendering swaps row 0 for it; the row is the
+	// same width as the cached one, so the rest of the window (and all width
+	// accounting) is reused as-is.
 	//
 	// Built on first request, not by Render: the folded variant costs a
 	// second BuildFolded, which for a text window is a pass over the whole
@@ -223,8 +224,8 @@ func (w *Window) setRenderer(tag string) {
 	switch tag {
 	case tagUserText:
 		w.renderer = &userRenderer{}
-	case wire.TagAssistantF, wire.TagUserF:
-		w.renderer = &toolRenderer{isUF: tag == wire.TagUserF}
+	case wire.TagAssistantF:
+		w.renderer = &toolRenderer{}
 	default:
 		w.renderer = &textRenderer{tag: tag}
 	}
@@ -305,9 +306,8 @@ func (w *Window) HandleToolInput(data protocol.ToolInputData, historyID uint64) 
 			if data.Name != "" {
 				tr.setName(data.Name)
 			} else if tr.name == "" {
-				// AF frame arrived with empty name. Without a fallback
-				// the tool window's BuildFolded path treats name=="" as
-				// a UF-only window and renders nothing useful.
+				// AF frame arrived with empty name. Give the row a name token
+				// so it does not read as a bare "TOOL CALL" line.
 				tr.setName("_")
 			}
 			tr.setToolInput(string(data.Input))
@@ -408,9 +408,10 @@ func (w *Window) SetMarkdownDefault(on bool) {
 //     a window is opened by this line and closed by the next window's own
 //     (the prompt box closes the last one).
 //
-// The cursor highlight recolors and underlines row 0 — marker and label (and,
-// on an unfolded line, the timestamp), never a folded line's content summary.
-// The markers are layout constants, not theme values (constants.go).
+// The cursor highlight recolors and underlines row 0's text — the label and,
+// on an unfolded line, the timestamp and the pinned count — never the fold
+// marker, the field bar, or a folded line's content summary. The markers are
+// layout constants, not theme values (constants.go).
 //
 // The rows and their join are separate work, and not every caller wants
 // both — so they are separate calls: buildLines fills the rows, joined
@@ -501,7 +502,7 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// window per rebuild — some 30μs across the 50 windows
 		// BenchmarkWindowBufferResize rebuilds.
 		w.cache.lines = []visualLine{{
-			Text:  w.lineStyle(styles).Render(w.markerChar()) + " " + summary,
+			Text:  w.restingLineStyle().Render(w.markerChar()) + " " + summary,
 			Cells: int32(cells + foldedPrefixWidth), //nolint:gosec // G115: bounded by width
 		}}
 		w.cache.lineCount = 1
@@ -559,15 +560,25 @@ func (w *Window) markerChar() string {
 	return unfoldArrow
 }
 
-// lineStyle returns the style every glyph of this window's own line is
-// drawn in — see lineStyleForTag, which owns the per-type colors.
+// lineStyle returns the row's resting text style for the given register — see
+// lineStyleForTag, which owns the per-type colors.
 func (w *Window) lineStyle(styles *Styles) Style {
 	return lineStyleForTag(w.Tag(), styles)
 }
 
-// cursorLine0 returns row 0 in the cursor's register — the marker and the
-// label column recolored, the content summary behind them left alone —
-// building it on first request and caching it in the render cache.
+// restingLineStyle returns lineStyle over the styles the window was rendered
+// with, before any cursor register is derived. The fold marker and the pinned
+// row's field bar take it in every register: they are structure, not text, so
+// the cursor's accent color and underline never reach them (docs/tui.md,
+// "Cursor highlight").
+func (w *Window) restingLineStyle() Style {
+	return w.lineStyle(w.cache.frameStyles)
+}
+
+// cursorLine0 returns row 0 in the cursor's register — the label column (and,
+// unfolded, the timestamp and the pinned count) recolored and underlined —
+// building it on first request and caching it in the render cache. The marker,
+// the field bar and a folded line's content summary keep their own styles.
 //
 // It is not built by Render on purpose: the folded variant costs a
 // second BuildFolded, which for a text window is a pass over the whole
@@ -586,16 +597,18 @@ func (w *Window) cursorLine0() string {
 	}
 	w.cache.line0CursorDone = true
 	// Selected() swaps every color that names a window (label, error) for
-	// the accent color and underlines it, so the line's chrome — marker,
-	// label, timestamp — comes out highlighted as one unit. A tool window's
-	// name is content and keeps toolNameStyle, so it is not part of that unit.
+	// the accent color and underlines it, so the line's text — label,
+	// timestamp, pinned count — comes out highlighted as one unit. A tool
+	// window's name is content and keeps toolNameStyle, so it is not part of
+	// that unit; the marker and the field bar are structure and keep the
+	// resting style (restingLineStyle).
 	styles := w.cache.frameStyles.Selected()
 	if w.Folded {
-		// The summary is content and keeps its muted color; the marker and
-		// the label column take the accent color, so the two read as one
-		// highlighted unit.
+		// The summary is content and keeps its muted color; the marker is
+		// structure and keeps the resting style (restingLineStyle), so the
+		// accent marks the label column alone.
 		inner, _ := w.renderer.BuildFolded(w.cache.width, styles)
-		w.cache.line0Cursor = w.lineStyle(styles).Render(w.markerChar()) + " " + inner
+		w.cache.line0Cursor = w.restingLineStyle().Render(w.markerChar()) + " " + inner
 		return w.cache.line0Cursor
 	}
 	w.cache.line0Cursor, _ = w.buildUnfoldedHeader(w.cache.width, styles, "")
@@ -645,11 +658,9 @@ func (w *Window) pinnedLine0(linesAbove int, isWindowCursor bool) (string, int) 
 // either way — so no width or line-count accounting changes and the rest of
 // the cached output is reused as-is.
 //
-// Every input it needs — the highlighted row, and the color the marker is
-// painted with (the accent, or dim under an overlay) — was resolved when the
-// cache was filled, and the cache is only valid for the blocked state it
-// was filled with (Render's cache key includes it), so the overlay case
-// needs no flag here.
+// The highlighted row is memoized by cursorLine0; the cache is valid only for
+// the blocked state it was filled with (Render's cache key includes it), so the
+// overlay case needs no flag here.
 func (w *Window) renderCursor() string {
 	return replaceFirstLine(w.joined(), w.cursorLine0())
 }
@@ -665,14 +676,32 @@ func replaceFirstLine(s, first string) string {
 
 // windowLabel returns the header label for the window type, e.g.
 // "TOOL CALL edit_file", "REASONING", "ASSISTANT", "USER PROMPT",
-// "SYSTEM NOTIFY", "SYSTEM ERROR".
+// "SYSTEM NOTIFY", "SYSTEM ERROR", or "UNKNOWN <tag>" for a frame tag this
+// adapter does not know.
+//
+// A tool window is the one type whose label carries more than labelForTag's
+// word (the tool name), so it is handled here; every other tag comes from that
+// one table.
 func (w *Window) windowLabel() string {
 	switch w.Tag() {
-	case wire.TagAssistantF, wire.TagUserF:
+	case wire.TagAssistantF:
 		if ti := w.ToolInfo(); ti != nil && ti.Name != "" {
 			return toolHeaderLabel + " " + ti.Name
 		}
 		return toolHeaderLabel
+	default:
+		return labelForTag(w.Tag())
+	}
+}
+
+// labelForTag returns the header label for every window row that is not a tool
+// window — the text and user renderers read it for their folded label, and
+// Window.windowLabel reads it for every non-tool row, so the folded and
+// unfolded forms cannot disagree. An unrecognized frame tag is named
+// "UNKNOWN <tag>": the row still says what it is, and the tag is the two ASCII
+// letters the frame carried, so the label fits the fixed column.
+func labelForTag(tag string) string {
+	switch tag {
 	case tagAssistantReasoning:
 		return "REASONING"
 	case tagAssistantText:
@@ -683,9 +712,11 @@ func (w *Window) windowLabel() string {
 		return "SYSTEM NOTIFY"
 	case TagWindowSE:
 		return "SYSTEM ERROR"
-	default:
-		return ""
 	}
+	if tag == "" {
+		return "UNKNOWN"
+	}
+	return "UNKNOWN " + tag
 }
 
 // buildUnfoldedHeader returns the unfolded window's first row: the marker,
@@ -698,14 +729,14 @@ func (w *Window) windowLabel() string {
 // the two states is the marker glyph and what follows the label: a content
 // summary when folded, the timestamp when unfolded.
 //
-// Every piece of the row's own chrome — the marker, the label, the timestamp
-// and the annotation — is drawn in the row's one line style (lineStyle →
-// lineStyleForTag: bold in the label color, or the error color for
-// SYSTEM ERROR). styles is that same set unless the cursor is on this
-// window, when the caller hands in Styles.Selected() and the whole row comes
-// out highlighted as a unit (see Window.cursorLine0). A tool window's name is
-// the one piece that is not line style: it takes toolNameStyle in both fold
-// states (unfoldedTitle).
+// The label, the timestamp and the annotation are drawn in styles
+// (lineStyle → lineStyleForTag: bold label color, or the error color for
+// SYSTEM ERROR); styles is the resting set unless the cursor is on this
+// window, when the caller hands in Styles.Selected() and those fields are
+// highlighted (Window.cursorLine0). The marker and the field bar keep the
+// resting style in every register (restingLineStyle). A tool window's name
+// and status indicator are the text pieces that are not line style: they take
+// toolNameStyle in both fold states (unfoldedTitle).
 //
 // Widths, in priority order: the marker and the label always render (the
 // label is what identifies the window); then the timestamp, then the
@@ -727,14 +758,9 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 		return "", 0
 	}
 	lineStyle := w.lineStyle(styles)
-	marker := lineStyle.Render(w.markerChar())
+	resting := w.restingLineStyle()
+	marker := resting.Render(w.markerChar())
 	plain, styled := w.unfoldedTitle(styles)
-	if plain == "" {
-		// A window type with no label (see unfoldedTitle): the marker stands
-		// alone, and there is nothing for a timestamp to be right-aligned
-		// against.
-		return takeCells(marker, width), min(1, width)
-	}
 
 	// The annotation is a separate field from the timestamp, and this UI
 	// separates fields on a chrome row with " | " — the status bar
@@ -742,12 +768,10 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 	// glyph policy lists that ASCII "|" with them. So the block costs its
 	// own cells plus the bar and the two spaces around it: 3, not 1.
 	//
-	// The bar takes the row's own style, like the count and the timestamp
-	// around it: the row is one color, and " | " separates the two fields by
-	// its two spaces rather than by a second color. (It used to be painted
-	// dim, the status bar's old separator treatment; that register is gone —
-	// the status bar's separators take its one muted foreground too, so a
-	// chrome row never mixes two colors.)
+	// The bar takes the row's resting style, like the marker: it is
+	// structure, not text, so it stays out of the cursor's register while
+	// the count and the timestamp around it take it (restingLineStyle).
+	// " | " separates the two fields by its two spaces, not by a color.
 	annBlock := ""
 	if annotation != "" {
 		annBlock = annotation + " | "
@@ -772,7 +796,7 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 	case annotation != "" && fits(annCells):
 		gap := budget - cellWidth(plain) - annCells - timeStampWidth
 		return marker + " " + styled + strings.Repeat(" ", gap) +
-			lineStyle.Render(annotation) + " " + lineStyle.Render("|") + " " +
+			lineStyle.Render(annotation) + " " + resting.Render("|") + " " +
 			lineStyle.Render(w.timeStamp()), width
 	case fits(0):
 		gap := budget - cellWidth(plain) - timeStampWidth
@@ -800,23 +824,25 @@ func (w *Window) timeStamp() string {
 //
 // Tool windows keep the folded line's layout — bold "TOOL CALL" + a space
 // + the status indicator in the fixed label column, then the tool name:
-// "- TOOL CALL ⠋    execute_command". The label and indicator share one
-// color so they read as a unit, and the bold name is the semantic payload.
+// "- TOOL CALL ⠋    execute_command". The label and the indicator share one
+// color at rest so they read as a unit; the bold name is the semantic payload.
 // Other windows use their plain label ("ASSISTANT", "SYSTEM NOTIFY",
 // "USER PROMPT", …).
 //
 // The name takes toolNameStyle, the same style the folded row paints it
-// with, so folding a window leaves it alone; everything else on the row
-// takes lineStyleForTag's style.
+// with, so folding a window leaves it alone; the status indicator takes it too
+// (statusDot), so the cursor's register recolors the "TOOL CALL" label and
+// leaves the indicator and the name in the content color. Everything else on
+// the row takes lineStyleForTag's style.
 //
 // The colors come from styles, so a caller wanting the cursor's register
-// passes Styles.Selected() and gets a highlighted label — and, for tool
-// windows, a highlighted status indicator with it (statusDot inherits the
-// label color). The name is not highlighted in either state.
+// passes Styles.Selected() and gets a highlighted label. The name is not
+// highlighted in either state.
 func (w *Window) unfoldedTitle(styles *Styles) (plain, styled string) {
 	labelStyle := lineStyleForTag(w.Tag(), styles)
 	if tr, ok := w.renderer.(*toolRenderer); ok && tr.name != "" {
-		dot, dotStyle := tr.status.statusDot(labelStyle)
+		nameStyle := toolNameStyle(styles)
+		dot, dotStyle := tr.status.statusDot(nameStyle)
 		label := padLabel(toolLabelWithIndicator(dot))
 		var sb strings.Builder
 		sb.WriteString(labelStyle.Render(label[:len(toolHeaderLabel)]))
@@ -826,21 +852,22 @@ func (w *Window) unfoldedTitle(styles *Styles) (plain, styled string) {
 		// Label-column padding — the indicator is multi-byte UTF-8, so skip
 		// len(dot) bytes (not 1) after the label + separator.
 		sb.WriteString(label[len(toolHeaderLabel)+len(toolLabelSep)+len(dot):])
-		sb.WriteString(toolNameStyle(styles).Render(tr.name))
+		sb.WriteString(nameStyle.Render(tr.name))
 		return label + tr.name, sb.String()
 	}
 	label := w.windowLabel()
-	if label == "" {
-		return "", ""
-	}
 	return label, labelStyle.Render(label)
 }
 
-// lineStyleForTag returns the ONE style the chrome of a window's own line is
-// drawn in: the fold marker, the label and the arrival timestamp all take it,
-// so what names a window reads as a single unit instead of three
+// lineStyleForTag returns the ONE resting style the chrome of a window's own
+// line is drawn in: the fold marker, the label and the arrival timestamp all
+// take it, so what names a window reads as a single unit instead of three
 // differently-weighted pieces. Bold throughout — a line that names a window
 // is chrome and is meant to be scannable.
+//
+// It is the resting register: under the cursor the label, the timestamp and
+// the pinned count take Styles.Selected(), while the marker and the field bar
+// keep this style (restingLineStyle).
 //
 // The color is the label color for EVERY window type except the system
 // errors: no window type earns an accent, because no user's task, reasoning
@@ -866,18 +893,18 @@ func lineStyleForTag(tag string, styles *Styles) Style {
 	return styles.Label.Bold(true)
 }
 
-// toolNameStyle is the style a tool window's name is drawn in — in BOTH fold
-// states. That is the reason it exists as a named function rather than as the
-// expression written out twice: writing it twice is what once let folded and
-// unfolded drift apart, since Label and ToolContent are both muted and the two
-// only differed under the cursor — the name turned to the accent color folded
-// and stayed muted unfolded, so folding a window repainted the one token the
-// reader was looking at.
+// toolNameStyle is the style a tool window's name — and its status
+// indicator — is drawn in — in BOTH fold states. That is the reason it exists
+// as a named function rather than as the expression written out twice: writing
+// it twice is what once let folded and unfolded drift apart, since Label and
+// ToolContent are both muted and the two only differed under the cursor — the
+// name turned to the accent color folded and stayed muted unfolded, so folding
+// a window repainted the one token the reader was looking at.
 //
-// The name is the row's payload, not chrome, so it is deliberately NOT
-// lineStyleForTag's style, and the highlight leaves it (and the arguments)
-// alone. Bold, like the line: the name has to hold its own against the muted
-// arguments that follow it.
+// The name is the row's payload, not chrome, and the indicator is status text
+// beside it, so they are deliberately NOT lineStyleForTag's style: the
+// highlight leaves them (and the arguments) alone. Bold, like the line: the
+// name has to hold its own against the muted arguments that follow it.
 func toolNameStyle(styles *Styles) Style {
 	if styles == nil {
 		return NewStyle().Bold(true)

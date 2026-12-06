@@ -57,8 +57,12 @@ func TestSettleUnfinishedTools(t *testing.T) {
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutputDelta("partial", "50%", 0)
-	// Args-streaming window (never completed its AF input).
-	wb.HandleToolInputDelta("streaming", "write_file", `{"path":"/tmp/`, 0)
+	// Args-streaming window: the call started, its arguments never completed.
+	wb.HandleToolInputEvent(protocol.ToolInputData{
+		CallID: "streaming",
+		Name:   "write_file",
+	}, 0)
+	wb.HandleToolInputDelta("streaming", `{"path":"/tmp/`, 0)
 	// Finished tools and a text window — untouched.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "done",
@@ -202,9 +206,10 @@ func TestUnansweredToolSettlesFromItsFrame(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	wb := out.WindowBuffer()
 
-	// Only the streaming delta arrived: the arguments never completed, so the
-	// window exists without a tool input.
-	wb.HandleToolInputDelta("call_1", "edit_file", `{"path":"/tmp/x","old`, 7)
+	// The call started but its arguments never completed, so the window exists
+	// without a complete tool input.
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "call_1", Name: "edit_file"}, 7)
+	wb.HandleToolInputDelta("call_1", `{"path":"/tmp/x","old`, 7)
 	if !wb.InvalidateRunningToolSpinners() {
 		t.Fatal("a half-streamed call is animating; the tick refresh must see it")
 	}

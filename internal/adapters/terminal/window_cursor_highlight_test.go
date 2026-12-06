@@ -3,16 +3,18 @@ package terminal
 // Tests for the cursor highlight and, with it, the styles a window's row is
 // assembled from.
 //
-// The row is lineStyleForTag's style — bold, one color: the fold marker, the
-// label and the arrival timestamp are painted with it, so the row reads as
-// one unit rather than as a dim marker followed by a bold word and a dim
-// clock — and its cursor register is the same object with the label (and
-// error) colors swapped for the accent color (Styles.Selected()).
+// At rest the row is lineStyleForTag's style — bold, one color: the fold
+// marker, the label and the arrival timestamp are painted with it, so the row
+// reads as one unit rather than as a dim marker followed by a bold word and a
+// dim clock. The cursor register is the same object with the label (and error)
+// colors swapped for the accent color and underlined (Styles.Selected()).
 //
-// What the highlight must NOT touch: the folded line's content summary
-// (content, not chrome), anything below row 0, and a tool window's name —
-// which is the row's payload and takes toolNameStyle in both fold states,
-// the invariant TestToolNameIsIdenticalFoldedAndUnfolded pins.
+// What the highlight must NOT touch: the fold marker and the pinned row's
+// ` | ` (structure, which keep the resting style — restingLineStyle), the
+// folded line's content summary (content, not chrome), anything below row 0,
+// and a tool window's name — which is the row's payload and takes
+// toolNameStyle in both fold states, the invariant
+// TestToolNameIsIdenticalFoldedAndUnfolded pins.
 
 import (
 	"strings"
@@ -42,10 +44,11 @@ func toolRow(out string) string {
 	return ""
 }
 
-// TestWindowLineIsOneStyle: the unfolded row — marker, label, timestamp —
-// is painted with a single style, both normally and under the cursor. The
-// expectation is the whole row, built from that one style, so any glyph
-// rendered in a different color or weight fails here.
+// TestWindowLineIsOneStyle: at rest the unfolded row — marker, label,
+// timestamp — is painted with a single style. Under the cursor the label and
+// the timestamp take the register, while the marker keeps that resting style,
+// so the highlight starts at the text. The plain case builds the whole row
+// from one style, so any glyph in a different color or weight fails there.
 func TestWindowLineIsOneStyle(t *testing.T) {
 	const width = 60
 	styles := DefaultStyles()
@@ -56,13 +59,14 @@ func TestWindowLineIsOneStyle(t *testing.T) {
 	label, stamp := "ASSISTANT", pinnedTime.Format(timeStampLayout)
 	gap := strings.Repeat(" ", width-foldedPrefixWidth-len(label)-timeStampWidth)
 
-	rowWith := func(st Style) string {
-		return st.Render(unfoldArrow) + " " + st.Render(label) + gap + st.Render(stamp)
+	rowWith := func(marker, text Style) string {
+		return marker.Render(unfoldArrow) + " " + text.Render(label) + gap + text.Render(stamp)
 	}
-	if got, want := firstRow(wb.GetAll(-1, false)), rowWith(lineStyle(styles)); got != want {
+	line := lineStyle(styles)
+	if got, want := firstRow(wb.GetAll(-1, false)), rowWith(line, line); got != want {
 		t.Errorf("plain window line:\n  got:  %q\n  want: %q", got, want)
 	}
-	if got, want := firstRow(wb.GetAll(idx, false)), rowWith(cursorLineStyle(styles)); got != want {
+	if got, want := firstRow(wb.GetAll(idx, false)), rowWith(line, cursorLineStyle(styles)); got != want {
 		t.Errorf("cursor window line:\n  got:  %q\n  want: %q", got, want)
 	}
 }
@@ -70,7 +74,8 @@ func TestWindowLineIsOneStyle(t *testing.T) {
 // TestUserPromptFoldedLabelColumnIsPlain: a folded user row builds its label
 // column the same way — the label in the row's register, the padding to the
 // column outside it — so the cursor's underline marks "USER PROMPT" and stops,
-// and the summary behind it keeps the muted style.
+// and the summary behind it keeps the muted style. The marker keeps the resting
+// style.
 func TestUserPromptFoldedLabelColumnIsPlain(t *testing.T) {
 	const width = 60
 	styles := DefaultStyles()
@@ -79,10 +84,11 @@ func TestUserPromptFoldedLabelColumnIsPlain(t *testing.T) {
 	pinCreatedAt(wb)
 	wb.ToggleFold(idx)
 
-	// The marker takes the row's register too, so the expectation starts with it.
+	// The marker is structure and keeps the resting style; the label takes
+	// the row's register.
 	row := firstRow(wb.GetAll(idx, false))
 	cursor := cursorLineStyle(styles)
-	if want := cursor.Render(foldArrow) + " " + columnLabel(cursor, "USER PROMPT"); !strings.HasPrefix(row, want) {
+	if want := lineStyle(styles).Render(foldArrow) + " " + columnLabel(cursor, "USER PROMPT"); !strings.HasPrefix(row, want) {
 		t.Errorf("folded user row:\n  got:  %q\n  want prefix: %q", row, want)
 	}
 	if !strings.Contains(row, styles.System.Render("what is lisp?")) {
@@ -90,10 +96,11 @@ func TestUserPromptFoldedLabelColumnIsPlain(t *testing.T) {
 	}
 }
 
-// TestWindowLineFoldedIsOneStyle: the folded row's marker and label
-// share one style too; the content summary behind them is the exception by
-// design — it is content, and it keeps the muted color even under the
-// cursor.
+// TestWindowLineFoldedIsOneStyle: at rest the folded row's marker and label
+// share one style; the content summary behind them is the exception by
+// design — it is content, and it keeps the muted color even under the cursor.
+// Under the cursor the label takes the register and the marker keeps the
+// resting style.
 func TestWindowLineFoldedIsOneStyle(t *testing.T) {
 	const width = 60
 	styles := DefaultStyles()
@@ -102,13 +109,14 @@ func TestWindowLineFoldedIsOneStyle(t *testing.T) {
 	pinCreatedAt(wb)
 	wb.ToggleFold(idx)
 
-	rowWith := func(st Style) string {
-		return st.Render(foldArrow) + " " + columnLabel(st, "ASSISTANT") + styles.System.Render("hello there")
+	rowWith := func(marker, text Style) string {
+		return marker.Render(foldArrow) + " " + columnLabel(text, "ASSISTANT") + styles.System.Render("hello there")
 	}
-	if got, want := firstRow(wb.GetAll(-1, false)), rowWith(lineStyle(styles)); got != want {
+	line := lineStyle(styles)
+	if got, want := firstRow(wb.GetAll(-1, false)), rowWith(line, line); got != want {
 		t.Errorf("plain folded line:\n  got:  %q\n  want: %q", got, want)
 	}
-	if got, want := firstRow(wb.GetAll(idx, false)), rowWith(cursorLineStyle(styles)); got != want {
+	if got, want := firstRow(wb.GetAll(idx, false)), rowWith(line, cursorLineStyle(styles)); got != want {
 		t.Errorf("cursor folded line:\n  got:  %q\n  want: %q", got, want)
 	}
 }
@@ -285,7 +293,8 @@ func TestWindowCursorHighlightBlockedIsDim(t *testing.T) {
 
 // TestWindowCursorHighlightInViewportFragments: the same two states through the
 // viewport path (renderVirtual), which replaces row 0 per fragment rather
-// than re-rendering the window.
+// than re-rendering the window. The highlight covers the row's text; the
+// marker keeps the resting style in both fold states.
 func TestWindowCursorHighlightInViewportFragments(t *testing.T) {
 	styles := DefaultStyles()
 	wb := NewWindowBuffer(40, styles)
@@ -293,26 +302,32 @@ func TestWindowCursorHighlightInViewportFragments(t *testing.T) {
 	pinCreatedAt(wb)
 	wb.SetViewportPosition(0, 3)
 
-	if got := wb.GetAll(idx, false); !strings.Contains(got, cursorLineStyle(styles).Render(unfoldArrow)) {
-		t.Errorf("unfolded fragment should highlight the marker: %q", got)
+	got := wb.GetAll(idx, false)
+	if !strings.Contains(got, cursorLineStyle(styles).Render("ASSISTANT")) {
+		t.Errorf("unfolded fragment should highlight the label: %q", got)
 	}
-	if got := wb.GetAll(-1, false); strings.Contains(got, cursorLineStyle(styles).Render(unfoldArrow)) {
-		t.Errorf("a non-cursor fragment must not highlight anything: %q", got)
+	if strings.Contains(got, cursorLineStyle(styles).Render(unfoldArrow)) {
+		t.Errorf("unfolded fragment should leave the marker in the resting style: %q", got)
+	}
+	if plain := wb.GetAll(-1, false); strings.Contains(plain, cursorLineStyle(styles).Render("ASSISTANT")) {
+		t.Errorf("a non-cursor fragment must not highlight anything: %q", plain)
 	}
 
 	wb.ToggleFold(idx)
 	wb.SetViewportPosition(0, 2)
-	got := wb.GetAll(idx, false)
-	if !strings.Contains(got, cursorLineStyle(styles).Render(foldArrow)) {
-		t.Errorf("folded fragment should highlight the marker: %q", got)
-	}
+	got = wb.GetAll(idx, false)
 	if !strings.Contains(got, columnLabel(cursorLineStyle(styles), "ASSISTANT")) {
 		t.Errorf("folded fragment should highlight the label: %q", got)
+	}
+	if strings.Contains(got, cursorLineStyle(styles).Render(foldArrow)) {
+		t.Errorf("folded fragment should leave the marker in the resting style: %q", got)
 	}
 	// Scrolled into the window: nothing of row 0 is on screen, so there is
 	// nothing to highlight.
 	wb.SetViewportPosition(1, 1)
-	if got := wb.GetAll(idx, false); strings.Contains(got, cursorLineStyle(styles).Render(foldArrow)) {
+	got = wb.GetAll(idx, false)
+	if strings.Contains(got, cursorLineStyle(styles).Render("ASSISTANT")) ||
+		strings.Contains(got, cursorLineStyle(styles).Render(foldArrow)) {
 		t.Errorf("off-screen row 0 must not be highlighted: %q", got)
 	}
 }

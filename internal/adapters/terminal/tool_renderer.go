@@ -31,9 +31,9 @@ func tailParts(content string, maxWidth int) (string, bool) {
 		return escapeBreaks(content), false
 	}
 	// Take the tail that fits. We deliberately use the FULL maxWidth
-	// here (not maxWidth-1) — callers that prepend a "…" marker subtract
-	// 1 from their own budget before calling (see renderUFOnlyFolded and
-	// toolFoldedInput), since we don't know if they want a marker at all.
+	// here (not maxWidth-1) — a caller that prepends a "…" marker subtracts
+	// 1 from its own budget before calling (see toolFoldedInput), since we
+	// don't know if it wants a marker at all.
 	//
 	// The cut is tailCells, so it lands on a cluster boundary. It used to be a
 	// backwards walk over []rune measuring one rune at a time, which split
@@ -62,9 +62,8 @@ func flattenDelta(delta string) string {
 
 // toolRenderer handles tool call windows that show input and optional output.
 type toolRenderer struct {
-	isUF      bool   // true for UF-only windows (no prior AF frame)
 	name      string // tool name (e.g. "read_file")
-	toolInput string // the call's arguments, formatted (complete, from AF) (complete, from AF)
+	toolInput string // the call's arguments, formatted (complete, from AF)
 	output    string // tool execution output
 	status    ToolStatus
 
@@ -96,13 +95,10 @@ func (r *toolRenderer) setToolInput(s string) { r.toolInput = sanitizeUTF8(s) }
 func (r *toolRenderer) setOutput(s string) { r.output = sanitizeUTF8(s) }
 
 func (r *toolRenderer) AppendFromFrame(_ string, value string) {
-	// Tool data normally arrives via structured setters (HandleToolInput/HandleToolOutput).
-	// For replayed content or direct testing, dispatch by window type.
-	if r.isUF {
-		r.setOutput(value)
-	} else {
-		r.setToolInput(value)
-	}
+	// Tool data normally arrives via the structured setters above; this
+	// interface method exists for a Window built outside them, and its value
+	// is the call's arguments.
+	r.setToolInput(value)
 }
 
 func (r *toolRenderer) Invalidate() {}
@@ -119,18 +115,6 @@ func (r *toolRenderer) AppendDelta(delta string) {
 // includes the window's own line (len(lines) + 1).
 func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLine, int) {
 	innerWidth := max(0, width)
-
-	// UF-only windows (no tool name, created from UF tag) render as plain text.
-	if r.isUF {
-		output := r.output
-		if p := r.previewOutput(innerWidth, styles); p != "" {
-			// Uf preview snapshot — single line, truncated.
-			output = p
-		}
-		styled := prepareContent(output)
-		lines := wrapVisualLines(styled, innerWidth)
-		return styleBodyLines(lines, styles), len(lines) + 1
-	}
 
 	// Input: streaming delta preview (truncated JSON) or the full input.
 	// Neither carries the status indicator nor the "name: " prefix — the
@@ -189,25 +173,18 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 // BuildFolded returns the single-line folded form for tool windows:
 // "TOOL CALL ⠋    execute_command lscpu…" — bold TOOL CALL + status
 // indicator (rotating spinner while streaming/executing, ✓/✗ when done,
-// all in the muted + bold label color) in the fixed label column, then
-// the tool name (bold + muted) + first input line (or the streaming
-// delta preview tail, ellipsis at the line start in dim), truncated to
-// fit width minus arrow. No wrapping is performed — only the first
-// input line is read.
+// the label in the label color and the indicator in the tool-content
+// color) in the fixed label column, then the tool name (bold + muted) +
+// first input line (or the streaming delta preview tail, ellipsis at the
+// line start in dim), truncated to fit width minus arrow. No wrapping is
+// performed — only the first input line is read.
 func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	if styles == nil {
 		return "", 0
 	}
-	// UF-only windows (no tool name) render like plain text: no label,
-	// so the whole summary uses the muted color. An over-long first line
-	// keeps its tail with a leading "…" (dim) like every other summary.
-	if r.isUF && r.name == "" {
-		text, cells := renderUFOnlyFolded(r, width, styles)
-		return text, cells
-	}
 
 	labelStyle := lineStyleForTag(r.Tag(), styles)
-	dot, dotStyle := r.status.statusDot(labelStyle)
+	dot, dotStyle := r.status.statusDot(toolNameStyle(styles))
 
 	inputFirst, inputFirstHasEllipsis := r.toolFoldedInput(width, dot)
 
@@ -223,24 +200,6 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	cells := cellWidth(line)
 
 	return renderToolFoldedLine(line, labelStyle, dotStyle, dot, r.name, inputFirstHasEllipsis, styles), cells
-}
-
-// renderUFOnlyFolded renders the folded view for UF-only tool
-// windows (no tool name, no AF frame): plain muted text with head+tail
-// truncation (same as text windows) so the user sees both the topic and
-// the latest content.
-func renderUFOnlyFolded(r *toolRenderer, width int, styles *Styles) (string, int) {
-	first := firstLine(prepareContent(r.output))
-	head, tail, truncated := headAndTailParts(priceSummary(first), max(0, width-foldedPrefixWidth))
-	var sb strings.Builder
-	if truncated && tail != "" {
-		sb.WriteString(styles.System.Render(head))
-		sb.WriteString(styles.Status.Render("…"))
-		sb.WriteString(styles.System.Render(tail))
-		return sb.String(), cellWidth(head) + 1 + cellWidth(tail)
-	}
-	sb.WriteString(styles.System.Render(head))
-	return sb.String(), cellWidth(head)
 }
 
 // toolFoldedInput returns the input portion that follows the tool
@@ -286,17 +245,15 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 }
 
 // renderToolFoldedLine applies per-segment styling to a tool window's
-// folded line. The window line's own chrome — the "TOOL CALL" label and
-// the status indicator — takes labelStyle, the single style the whole line
-// is drawn in (see lineStyleForTag); the separator space and the
-// label-column padding are plain (they are spaces); the tool name takes
-// toolNameStyle and everything after it is content and takes the muted
-// content color (with the "…" marker dim when inputFirstHasEllipsis is
-// true).
+// folded line. The "TOOL CALL" label takes labelStyle (see lineStyleForTag);
+// the status indicator and the tool name take toolNameStyle, so the cursor's
+// register recolors the label and leaves them in the content color; the
+// separator space and the label-column padding are plain (they are spaces);
+// everything after the name is content and takes the muted content color (with
+// the "…" marker dim when inputFirstHasEllipsis is true).
 //
-// The name is the one glyph on the row that is not the line's style, and it
-// has to be the same style the unfolded row paints it with: see
-// toolNameStyle.
+// The name (and the indicator beside it) has to be the same style the
+// unfolded row paints it with: see toolNameStyle.
 //
 // Every offset here is a position in the line as BuildFolded BUILT it, and
 // the line it receives has been through truncateWithSuffix since — so each one
@@ -331,8 +288,9 @@ func renderToolFoldedLine(
 	sepEnd := cut(toolLen + sepLen)
 	sb.WriteString(line[labelEnd:sepEnd])
 
-	// Status indicator — the label color (muted + bold), so it visually
-	// joins the "TOOL CALL" label.
+	// Status indicator — the tool-content color (muted + bold), the same
+	// register as the name, so the cursor's accent and underline stop at the
+	// "TOOL CALL" label and do not reach it.
 	dotEnd := cut(toolLen + sepLen + dotLen)
 	if dotEnd > sepEnd {
 		sb.WriteString(dotStyle.Render(line[sepEnd:dotEnd]))

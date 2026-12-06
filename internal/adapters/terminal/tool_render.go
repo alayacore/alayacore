@@ -36,22 +36,22 @@ func toolLabelWithIndicator(dot string) string {
 	return toolHeaderLabel + toolLabelSep + dot
 }
 
-// statusDot returns the tool status indicator character and its style,
-// shown right after the "TOOL CALL" label in the header line
-// ("TOOL CALL ⠋", "TOOL CALL ✓"). The indicator is rendered in the same
-// color as the label (labelStyle), so "TOOL CALL" + indicator + tool name
-// read as a single colored unit. labelStyle is also bold — the indicator
-// inherits the bold weight. Pass lineStyleForTag(tag, styles) here.
-func (s ToolStatus) statusDot(labelStyle Style) (string, Style) {
+// statusDot returns the tool status indicator character and the style the
+// caller wants it drawn in, shown right after the "TOOL CALL" label in the
+// header line ("TOOL CALL ⠋", "TOOL CALL ✓"). Both callers pass
+// toolNameStyle: the indicator is status text beside the name, so it keeps the
+// content color when the cursor register recolors the "TOOL CALL" label. At
+// rest that is the same muted, bold style as the label.
+func (s ToolStatus) statusDot(indicatorStyle Style) (string, Style) {
 	switch s {
 	case ToolStatusSuccess:
-		return "✓", labelStyle
+		return "✓", indicatorStyle
 	case ToolStatusError:
-		return "✗", labelStyle
+		return "✗", indicatorStyle
 	case ToolStatusPending:
-		return spinnerFrame(), labelStyle
+		return spinnerFrame(), indicatorStyle
 	default: // ToolStatusNone — arguments still streaming in
-		return spinnerFrame(), labelStyle
+		return spinnerFrame(), indicatorStyle
 	}
 }
 

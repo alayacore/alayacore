@@ -61,15 +61,35 @@ func TestEveryContentIngressDrawsWellFormedUTF8(t *testing.T) {
 			}, 1)
 		}},
 		{"HandleToolInputDelta, name and delta (Af)", func(wb *WindowBuffer) {
-			wb.HandleToolInputDelta("afd", ingressIllFormed, ingressIllFormed, 1)
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "afd",
+				Name:   "execute_command",
+				Input:  json.RawMessage("execute_command: ls"),
+			}, 1)
+			wb.HandleToolInputDelta("afd", ingressIllFormed, 1)
 		}},
 		{"HandleToolOutputDelta, preview (Uf)", func(wb *WindowBuffer) {
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "ufd",
+				Name:   "execute_command",
+				Input:  json.RawMessage("execute_command: ls"),
+			}, 1)
 			wb.HandleToolOutputDelta("ufd", ingressIllFormed, 1)
 		}},
 		{"HandleToolOutput, result (UF)", func(wb *WindowBuffer) {
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "uf",
+				Name:   "execute_command",
+				Input:  json.RawMessage("execute_command: ls"),
+			}, 1)
 			wb.HandleToolOutput("uf", ingressIllFormed, false, 1)
 		}},
 		{"HandleToolOutput, error result", func(wb *WindowBuffer) {
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "ufe",
+				Name:   "execute_command",
+				Input:  json.RawMessage("execute_command: ls"),
+			}, 1)
 			wb.HandleToolOutput("ufe", ingressIllFormed, true, 1)
 		}},
 		{"SetRendererForTool, name and input", func(wb *WindowBuffer) {

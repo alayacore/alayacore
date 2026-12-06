@@ -1,9 +1,9 @@
 package terminal
 
 // Tests for the tool status indicator (spinner while running, ✓/✗ when
-// done — both share the "TOOL CALL" label color), the folded/unfolded
-// delta preview ellipsis position (tail shown, "…" at the line start),
-// and the USER PROMPT label.
+// done — drawn in the tool-name style so it stays out of the cursor
+// register), the folded/unfolded delta preview ellipsis position (tail shown,
+// "…" at the line start), and the USER PROMPT label.
 
 import (
 	"encoding/json"
@@ -11,34 +11,80 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/protocol"
-	"github.com/alayacore/alayacore/internal/wire"
 )
 
-// TestToolStatusIndicatorInheritsLabelColor verifies every status glyph
-// is rendered using the supplied label style (the indicator shares the
-// "TOOL CALL" label color, not green/red), and stays exactly 1 display
-// column wide so the label column alignment holds.
-func TestToolStatusIndicatorInheritsLabelColor(t *testing.T) {
-	labelStyle := NewStyle().Foreground(Color("#abcdef"))
+// TestToolStatusIndicatorUsesTheGivenStyle verifies every status glyph is
+// rendered using the style the caller supplies (both callers pass
+// toolNameStyle, so the cursor register cannot recolor it), and stays exactly
+// 1 display column wide so the label column alignment holds.
+func TestToolStatusIndicatorUsesTheGivenStyle(t *testing.T) {
+	indicator := NewStyle().Foreground(Color("#abcdef"))
 	for _, st := range []ToolStatus{ToolStatusNone, ToolStatusPending, ToolStatusSuccess, ToolStatusError} {
-		glyph, stl := st.statusDot(labelStyle)
+		glyph, stl := st.statusDot(indicator)
 		if glyph == "" {
 			t.Errorf("status %d: empty glyph", st)
 			continue
 		}
 		rendered := stl.Render(glyph)
-		// The label color must be encoded — no longer the deliberately
-		// colorless indicator of the previous design.
+		// The supplied color must be encoded.
 		if !strings.Contains(rendered, "#abcdef") && !strings.Contains(rendered, "abcdef") {
 			// Lipgloss emits hex as either 6-digit or 8-digit sequences
 			// depending on the terminal profile; check both.
 			if !strings.Contains(rendered, "\x1b[") {
-				t.Errorf("status %d: indicator must carry the label color, got %q", st, rendered)
+				t.Errorf("status %d: indicator must carry the supplied color, got %q", st, rendered)
 			}
 		}
 		if w := cellWidth(glyph); w != 1 {
 			t.Errorf("status %d: indicator must be 1 column wide (label alignment), %q is %d", st, glyph, w)
 		}
+	}
+}
+
+// TestToolStatusIndicatorStaysOutOfTheCursorRegister: the ✓/✗ (and the
+// spinner while running) is status text beside the tool name, not the "TOOL
+// CALL" chrome, so under the window cursor it keeps the tool-name style — no
+// accent color, no underline — in both fold states. The label still
+// highlights, which is what keeps the cursor visible.
+func TestToolStatusIndicatorStaysOutOfTheCursorRegister(t *testing.T) {
+	styles := DefaultStyles()
+	indicator := toolNameStyle(styles)
+
+	cases := []struct {
+		glyph   string
+		isError bool
+	}{
+		{"✓", false},
+		{"✗", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.glyph, func(t *testing.T) {
+			wb := NewWindowBuffer(80, styles)
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "t1",
+				Name:   "execute_command",
+				Input:  json.RawMessage("execute_command: lscpu"),
+			}, 0)
+			wb.HandleToolOutput("t1", "x86_64", tc.isError, 0)
+			idx, _ := wb.LookupID("t1")
+
+			for _, folded := range []bool{true, false} {
+				if !folded {
+					wb.ToggleFold(idx)
+				}
+				row := toolRow(wb.GetAll(idx, false))
+				if got, want := styleRun(row, tc.glyph), indicator.Render(tc.glyph); got != want {
+					t.Errorf("folded=%v: the status glyph should keep the tool-name style:\n"+
+						"  got:  %q\n  want: %q", folded, got, want)
+				}
+				if strings.Contains(row, cursorLineStyle(styles).Render(tc.glyph)) {
+					t.Errorf("folded=%v: the status glyph must not take the cursor register: %q", folded, row)
+				}
+				if got, want := styleRun(row, "TOOL CALL"), cursorLineStyle(styles).Render("TOOL CALL"); got != want {
+					t.Errorf("folded=%v: the label should still highlight:\n"+
+						"  got:  %q\n  want: %q", folded, got, want)
+				}
+			}
+		})
 	}
 }
 
@@ -122,7 +168,8 @@ func TestToolStatusIndicatorHeaderStates(t *testing.T) {
 func TestFoldedToolDeltaPreviewTailEllipsis(t *testing.T) {
 	wb := NewWindowBuffer(50, DefaultStyles())
 	longDelta := `{"path":"/home/user/very/long/path/that/exceeds/the/preview/width","content":"hello"}`
-	wb.HandleToolInputDelta("t1", "write_file", longDelta, 0)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write_file"}, 0)
+	wb.HandleToolInputDelta("t1", longDelta, 0)
 
 	rendered := wb.GetAll(-1, false)
 	plain := stripANSI(rendered)
@@ -311,34 +358,6 @@ func TestUserPromptLabel(t *testing.T) {
 	}
 	if c := contentColumn(plain); c != 2+FoldedLabelWidth {
 		t.Errorf("folded USER content column = %d, want %d: %q", c, 2+FoldedLabelWidth, plain)
-	}
-}
-
-// TestUFOnlyFoldedHeadAndTailEllipsis: a UF-only tool window (no AF
-// frame, no tool name — created via replayed UF content) summarizes its
-// output with head+tail (NOT leading "…"), same rule as text windows.
-func TestUFOnlyFoldedHeadAndTailEllipsis(t *testing.T) {
-	wb := NewWindowBuffer(30, DefaultStyles())
-	long := strings.Repeat("0123456789", 6) // 60 chars
-	wb.AppendOrUpdate(wire.TagUserF, "uf-1", long)
-
-	plain := stripANSI(wb.GetAll(-1, false))
-	if strings.Contains(plain, "\n") {
-		t.Fatalf("folded UF-only line must be a single line, got %q", plain)
-	}
-	if !strings.Contains(plain, "…") {
-		t.Fatalf("long UF-only summary should be truncated with an ellipsis, got %q", plain)
-	}
-	// The ellipsis sits between head and tail — never at the line start
-	// (only streaming delta content uses leading "…").
-	if strings.HasPrefix(plain, "…") {
-		t.Errorf("ellipsis must NOT be at the line START: %q", plain)
-	}
-	if !strings.HasSuffix(strings.TrimRight(plain, " "), "0123456789") {
-		t.Errorf("folded UF-only line should end with the output tail, got %q", plain)
-	}
-	if w := cellWidth(plain); w > 30 {
-		t.Errorf("folded line width = %d, want <= 30: %q", w, plain)
 	}
 }
 

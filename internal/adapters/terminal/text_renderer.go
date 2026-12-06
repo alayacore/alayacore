@@ -327,10 +327,7 @@ func (r *textRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 // markers, middle and leading, at the places it builds them.
 func (r *textRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	label := labelForTag(r.tag)
-	line := ""
-	if label != "" {
-		line = padLabel(label)
-	}
+	line := padLabel(label)
 	summaryWidth := max(0, width-foldedPrefixWidth-FoldedLabelWidth)
 	summary, ellipsisOffset := foldedSummary(r.summaryContent(r.rawContent()), summaryWidth)
 	line += summary
@@ -338,13 +335,6 @@ func (r *textRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	// The row is measured where it is plain and short — at most the column budget
 	// — so its width costs a walk of what is drawn, not of the message behind it.
 	cells := cellWidth(line)
-
-	if label == "" {
-		if styles == nil {
-			return line, cells
-		}
-		return styles.System.Render(line), cells
-	}
 	return renderFoldedLineWithEllipsis(line, label, ellipsisOffset, r.tag, styles), cells
 }
 
@@ -400,24 +390,6 @@ func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, tag st
 		styles.System.Render(head) +
 		styles.Status.Render(marker) +
 		styles.System.Render(tail)
-}
-
-// labelForTag returns the header label for text-type windows.
-func labelForTag(tag string) string {
-	switch tag {
-	case tagAssistantReasoning:
-		return "REASONING"
-	case tagAssistantText:
-		return "ASSISTANT"
-	case tagUserText:
-		return "USER PROMPT"
-	case TagWindowSN:
-		return "SYSTEM NOTIFY"
-	case TagWindowSE:
-		return "SYSTEM ERROR"
-	default:
-		return ""
-	}
 }
 
 // TryLineCount returns the line count from cached wrapped lines (fast path).

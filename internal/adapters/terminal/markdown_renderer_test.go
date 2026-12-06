@@ -151,7 +151,7 @@ func TestWindowToggleMarkdownModeRestricted(t *testing.T) {
 	for _, tc := range []struct {
 		tag string
 	}{
-		{TagWindowSN}, {TagWindowSE}, {tagUserText}, {wire.TagAssistantF}, {wire.TagUserF},
+		{TagWindowSN}, {TagWindowSE}, {tagUserText}, {wire.TagAssistantF},
 	} {
 		other := NewWindow("x", tc.tag, styles)
 		if other.ToggleMarkdownMode() {

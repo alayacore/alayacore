@@ -179,6 +179,36 @@ func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
 	}
 }
 
+// TestUnknownTagGetsAFallbackLabel: a frame tag this adapter does not know
+// still gets a window whose line names it — "UNKNOWN <tag>" — in both fold
+// states, with the tag in the label column like any other label. Without the
+// fallback the row would have no label at all, and the timestamp would have
+// nothing to align against.
+func TestUnknownTagGetsAFallbackLabel(t *testing.T) {
+	styles := DefaultStyles()
+	wb := NewWindowBuffer(80, styles)
+	idx := wb.AppendOrUpdate("ZZ", "zz-1", "raw frame value")
+	pinCreatedAt(wb)
+
+	folded := firstRow(wb.GetAll(-1, false))
+	if got, want := stripANSI(folded), foldArrow+" UNKNOWN ZZ"; !strings.HasPrefix(got, want) {
+		t.Fatalf("folded unknown row = %q, want prefix %q", got, want)
+	}
+	if c := contentColumn(stripANSI(folded)); c != foldedPrefixWidth+FoldedLabelWidth {
+		t.Errorf("folded content column = %d, want %d: %q",
+			c, foldedPrefixWidth+FoldedLabelWidth, stripANSI(folded))
+	}
+
+	wb.ToggleFold(idx)
+	unfolded := firstRow(wb.GetAll(-1, false))
+	if got, want := stripANSI(unfolded), unfoldArrow+" UNKNOWN ZZ"; !strings.HasPrefix(got, want) {
+		t.Fatalf("unfolded unknown row = %q, want prefix %q", got, want)
+	}
+	if !strings.Contains(unfolded, pinnedTime.Format(timeStampLayout)) {
+		t.Errorf("unfolded unknown row should carry the timestamp: %q", unfolded)
+	}
+}
+
 // TestWindowLineWithoutATime: a window whose arrival time is unknown renders
 // the marker and the label and nothing else — no reserved column, no
 // placeholder, no zero date.

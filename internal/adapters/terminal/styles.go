@@ -52,16 +52,17 @@ type Styles struct {
 	Input   Style
 	Status  Style
 	Confirm Style
-	// Label is the style for the chrome of a window's own line (its marker,
+	// Label is the resting style for the chrome of a window's own line (its
 	// label, timestamp and, on the pinned row, the hidden-line count:
 	// "ASSISTANT", "REASONING", "TOOL CALL", "USER PROMPT", …) in both fold
 	// states. It is a field of its own — not derived from System at the call
-	// site — because it is exactly what the window cursor highlight recolors: the
-	// chrome that names the window, never the content underneath it. The
-	// things that must therefore keep their own style, unswapped by
-	// Styles.Selected(), are a folded line's summary (System), a tool
-	// window's name (ToolContent — toolNameStyle, window.go), and the
-	// attachment badges (Attachment).
+	// site — because it is exactly what the window cursor highlight recolors:
+	// the text that names the window, never the content underneath it. The
+	// things that must keep their own style, unswapped by Styles.Selected(),
+	// are a folded line's summary (System), a tool window's name and status
+	// indicator (ToolContent — toolNameStyle, window.go), the attachment
+	// badges (Attachment), and the marker and ` | `, which keep the row's
+	// resting style (restingLineStyle).
 	Label Style
 	// Body is the style for plain body text (assistant messages,
 	// reasoning, user message text, tool input/output). It carries NO
@@ -269,17 +270,20 @@ func (s *Styles) Dimmed() *Styles {
 	}
 }
 
-// Selected returns a copy of Styles in which the window-chrome styles carry
-// the accent color and an underline: the register a window's own line is drawn
-// in while the window cursor is on it. The underline is the same fact for a
-// terminal that cannot tell the accent from the color beside it — a monochrome
-// theme, a remapped palette — and it covers exactly the cells the color does,
-// because both are attributes of the one Style each field is drawn with.
+// Selected returns a copy of Styles in which the window-chrome text styles
+// carry the accent color and an underline: the register a window's own line
+// text is drawn in while the window cursor is on it. The underline is the same
+// fact for a terminal that cannot tell the accent from the color beside it — a
+// monochrome theme, a remapped palette — and it covers exactly the cells the
+// color does, because both are attributes of the one Style each field is drawn
+// with.
 //
 // Only the styles that name a window are swapped — Label and Error, which are
 // exactly the colors lineStyleForTag can return. Everything else keeps its
 // color, so the highlight marks the window and never what it says (see
-// Styles.Label for what that leaves out and why).
+// Styles.Label for what that leaves out and why). The marker and the pinned
+// row's ` | ` are structure, not text: the row keeps the resting style on them
+// (Window.restingLineStyle), so they never take this register.
 //
 // The accent is ColorAccent — the theme's primary, the same color the prompt
 // box and a focused rule carry — so the palette has a single highlight color

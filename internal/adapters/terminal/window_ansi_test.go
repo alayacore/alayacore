@@ -9,8 +9,9 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
-// TestWindow_WithANSIContent verifies that windows properly handle content
-// with ANSI escape sequences from any source (read_file, write_file, execute_command, etc.)
+// TestWindow_WithANSIContent verifies that text and tool-call input render
+// with ANSI escape sequences stripped. Tool output is covered by
+// TestToolOutputANSIStripped.
 func TestWindow_WithANSIContent(t *testing.T) {
 	styles := DefaultStyles()
 
@@ -20,24 +21,6 @@ func TestWindow_WithANSIContent(t *testing.T) {
 		content  string
 		expected string // Expected text after ANSI stripping (lipgloss ANSI is OK)
 	}{
-		{
-			name:     "read_file result with ANSI",
-			tag:      wire.TagUserF,
-			content:  "File content with \x1b[31mred text\x1b[0m",
-			expected: "File content with red text",
-		},
-		{
-			name:     "execute_command result with colors",
-			tag:      wire.TagUserF,
-			content:  "Command output:\n\x1b[32mSuccess\x1b[0m\nDone",
-			expected: "Command output:\nSuccess\nDone",
-		},
-		{
-			name:     "write_file result with cursor codes",
-			tag:      wire.TagUserF,
-			content:  "Writing\x1b[2K\rComplete",
-			expected: "Writing\nComplete",
-		},
 		{
 			name:     "tool call with ANSI in command",
 			tag:      wire.TagAssistantF,
@@ -83,6 +66,43 @@ func TestWindow_WithANSIContent(t *testing.T) {
 	}
 }
 
+// TestToolOutputANSIStripped: command output may carry ANSI sequences; the
+// tool window renders its result as plain text, header and status aside.
+func TestToolOutputANSIStripped(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{"read_file result", "File content with \x1b[31mred text\x1b[0m", "File content with red text"},
+		{"execute_command result", "Command output:\n\x1b[32mSuccess\x1b[0m\nDone", "Command output:\nSuccess\nDone"},
+		{"write_file result", "Writing\x1b[2K\rComplete", "Writing\nComplete"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wb := NewWindowBuffer(80, DefaultStyles())
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "t1",
+				Name:   "execute_command",
+				Input:  json.RawMessage("execute_command: ls"),
+			}, 0)
+			wb.HandleToolOutput("t1", tc.content, false, 0)
+			wb.ToggleFold(0)
+
+			rendered := wb.GetAll(-1, false)
+			plain := stripANSI(rendered)
+			if !strings.Contains(plain, tc.want) {
+				t.Errorf("tool output = %q, want it to contain %q", plain, tc.want)
+			}
+			// The result body is plain: no SGR sits between the separator's
+			// newline and the first character of what the tool printed.
+			if !strings.Contains(rendered, "\n"+tc.want) {
+				t.Errorf("tool output body should be unstyled, got %q", rendered)
+			}
+		})
+	}
+}
+
 // TestWindow_PreservesLipglossColors verifies that lipgloss styling is preserved
 func TestWindow_PreservesLipglossColors(t *testing.T) {
 	styles := DefaultStyles()
@@ -98,12 +118,6 @@ func TestWindow_PreservesLipglossColors(t *testing.T) {
 			tag:             wire.TagAssistantF,
 			content:         "execute_command: echo test",
 			shouldHaveColor: false, // tool args render as plain text
-		},
-		{
-			name:            "tool result is plain text",
-			tag:             wire.TagUserF,
-			content:         "output text",
-			shouldHaveColor: false, // tool output renders as plain text
 		},
 		{
 			name:            "text assistant is plain text",
@@ -128,6 +142,9 @@ func TestWindow_PreservesLipglossColors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w := NewWindow("test-window", tt.tag, styles)
+			if tt.tag == wire.TagAssistantF {
+				w.SetRendererForTool("execute_command", "")
+			}
 			w.AppendContent(tt.content)
 
 			// Render the window inner content (without border)

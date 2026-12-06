@@ -178,7 +178,8 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 		return "", 1
 	}
 
-	label := padLabel("USER PROMPT")
+	userLabel := labelForTag(tagUserText)
+	label := padLabel(userLabel)
 	room := max(0, width-foldedPrefixWidth-cellWidth(label))
 
 	// Combine media + text into a single content string and run head+tail
@@ -205,7 +206,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	cells := cellWidth(line)
 
 	return foldedRow{
-		line: line, label: label, labelText: "USER PROMPT", head: head, tail: tail,
+		line: line, label: label, labelText: userLabel, head: head, tail: tail,
 		truncated: truncated, media: mediaSummary,
 	}.style(styles), cells
 }

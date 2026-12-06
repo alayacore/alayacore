@@ -84,7 +84,6 @@ type pendingTextDelta struct {
 type pendingToolDelta struct {
 	content   strings.Builder
 	historyID uint64
-	toolName  string
 }
 
 func NewTerminalOutput(styles *Styles) *outputWriter { //nolint:revive // tests need access to internal methods
@@ -263,12 +262,7 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		if err := json.Unmarshal([]byte(value), &fd); err != nil {
 			return
 		}
-		// Resolve tool name from existing window if known.
-		name := ""
-		if info := to.windowBuffer.GetFunctionInfo(fd.CallID); info != nil {
-			name = info.Name
-		}
-		to.pendToolDelta(fd.CallID, name, fd.Delta, parseHistoryID(fd.ID))
+		to.pendToolDelta(fd.CallID, fd.Delta, parseHistoryID(fd.ID))
 
 	// Tool result preview snapshot (JSON: call_id, text)
 	// Ephemeral display-only frame; authoritative result arrives via UF.
@@ -373,10 +367,10 @@ func (to *outputWriter) pendTextDelta(id, displayTag, content string) {
 // Multiple JSON argument fragments for the same tool call are merged
 // into a single HandleToolInputDelta call.
 // Must be called under outputWriter.mu.
-func (to *outputWriter) pendToolDelta(toolID, toolName, delta string, historyID uint64) {
+func (to *outputWriter) pendToolDelta(toolID, delta string, historyID uint64) {
 	pd, ok := to.pendingToolDeltas[toolID]
 	if !ok {
-		pd = &pendingToolDelta{toolName: toolName}
+		pd = &pendingToolDelta{}
 		to.pendingToolDeltas[toolID] = pd
 	}
 	pd.content.WriteString(delta)
@@ -453,7 +447,7 @@ func (to *outputWriter) flushPendingDeltas() {
 	for _, f := range flushed {
 		if f.isTool {
 			pd := to.pendingToolDeltas[f.id]
-			to.windowBuffer.HandleToolInputDelta(f.id, pd.toolName, pd.content.String(), pd.historyID)
+			to.windowBuffer.HandleToolInputDelta(f.id, pd.content.String(), pd.historyID)
 			continue
 		}
 		pd := to.pendingTextDeltas[f.id]

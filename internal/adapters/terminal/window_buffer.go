@@ -139,7 +139,7 @@ func (wb *WindowBuffer) WithStyles(styles *Styles) {
 }
 
 // AppendOrUpdate adds content to an existing window or creates a new one.
-// Used for text content (UT, AT, AR, SE, SN) and replayed UF sessions.
+// Used for text content (UT, AT, AR, SE, SN).
 // Tool windows use HandleToolInputEvent and HandleToolOutput instead.
 // Returns the index of the window in the buffer.
 func (wb *WindowBuffer) AppendOrUpdate(tag string, id string, content string) int {
@@ -212,27 +212,18 @@ func (wb *WindowBuffer) HandleToolInputEvent(data protocol.ToolInputData, histor
 // HandleToolInputDelta processes a TagAssistantFDelta (Af) frame.
 // Carries a partial JSON chunk of tool arguments during streaming.
 // For display, we show a truncated one-line preview alongside the tool name.
-// If no window exists yet for this ID, we create a placeholder.
-func (wb *WindowBuffer) HandleToolInputDelta(id, name, delta string, historyID uint64) {
+// A delta has no window to attach to without the AF frame that opened the
+// call; it is dropped, and the complete AF frame carries the whole input.
+func (wb *WindowBuffer) HandleToolInputDelta(id, delta string, historyID uint64) {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
 
 	idx, ok := wb.idIndex[id]
 	if !ok {
-		// No window yet — create placeholder with just the tool name.
-		w := NewWindow(id, wire.TagAssistantF, wb.styles)
-		w.HistoryID = historyID
-		w.Folded = true
-		w.Visible = true
-		if name != "" {
-			w.SetRendererForTool(name, "")
-			if tr, ok := w.renderer.(*toolRenderer); ok && tr.status == ToolStatusNone {
-				tr.status = ToolStatusPending
-			}
-		}
-		wb.windows = append(wb.windows, w)
-		wb.idIndex[id] = len(wb.windows) - 1
-		idx = len(wb.windows) - 1
+		// No call window: the stream is malformed — the AF frame that opens
+		// the call never arrived. The complete AF frame is authoritative and
+		// carries the same input.
+		return
 	}
 
 	w := wb.windows[idx]
@@ -256,18 +247,9 @@ func (wb *WindowBuffer) HandleToolOutputDelta(id, text string, historyID uint64)
 
 	idx, ok := wb.idIndex[id]
 	if !ok {
-		// No window yet — create a placeholder (e.g. Uf arrived first).
-		w := NewWindow(id, wire.TagUserF, wb.styles)
-		w.HistoryID = historyID
-		w.Folded = true
-		w.Visible = true
-		w.SetRendererForTool("", "")
-		if tr, ok := w.renderer.(*toolRenderer); ok {
-			tr.status = ToolStatusPending
-		}
-		wb.windows = append(wb.windows, w)
-		wb.idIndex[id] = len(wb.windows) - 1
-		idx = len(wb.windows) - 1
+		// A preview is ephemeral and may be dropped; without its call there is
+		// nothing to preview. The authoritative UF reports the missing call.
+		return
 	}
 
 	w := wb.windows[idx]
@@ -284,7 +266,9 @@ func (wb *WindowBuffer) HandleToolOutputDelta(id, text string, historyID uint64)
 	wb.markDirty(idx)
 }
 
-// HandleToolOutput processes a TagUserF (UF) frame.
+// HandleToolOutput processes a TagUserF (UF) frame. A result with no prior
+// AF window is a malformed stream; it becomes a SYSTEM ERROR window and its
+// output is not shown.
 func (wb *WindowBuffer) HandleToolOutput(id, output string, isError bool, historyID uint64) {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
@@ -296,21 +280,18 @@ func (wb *WindowBuffer) HandleToolOutput(id, output string, isError bool, histor
 		return
 	}
 
-	// No prior AF window (e.g. replayed from session file) — create one.
-	status := ToolStatusSuccess
-	if isError {
-		status = ToolStatusError
-	}
-	w := NewWindow(id, wire.TagUserF, wb.styles)
+	// No prior AF window: the result answers no call. The agent writes the
+	// call before running the tool, a session file with an unpaired result is
+	// rejected on load (invalidToolPair), and docs/providers.md pins the call
+	// before its result as a hard order constraint — so the stream is
+	// malformed or truncated. Report it as an error instead of inventing a
+	// tool window whose status would claim a call that never arrived.
+	msg := "tool result " + strconv.Quote(id) + " answers no tool call"
+	w := NewWindow(id, TagWindowSE, wb.styles)
 	w.HistoryID = historyID
 	w.Folded = true
 	w.Visible = true
-	w.SetRendererForTool("", "")
-	if tr, ok := w.renderer.(*toolRenderer); ok {
-		tr.setOutput(output)
-		tr.status = status
-	}
-
+	w.AppendContent(msg)
 	wb.windows = append(wb.windows, w)
 	wb.idIndex[id] = len(wb.windows) - 1
 	wb.markDirty(len(wb.windows) - 1)

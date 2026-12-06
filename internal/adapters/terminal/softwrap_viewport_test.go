@@ -342,8 +342,8 @@ func TestRenderVirtualWindowCursorHighlight(t *testing.T) {
 	if !strings.Contains(out, wantLabel) {
 		t.Errorf("cursor window label is not in the accent color: %q", out)
 	}
-	// The rest of the row keeps its own style, and the non-cursor render
-	// differs only in that label.
+	// The marker keeps its own style, and the non-cursor render differs in the
+	// label and timestamp that carry the register.
 	plain := stripANSI(out)
 	if !strings.HasPrefix(plain, unfoldArrow+" ASSISTANT") {
 		t.Errorf("cursor render must keep the window's own line: %q", plain)
@@ -355,11 +355,12 @@ func TestRenderVirtualWindowCursorHighlight(t *testing.T) {
 	}
 
 	// Scrolled into the middle: the window's own line is off-screen but
-	// pinned, so the cursor still shows — on the pinned row.
+	// pinned, so the cursor still shows — on the pinned row, whose marker
+	// keeps the row's resting style.
 	wb.SetViewportPosition(2, 5)
 	out = wb.GetAll(idx, false)
-	if !strings.HasPrefix(out, cursorLineStyle(styles).Render(unfoldArrow)+" ") {
-		t.Errorf("the pinned row should carry the cursor highlight: %q", out)
+	if !strings.HasPrefix(out, lineStyle(styles).Render(unfoldArrow)+" ") {
+		t.Errorf("the pinned row should keep the marker in the row's resting style: %q", out)
 	}
 	if !strings.Contains(out, wantLabel) {
 		t.Errorf("the pinned row's label should be in the accent color: %q", out)
@@ -368,7 +369,7 @@ func TestRenderVirtualWindowCursorHighlight(t *testing.T) {
 	wb.AppendOrUpdate(tagAssistantText, "other-1", "another window")
 	other, _ := wb.LookupID("other-1")
 	out = wb.GetAll(other, false)
-	if strings.HasPrefix(out, cursorLineStyle(styles).Render(unfoldArrow)+" ") {
-		t.Errorf("the pinned row of a non-cursor window must not be highlighted: %q", out)
+	if pinned := firstRow(out); strings.Contains(pinned, wantLabel) {
+		t.Errorf("the pinned row of a non-cursor window must not be highlighted: %q", pinned)
 	}
 }

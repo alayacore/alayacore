@@ -139,6 +139,7 @@ func TestToolDeltaCoalescing(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	writeAFStart(out, "1", "call_123", "execute_command")
 	writeAf(out, "1", "call_123", `{"location":`)
 	writeAf(out, "1", "call_123", `"San Francisco`)
 	writeAf(out, "1", "call_123", `"}`)
@@ -261,6 +262,7 @@ func TestToolDeltaCoalescingPreservesOrder(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	writeAFStart(out, "1", "call_999", "execute_command")
 	writeAf(out, "1", "call_999", `{"a":1,`)
 	writeAf(out, "1", "call_999", `"b":2}`)
 
@@ -287,6 +289,7 @@ func TestTextAndToolDeltaInterleaving(t *testing.T) {
 	out.SetScreenWidth(80)
 
 	writeAt(out, "5", "Hello")
+	writeAFStart(out, "5", "call_111", "execute_command")
 	writeAf(out, "5", "call_111", `{"x":`)
 	writeAt(out, "5", " World")
 	writeAf(out, "5", "call_111", `1}`)
@@ -420,14 +423,9 @@ func TestDrainDirtyIsPureQuery(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
-	var buf strings.Builder
-	buf.Write(frameBytes(wire.TagUserF, wiretest.ToolOutputLegacy("1", `{"id":"call_1","content":[],"is_error":false}`)))
-	_, err := out.Write([]byte(buf.String()))
-	if err != nil {
-		t.Fatalf("Write failed: %v", err)
-	}
+	writeAFStart(out, "1", "call_1", "execute_command")
 
-	// DrainDirty should return true (dirty was set by non-delta frame)...
+	// DrainDirty should return true (dirty was set by the non-delta frame)...
 	// but NOT flush any pending deltas (there are none, so this is just
 	// a sanity check that DrainDirty is a pure CAS).
 	if !out.DrainDirty() {
@@ -507,20 +505,21 @@ func TestDeltaCoalescingThroughWrite(t *testing.T) {
 }
 
 func TestDeltaFlushViaNonDeltaTag(t *testing.T) {
-	// A non-delta tag (e.g. TagUserF) in the same write should trigger flush.
+	// A non-delta tag (AF) in the same write should trigger flush.
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	fd, _ := json.Marshal(protocol.ToolInputData{CallID: "call_1", Name: "execute_command"})
 	var buf strings.Builder
 	buf.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "some text")))
-	buf.Write(frameBytes(wire.TagUserF, wiretest.ToolOutputLegacy("1", `{"id":"call_1","content":[],"is_error":false}`)))
+	buf.Write(frameBytes(wire.TagAssistantF, wiretest.ToolInputLegacy("1", string(fd))))
 
 	_, err := out.Write([]byte(buf.String()))
 	if err != nil {
 		t.Fatalf("Write failed: %v", err)
 	}
 
-	// The TagUserF frame should have triggered flushPendingDeltas.
+	// The AF frame should have triggered flushPendingDeltas.
 	wb := out.WindowBuffer()
 	if wb.WindowCount() != 2 {
 		t.Fatalf("expected 2 windows, got %d", wb.WindowCount())
@@ -616,25 +615,16 @@ func TestToolOutputDeltaPreview(t *testing.T) {
 	}
 }
 
-func TestToolOutputDeltaNoPriorAF(t *testing.T) {
-	// Uf arriving without a prior AF frame creates a placeholder window.
+// TestToolOutputDeltaWithoutCallIsDropped: a Uf preview has no window to
+// attach to without the AF frame that opened the call. It is ephemeral and
+// may be dropped; the authoritative UF reports the missing call.
+func TestToolOutputDeltaWithoutCallIsDropped(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
 	writeUf(out, "1", "call_9", "running...")
 
-	wb := out.WindowBuffer()
-	if wb.WindowCount() != 1 {
-		t.Fatalf("expected 1 window, got %d", wb.WindowCount())
-	}
-	tr, ok := wb.WindowAt(0).renderer.(*toolRenderer)
-	if !ok {
-		t.Fatal("expected toolRenderer")
-	}
-	if tr.output != "running..." {
-		t.Errorf("preview = %q, want %q", tr.output, "running...")
-	}
-	if tr.status != ToolStatusPending {
-		t.Errorf("status = %v, want Pending", tr.status)
+	if got := out.WindowBuffer().WindowCount(); got != 0 {
+		t.Fatalf("preview created %d window(s), want 0", got)
 	}
 }
