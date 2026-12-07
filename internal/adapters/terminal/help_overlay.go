@@ -459,7 +459,7 @@ func (hw HelpOverlay) View() View {
 		base += " | esc: close"
 		help = base
 	}
-	helpBar := renderHelpBar(helpStyle, help, hw.Width)
+	helpBar := renderHelpBar(helpStyle, help, hw.Width, hw.Styles)
 
 	return NewView(title + "\n" + filterBox + "\n" + listBody + "\n" + helpBar)
 }
@@ -469,34 +469,45 @@ func (hw HelpOverlay) renderItem(item HelpItem, selected bool) string {
 
 	if item.IsSection {
 		content := "── " + item.Description
-		content = truncateWithSuffix(content, innerWidth)
-		return hw.Styles.System.Bold(true).Render(content)
+		content, cut := truncateWithSuffix(content, innerWidth)
+		return renderCut(content, cut, hw.Styles.System.Bold(true), hw.Styles)
 	}
 
 	keyMaxWidth := hw.keyColumnWidth
 	descMaxWidth := max(0, innerWidth-1-keyMaxWidth)
 
+	var cuts []int
 	key := item.Key
+	keyCut := false
 	if keyMaxWidth > 0 {
-		key = truncateWithSuffix(key, keyMaxWidth)
+		key, keyCut = truncateWithSuffix(key, keyMaxWidth)
 	}
 
 	desc := item.Description
+	descCut := false
 	if descMaxWidth > 0 {
-		desc = truncateWithSuffix(desc, descMaxWidth)
+		desc, descCut = truncateWithSuffix(desc, descMaxWidth)
 	}
 
 	padding := max(0, keyMaxWidth-Width(key))
-	line := key + strings.Repeat(" ", padding)
+	line := key
+	if keyCut {
+		cuts = append(cuts, len(key)-len(cutMarker))
+	}
+	line += strings.Repeat(" ", padding)
 	if descMaxWidth > 0 {
 		line += " " + desc
+		if descCut {
+			cuts = append(cuts, len(line)-len(cutMarker))
+		}
 	}
 
+	style := hw.Styles.System
 	if selected {
 		// Selected row is bold; rows are flush left with no indent.
-		return NewStyle().Bold(true).Render(line)
+		style = NewStyle().Bold(true)
 	}
-	return hw.Styles.System.Render(line)
+	return renderCuts(line, style, hw.Styles, cuts...)
 }
 
 func (hw HelpOverlay) RenderOverlay(baseContent string, screenWidth, screenHeight int) string {

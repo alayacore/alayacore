@@ -285,7 +285,7 @@ func (ts ThemeSelector) renderList() string {
 		help = "tab: search | j/k: navigate | enter: select | esc: close"
 	}
 	sb.WriteString("\n")
-	sb.WriteString(renderHelpBar(helpStyle, help, ts.Width))
+	sb.WriteString(renderHelpBar(helpStyle, help, ts.Width, ts.Styles))
 
 	return sb.String()
 }
@@ -308,14 +308,15 @@ func (ts ThemeSelector) renderThemeList(width int) string {
 			t := ts.filteredThemes[i]
 			nameMaxWidth := max(0, innerWidth)
 			themeName := t.Name
+			cut := false
 			if nameMaxWidth > 0 {
-				themeName = truncateWithSuffix(themeName, nameMaxWidth)
+				themeName, cut = truncateWithSuffix(themeName, nameMaxWidth)
 			}
 			if i == ts.SelectedIdx {
 				// Selected row is bold (plain text + bold weight).
-				content.WriteString(NewStyle().Bold(true).Render(themeName))
+				content.WriteString(renderCut(themeName, cut, NewStyle().Bold(true), ts.Styles))
 			} else {
-				content.WriteString(ts.Styles.System.Render(themeName))
+				content.WriteString(renderCut(themeName, cut, ts.Styles.System, ts.Styles))
 			}
 			if i < min(ts.ScrollIdx+listHeight, len(ts.filteredThemes))-1 {
 				content.WriteString("\n")

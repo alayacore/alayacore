@@ -331,7 +331,10 @@ func (r *textRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	summaryWidth := max(0, width-foldedPrefixWidth-FoldedLabelWidth)
 	summary, ellipsisOffset := foldedSummary(r.summaryContent(r.rawContent()), summaryWidth)
 	line += summary
-	line = truncateWithSuffix(line, max(0, width-foldedPrefixWidth)) // safety net
+	// Safety net: the row is exactly the budget, so this never cuts. If it ever did,
+	// the summary's own marker offset would be stale and renderFoldedLineWithEllipsis
+	// falls back to one muted run — which is why the count is not threaded here.
+	line, _ = truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
 	// The row is measured where it is plain and short — at most the column budget
 	// — so its width costs a walk of what is drawn, not of the message behind it.
 	cells := cellWidth(line)

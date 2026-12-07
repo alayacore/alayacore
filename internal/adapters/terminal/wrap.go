@@ -724,8 +724,8 @@ func wrapLabels(labels []string, width int, style Style) string {
 }
 
 // truncateWithSuffix truncates a PLAIN (ANSI-free) string to fit within
-// maxWidth display columns, appending "…" to mark the cut. The result is
-// guaranteed to be at most maxWidth display columns wide.
+// maxWidth display columns, appending "…" to mark the cut, and reports whether it
+// cut. The result is guaranteed to be at most maxWidth display columns wide.
 //
 // It spends tabs itself (expandTabs, tool_render.go): a truncated string is a
 // chrome row — a label, a hint, a folded summary — never a body row drawn from
@@ -734,22 +734,97 @@ func wrapLabels(labels []string, width int, style Style) string {
 // need not think about it, which is the point: the rule lives here rather than in
 // the fourteen callers that would each have to remember it.
 //
-// Styling is the caller's job: truncate the plain text first, then render
-// with the caller's Style — the ellipsis then inherits the style
-// naturally (e.g. the status bar truncates its plain segments and styles
-// each segment afterwards). Do NOT pass already-rendered ANSI strings
-// here; strip and re-render instead.
-func truncateWithSuffix(content string, maxWidth int) string {
+// Styling is the caller's job, and the marker is styled apart from the text: the
+// caller renders the text it got in its own Style and the marker in styles.Status
+// (renderCut). That is what keeps "…" one glyph with one treatment wherever a cut
+// puts it — see docs/tui.md → Folded Summary Truncation. Do NOT pass already-rendered
+// ANSI strings here; strip and re-render instead.
+func truncateWithSuffix(content string, maxWidth int) (string, bool) {
 	if maxWidth <= 0 {
-		return ""
+		return "", false
 	}
 	content = expandTabs(content)
 	if cellWidth(content) <= maxWidth {
-		return content
+		return content, false
 	}
 	// The marker's own cells come off the budget through the same table
 	// that cuts the content — an env-tuned answer for one and a pinned one
 	// for the other is exactly the off-by-one this file used to have.
-	marker := "…"
-	return takeCells(content, maxWidth-cellWidth(marker)) + marker
+	return takeCells(content, maxWidth-cellWidth(cutMarker)) + cutMarker, true
+}
+
+// cutMarker is the glyph a cut appends: the one mark this UI draws for "there is
+// more". It is a single cell (Neutral width, so the same cell in every terminal).
+const cutMarker = "…"
+
+// renderCut renders text that truncateWithSuffix produced: the text in style, the
+// marker it appended in styles.Status. The marker takes the dim register wherever
+// it appears — a status-bar segment, a selector column, a dialog title, a window's
+// own label — because it is a mark about the text rather than a part of it, and one
+// glyph that means one thing should not be four colors. cut is what
+// truncateWithSuffix reported; a caller with no cut renders its style and nothing
+// else.
+func renderCut(text string, cut bool, style Style, styles *Styles) string {
+	if !cut || !strings.HasSuffix(text, cutMarker) {
+		// text must be what truncateWithSuffix returned when cut is true, and its
+		// marker is then the last cell. A caller that says cut without it is answered
+		// with its text rather than a marker invented at the end of the row.
+		return style.Render(text)
+	}
+	return renderCuts(text, style, styles, len(text)-len(cutMarker))
+}
+
+// markerStyle is what a truncation marker is drawn with: the dim foreground on the
+// row's own surface. The mark is not part of the text, so it takes neither the row's
+// color nor its weight or underline — but it does sit on the same background, which
+// the overlays' help bars have, and a marker in the bare dim style would punch a hole
+// in one.
+//
+// A row FILLED with the dim color is the one case the register cannot serve: the mark
+// would be its own background and disappear (an overlay's help bar is exactly that —
+// `NewStyle().Background(ColorDim)`). There is nothing dimmer than the surface to
+// recede to, so such a row keeps its own foreground for the mark and the fill is what
+// separates it from the text. Any other fill still leaves the dim color visible, so
+// the mark keeps it and the row keeps its surface.
+func markerStyle(styles *Styles, row Style) Style {
+	if sameColor(row.GetBackground(), styles.ColorDim) {
+		return row
+	}
+	return styles.Status.Background(row.GetBackground())
+}
+
+// sameColor reports whether two colors are the same, treating nil (no color) as equal
+// only to itself. RGBA() is what makes two values of different concrete types — the
+// theme's parsed colors are not all one type — compare as what they draw as.
+func sameColor(a, b color.Color) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	ar, ag, ab, aa := a.RGBA()
+	br, bg, bb, ba := b.RGBA()
+	return ar == br && ag == bg && ab == bb && aa == ba
+}
+
+// renderCuts renders one plain row in style with the markers at the given BYTE
+// offsets in styles.Status — for a row built by concatenation (a selector's
+// columns, a help row's key and description), where more than one cut can land.
+// The offsets are the plain row's own, so a caller reports where its cuts landed
+// rather than splitting every column into a run.
+func renderCuts(line string, style Style, styles *Styles, at ...int) string {
+	var b strings.Builder
+	prev := 0
+	for _, i := range at {
+		if i < prev || i+len(cutMarker) > len(line) {
+			continue // not a marker of this row: nothing to peel
+		}
+		if i > prev {
+			b.WriteString(style.Render(line[prev:i]))
+		}
+		b.WriteString(markerStyle(styles, style).Render(line[i : i+len(cutMarker)]))
+		prev = i + len(cutMarker)
+	}
+	if prev < len(line) {
+		b.WriteString(style.Render(line[prev:]))
+	}
+	return b.String()
 }

@@ -212,7 +212,8 @@ func (m Terminal) renderLiveEdge() string {
 		}
 		// The truncation ellipsis is Ambiguous — truncateWithSuffix leaves it a
 		// cell.
-		line = liveEdgeFrame + " " + truncateWithSuffix(label, labelBudget) + " " + liveEdgeFrame
+		phrase, _ := truncateWithSuffix(label, labelBudget)
+		line = liveEdgeFrame + " " + phrase + " " + liveEdgeFrame
 	}
 
 	// Dim in every state: it is the color of the rules and borders, and

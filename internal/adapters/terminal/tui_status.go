@@ -120,10 +120,10 @@ func statusRightSegment(model string, reasoningLevel int) string {
 // and stays cached.
 //
 // Styling model: statusLeft/statusRight are PLAIN strings (no ANSI).
-// Truncation happens on the plain text, then each segment is rendered
-// with its Style — the "…" inserted by truncation is inside a segment
-// and inherits that segment's color from the render call, so the
-// ellipsis can never fall back to the terminal default.
+// Truncation happens on the plain text, then each segment is rendered with its
+// Style and the marker it cut with in styles.Status — the bar's text is one color
+// and its mark is the dim register every truncation marker takes (renderCuts,
+// docs/tui.md → Folded Summary Truncation).
 //
 // Uses a pointer receiver so the cache map (initialized lazily and
 // mutated on first call) persists across calls — value-receiver methods
@@ -191,19 +191,26 @@ func (m *Terminal) renderStatusBar() string {
 	// right-aligned truncated group (see assembleStatusLeft), measured for the
 	// layout with hostMaxCells — this row must fit what a host may charge it,
 	// because it is the frame's bottom row (host_width.go).
-	leftPlain := assembleStatusLeft(m.statusLeft, m.statusRight, indicatorGlyph, countText(count), lineBudget)
+	// The plain row first: indicator, segments, right group (see
+	// assembleStatusLeft). markerAt is where a cut put the marker, which is what the
+	// styling pass needs to draw it apart from the text.
+	leftPlain, markerAt := assembleStatusLeft(m.statusLeft, m.statusRight, indicatorGlyph, countText(count), lineBudget)
 
 	// Render: the indicator with its own style, then the rest per segment
-	// (segments and " | " separators share one muted style now, so the whole
-	// row is a single color; all dim when blocked). Sliced by indicatorGlyph's
-	// byte length, not [:1]: the spinner frame is 3 bytes.
+	// (segments and " | " separators share one muted style, so the whole row is
+	// one color; all dim when blocked). Sliced by indicatorGlyph's byte length,
+	// not [:1]: the spinner frame is 3 bytes.
 	content := indicatorStyle.Render(leftPlain[:len(indicatorGlyph)])
+	if markerAt >= 0 {
+		markerAt -= len(indicatorGlyph)
+	}
 	if rest := leftPlain[len(indicatorGlyph):]; rest != "" {
 		if strings.HasPrefix(rest, " ") {
 			rest = rest[1:]
+			markerAt--
 			content += " "
 		}
-		content += renderStatusSegments(rest, segStyle, sepStyle)
+		content += renderStatusSegments(rest, markerAt, segStyle, sepStyle, m.styles)
 	}
 	rendered := m.styles.Status.Render(content)
 
@@ -256,7 +263,7 @@ func (m *Terminal) renderStatusBar() string {
 // level — but renderStatusBar is also reached by a hand-built Terminal
 // whose status has not been loaded yet, and by tests that pin this
 // layout with bare segments.
-func assembleStatusLeft(statusLeft, statusRight, indicatorGlyph, countText string, lineBudget int) string {
+func assembleStatusLeft(statusLeft, statusRight, indicatorGlyph, countText string, lineBudget int) (string, int) {
 	// The row opens with the indicator and, while a count is armed, the count
 	// one cell after it. That pair is the prefix BOTH placements below build
 	// on: it sits outside the segment truncation (the count is the row's only
@@ -281,19 +288,28 @@ func assembleStatusLeft(statusLeft, statusRight, indicatorGlyph, countText strin
 		}
 	}
 	left := prefix
+	// markerAt is the byte offset of the marker a cut left in what this returns, or
+	// -1. It says where within the row the mark is, which the styling pass needs: a
+	// cut segment leaves the marker at the end of ITS part, not necessarily at the
+	// end of the row (the model group can follow it, right-aligned).
+	markerAt := -1
 	if statusLeft != "" {
 		segBudget := max(0, lineBudget-hostMaxCells(left)-1) // prefix + separator space
-		if seg := truncateWithSuffix(statusLeft, segBudget); seg != "" {
+		seg, segCut := truncateWithSuffix(statusLeft, segBudget)
+		if seg != "" {
 			left += " " + seg
+			if segCut {
+				markerAt = len(left) - len(cutMarker)
+			}
 		}
 	}
 	if statusRight == "" {
-		return left
+		return left, markerAt
 	}
 
 	// Ample space (gap > 3): the group floats flush right.
 	if gap := lineBudget - hostMaxCells(left) - hostMaxCells(statusRight); gap > 3 {
-		return left + strings.Repeat(" ", gap) + statusRight
+		return left + strings.Repeat(" ", gap) + statusRight, markerAt
 	}
 
 	// Tight space (gap ≤ 3): no right-aligned element — the group joins
@@ -306,10 +322,15 @@ func assembleStatusLeft(statusLeft, statusRight, indicatorGlyph, countText strin
 	}
 	merged += statusRight
 	budget := max(0, lineBudget-hostMaxCells(prefix)-1-hostReserve(merged))
-	if merged = truncateWithSuffix(merged, budget); merged != "" {
-		return prefix + " " + merged
+	merged, cut := truncateWithSuffix(merged, budget)
+	if merged != "" {
+		row := prefix + " " + merged
+		if cut {
+			markerAt = len(row) - len(cutMarker)
+		}
+		return row, markerAt
 	}
-	return prefix
+	return prefix, markerAt
 }
 
 // renderStatusSegments renders the plain joined status text ("seg | seg")
@@ -327,17 +348,24 @@ func assembleStatusLeft(statusLeft, statusRight, indicatorGlyph, countText strin
 // has them — a space truncated away is not restored, so the rendered
 // width always matches the plain width (lineBudget). Extra spaces (the
 // blank gap before the right-aligned model group) stay inside their part.
-// Empty parts (dangling separators from a cut) are dropped.
-func renderStatusSegments(plain string, segStyle, sepStyle Style) string {
+// Empty parts (dangling separators from a cut) are dropped. markerAt is the byte
+// offset of the marker a cut left in plain, or -1: that marker takes the dim
+// register like every other one (renderCuts), and it can be inside any part — a cut
+// segment keeps its marker even when a right-aligned group follows it.
+func renderStatusSegments(plain string, markerAt int, segStyle, sepStyle Style, styles *Styles) string {
 	if plain == "" {
 		return ""
 	}
 	parts := strings.Split(plain, "|")
 	var b strings.Builder
+	at := 0 // byte offset of the part being rendered within plain
 	for i, part := range parts {
+		raw := part
 		if i > 0 && strings.HasPrefix(part, " ") {
 			part = part[1:] // separator's trailing space — emitted by the previous part
 		}
+		start := at + len(raw) - len(part)
+		at += len(raw) + 1 // the part and the "|" that follows it
 		sepTrail := i < len(parts)-1 && strings.HasSuffix(part, " ")
 		if sepTrail {
 			part = part[:len(part)-1]
@@ -345,7 +373,11 @@ func renderStatusSegments(plain string, segStyle, sepStyle Style) string {
 		if part == "" {
 			continue
 		}
-		b.WriteString(segStyle.Render(part))
+		if markerAt >= start && markerAt-start <= len(part)-len(cutMarker) {
+			b.WriteString(renderCuts(part, segStyle, styles, markerAt-start))
+		} else {
+			b.WriteString(segStyle.Render(part))
+		}
 		if sepTrail {
 			b.WriteString(" ")
 		}

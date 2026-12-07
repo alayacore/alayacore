@@ -90,12 +90,14 @@ func renderOverlay(baseContent string, box string, screenWidth, screenHeight int
 // row) and shift the whole overlay horizontally — which is exactly what
 // happened when Tab toggled between the short input help and the longer
 // list help (the Tab-focus flicker).
-func renderHelpBar(helpStyle Style, help string, boxWidth int) string {
-	help = truncateWithSuffix(help, max(0, boxWidth))
+func renderHelpBar(helpStyle Style, help string, boxWidth int, styles *Styles) string {
+	help, cut := truncateWithSuffix(help, max(0, boxWidth))
 	if w := cellWidth(help); w < boxWidth {
-		help += strings.Repeat(" ", boxWidth-w)
+		// The bar's fill is the bar's style, so the padding is rendered with it;
+		// a cut's marker is the last cell before that fill.
+		return renderCut(help, cut, helpStyle, styles) + helpStyle.Render(strings.Repeat(" ", boxWidth-w))
 	}
-	return helpStyle.Render(help)
+	return renderCut(help, cut, helpStyle, styles)
 }
 
 // overlayOrigin returns the top-left screen position of an overlay box:

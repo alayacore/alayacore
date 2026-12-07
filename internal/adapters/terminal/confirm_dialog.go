@@ -530,22 +530,24 @@ func (cd ConfirmDialog) renderTitleLine(titleText string, innerWidth int) string
 	if innerWidth <= 0 {
 		return ""
 	}
-	// Truncate the plain title first, then render with the Confirm style —
-	// the "…" inserted by truncation inherits the style from the render
-	// call (no escape-sequence handling needed).
+	// Truncate the plain title first, then render it with the Confirm style and the
+	// marker it cut with in the dim register, like every other truncation marker
+	// (renderCut).
 	plainWrapped := hardwrapCells(titleText, innerWidth)
 	lines := strings.Split(plainWrapped, "\n")
 	line := lines[0]
+	cut := false
 	if len(lines) > 1 {
 		// The title wrapped onto further rows (a long tool name): keep
-		// the first row and mark the cut with "…" — a
+		// the first row and mark the cut with the marker — a
 		// truncateWithSuffix call on an exactly-full row is a no-op, and
 		// the overflow would otherwise be dropped silently.
-		line = takeCells(line, max(0, innerWidth-1)) + "…"
+		line = takeCells(line, max(0, innerWidth-1)) + cutMarker
+		cut = true
 	}
-	line = cd.styles.Confirm.Render(line)
 	w := Width(line)
 	pad := max(0, (innerWidth-w)/2)
+	line = renderCut(line, cut, cd.styles.Confirm, cd.styles)
 	// w ≤ innerWidth by construction (the wrap and the cut above both measure
 	// with this package's table); the clamp is the same defensive form every
 	// other Repeat in this file takes, so a measurement that disagrees costs a
@@ -578,18 +580,20 @@ func (cd ConfirmDialog) renderDescriptionRows(innerWidth int) []string {
 		rawLines = rawLines[:len(rawLines)-1]
 	}
 	rawDesc := rawLines
+	cut := false
 	if len(rawDesc) > 2 {
 		// The preview cannot show everything: keep the first two rows
 		// and reserve the last cell of the second for the marker.
 		rawDesc = rawDesc[:2]
-		rawDesc[1] = takeCells(rawDesc[1], max(0, innerWidth-1)) + "…"
+		rawDesc[1] = takeCells(rawDesc[1], max(0, innerWidth-1)) + cutMarker
+		cut = true
 	}
 	for len(rawDesc) < 2 {
 		rawDesc = append(rawDesc, "")
 	}
 	styled := make([]string, 2)
 	for i, line := range rawDesc {
-		styled[i] = cd.styles.System.Render(line)
+		styled[i] = renderCut(line, cut && i == len(rawDesc)-1, cd.styles.System, cd.styles)
 	}
 	maxW := 0
 	for _, line := range styled {

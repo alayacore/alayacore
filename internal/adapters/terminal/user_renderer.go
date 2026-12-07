@@ -203,7 +203,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 		// the same rule, and headAndTailParts reserves the marker's cell for both).
 		plainLine += "…" + tail
 	}
-	line := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net
+	line, _ := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net, as in textRenderer
 	cells := cellWidth(line)
 
 	return foldedRow{

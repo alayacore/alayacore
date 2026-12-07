@@ -670,7 +670,7 @@ func (aw AttachmentOverlay) render() string {
 		help = "tab: search | j/k: navigate | enter: pick | esc: close"
 	}
 	sb.WriteString("\n")
-	sb.WriteString(renderHelpBar(helpStyle, help, boxWidth))
+	sb.WriteString(renderHelpBar(helpStyle, help, boxWidth, aw.Styles))
 
 	return sb.String()
 }
@@ -696,13 +696,14 @@ func (aw AttachmentOverlay) renderLocalBody(sb *strings.Builder, boxWidth int) {
 			name += "/"
 		}
 
-		truncated := truncateWithSuffix(name, max(1, innerWidth))
+		name, cut := truncateWithSuffix(name, max(1, innerWidth))
 		// Rows are flush left like every other overlay list — no "> "
-		// marker, no indent. Selected row is bold.
+		// marker, no indent. Selected row is bold; a cut's marker stays dim
+		// either way (renderCut).
 		if isSelected {
-			content.WriteString(NewStyle().Bold(true).Render(truncated))
+			content.WriteString(renderCut(name, cut, NewStyle().Bold(true), aw.Styles))
 		} else {
-			content.WriteString(aw.Styles.System.Render(truncated))
+			content.WriteString(renderCut(name, cut, aw.Styles.System, aw.Styles))
 		}
 		if i < min(aw.ScrollIdx+listHeight, len(aw.filtered))-1 {
 			content.WriteString("\n")

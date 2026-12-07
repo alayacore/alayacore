@@ -69,6 +69,13 @@ func openOverlay(t *testing.T, name string, w, h int) Terminal {
 
 // TestOverlaysRenderAtAnyWidth drives every overlay at widths a terminal can
 // report, from none at all up to a narrow pane.
+// truncatedForReport is truncateWithSuffix for a failure message, which wants the
+// text and not the cut.
+func truncatedForReport(s string, width int) string {
+	text, _ := truncateWithSuffix(s, width)
+	return text
+}
+
 func TestOverlaysRenderAtAnyWidth(t *testing.T) {
 	overlays := []string{
 		"help", "model", "theme", "attachment",
@@ -118,7 +125,7 @@ func TestOverlaysRenderAtAnyWidth(t *testing.T) {
 					if cw := cellWidth(stripANSI(r.frameRow.text)); cw > avail {
 						t.Errorf("row %d anchored at column %d is %d cells, %d available over %d terminal row(s) of %d columns: %q",
 							r.frameRow.row+1, r.frameRow.col+1, cw, avail, rows, w,
-							truncateWithSuffix(stripANSI(r.frameRow.text), 40))
+							truncatedForReport(stripANSI(r.frameRow.text), 40))
 					}
 					if bottom := r.frameRow.row + r.terminalRows; bottom > h {
 						t.Errorf("row %d spans to %d, past the last row %d", r.frameRow.row+1, bottom, h)

@@ -88,30 +88,81 @@ func TestTruncateWithSuffix(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := truncateWithSuffix(tt.content, tt.maxWidth)
+			got, cut := truncateWithSuffix(tt.content, tt.maxWidth)
 			if got != tt.want {
 				t.Errorf("truncateWithSuffix(%q, %d) = %q, want %q", tt.content, tt.maxWidth, got, tt.want)
+			}
+			if wantCut := strings.HasSuffix(tt.want, cutMarker) && tt.want != ""; cut != wantCut {
+				t.Errorf("truncateWithSuffix(%q, %d) cut = %v, want %v", tt.content, tt.maxWidth, cut, wantCut)
 			}
 		})
 	}
 }
 
-// TestStatusBarTruncatedEllipsisStyled locks the status bar's styling
-// contract at the rendering level: a "…" inserted by truncation is
-// always inside a styled run — never a bare ellipsis in the terminal
-// default color. The status bar stores PLAIN text and styles each
-// segment at render time, so the ellipsis color falls out of the render
-// pipeline. This covers the cases that used to fail with raw ANSI
-// handling: a segment cut mid-text, and truncation landing on either
-// side of the " | " separator.
-func TestStatusBarTruncatedEllipsisStyled(t *testing.T) {
+// TestTruncationMarkerOnAFilledRowStaysVisible is the other half of the marker's
+// style, and the case that decides it: an overlay's help bar is a row FILLED with the
+// dim color, so the dim register cannot serve there — a marker in it would be its own
+// background and vanish. The bar keeps its own foreground for the mark, on its own
+// background, and the fill is what separates the mark from the text.
+func TestTruncationMarkerOnAFilledRowStaysVisible(t *testing.T) {
 	styles := DefaultStyles()
-	segStyle := styles.Status.Foreground(styles.ColorMuted)
-	// SGR open prefix of the segment style, e.g. "\x1b[38;2;108;112;134m".
-	segSig := segStyle.Render("X")
-	if i := strings.Index(segSig, "X"); i > 0 {
-		segSig = segSig[:i]
+	helpStyle := NewStyle().Background(styles.ColorDim).Foreground(styles.ColorMuted)
+	bar := renderHelpBar(helpStyle, strings.Repeat("tab: search | ", 6), 40, styles)
+
+	marker := markerStyle(styles, helpStyle)
+	if marker.GetForeground() == marker.GetBackground() {
+		t.Fatalf("the marker is painted in the fill it sits on: fg = bg = %v", marker.GetBackground())
 	}
+	if want := marker.Render(cutMarker); !strings.Contains(bar, want) {
+		t.Errorf("the bar's marker is not on the bar's background in the bar's own register, want %q in %q", want, bar)
+	}
+	// The dim style has no background at all: on the filled bar it would leave a hole.
+	if bare := styles.Status.Render(cutMarker); strings.Contains(bar, bare) {
+		t.Errorf("a marker fell back to the bare dim style, which has no background: %q", bar)
+	}
+}
+
+// TestMarkerStyleIsDimExceptOnADimFill pins the rule the nine surfaces share: the
+// mark takes the dim register, keeps whatever surface the row is painted on, and
+// falls back to the row's own foreground only where the two would coincide.
+func TestMarkerStyleIsDimExceptOnADimFill(t *testing.T) {
+	styles := DefaultStyles()
+	plain := styles.System
+	filledWithOther := NewStyle().Background(styles.ColorAccent).Foreground(styles.ColorMuted)
+	filledWithDim := NewStyle().Background(styles.ColorDim).Foreground(styles.ColorMuted)
+
+	// On the page: dim, no background.
+	if got := markerStyle(styles, plain); got.GetForeground() != styles.ColorDim || got.GetBackground() != nil {
+		t.Errorf("on a page the mark should be the dim foreground and nothing else, got fg=%v bg=%v",
+			got.GetForeground(), got.GetBackground())
+	}
+	// Filled with something else: still dim, on that fill.
+	if got := markerStyle(styles, filledWithOther); got.GetForeground() != styles.ColorDim ||
+		!sameColor(got.GetBackground(), styles.ColorAccent) {
+		t.Errorf("on a filled row the mark should be dim on the fill, got fg=%v bg=%v",
+			got.GetForeground(), got.GetBackground())
+	}
+	// Filled with the dim color: the row's own foreground, or the mark would vanish.
+	got := markerStyle(styles, filledWithDim)
+	if sameColor(got.GetForeground(), got.GetBackground()) {
+		t.Errorf("the mark is painted in the fill it sits on: fg=%v bg=%v", got.GetForeground(), got.GetBackground())
+	}
+	if !sameColor(got.GetForeground(), styles.ColorMuted) {
+		t.Errorf("on a dim fill the mark should keep the row's foreground %v, got %v",
+			styles.ColorMuted, got.GetForeground())
+	}
+}
+
+// TestStatusBarTruncatedEllipsisIsDim locks the status bar's marker at the
+// rendering level: a "…" a truncation inserted is drawn in the dim color
+// (styles.Status) like every other truncation marker this UI draws, not in the
+// segment's muted one — the mark is not part of the text around it
+// (docs/tui.md → Folded Summary Truncation). The bar stores PLAIN text and styles
+// each segment at render time, so a marker left inside a segment run would come out
+// muted; this covers a segment cut mid-text, and truncation landing on either side
+// of the " | " separator.
+func TestStatusBarTruncatedEllipsisIsDim(t *testing.T) {
+	styles := DefaultStyles()
 
 	// The two inputs below are the shape updateStatus produces: a context
 	// segment on the left, and the model group — the model name with the
@@ -127,48 +178,50 @@ func TestStatusBarTruncatedEllipsisStyled(t *testing.T) {
 		return m
 	}
 
-	// ellipsisStyled reports whether a "…" in the rendered bar sits
-	// inside a segStyle run: a segSig open before it with no reset in
-	// between (a bare ellipsis has no open, or is preceded by a reset).
-	ellipsisStyled := func(rendered string) bool {
-		i := strings.Index(rendered, "\u2026")
+	// ellipsisDim reports whether the SGR in effect at the bar's "…" is the one
+	// styles.Status opens with — the last SGR before the marker decides, so a
+	// marker inside a segment run (muted) fails.
+	ellipsisDim := func(rendered string) bool {
+		i := strings.Index(rendered, cutMarker)
 		if i < 0 {
-			return true // no ellipsis — nothing to check
+			return true // no marker: nothing to check
 		}
 		head := rendered[:i]
-		open := strings.LastIndex(head, segSig)
+		open := strings.LastIndex(head, "\x1b[")
 		if open < 0 {
+			return false // bare in a terminal with no styling at all
+		}
+		end := strings.IndexByte(head[open:], 'm')
+		if end < 0 {
 			return false
 		}
-		return !strings.Contains(head[open+len(segSig):], "\x1b[m")
+		return strings.HasPrefix(styles.Status.Render(cutMarker), head[open:open+end+1])
 	}
 
 	// Group merged into the left (gap ≤ 3) and the truncation landing
-	// inside it: "…" must be muted, not bare. W=21 → "… | gpt-4…".
+	// inside it. W=21 → "… | gpt-4…".
 	m := newTerm(21, leftSeg, modelGroup)
-	if rendered := m.renderStatusBar(); !ellipsisStyled(rendered) {
-		t.Errorf("segment truncated mid-text: ellipsis not in segment style, got %q", rendered)
+	if rendered := m.renderStatusBar(); !ellipsisDim(rendered) {
+		t.Errorf("segment truncated mid-text: marker is not dim, got %q", rendered)
 	}
 
-	// Truncation landing just left of the " | " separator (the space
-	// before it survives, the separator does not). W=14 → "…/128K …".
+	// Truncation landing just left of the " | " separator. W=14 → "…/128K …".
 	m = newTerm(14, leftSeg, modelGroup)
-	if rendered := m.renderStatusBar(); !ellipsisStyled(rendered) {
-		t.Errorf("truncation left of separator: ellipsis not in segment style, got %q", rendered)
+	if rendered := m.renderStatusBar(); !ellipsisDim(rendered) {
+		t.Errorf("truncation left of separator: marker is not dim, got %q", rendered)
 	}
 
-	// Truncation landing just right of the " | " separator (the space
-	// after it is the cell cut). W=15 → "…/128K |…".
+	// Truncation landing just right of the " | " separator. W=15 → "…/128K |…".
 	m = newTerm(15, leftSeg, modelGroup)
-	if rendered := m.renderStatusBar(); !ellipsisStyled(rendered) {
-		t.Errorf("truncation right of separator: ellipsis not in segment style, got %q", rendered)
+	if rendered := m.renderStatusBar(); !ellipsisDim(rendered) {
+		t.Errorf("truncation right of separator: marker is not dim, got %q", rendered)
 	}
 
-	// Sweep: no width may produce a bare (unstyled) ellipsis.
+	// Sweep: no width may leave the marker in a segment's color.
 	for _, width := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10} {
 		m = newTerm(width, leftSeg, modelGroup)
-		if rendered := m.renderStatusBar(); !ellipsisStyled(rendered) {
-			t.Errorf("width %d: bare ellipsis without segment style: %q", width, rendered)
+		if rendered := m.renderStatusBar(); !ellipsisDim(rendered) {
+			t.Errorf("width %d: marker is not dim: %q", width, rendered)
 		}
 	}
 }

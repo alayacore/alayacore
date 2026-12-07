@@ -249,7 +249,7 @@ func (ms ModelSelector) renderList() string {
 		help = "tab: search | j/k: navigate | enter: select | esc: close"
 	}
 	sb.WriteString("\n")
-	sb.WriteString(renderHelpBar(helpStyle, help, boxWidth))
+	sb.WriteString(renderHelpBar(helpStyle, help, boxWidth, ms.Styles))
 
 	return sb.String()
 }
@@ -359,37 +359,60 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	idxStr := fmt.Sprintf("%0*d", idWidth, m.ID)
 	leftRaw := idxStr // flush left — no indent, no "> " marker
 
+	// Each column can be cut, and a cut's marker is dim inside the row's one style
+	// (renderCuts): the row is assembled plain and the columns report where their
+	// markers landed.
+	var cuts []int
+
 	ctx := formatContextLimit(int64(m.ContextLimit))
+	ctxCut := false
 	if ctxColWidth > 0 {
-		ctx = truncateWithSuffix(ctx, ctxColWidth)
+		ctx, ctxCut = truncateWithSuffix(ctx, ctxColWidth)
 	}
 	ctxRaw := fmt.Sprintf("%*s", ctxColWidth, ctx)
 
 	provider := capitalize(m.ProtocolType)
+	provCut := false
 	if provColWidth > 0 {
-		provider = truncateWithSuffix(provider, provColWidth)
+		provider, provCut = truncateWithSuffix(provider, provColWidth)
 	}
 	provRaw := fmt.Sprintf("%-*s", provColWidth, provider)
 
 	name := m.Name
+	nameCut := false
 	if nameMaxWidth > 0 {
-		name = truncateWithSuffix(name, nameMaxWidth)
+		name, nameCut = truncateWithSuffix(name, nameMaxWidth)
 	}
 
 	padding := max(0, nameMaxWidth-Width(name))
 	namePadded := name + strings.Repeat(" ", padding)
-	line := leftRaw + "  " + namePadded
+	line := leftRaw + "  "
+	if nameCut {
+		// Byte offsets into the plain row, which is what renderCuts splices on: the
+		// prefix is ASCII, and the marker is the last byte-run of its own column.
+		cuts = append(cuts, len(line)+len(name)-len(cutMarker))
+	}
+	line += namePadded
 	if ctxColWidth > 0 {
-		line += " " + ctxRaw
+		line += " "
+		if ctxCut {
+			cuts = append(cuts, len(line)+len(ctxRaw)-len(cutMarker))
+		}
+		line += ctxRaw
 	}
 	if provColWidth > 0 {
-		line += " " + provRaw
+		line += " "
+		if provCut {
+			cuts = append(cuts, len(line)+len(provider)-len(cutMarker))
+		}
+		line += provRaw
 	}
 
+	style := ms.Styles.System
 	if isSelected {
-		return NewStyle().Bold(true).Render(line)
+		style = NewStyle().Bold(true)
 	}
-	return ms.Styles.System.Render(line)
+	return renderCuts(line, style, ms.Styles, cuts...)
 }
 
 func formatContextLimit(n int64) string {

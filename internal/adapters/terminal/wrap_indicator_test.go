@@ -552,14 +552,14 @@ func TestHeadAndTailParts(t *testing.T) {
 	}
 }
 
-func TestFoldedTextWindowEllipsisIsDimmed(t *testing.T) {
-	// Every truncation marker a folded summary draws is dim (styles.Status, and no
-	// bold), whatever run it sits in: the middle marker of head+tail content, the
-	// leading marker of a delta preview, and the trailing marker a row that ran out
-	// of width gets. The markers the chrome draws — a status-bar segment, a selector
-	// column, the confirm dialog's title, a window's own label — inherit that row's
-	// one style instead, which is a different rule and is documented where each of
-	// them lives (docs/tui.md → Folded Summary Truncation).
+func TestTruncationMarkerIsDim(t *testing.T) {
+	// Every truncation marker this UI draws is dim (styles.Status, and no bold),
+	// whatever row it lands in — a folded summary's middle marker, a delta preview's
+	// leading one, the trailing one a row that ran out of width gets, and the ones
+	// the chrome draws: a status-bar segment, a window's own label, a dialog title, a
+	// help row, an overlay's help bar. The text around a marker keeps its own muted,
+	// bold or accent color; the mark does not take it, because it is a mark about the
+	// text rather than a part of it (docs/tui.md → Folded Summary Truncation).
 	styles := DefaultStyles()
 	longText := strings.Repeat("beginning of answer ", 3) + " and then some more content ending"
 	command := `{"command":"` + strings.Repeat("ls -la /very/long/path ", 6) + `"}`
@@ -569,46 +569,103 @@ func TestFoldedTextWindowEllipsisIsDimmed(t *testing.T) {
 		// markerAfter is the byte offset of the summary in the plain row: a marker
 		// before it would be a leading one, and the notice's is not.
 		markerAfter int
+		// filled marks a row painted on a background of its own, where the dim
+		// register is the fill and cannot be used for the mark.
+		filled bool
 		// setup returns the frame the row is drawn in.
 		setup func() string
 	}{
-		{"text middle", foldedPrefixWidth + FoldedLabelWidth, func() string {
+		{"text middle", foldedPrefixWidth + FoldedLabelWidth, false, func() string {
 			wb := NewWindowBuffer(80, styles)
 			wb.AppendOrUpdate(tagAssistantText, "a1", longText)
 			wb.ToggleFold(0)
 			return wb.GetAll(-1, false)
 		}},
-		{"reasoning middle", foldedPrefixWidth + FoldedLabelWidth, func() string {
+		{"reasoning middle", foldedPrefixWidth + FoldedLabelWidth, false, func() string {
 			// A reasoning window arrives folded, like a tool window and a notice.
 			wb := NewWindowBuffer(80, styles)
 			wb.AppendOrUpdate(tagAssistantReasoning, "r1", longText)
 			return wb.GetAll(-1, false)
 		}},
-		{"prompt middle", foldedPrefixWidth + FoldedLabelWidth, func() string {
+		{"prompt middle", foldedPrefixWidth + FoldedLabelWidth, false, func() string {
 			wb := NewWindowBuffer(80, styles)
 			wb.AppendOrUpdate(tagUserText, "u1", longText)
 			wb.ToggleFold(0)
 			return wb.GetAll(-1, false)
 		}},
-		{"notice middle", foldedPrefixWidth + FoldedLabelWidth, func() string {
+		{"notice middle", foldedPrefixWidth + FoldedLabelWidth, false, func() string {
 			// A notice shares textRenderer, so its marker is the head+tail one and
 			// never a leading one (window.go's BuildFolded says so too).
 			wb := NewWindowBuffer(40, styles)
 			wb.AppendOrUpdate("SN", "n1", longText)
 			return wb.GetAll(-1, false)
 		}},
-		{"tool trailing", 0, func() string {
+		{"tool trailing", 0, false, func() string {
 			wb := NewWindowBuffer(60, styles)
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "c1", Name: "execute_command", Input: json.RawMessage(command),
 			}, 0)
 			return wb.GetAll(-1, false)
 		}},
-		{"tool leading", 0, func() string {
+		{"tool leading", 0, false, func() string {
 			wb := NewWindowBuffer(50, styles)
 			wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write_file"}, 0)
 			wb.HandleToolInputDelta("t1", strings.Repeat(command, 2), 0)
 			return wb.GetAll(-1, false)
+		}},
+		// The chrome draws the same mark, and it takes the same register there: a
+		// status bar is one muted color, a label is bold, a dialog title bold and
+		// warning-colored — the marker is none of those things.
+		{"status bar", 0, false, func() string {
+			out := NewTerminalOutput(styles)
+			out.handleSystemFrame(`{"type":"model","data":{"active_id":1,"active_name":"a-very-long-model-name-that-does-not-fit","context_limit":0}}`)
+			m := newTerminalForUpdateStatusTest(out)
+			m.screenWidth = 24
+			m = m.updateStatus()
+			return m.renderStatusBar()
+		}},
+		{"window own line", 0, false, func() string {
+			wb := NewWindowBuffer(34, styles)
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "c1", Name: "a_very_long_tool_name_here", Input: json.RawMessage(`{}`),
+			}, 0)
+			wb.ToggleFold(0) // unfolded: its own line carries the name
+			return wb.GetAll(-1, false)
+		}},
+		{"dialog title", 0, false, func() string {
+			cd := NewConfirmDialog(styles).OpenTool("id", "a_very_long_tool_name_for_the_dialog", `{}`)
+			cd = cd.WithSize(24, 20)
+			return cd.renderTitleLine(cd.buildTitleText(), 20)
+		}},
+		{"help overlay row", 0, false, func() string {
+			hw := NewHelpOverlay(styles)
+			return hw.renderItem(HelpItem{
+				Key:         "a very long key that will not fit the column",
+				Description: "and a description that is long as well",
+			}, false)
+		}},
+		{"overlay help bar", 0, true, func() string {
+			// The bar the product draws: a FILLED row, where the dim register would be
+			// the fill itself — the marker keeps the bar's own foreground there, and
+			// TestTruncationMarkerOnAFilledRowStaysVisible pins it. Here it is covered
+			// for the one thing that still has to hold: it is drawn at all.
+			helpStyle := NewStyle().Background(styles.ColorDim).Foreground(styles.ColorMuted)
+			return renderHelpBar(helpStyle, strings.Repeat("tab: search | ", 6), 40, styles)
+		}},
+		{"selector columns", 0, false, func() string {
+			// Three columns cut at once, each marker its own run — and the second row
+			// of two-cell characters, where a byte offset and a cell offset part ways.
+			ms := NewModelSelector(styles)
+			rows := ""
+			for _, name := range []string{"a-very-long-model-name-that-is-cut", "很长的中文模型名字会被切开"} {
+				ms.filteredModels = []searchableModel{{ModelInfo: protocol.ModelInfo{
+					Name:         name,
+					ContextLimit: 12345678,
+					ProtocolType: "anthropic",
+				}}}
+				rows += ms.renderModelRow(0, 2, 8, 4, 5)
+			}
+			return rows
 		}},
 	}
 
@@ -624,7 +681,16 @@ func TestFoldedTextWindowEllipsisIsDimmed(t *testing.T) {
 			}
 			dim, total := countEllipsisStyles(rendered, styles)
 			if total == 0 {
-				t.Fatalf("no truncation marker in the row: %q", stripANSI(rendered))
+				t.Fatalf("no truncation marker in the row: %q", plain)
+			}
+			if tt.filled {
+				// On a filled row the dim register IS the fill, so the mark keeps the
+				// row's own foreground; TestTruncationMarkerOnAFilledRowStaysVisible
+				// pins that it is still visible there.
+				if dim != 0 {
+					t.Errorf("a filled row's marker took the dim register, which is its own fill: %q", rendered)
+				}
+				return
 			}
 			if dim != total {
 				t.Errorf("%d of the row's %d markers are dim, want all of them: %q", dim, total, rendered)
@@ -633,12 +699,26 @@ func TestFoldedTextWindowEllipsisIsDimmed(t *testing.T) {
 	}
 }
 
+// sgrParams returns the parameter list of the first SGR sequence in s, e.g.
+// "38;2;49;50;68" for a run that opens with that color.
+func sgrParams(s string) string {
+	open := strings.Index(s, "\x1b[")
+	if open < 0 {
+		return ""
+	}
+	end := strings.IndexByte(s[open:], 'm')
+	if end < 0 {
+		return ""
+	}
+	return s[open+2 : open+end]
+}
+
 // countEllipsisStyles reports how many of the row's truncation markers carry the
 // dim style and how many the row has. A marker's style is the last SGR that opens
 // before it, which is how the renderers draw them: each run is written with its own
 // style and reset.
 func countEllipsisStyles(rendered string, styles *Styles) (dim, total int) {
-	dimStyled := styles.Status.Render("…")
+	dimFg := sgrParams(styles.Status.Render("X"))
 	for at := 0; ; {
 		idx := strings.Index(rendered[at:], "…")
 		if idx < 0 {
@@ -646,9 +726,11 @@ func countEllipsisStyles(rendered string, styles *Styles) (dim, total int) {
 		}
 		idx += at
 		total++
+		// The SGR in effect at the marker: the dim foreground must be in it. A marker
+		// may also carry the row's background (an overlay's help bar), so the whole
+		// sequence is not compared — the foreground clause inside it is.
 		if esc := strings.LastIndex(rendered[:idx], "\x1b["); esc >= 0 {
-			if m := strings.IndexByte(rendered[esc:], 'm'); m >= 0 &&
-				strings.HasPrefix(dimStyled, rendered[esc:esc+m+1]) {
+			if strings.Contains(sgrParams(rendered[esc:idx]), dimFg) {
 				dim++
 			}
 		}

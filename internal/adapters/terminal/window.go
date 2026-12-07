@@ -742,10 +742,9 @@ func labelForTag(tag string) string {
 // annotation — both are metadata, and metadata yields to the name. Each is
 // drawn only when it fits beside what has priority over it with at least one
 // space between them, and neither is ever truncated or shortened to fit. A
-// label too wide for the row is cut with "…" in the label's own style: the
-// tool header's per-segment styling is not worth reassembling across a cut,
-// and a truncated tool header only happens on a terminal narrower than the
-// tool name.
+// label too wide for the row is cut with the marker in the dim register, on top of
+// the label's own style: a marker is a mark about the text, not a part of it, and
+// every one this tree draws takes that register (renderCut).
 //
 // annotation is the pinned row's "<n> lines hidden" (see pinnedLine0) or ""
 // for every other row; an empty annotation changes nothing.
@@ -801,11 +800,12 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 		gap := budget - cellWidth(plain) - timeStampWidth
 		return marker + " " + styled + strings.Repeat(" ", gap) + lineStyle.Render(w.timeStamp()), width
 	}
-	// No room for the timestamp: the label takes what is left and yields the
-	// ellipsis, and the row is as wide as what survived.
+	// No room for the timestamp: the label takes what is left and yields to the
+	// marker, which is drawn in the dim register like every other one — the row is
+	// as wide as what survived.
 	if cellWidth(plain) > budget {
-		plain = takeCells(plain, budget-1) + "…"
-		styled = lineStyle.Render(plain)
+		plain = takeCells(plain, budget-1) + cutMarker
+		styled = renderCut(plain, true, lineStyle, styles)
 	}
 	return marker + " " + styled, foldedPrefixWidth + cellWidth(plain)
 }
