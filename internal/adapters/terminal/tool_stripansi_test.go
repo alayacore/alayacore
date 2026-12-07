@@ -173,6 +173,26 @@ func TestExpandTabsCountsCells(t *testing.T) {
 	}
 }
 
+// TestToolArgBlockUnfoldsFromItsOwnColumn pins the order `defaultToolRender` does
+// its two jobs in. The block is drawn from the window's left edge, so a tab in it is
+// priced from column 0; unfolding before the "name: " framing came off priced the
+// first line's tab from behind that framing — one stop short — while every line
+// below it, which starts after a newline, was priced correctly (tool_renderer.go).
+func TestToolArgBlockUnfoldsFromItsOwnColumn(t *testing.T) {
+	spaces := func(n int) string { return strings.Repeat(" ", n) }
+	for _, tt := range []struct{ name, input, want string }{
+		{"one line", "execute_command: \tif x {", spaces(TabWidth) + "if x {"},
+		{"the lines below it agree", "execute_command: \tif x {\n\t\treturn", spaces(TabWidth) + "if x {\n" + spaces(2*TabWidth) + "return"},
+		{"no framing to strip", "\tif x {", spaces(TabWidth) + "if x {"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := defaultToolRender(tt.input, "execute_command"); got != tt.want {
+				t.Errorf("defaultToolRender(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestPrepareContent_WithANSI(t *testing.T) {
 	tests := []struct {
 		name     string

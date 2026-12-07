@@ -259,8 +259,9 @@ its end and nothing else, so an indented first line survives the submit — the
 rule `plainio` and `terseio` follow too, and the window that echoes the prompt
 then draws it as it was sent (`user_renderer.go`: its body trims nothing and skips
 nothing, so what a reader sees is what the model was given). A folded window is the
-one case that is not the body — its one-line summary trims both ends and cuts, as
-every summary does ([Folded Summary Truncation](#folded-summary-truncation)).
+one case that is not the body — its one-line summary is cut to fit
+([Folded Summary Truncation](#folded-summary-truncation)) and is otherwise the content
+as it arrived, indentation included.
 
 Two nothings, told apart at `Enter`. An empty box is a no-op: the key was pressed
 by accident and nothing is what was meant. A draft that holds only whitespace —
@@ -955,7 +956,7 @@ The marker glyph is fixed by the terminal layout (`foldArrow`/`unfoldArrow` in `
 
 ### Folded Summary Truncation
 
-Folded window summaries use **head + "…" + tail** (40/60 split of the available width) for all one-shot content, so the user sees both the topic phrase and the latest content. What is cut is the content trimmed at both ends: the summary is one row after a label, and the indentation an unfolded prompt keeps (see [Input & Actions](#input--actions)) would be a gap there rather than content — e.g. a long ASSISTANT message becomes `beginning of answer begi…er  and then some more content ending` rather than just the tail.
+Folded window summaries use **head + "…" + tail** (40/60 split of the available width) for all one-shot content, so the user sees both the topic phrase and the latest content. What is cut is the content as it arrived — a folded row trims nothing, so a message that opens indented opens indented here too, and the gap after the label is that indentation (see [Input & Actions](#input--actions)) — e.g. a long ASSISTANT message becomes `beginning of answer begi…er  and then some more content ending` rather than just the tail.
 
 **The only exception is streaming delta content** — tool argument deltas (`Af`) and the UF execution preview (`Uf` while `ToolStatusPending`). For these, the head is "what already happened" and the tail is "what just arrived", so a **leading `…`** is more useful: `…"content":"hello"}`. The user just wants to see the latest chunk, not the start of the stream.
 

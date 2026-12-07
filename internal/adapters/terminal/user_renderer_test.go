@@ -222,6 +222,26 @@ func TestUserPromptFoldedMediaSummary(t *testing.T) {
 	}
 }
 
+// TestUserPromptFoldedKeepsItsIndentation is the folded half of
+// TestUserPromptKeepsItsFirstLineIndentation: the body draws the part as it arrived,
+// so the one-line summary of it must too. The trim that used to be here was the
+// emptiness test's side effect — the same shape of bug as the body's — and it made
+// the two rows of one window disagree about the same prompt.
+func TestUserPromptFoldedKeepsItsIndentation(t *testing.T) {
+	ur := &userRenderer{textParts: []string{strings.Repeat(" ", 3) + "if x {"}}
+	line, _ := ur.BuildFolded(100, DefaultStyles())
+	if got, want := stripANSI(line), "USER PROMPT        if x {"; got != want {
+		t.Errorf("folded row = %q, want %q", got, want)
+	}
+
+	// The emptiness test is still a test: a part of spaces alone is no text (and no
+	// media here either), so the window has no summary at all.
+	blank := &userRenderer{textParts: []string{"   "}}
+	if line, _ := blank.BuildFolded(100, DefaultStyles()); stripANSI(line) != "" {
+		t.Errorf("a whitespace-only prompt produced a summary: %q", stripANSI(line))
+	}
+}
+
 func TestUserPromptFoldedMediaOnlySummary(t *testing.T) {
 	ur := &userRenderer{
 		mediaParts: []string{

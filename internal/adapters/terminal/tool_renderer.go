@@ -386,13 +386,17 @@ func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
 // the first, see renderToolArgLine), so a call whose command is empty would lose
 // the line its annotation sits on and stop being drawn as an annotation at all.
 func defaultToolRender(input, name string) string {
-	content := prepareContent(input)
+	content := input
 	if name != "" {
 		if stripped, ok := strings.CutPrefix(content, name+":"); ok {
 			content = strings.TrimSuffix(strings.TrimPrefix(stripped, " "), "\n")
 		}
 	}
-	return content
+	// Unfolded after the framing came off: prepareContent spends a tab as the cells
+	// it draws from the column it starts in, and the column this block starts at is
+	// 0 — unfolding first priced a leading tab from behind the `name: ` it was about
+	// to drop, one stop late for the first line and right for every line below it.
+	return prepareContent(content)
 }
 
 // renderToolArgLine renders a tool call's argument block for the unfolded window

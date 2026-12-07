@@ -168,9 +168,11 @@ func (r *userRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 // separate them from the actual content (muted).
 func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	textContent := prepareContent(strings.Join(r.textParts, "\n"))
-	textContent = strings.TrimSpace(textContent)
+	// hasText only decides whether there is text to draw; the content stays as it
+	// arrived, the way the body draws it (BuildInner).
+	hasText := strings.TrimSpace(textContent) != ""
 	mediaSummary := compactMediaSummary(r.mediaParts)
-	if textContent == "" && mediaSummary == "" {
+	if !hasText && mediaSummary == "" {
 		return "", 1
 	}
 
@@ -185,7 +187,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	// content uses leading "…".
 	var content string
 	switch {
-	case mediaSummary != "" && textContent != "":
+	case mediaSummary != "" && hasText:
 		content = mediaSummary + " " + textContent
 	case mediaSummary != "":
 		content = mediaSummary
