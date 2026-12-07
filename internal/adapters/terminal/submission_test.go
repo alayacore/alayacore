@@ -5,10 +5,12 @@ package terminal
 // definition; the routing test is the contract applied.
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/commands"
+	"github.com/alayacore/alayacore/internal/wire"
 )
 
 func TestParseSubmission(t *testing.T) {
@@ -39,6 +41,54 @@ func TestParseSubmission(t *testing.T) {
 				t.Errorf("parseSubmission(%q) = %#v, want %#v", tt.line, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestBlankDraftIsRefusedOutLoud pins what Enter does with a draft that holds
+// nothing but whitespace: nothing is sent, the box is cleared, and the reason is
+// said in the transcript. Silence there reads as a key that did not work — the
+// draft is not content (`parseSubmission` emptied it), but it is not the empty box
+// either, and the two have to be told apart. An empty box stays a no-op.
+func TestBlankDraftIsRefusedOutLoud(t *testing.T) {
+	m := newTestTerminal()
+	var sent bytes.Buffer
+	m.sessionPipe = bufferWriteCloser{&sent}
+	m.promptBox = m.promptBox.WithValue("  \t ")
+
+	next, cmd := m.handleSubmit()
+	if cmd == nil {
+		t.Fatal("a whitespace-only draft was accepted in silence")
+	}
+	msg := cmd()
+	refusal, ok := msg.(displayErrorMsg)
+	if !ok {
+		t.Fatalf("a whitespace-only draft answered %T, want a refusal", msg)
+	}
+	if !strings.Contains(refusal.message, "whitespace") {
+		t.Errorf("refusal = %q, want it to say the draft is whitespace", refusal.message)
+	}
+	if sent.Len() != 0 {
+		t.Errorf("a whitespace-only draft sent a frame: %q", sent.String())
+	}
+	if got := next.promptBox.Value(); got != "" {
+		t.Errorf("the refused draft stayed in the box: %q", got)
+	}
+
+	// An empty box is still the no-op it was: Enter there is not an error.
+	empty := newTestTerminal()
+	empty.sessionPipe = bufferWriteCloser{&sent}
+	if _, cmd := empty.handleSubmit(); cmd != nil {
+		t.Error("Enter on an empty box produced a command")
+	}
+
+	// A draft with attachments sends with no text: the refusal is about the text
+	// being whitespace, not about the text being short.
+	withAttachment := newTestTerminal()
+	withAttachment.sessionPipe = bufferWriteCloser{&sent}
+	withAttachment.promptBox = withAttachment.promptBox.WithValue("   ")
+	withAttachment.pendingAttachments = []attachment{{path: "/tmp/a.png", kind: wire.KindImage}}
+	if _, cmd := withAttachment.handleSubmit(); cmd == nil {
+		t.Error("a draft carrying an attachment was refused")
 	}
 }
 

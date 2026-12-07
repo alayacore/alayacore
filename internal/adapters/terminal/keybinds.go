@@ -648,9 +648,18 @@ func (m Terminal) handleSubmit() (Terminal, Cmd) {
 	// error to show for it — see docs/tui.md ("Paste and terminal
 	// capability") for how not to get there.
 
-	// Nothing to send
+	// An empty box is a no-op: Enter there is a slip and nothing is what the user
+	// meant. A draft that is only whitespace is not that — it was typed and pressed
+	// on, and silence reads as a key that did not work, so it is refused out loud
+	// and cleared, there being nothing in it to keep.
 	if prompt.Text == "" && len(m.pendingAttachments) == 0 {
-		return m, nil
+		if m.promptBox.Value() == "" {
+			return m, nil
+		}
+		m.promptBox = m.promptBox.WithValue("")
+		return m, func() Msg {
+			return displayErrorMsg{message: "Nothing to send: the prompt is only whitespace."}
+		}
 	}
 
 	// Capture resources, clear state, return Cmd for I/O

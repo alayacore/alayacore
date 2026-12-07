@@ -39,8 +39,10 @@ func (CommandSubmission) isSubmission() {}
 // Prompt text is not trimmed the way the classification is: leading whitespace
 // in a draft is content — the indentation of a typed or pasted block — so only
 // the line endings and trailing spaces a draft collects at its end go, which is
-// all plainio and terseio remove either. A whitespace-only draft is still empty,
-// so Enter on it still submits nothing (docs/tui.md → "Input & Actions").
+// all plainio and terseio remove either. A whitespace-only draft classifies as
+// empty text here, which is what a caller sends or refuses on: keybinds.go →
+// handleSubmit refuses it out loud rather than sending it (docs/tui.md → "Input &
+// Actions").
 func parseSubmission(line string) Submission {
 	if trimmed := strings.TrimSpace(line); trimmed != "" && trimmed[0] == ':' {
 		rest := strings.TrimSpace(trimmed[1:])

@@ -34,11 +34,14 @@ func TestUserPromptMediaAndTextHaveNoDividerRow(t *testing.T) {
 		t.Errorf("media + text:\n  got  %q\n  want %q", got, want)
 	}
 
+	// A part that arrived is drawn, blank or not: a message that reached the
+	// transcript empty is something the reader can see and ask about. What the
+	// boundary above is about still holds — the FIRST text part carries no rule
+	// before it, so the badges are not separated from their own message.
 	blank := &userRenderer{textParts: []string{"   "}, mediaParts: []string{wire.MediaLabel(wire.KindImage)}}
 	lines, _ = blank.BuildInner(80, false, DefaultStyles())
-	if len(lines) != 1 {
-		t.Fatalf("media + blank text rows = %d, want 1 (no rule, no empty row): %q",
-			len(lines), stripANSI(joinVisualLines(lines)))
+	if got, want := stripANSI(joinVisualLines(lines)), wire.MediaLabel(wire.KindImage)+"\n   "; got != want {
+		t.Errorf("media + blank text:\n  got  %q\n  want %q", got, want)
 	}
 	if got := stripANSI(joinVisualLines(lines)); strings.Contains(got, Separator) {
 		t.Errorf("a blank text block must not leave a dangling %q row, got %q", Separator, got)
@@ -53,6 +56,35 @@ func TestUserPromptMediaAndTextHaveNoDividerRow(t *testing.T) {
 // wrap points; wrapVisualLines then mistook those '\n' for original-line
 // breaks and produced hard-wrapped output, so a terminal selection
 // copied broken chunks instead of the original sentence.
+// TestUserPromptKeepsItsFirstLineIndentation is the shape of a pasted prompt: the
+// window echoes the part as it arrived — the same bytes the model was given, which
+// is what `$EDITOR` showed — and a body that trims it is showing something else. The
+// fixtures carry no trailing newline because a frame's text has none: the submit path
+// drops the line endings a draft collects at its end (`parseSubmission`), so what
+// arrives is the text with its indentation and nothing after it.
+func TestUserPromptKeepsItsFirstLineIndentation(t *testing.T) {
+	for _, tt := range []struct{ name, part, want string }{
+		{"leading tab", "\tif x {\n\t\treturn\n\t}", strings.Repeat(" ", TabWidth) + "if x {\n" + strings.Repeat(" ", 2*TabWidth) + "return\n" + strings.Repeat(" ", TabWidth) + "}"},
+		{"leading spaces", "    y := 1", "    y := 1"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ur := &userRenderer{textParts: []string{tt.part}}
+			lines, _ := ur.BuildInner(80, false, DefaultStyles())
+			if got := stripANSI(joinVisualLines(lines)); got != tt.want {
+				t.Errorf("body = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	// A part that holds nothing but whitespace is drawn as the blank it is, not
+	// skipped: what arrived is what the reader sees, and an empty message nobody
+	// can see is one nobody can report.
+	ur := &userRenderer{textParts: []string{"   "}}
+	if got, want := stripANSI(joinVisualLines(func() []visualLine { l, _ := ur.BuildInner(80, false, DefaultStyles()); return l }())), "   "; got != want {
+		t.Errorf("a whitespace-only part drew %q, want %q", got, want)
+	}
+}
+
 func TestUserPromptLongSingleLineSoftWraps(t *testing.T) {
 	original := strings.Repeat("word ", 25)
 	ur := &userRenderer{textParts: []string{original}}
@@ -138,7 +170,9 @@ func TestSoftWrappedWindowEndsOnAHardRowBoundary(t *testing.T) {
 	wb.SetViewportPosition(0, 6)
 
 	plain := stripANSI(wb.GetAll(-1, false))
-	boundary := "word\n" + foldArrow + " REASONING"
+	// The prompt ends in a space (it is "word " repeated) and the window echoes it as
+	// it arrived: the last row is "word " and the break after it is the hard '\n'.
+	boundary := "word \n" + foldArrow + " REASONING"
 	if !strings.Contains(plain, boundary) {
 		t.Errorf("a wrapping window must end on a hard row boundary:\n  want %q inside\n  got  %q", boundary, plain)
 	}

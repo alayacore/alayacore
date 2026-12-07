@@ -130,16 +130,12 @@ func (r *userRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 
 		firstText := true
 		for _, part := range r.textParts {
-			trimmed := strings.TrimSpace(part)
-			if trimmed == "" {
-				continue
-			}
 			if !firstText {
 				textBlock.WriteString("\n")
 				textBlock.WriteString(styles.System.Render(Separator))
 				textBlock.WriteString("\n")
 			}
-			textBlock.WriteString(trimmed) // user text is plain (no bold/color); overlay dimming is applied later via styleBodyLines
+			textBlock.WriteString(part) // user text is plain (no bold/color); overlay dimming is applied later via styleBodyLines
 			firstText = false
 		}
 

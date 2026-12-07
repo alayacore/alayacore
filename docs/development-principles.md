@@ -222,6 +222,37 @@ The budget is the point: comment length is paid for by the reader of every futur
 change, and the comments that survive are the ones carrying something the code
 could not.
 
+### A claim is checked in the change, not in the release note
+
+A sentence about behavior goes stale in a way no tool here can see. `make check`
+settles links, anchors, file names, retired names and error codes; it cannot decide
+whether *"the echo trims nothing"* is true, and a claim is exactly the shape that
+survives every mechanical pass. So the check has to be a step of its own, taken when
+the behavior changes:
+
+1. **Trigger.** Any commit that changes what a user can observe — a default, a
+   keystroke, the text that reaches the model, what a row draws.
+2. **The pass.** Grep the tree for the *words that behavior is described with* —
+   `docs/`, the comments in non-test files, the doc comments on tests — and read every
+   hit against the code. Minutes, and it is the only reading that asks "is this
+   sentence still true".
+3. **The output goes in the commit.** A `Claims:` line beside `Verified:`, naming the
+   sentences, where they live, and what in the code settles them. A commit that
+   changes behavior and carries no `Claims:` line is unfinished. No script reads a
+   commit message and none can judge a claim, so like the rules above it, this one is
+   kept by review — which is why it is written down here rather than assumed.
+4. **The release note is assembled from those lines**, not read off the tree a second
+   time. That is what keeps a note from *discovering* something about the release's
+   own changes: anything it could find was already in a `Claims:` line.
+
+What this cannot cover is drift in behavior the release did not touch — a page that
+was wrong before this change. Those still surface while writing the note, and that is
+the right place for them: they go at the top of the note as findings, marked as
+already in the tree, because they are not this change's debt. What it does cover is
+the debt that keeps landing on the publisher: a sentence written in the same breath as
+the code, describing the one case the author had in mind, discovered at the worst
+moment — when someone is about to say it is true in public.
+
 ### One concept, one name
 
 [Vocabulary](vocabulary.md) names each concept the tree talks about — task,
@@ -378,12 +409,15 @@ claim in it — a flag, a default, a wire field, a limit, "nothing else moved" �
 is something a user will act on without checking, because the note is the one
 document read *instead of* the code.
 
-`make check` settles the mechanical half before drafting: links, heading
-anchors, file names, retired names, error codes. The other half it cannot
-decide — a default that changed, a behavior a paragraph describes, one
-generation's "nothing else moved" — is read out of the code, never remembered
-from the commit log. A note assembled from commit subjects is a summary of what
-was intended; a note assembled from the tree is a statement about what is.
+`make check` settles the mechanical half before drafting: links, heading anchors, file
+names, retired names, error codes. Whether each sentence is true is settled in the
+changes that wrote them ([A claim is checked in the change, not in the release
+note](#a-claim-is-checked-in-the-change-not-in-the-release-note)), so the note is
+assembled from their `Claims:` lines; what no change covered — a default that moved, a
+behavior a paragraph describes, one generation's "nothing else moved" — is read out of
+the code, never remembered from the commit log. A note assembled from commit subjects
+is a summary of what was intended; a note assembled from the tree is a statement about
+what is.
 
 **Findings go at the top.** Anything found while writing the notes that the
 release would otherwise state wrongly goes *above* the draft, in its own block,
