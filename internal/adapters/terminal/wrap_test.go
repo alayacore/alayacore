@@ -398,6 +398,30 @@ func BenchmarkFullWrap(b *testing.B) {
 	}
 }
 
+// BenchmarkExpandTabs measures what unfolding a tab costs, because the two paths
+// through it are different code: a line with no tab returns where it is, and a line
+// with one is walked cluster by cluster so the column can advance by cells rather
+// than by runes (tool_render.go → expandTabsFrom). Transcript prose is the first
+// case and a code block is the second; the number is a measurement, not a gate —
+// docs/internal/virtual-rendering-performance.md records what the frame costs.
+func BenchmarkExpandTabs(b *testing.B) {
+	prose := strings.Repeat("This is a test sentence for wrapping. ", 100)
+	code := strings.Repeat("func f() {\n\tif x {\n\t\treturn\n\t}\n}\n", 40)
+
+	b.Run("no tab", func(b *testing.B) {
+		b.SetBytes(int64(len(prose)))
+		for i := 0; i < b.N; i++ {
+			_ = expandTabs(prose)
+		}
+	})
+	b.Run("code block", func(b *testing.B) {
+		b.SetBytes(int64(len(code)))
+		for i := 0; i < b.N; i++ {
+			_ = expandTabs(code)
+		}
+	})
+}
+
 func BenchmarkIncrementalWrap(b *testing.B) {
 	baseContent := strings.Repeat("This is a test sentence for wrapping. ", 99)
 	delta := "This is a test sentence for wrapping. "

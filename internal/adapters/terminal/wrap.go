@@ -513,6 +513,15 @@ func joinVisualLines(lines []visualLine) string {
 // rows must be separated by hard '\n'; Cont=true rows must join their
 // predecessor (soft wrap).
 func wrapVisualLines(s string, width int) []visualLine {
+	return wrapVisualLinesFrom(s, width, 0)
+}
+
+// wrapVisualLinesFrom is wrapVisualLines for a string that begins partway through
+// a line: `col` is the cell column the string starts at, which is the column a tab
+// in it is priced from. The streaming path is the caller — it re-wraps the row it
+// is appending to, and a tab in what arrives belongs to the original line's
+// columns, not to that row's (lineColumn).
+func wrapVisualLinesFrom(s string, width int, col int) []visualLine {
 	var out []visualLine
 	// One scratch for the widths of every row of every line, rather than one per
 	// line: a message is many lines and most of them make one row. wrapRows fills
@@ -521,12 +530,12 @@ func wrapVisualLines(s string, width int) []visualLine {
 	// produced them, when the rows they belong to are being appended to out.
 	var widths []int
 	for _, part := range strings.Split(s, "\n") {
-		// Unfold tabs per ORIGINAL line (column resets at '\n'): this is
-		// done here — not on the whole content — so the incremental
-		// streaming path and the full re-wrap path agree on tab columns
-		// (a delta starting with '\t' must unfold from the line's actual
-		// column, not from 0).
-		part = expandTabs(part)
+		// Unfold tabs per ORIGINAL line (the column resets at '\n', and starts at
+		// `col` for a caller that is appending to a line already begun): a tab
+		// draws to the next stop from the column it starts in, so the row it lands
+		// on is the wrong origin once the line has been broken.
+		part = expandTabsFrom(part, col)
+		col = 0 // only the first part of the string begins partway through a line
 		var rows []string
 		switch {
 		case width >= 1:
@@ -550,6 +559,22 @@ func wrapVisualLines(s string, width int) []visualLine {
 		}
 	}
 	return out
+}
+
+// lineColumn is the cell column the last of these rows starts at inside its
+// original line: the cells of the rows above it that are its own continuations.
+// A row is a slice of the line the wrap unfolded, so those Cells add up to the
+// column it begins at, and rows of one line are a run — the walk stops at the
+// first row that starts a line of its own.
+//
+// This is what the streaming path needs: it appends to the last row, and a tab in
+// the delta is priced from where the original line had reached, not from 0.
+func lineColumn(lines []visualLine) int {
+	col := 0
+	for i := len(lines) - 1; i > 0 && lines[i].Cont; i-- {
+		col += int(lines[i-1].Cells)
+	}
+	return col
 }
 
 // appendDeltaToVisualLines incrementally wraps a delta onto existing
@@ -578,7 +603,10 @@ func appendDeltaToVisualLines(lines []visualLine, delta string, width int) []vis
 	// row's continuation state (it is the tail of the same original line).
 	last := lines[len(lines)-1]
 	combined := last.Text + delta
-	newRows := wrapVisualLines(combined, width)
+	// From the column the original line had reached: this row is the tail of a
+	// line whose earlier rows are not part of the string being wrapped, and a tab
+	// in the delta is priced from that line's columns, not from this row's.
+	newRows := wrapVisualLinesFrom(combined, width, lineColumn(lines))
 	// The first rewrapped row inherits the original row's Cont state
 	// (it may itself be a continuation of an earlier row); wrapVisualLines
 	// marks the combined single line's first row Cont=false, so fix it.
@@ -600,7 +628,7 @@ func appendDeltaWithNewlinesVisual(lines []visualLine, delta string, width int) 
 				// continuation state.
 				lastIdx := len(lines) - 1
 				combined := lines[lastIdx].Text + part
-				newRows := wrapVisualLines(combined, width)
+				newRows := wrapVisualLinesFrom(combined, width, lineColumn(lines))
 				if len(newRows) > 0 {
 					newRows[0].Cont = lines[lastIdx].Cont
 				}

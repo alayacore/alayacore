@@ -143,6 +143,40 @@ func TestIncrementalMatchesFullRewrap(t *testing.T) {
 	}
 }
 
+// TestIncrementalTabOnContinuationRow is the regression for a tab priced from the
+// wrong column. The streaming path re-wraps the ROW it appends to, and a row that
+// continues an original line begins mid-line — so a tab in what arrives has to be
+// priced from the column that line had reached (wrap.go → lineColumn). Priced from
+// the row's own start instead, it drew 8 spaces where the line's columns ask for
+// 6, which moved every break after it: at 9 columns the same content streamed as
+// 8 rows and re-wrapped as 7.
+//
+// The widths are the point. Rows of a line are padded to the width for the
+// terminal's soft wrap, so a width that is a multiple of TabWidth makes the row's
+// column and the line's coincide — a case at one of those widths passes either way
+// and proves nothing.
+func TestIncrementalTabOnContinuationRow(t *testing.T) {
+	contents := []string{
+		"aaaaaaaaaa\tbbbb\tcccc\tdddd\teeee\tffff\tgggg",
+		"你字ccc\t你你\tcccbb\t\tccc字bb\ta你ccc",
+	}
+	for _, content := range contents {
+		runes := []rune(content)
+		for width := 8; width <= 40; width++ {
+			full := wrapVisualLines(content, width)
+			var inc []visualLine
+			for i := 0; i < len(runes); i += 3 {
+				chunk := string(runes[i:min(i+3, len(runes))])
+				inc = appendDeltaToVisualLines(inc, chunk, width)
+			}
+			if !sameVisualLines(inc, full) {
+				t.Fatalf("=== width %d: %q streamed differs from the full re-wrap ===\n%s\n%s",
+					width, content, dumpVisual("incremental", inc), dumpVisual("full rewrap", full))
+			}
+		}
+	}
+}
+
 // TestIncrementalPathIsUsed verifies that the incremental append path
 // actually fires during streaming. If TryLineCount returns false after
 // a delta append, the fast path is broken and every streaming frame

@@ -128,6 +128,14 @@ func prepareContent(s string) string {
 // skips keep whatever the screen already held there, and this renderer overwrites
 // rows instead of clearing them.
 func expandTabs(s string) string {
+	return expandTabsFrom(s, 0)
+}
+
+// expandTabsFrom is expandTabs for a string that begins at column `col` of its
+// line: the column the first tab in it is priced from. The wrap calls it with the
+// column a row starts at, because a row that is a continuation of a line begins
+// where the rows above it left off (wrap.go → visualLine.Col), not at 0.
+func expandTabsFrom(s string, col int) string {
 	if !strings.Contains(s, "\t") {
 		return s
 	}
@@ -136,7 +144,6 @@ func expandTabs(s string) string {
 	// input's length is a lower bound on the result — the same bound stripANSI
 	// below sizes its builder from.
 	result.Grow(len(s))
-	col := 0
 	walkCells(s, func(text string, cells int) bool {
 		switch text {
 		case "\t":
