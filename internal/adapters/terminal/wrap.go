@@ -699,9 +699,9 @@ func wrapLabels(labels []string, width int, style Style) string {
 // maxWidth display columns, appending "…" to mark the cut. The result is
 // guaranteed to be at most maxWidth display columns wide, provided the
 // input contains no unexpanded tabs — the width table counts a tab as 0
-// width while terminals render it as TabWidth columns. Callers must
-// expandTabs (see tool_render.go) before truncating content that may
-// contain tabs.
+// width while a terminal moves to the next tabulation stop, so the cells are
+// not the table's to give (constants.go → tabStop). Callers must expandTabs
+// (see tool_render.go) before truncating content that may contain tabs.
 //
 // Styling is the caller's job: truncate the plain text first, then render
 // with the caller's Style — the ellipsis then inherits the style

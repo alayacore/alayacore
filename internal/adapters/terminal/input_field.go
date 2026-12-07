@@ -935,7 +935,7 @@ func walkLineClusters(line []rune, fn func(start, end, width int) bool) {
 	walkCells(string(line), func(text string, cells int) bool {
 		n := utf8.RuneCountInString(text)
 		if text == "\t" {
-			cells = TabWidth - col%TabWidth
+			cells = tabStop(col)
 		}
 		if !fn(runeStart, runeStart+n, cells) {
 			return false

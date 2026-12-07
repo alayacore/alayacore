@@ -142,6 +142,37 @@ func TestStripANSI_CarriageReturns(t *testing.T) {
 	}
 }
 
+// TestExpandTabsCountsCells pins the column arithmetic: a tab draws to the next
+// stop from the column reached, and the column advances by the cells a character
+// draws — not by one per rune. A wide character before a tab is the case that
+// separates the two: counting runes put the stop one column late per wide glyph,
+// and the error carried into every stop after it on that line.
+func TestExpandTabsCountsCells(t *testing.T) {
+	const w = TabWidth
+	spaces := func(n int) string { return strings.Repeat(" ", n) }
+	tests := []struct {
+		name, input, want string
+	}{
+		{"a tab opens with a full stop", "\tx", spaces(w) + "x"},
+		{"the stop is the column, not a count", "a\tx", "a" + spaces(w-1) + "x"},
+		{"a wide rune spends two columns", "你\tx", "你" + spaces(w-2) + "x"},
+		{"two wide runes spend four", "你好\tx", "你好" + spaces(w-4) + "x"},
+		{"mixed ASCII and wide", "ab你\tx", "ab你" + spaces(w-4) + "x"},
+		// 你 fills two columns, so its tab ends at the first stop with a space to
+		// spare: "你" + 6 + "a" is column w+1, and the next stop is 2w.
+		{"stops keep coming after a wide rune", "你\ta\tb", "你" + spaces(w-2) + "a" + spaces(w-1) + "b"},
+		{"a newline resets the column", "你\n\tx", "你\n" + spaces(w) + "x"},
+		{"no tab is returned unchanged", "abc", "abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := expandTabs(tt.input); got != tt.want {
+				t.Errorf("expandTabs(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestPrepareContent_WithANSI(t *testing.T) {
 	tests := []struct {
 		name     string

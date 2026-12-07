@@ -52,8 +52,9 @@ func firstLine(s string) string {
 }
 
 // flattenDelta flattens a streaming delta to a single line, unfolding
-// tabs first so width accounting matches the final render (expandTabs →
-// TabWidth columns; the width table counts a tab as 0 cells).
+// tabs first so width accounting matches the final render: the row this feeds is
+// drawn after a prefix, and a tab there draws to the next stop rather than at the
+// column the layout counted (constants.go → tabStop).
 func flattenDelta(delta string) string {
 	d := strings.ReplaceAll(delta, "\n", " ")
 	d = strings.ReplaceAll(d, "\r", "")
@@ -361,10 +362,10 @@ func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
 	// Flatten to a single line.
 	out := strings.ReplaceAll(r.output, "\n", " ")
 	out = strings.ReplaceAll(out, "\r", "")
-	// Unfold tabs BEFORE truncation so width accounting matches the final
-	// render (expandTabs → TabWidth columns): the width table counts a tab
-	// as 0 cells, so truncating raw tabs would let the unfolded preview
-	// overflow the window and soft-wrap at the terminal.
+	// Unfold tabs BEFORE truncation: this preview is a single row cut to the
+	// window width, and a tab draws to the next stop wherever it lands, so the
+	// cells it spends are not the ones truncation counted (constants.go →
+	// tabStop). Left raw, the preview could overflow the row it was cut for.
 	out = expandTabs(out)
 	// Tail kept with a leading ellipsis (dim) when it does not fit.
 	tail, truncated := tailParts(out, max(0, innerWidth-1))

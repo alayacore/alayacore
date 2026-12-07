@@ -39,6 +39,12 @@ const (
 	TabWidth = 8
 )
 
+// tabStop is the cells a tab draws from the column reached: the distance to the
+// next TabWidth stop. It is the whole of the rule, and the two places that need
+// it call it — the input field's walk (a line's own column) and expandTabs (a
+// rendered row's).
+func tabStop(col int) int { return TabWidth - col%TabWidth }
+
 // Window tag constants for internal window types in the terminal adapter.
 // These are NOT frame protocol tags (those are defined in internal/wire/wire.go).
 const (

@@ -1116,6 +1116,15 @@ Consequences:
   original text — the layout newlines are soft wraps, not `\n` characters.
   (Layout padding — trailing spaces per row — is the visible trade-off of
   terminal soft-wrap; terminal selection includes them.)
+  **Tabs are the other exception, and they cannot be fixed here.** `HT` is a
+  control function (ECMA-48): it moves the active position to the next
+  tabulation stop and draws nothing, so the cells it crosses are whatever the
+  screen already held. A renderer that overwrites rows instead of clearing them
+  must therefore write those cells itself (that is what `expandTabs` is for), and
+  the cells a selection copies back are spaces. A tab that survives to the
+  clipboard needs the program to put the text there — the draft and the wire keep
+  theirs (`blockText`), and `$EDITOR` hands the original back; see
+  [Paste and terminal capability](#paste-and-terminal-capability).
 - **Terminal continuation works**: soft-wrapped rows are one logical line,
   so features like cross-row URL recognition behave normally.
 - **ANSI styles survive clipping**: every visual row is styled
@@ -1179,11 +1188,13 @@ Measuring and cutting both go through `width.go`, against one table
   terminal for emoji presentation, and a terminal that ignores the request
   draws one cell where this table reserves two
 - ANSI escape codes (colors, bold, etc.) occupy **0 cells**
-- Tabs are unfolded to **8 cells** (`TabWidth`) via `expandTabs` **before** any
-  width-sensitive operation (truncation, wrapping), because the table in
-  `width.go` counts a tab as 0 cells while a terminal renders it at the tab
-  stop — expanding first keeps truncation budgets and the final render
-  consistent.
+- Tabs are unfolded to the **next 8-cell stop** (`TabWidth`) via `expandTabs`
+  **before** any width-sensitive operation (truncation, wrapping), because the
+  table in `width.go` counts a tab as 0 cells while a terminal renders it at the
+  tab stop — expanding first keeps truncation budgets and the final render
+  consistent. The column it advances by is measured in **cells, not runes**: a
+  wide character before a tab spends two of them, so a line of CJK text needs two
+  fewer spaces than its rune count would ask for.
 
 `RUNEWIDTH_EASTASIAN=1` is worth naming precisely, because it is not a
 terminal setting: it changes what the Go width libraries report, not what the
