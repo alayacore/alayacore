@@ -964,13 +964,15 @@ Each part fills its column exactly, because a cut keeps whole grapheme clusters 
 
 | Column | Cells | Note |
 |---|---|---|
-| head | ⌊0.4 · N⌋ | floor of 1, so something is always drawn |
-| the marker `…` | 1 | the cell after the head's column, so it never moves |
-| tail | N − ⌊0.4 · N⌋ − 1 | floor of 1; if the row is too narrow for that, the head is the whole row and there is no marker (which is also all N ≤ 2 can hold) |
+| the marker `…` | 1 | taken first: a row that cut its content always says so |
+| head | min(⌊0.4 · N⌋, N − 1) | floor of 1 |
+| tail | N − ⌊0.4 · N⌋ − 2 | may be empty: at N = 2 the head and the marker are the row, at N = 1 the marker is |
 
-At N = 63 that is 25 + 1 + 37, and the marker is the 26th cell on every such row. What a column loses to a whole-cluster cut is drawn as spaces — at the END of the head and at the START of the tail, so both pads land beside the marker rather than at the row's end, which is what keeps the row's right edge fixed instead of leaving it short. That loss is 0 cells on ASCII text and at most 1 on text of two-cell characters such as CJK and emoji, a cluster being drawn whole or not at all, so a row shows at most two spaces of padding.
+At N = 63 that is 25 + 1 + 37, and the marker is the 26th cell on every such row. Every truncated row adds up to exactly N, marker included, which is why the marker's column and the row's right edge hold on every row. What a column loses to a whole-cluster cut is drawn as spaces — at the END of the head and at the START of the tail, so both pads land beside the marker rather than at the row's end, which is what keeps the row's right edge fixed instead of leaving it short. That loss is 0 cells on ASCII text and at most 1 on text of two-cell characters such as CJK and emoji, a cluster being drawn whole or not at all, so a row shows at most two spaces of padding.
 
-**The only exception is streaming delta content** — tool argument deltas (`Af`) and the UF execution preview (`Uf` while `ToolStatusPending`). For these, the head is "what already happened" and the tail is "what just arrived", so a **leading `…`** is more useful: `…"content":"hello"}`. The user just wants to see the latest chunk, not the start of the stream.
+Below nineteen columns there is no cell left for a summary: the fold marker, its space and the label column take eighteen. At eighteen the row is the label alone, and on a narrower pane the label column itself is what gets cut — the marker on such a row is that cut's, not the summary's.
+
+**The only exception is streaming delta content** — tool argument deltas (`Af`) and the UF execution preview (`Uf` while `ToolStatusPending`). For these, the head is "what already happened" and the tail is "what just arrived", so a **leading `…`** is more useful: `…"content":"hello"}`. It holds the same rule from the other end: the marker is drawn whenever the content did not fit, even in a row too narrow to hold any of it. The user just wants to see the latest chunk, not the start of the stream.
 
 This gives a clean rule: **only delta → leading `…`; everything else → head+tail.**
 

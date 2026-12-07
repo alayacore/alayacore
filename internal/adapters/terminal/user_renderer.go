@@ -197,7 +197,10 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	head, tail, truncated := headAndTailParts(priceSummary(content), room)
 
 	plainLine := label + head
-	if tail != "" {
+	if truncated {
+		// The marker is drawn whenever the content was cut, tail or no tail: a row
+		// that hid its own cut would read as the whole prompt (foldedSummary takes
+		// the same rule, and headAndTailParts reserves the marker's cell for both).
 		plainLine += "…" + tail
 	}
 	line := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net
@@ -262,7 +265,7 @@ func (row foldedRow) style(styles *Styles) string {
 		row.head = row.head[mediaRun:]
 	}
 
-	if !row.truncated || row.tail == "" {
+	if !row.truncated {
 		rendered.WriteString(styles.System.Render(rest))
 		return rendered.String()
 	}

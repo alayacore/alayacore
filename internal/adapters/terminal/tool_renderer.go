@@ -20,15 +20,16 @@ import (
 // "…" marker differently from the content (e.g. dim vs muted) use this so
 // they can render each piece with its own Style.
 //
-// When maxWidth <= 1, returns ("", false) — there's no room for content
-// even without a marker.
+// A cut is always reported, even when it leaves no cell for content: the caller
+// draws the marker with the cell it already reserved (see toolFoldedInput), and a
+// summary that hid its own cut would read as the whole message.
 func tailParts(content string, maxWidth int) (string, bool) {
-	if maxWidth <= 1 {
-		return "", false
-	}
 	m := measure(content)
 	if escapedWidth(content, m.cells) <= maxWidth {
 		return escapeBreaks(content), false
+	}
+	if maxWidth <= 1 {
+		return "", true
 	}
 	// Take the tail that fits. We deliberately use the FULL maxWidth
 	// here (not maxWidth-1) — a caller that prepends a "…" marker subtracts

@@ -114,12 +114,10 @@ func plainSummaryCounts(s string) (summaryCounts, bool) {
 // is a pass over the whole message.
 func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 	head, tail, truncated := headAndTailParts(p, summaryWidth)
-	switch {
-	case !truncated, tail == "":
+	if !truncated {
 		return head, -1
-	default:
-		return head + "…" + tail, len(head)
 	}
+	return head + "…" + tail, len(head)
 }
 
 // headAndTailParts returns the leading and trailing parts of a message for a
@@ -134,15 +132,15 @@ func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 // streaming-tail content (tool deltas, UF snapshots) callers use tailParts
 // instead — there the latest content is the only signal that matters.
 //
-//   - maxWidth <= 0  : return ("", "", false)
-//   - maxWidth <= 2  : render the head only (no room for "…" + tail)
-//   - maxWidth >= 3  : the head fills the first ~40% of the columns (integer
-//     math, floor 1 so something is always emitted), then the "…", then the tail
-//     fills the rest (floor 1; with no room for that, the head is the row). A cut
-//     keeps whole clusters and can spend a cell less than its column, so each
-//     part is padded to its column with spaces — the pads sit beside the marker,
-//     which is what holds the marker's column and the row's right edge on every
-//     row (cutToCells, and docs/tui.md → Folded Summary Truncation).
+//   - maxWidth <= 0  : return ("", "", false) — no cell to draw in at all
+//   - the marker's cell comes off maxWidth first, then the head fills ~40% of
+//     what is left (integer math, floor 1) and the tail the rest. The tail's
+//     column can be empty, when the marker and the head are all that fits; the
+//     head's can be, when the marker alone is. A cut keeps whole clusters and can
+//     spend a cell less than its column, so each part is padded to its column with
+//     spaces — the pads sit beside the marker, which is what holds the marker's
+//     column and the row's right edge on every row (cutToCells, and docs/tui.md →
+//     Folded Summary Truncation).
 //   - if the full content already fits maxWidth cols, head is the whole thing
 //
 // Grapheme-cluster-aware: head and tail are bounded by grapheme cluster
@@ -152,8 +150,10 @@ func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 // mid-cluster. The budget and the cut come from the same width table (width.go).
 //
 // When truncated is false, head is the full content and tail is "".
-// When truncated is true and tail is "", the function fell back to head-
-// only (very narrow widths where there's no room for ellipsis + tail).
+// When truncated is true and tail is "", there was no room for a tail beside the
+// marker: the head and the marker are the row. The marker itself is drawn whenever
+// truncated is true — a row that cut its content always says so — and its cell is
+// already accounted for in the widths above.
 //
 // The message arrives already priced (summaryPrice) rather than as a string: the
 // fit check reads the escaped width and the cuts read the measurement, and all
@@ -169,21 +169,21 @@ func headAndTailParts(p summaryPrice, maxWidth int) (head, tail string, truncate
 	if p.escaped <= maxWidth {
 		return escapeBreaks(p.m.s), "", false
 	}
-	if maxWidth <= 2 {
-		return cutMeasured(p.m, maxWidth, false), "", true
-	}
 
-	// 40/60 split of the columns. Integer math: headWidth = maxWidth * 40 / 100.
-	// For typical widths (>= 5) this rounds close to 40%; very narrow
-	// widths (3-4) end up head=1, which is the floor.
+	// The marker is part of the row whenever the content did not fit, because it is
+	// the one thing that says so, so its single cell is reserved before the content
+	// columns get theirs. 40/60 split of what is left; integer math, and the head's
+	// floor is 1 unless the whole row is that one marker. For typical widths (>= 5)
+	// this rounds close to 40%; very narrow widths (3-4) end up head=1, the floor.
 	headWidth := maxWidth * 40 / 100
 	if headWidth < 1 {
 		headWidth = 1
 	}
+	headWidth = min(headWidth, maxWidth-1)
 	tailWidth := maxWidth - headWidth - 1
 	if tailWidth < 1 {
-		// Very narrow widths where head already claims most of the room.
-		return cutMeasured(p.m, maxWidth, false), "", true
+		// No room for a tail beside the marker: the head and the marker are the row.
+		return cutToCells(p.m, headWidth, false), "", true
 	}
 	return cutToCells(p.m, headWidth, false), cutToCells(p.m, tailWidth, true), true
 }

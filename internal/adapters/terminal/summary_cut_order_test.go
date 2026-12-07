@@ -158,33 +158,36 @@ func TestSummaryEscapeOrderIsEquivalent(t *testing.T) {
 	t.Logf("%d (content, budget, end) triples agree between the two orders", compared)
 }
 
-// TestFoldedSummaryFillsItsColumns pins the two layout facts a folded row has to
-// hold on every row rather than on the rows whose clusters happen to fit: the head
-// is exactly its column and the tail exactly its column, so the "…" between them
-// never moves and the row ends where the window's content width does.
+// TestFoldedSummaryFillsItsColumns pins the layout facts a folded row holds on
+// every row rather than on the rows whose clusters happen to fit: the marker is
+// drawn whenever the content was cut, it is exactly one column wide, and head +
+// marker + tail is exactly the row's width — so the marker never moves and the row
+// ends where the window's content width does.
 //
-// It is stated as a differential against oldHeadAndTailParts — the same plan
-// without the padding — which is what shows a pad spends a CELL and not content:
-// the head is the old head plus spaces, the tail the old tail plus spaces, at every
-// budget on every corpus entry.
+// The head and tail columns are checked against oldHeadAndTailParts, the same plan
+// without the reservation or the padding, wherever the two agree on the split: what
+// that shows is that a pad spends a CELL and not content. Below three columns the
+// reservation moves the split (the marker is the row's first claim), and the two
+// columns that remain are asserted from the rule itself.
 func TestFoldedSummaryFillsItsColumns(t *testing.T) {
 	compared, padded := 0, 0
 	for _, raw := range summaryCorpus() {
 		for _, content := range []string{raw, prepareContent(raw)} {
 			p := priceSummary(content)
-			for w := 0; w <= 40; w++ {
-				headWidth := max(1, w*40/100)
-				tailWidth := w - headWidth - 1
-				if w < 3 || tailWidth < 1 || p.escaped <= w {
-					// The head-only shapes and the content that never gets cut have
-					// no marker, so there is no column to hold.
+			for w := 1; w <= 40; w++ {
+				gotH, gotT, truncated := headAndTailParts(p, w)
+				if p.escaped <= w {
+					if truncated || gotH != escapeBreaks(content) || gotT != "" {
+						t.Fatalf("headAndTailParts(%q, %d) cut %d cells of content that fit", content, w, p.escaped)
+					}
 					continue
 				}
-				gotH, gotT, truncated := headAndTailParts(p, w)
 				if !truncated {
 					t.Fatalf("headAndTailParts(%q, %d) reported no truncation for %d cells of content",
 						content, w, p.escaped)
 				}
+				headWidth := min(max(1, w*40/100), w-1)
+				tailWidth := w - headWidth - 1
 				if cells := cellWidth(gotH); cells != headWidth {
 					t.Errorf("headAndTailParts(%q, %d) head is %d cells, want its %d-cell column: %q",
 						content, w, cells, headWidth, gotH)
@@ -194,6 +197,12 @@ func TestFoldedSummaryFillsItsColumns(t *testing.T) {
 					t.Errorf("headAndTailParts(%q, %d) tail is %d cells, want its %d-cell column: %q",
 						content, w, cells, tailWidth, gotT)
 					continue
+				}
+				if row := gotH + "…" + gotT; cellWidth(row) != w {
+					t.Errorf("headAndTailParts(%q, %d) draws a %d-cell row: %q", content, w, cellWidth(row), row)
+				}
+				if w < 3 {
+					continue // the reservation, not the split, decides these rows
 				}
 				oldH, oldT, _ := oldHeadAndTailParts(content, w)
 				wantH := oldH + strings.Repeat(" ", headWidth-cellWidth(oldH))
@@ -216,7 +225,7 @@ func TestFoldedSummaryFillsItsColumns(t *testing.T) {
 	if compared == 0 {
 		t.Fatal("compared nothing — the corpus or the width range is empty")
 	}
-	t.Logf("%d (content, budget) pairs hold both columns; %d of them needed padding", compared, padded)
+	t.Logf("%d (content, budget) pairs hold every column; %d of them needed padding", compared, padded)
 }
 
 // TestTailPartsEscapeOrderIsEquivalent is the same proof for tailParts, over
@@ -231,7 +240,10 @@ func TestTailPartsEscapeOrderIsEquivalent(t *testing.T) {
 			continue
 		}
 		for _, content := range []string{raw, prepareContent(raw)} {
-			for w := 0; w <= 40; w++ {
+			// From 2 cells up: below that the answer is not the cutter's — no content
+			// fits beside the marker, so tailParts reports a cut with an empty tail
+			// where the old implementation reported none (that report is the fix).
+			for w := 2; w <= 40; w++ {
 				want, wantTrunc := oldTailParts(content, w)
 				got, gotTrunc := tailParts(content, w)
 				if got != want || gotTrunc != wantTrunc {

@@ -1,58 +1,71 @@
 package terminal
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
 
-// TestFoldedTextRowFillsThePane pins the folded row's two layout facts where a
-// reader sees them, and for both shapes of text: the row a folded text or prompt
-// window draws is exactly the pane's width, and the "…" sits in the same column on
-// every row of that width — a row of two-cell characters included, which is the
-// case a whole-cluster cut leaves a cell short (docs/tui.md → Folded Summary
+// TestFoldedTextRowFillsThePane pins the folded row's three layout facts where a
+// reader sees them, at every pane width a folded summary exists at, and for the
+// shapes a summary has to cover: a row whose content was cut carries the marker,
+// that row is exactly the pane's width, and the marker of every such row at one
+// width is in the SAME column — content of any length, of one-cell or two-cell
+// characters, in a text window or a prompt (docs/tui.md → Folded Summary
 // Truncation).
+//
+// Nineteen columns is the floor: the fold marker, its space and the label column
+// take eighteen, so a narrower pane has no cell left for a summary and its rows are
+// the label alone.
 func TestFoldedTextRowFillsThePane(t *testing.T) {
-	content := map[string]string{
-		tagAssistantText: "好的，MTP 搁置，保持现状。地基现在是干净、可放心的。我建议下一步：画调用时序图/数据流图。",
-		tagUserText:      "把刚才那条中文说明再整理一下，顺便把 mixed 的英文段落也带上，一起放进仓库里的导读文档。",
+	// Long enough to be cut at every width the sweep covers, then short enough to fit
+	// at the wide ones — where it is the control, and must carry no marker.
+	long := strings.Repeat("好的，MTP 搁置，保持现状。地基现在是干净、可放心的。", 3)
+	words := strings.Repeat("The state is clean: working tree clean, tests pass. ", 4)
+	cases := []struct {
+		tag  string
+		id   string
+		text string
+	}{
+		{tagAssistantText, "cjk", long},
+		{tagUserText, "prompt", long},
+		{tagAssistantText, "mixed", "中英 mixed 混排 content 内容 repeated 很多次 " + long},
+		{tagAssistantText, "ascii", words},
+		{tagAssistantText, "short", "短。"},
 	}
-	const ascii = "The state is clean: working tree clean, tests pass, no pending migrations to run."
 	styles := DefaultStyles()
 
-	for _, width := range []int{24, 40, 63, 80, 101} {
-		wb := NewWindowBuffer(width, styles)
-		for i := 0; i < 3; i++ {
-			wb.AppendOrUpdate(tagAssistantText, fmt.Sprintf("at-%d", i), content[tagAssistantText])
-			wb.AppendOrUpdate(tagUserText, fmt.Sprintf("ut-%d", i), content[tagUserText])
-			wb.AppendOrUpdate(tagAssistantText, fmt.Sprintf("ascii-%d", i), ascii)
-		}
-		for i := range wb.windows {
-			wb.ToggleFold(i) // a text window arrives unfolded
-		}
-
+	for width := 19; width <= 120; width++ {
 		markerColumns := map[int]bool{}
-		for _, row := range strings.Split(wb.GetAll(-1, false), "\n") {
-			plain := stripANSI(row)
-			if cells := cellWidth(plain); cells > width {
-				t.Fatalf("width %d: a folded row measures %d cells, wider than the pane: %q",
-					width, cells, plain)
+		for _, c := range cases {
+			wb := NewWindowBuffer(width, styles)
+			wb.AppendOrUpdate(c.tag, c.id, c.text)
+			wb.ToggleFold(0) // a text window arrives unfolded
+			plain := stripANSI(strings.Split(wb.GetAll(-1, false), "\n")[0])
+			cells := cellWidth(plain)
+			if cells > width {
+				t.Fatalf("pane %d, %s: the row measures %d cells, wider than the pane: %q",
+					width, c.id, cells, plain)
 			}
 			marker := strings.Index(plain, "…")
-			if marker < 0 {
-				continue // the content fitted, so this row was never cut
+			cut := priceSummary(c.text).escaped > width-foldedPrefixWidth-FoldedLabelWidth
+			if !cut {
+				if marker >= 0 {
+					t.Errorf("pane %d, %s: content that fitted carries a marker: %q", width, c.id, plain)
+				}
+				continue
 			}
-			if cells := cellWidth(plain); cells != width {
-				t.Fatalf("width %d: a truncated row measures %d cells, want the pane's %d: %q",
-					width, cells, width, plain)
+			if marker < 0 {
+				t.Errorf("pane %d, %s: the row cut its content but says nothing about it: %q", width, c.id, plain)
+				continue
+			}
+			if cells != width {
+				t.Errorf("pane %d, %s: a truncated row measures %d cells, want the pane's: %q",
+					width, c.id, cells, plain)
 			}
 			markerColumns[cellWidth(plain[:marker])+1] = true
 		}
-		if len(markerColumns) == 0 {
-			t.Fatalf("width %d: no folded row was truncated, so nothing was measured", width)
-		}
 		if len(markerColumns) != 1 {
-			t.Errorf("width %d: the marker sits in %d different columns %v, want one",
+			t.Errorf("pane %d: the marker sits in %d different columns %v, want exactly one",
 				width, len(markerColumns), markerColumns)
 		}
 	}

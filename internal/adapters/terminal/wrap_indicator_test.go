@@ -471,8 +471,9 @@ func TestTailParts(t *testing.T) {
 	}{
 		{name: "fits entirely", content: "hello", maxWidth: 20, wantTail: "hello", wantTrunc: false},
 		{name: "needs truncation", content: "aaaaaaaaaa bbbbbbbbbb cccccccccc", maxWidth: 15, wantTail: "bbbb cccccccccc", wantTrunc: true},
-		{name: "zero width", content: "hello", maxWidth: 0, wantTail: "", wantTrunc: false},
-		{name: "single column", content: "hello", maxWidth: 1, wantTail: "", wantTrunc: false},
+		{name: "zero width", content: "hello", maxWidth: 0, wantTail: "", wantTrunc: true},
+		{name: "single column", content: "hello", maxWidth: 1, wantTail: "", wantTrunc: true},
+		{name: "empty content is not a cut", content: "", maxWidth: 1, wantTail: "", wantTrunc: false},
 		{name: "CJK multibyte safe", content: "中文内容测试尾部", maxWidth: 8, wantTail: "测试尾部", wantTrunc: true},
 	}
 
@@ -514,16 +515,18 @@ func TestHeadAndTailParts(t *testing.T) {
 			wantHead: "aaaaaa", wantTail: "cccccccc", wantTrunc: true,
 		},
 		{
-			name:     "single column: head only",
+			// The marker's cell comes off the row first: one cell is the marker,
+			// and the row still says the content was cut.
+			name:     "one column: the marker is the row",
 			content:  "hello",
 			maxWidth: 1,
-			wantHead: "h", wantTail: "", wantTrunc: true,
+			wantHead: "", wantTail: "", wantTrunc: true,
 		},
 		{
-			name:     "two columns: head only (no room for ellipsis)",
+			name:     "two columns: the marker and one head cell",
 			content:  "hello",
 			maxWidth: 2,
-			wantHead: "he", wantTail: "", wantTrunc: true,
+			wantHead: "h", wantTail: "", wantTrunc: true,
 		},
 		{
 			name:     "zero width",
