@@ -336,11 +336,16 @@ func TestPinnedAnnotationYieldsToTheTimestamp(t *testing.T) {
 	t.Logf("label + '%s | ' + timestamp first fit at width %d", count, firstWithCount)
 }
 
-// TestPinnedAnnotationUnderTheWindowCursor: with the cursor on the pinned
-// window, the count and the timestamp take the accent color with the rest of
-// the row's text, while the " | " separator between them keeps the row's
-// resting style — it is structure, not text (restingLineStyle).
-func TestPinnedAnnotationUnderTheWindowCursor(t *testing.T) {
+// TestPinnedCountIgnoresTheWindowCursor: the pinned row's "<n> lines hidden"
+// is a measurement, not a name, so it keeps the row's resting style in both
+// registers — the cells it paints are the same ones with the cursor on the
+// row and away from it, so moving the pointer over the pin repaints the label
+// and the timestamp and leaves the count alone. It is the one field of the
+// row that does not answer to the cursor; the " | " beside it is the other.
+// What resting buys the mark's shape is docs/tui.md's, under
+// "Cursor highlight".
+func TestPinnedCountIgnoresTheWindowCursor(t *testing.T) {
+	const count = "3 lines hidden"
 	styles := DefaultStyles()
 	wb := stickyWideFixture()
 	pinCreatedAt(wb)
@@ -349,29 +354,28 @@ func TestPinnedAnnotationUnderTheWindowCursor(t *testing.T) {
 
 	wb.SetViewportPosition(winStart+3, 8)
 	row := firstRow(wb.GetAll(idx, false))
-	if got, want := styleRun(row, "3 lines hidden"), cursorLineStyle(styles).Render("3 lines hidden"); got != want {
-		t.Errorf("the count should highlight with the row under the cursor:\n"+
-			"  got:  %q\n  want: %q", got, want)
+	if got, want := styleRun(row, "ASSISTANT"), cursorLineStyle(styles).Render("ASSISTANT"); got != want {
+		t.Errorf("the label should take the cursor's register:\n  got:  %q\n  want: %q", got, want)
+	}
+	stamp := pinnedTime.Format(timeStampLayout)
+	if got, want := styleRun(row, stamp), cursorLineStyle(styles).Render(stamp); got != want {
+		t.Errorf("the timestamp should take the cursor's register:\n  got:  %q\n  want: %q", got, want)
 	}
 	if got, want := styleRun(row, "|"), lineStyle(styles).Render("|"); got != want {
 		t.Errorf("the separator should keep the row's resting style under the cursor:\n"+
 			"  got:  %q\n  want: %q", got, want)
 	}
-	stamp := pinnedTime.Format(timeStampLayout)
-	if got, want := styleRun(row, stamp), cursorLineStyle(styles).Render(stamp); got != want {
-		t.Errorf("the timestamp should highlight with the row under the cursor:\n"+
+	if got, want := styleRun(row, count), lineStyle(styles).Render(count); got != want {
+		t.Errorf("the count should keep the row's resting style under the cursor:\n"+
 			"  got:  %q\n  want: %q", got, want)
 	}
 
-	// The same row without the cursor is not highlighted, and the separator
-	// takes the row's own style there too — one style in every register.
+	// The same pinned row with the cursor elsewhere: the count's cells are
+	// unchanged, which is the property, not an expectation about which style
+	// it is.
 	plainRow := firstRow(wb.GetAll(-1, false))
-	if strings.Contains(plainRow, cursorLineStyle(styles).Render("3 lines hidden")) {
-		t.Errorf("the count must not be highlighted when the cursor is elsewhere: %q", plainRow)
-	}
-	if got, want := styleRun(plainRow, "3 lines hidden"), lineStyle(styles).Render("3 lines hidden"); got != want {
-		t.Errorf("the plain count should take the row's own style:\n"+
-			"  got:  %q\n  want: %q", got, want)
+	if in, out := styleRun(row, count), styleRun(plainRow, count); in != out {
+		t.Errorf("the count changed when the cursor arrived:\n  under the cursor: %q\n  away:             %q", in, out)
 	}
 	if got, want := styleRun(plainRow, "|"), lineStyle(styles).Render("|"); got != want {
 		t.Errorf("the separator should take the row's own style on the plain row too:\n"+

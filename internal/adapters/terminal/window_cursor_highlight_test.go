@@ -9,12 +9,12 @@ package terminal
 // dim clock. The cursor register is the same object with the label (and error)
 // colors swapped for the accent color and underlined (Styles.Selected()).
 //
-// What the highlight must NOT touch: the fold marker and the pinned row's
-// ` | ` (structure, which keep the resting style — restingLineStyle), the
-// folded line's content summary (content, not chrome), anything below row 0,
-// and a tool window's name — which is the row's payload and takes
-// toolNameStyle in both fold states, the invariant
-// TestToolNameIsIdenticalFoldedAndUnfolded pins.
+// What the highlight must NOT touch: the fold marker, the pinned row's
+// ` | ` and the pinned row's count (structure and measurement, which keep
+// the resting style in both registers — restingLineStyle), the folded line's
+// content summary (content, not chrome), anything below row 0, and a tool
+// window's name — which is the row's payload and takes toolNameStyle in both
+// fold states, the invariant TestToolNameIsIdenticalFoldedAndUnfolded pins.
 
 import (
 	"strings"

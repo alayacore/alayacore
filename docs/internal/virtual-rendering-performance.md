@@ -271,9 +271,9 @@ Why the shape is cheap where it is cheap:
   [the folded summary](#the-folded-summary-is-priced-from-counts).
 - **Cursor moves do not rebuild rows**: only the navigational element is
   recolored — the label text on a folded line (not the tool status indicator),
-  the label, timestamp and pinned count on an unfolded one — reusing the cached
+  the label and timestamp on an unfolded one — reusing the cached
   content (`renderCursor`, `renderCache.line0Cursor`). The fold marker, the
-  status indicator and the pinned row's ` | ` keep the resting style.
+  status indicator, the pinned row's ` | ` and its count keep the resting style.
 - **Fewer total lines**: one line per folded window and one row of chrome per
   unfolded window, shrinking `lineHeights` and the scrolling math proportionally.
   The 120-window session above is 190 document lines.
