@@ -129,6 +129,23 @@ func TestConfirmToolPreviewWrapAndEllipsis(t *testing.T) {
 	}
 }
 
+// TestConfirmToolPreviewSpendsItsTabs keeps the box boxed: a tool confirmation
+// previews the call's input, and the rows are drawn cell-for-cell against the box
+// width. A tab left raw would paint nothing and leave the cells it crossed holding
+// the previous frame's text, so the preview has to carry cells (expandTabs).
+func TestConfirmToolPreviewSpendsItsTabs(t *testing.T) {
+	cd := openToolDialog(t, "execute_command", "execute_command: printf 'a\tb'")
+	rows := confirmDialogRows(t, cd)
+	for _, row := range rows {
+		if strings.ContainsRune(row, '\t') {
+			t.Errorf("a preview row carries a raw tab: %q", row)
+		}
+	}
+	if want := "a" + strings.Repeat(" ", TabWidth-1) + "b"; !strings.Contains(strings.Join(rows, "\n"), want) {
+		t.Errorf("the tab is not drawn as the cells it spends (%q): %q", want, rows)
+	}
+}
+
 func TestConfirmToolPreviewNoEllipsisWhenFits(t *testing.T) {
 	cd := openToolDialog(t, "read_file", `{"path": "/tmp/a.go", "start_line": 1}`)
 	got := strings.Join(confirmDialogRows(t, cd), "\n")

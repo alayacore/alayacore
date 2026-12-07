@@ -565,7 +565,11 @@ func (cd ConfirmDialog) renderTitleLine(titleText string, innerWidth int) string
 // its final cell, so the marker never overflows) — a silent drop of the
 // remainder would make a cut look like the real end of the input.
 func (cd ConfirmDialog) renderDescriptionRows(innerWidth int) []string {
-	rawWrapped := hardwrapCells(cd.Description, innerWidth)
+	// The description of a tool confirmation is the call's own input, and this box
+	// draws cell-for-cell: a tab reaching it would move the cursor and leave the
+	// cells it crossed holding what the frame had drawn there (a tab paints
+	// nothing — see expandTabs), so it is spent before the cut.
+	rawWrapped := hardwrapCells(expandTabs(cd.Description), innerWidth)
 	rawLines := strings.Split(rawWrapped, "\n")
 	// A trailing '\n' produces an empty final row that is not content —
 	// drop it so it neither fills a preview row nor triggers a false
