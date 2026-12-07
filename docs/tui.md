@@ -956,9 +956,19 @@ The marker glyph is fixed by the terminal layout (`foldArrow`/`unfoldArrow` in `
 
 ### Folded Summary Truncation
 
-Folded window summaries use **head + "…" + tail** (a 40/60 split of the available width, the head then taking whatever the tail's cut left) for all one-shot content, so the user sees both the topic phrase and the latest content. What is cut is the content as it arrived — a folded row trims nothing, so a message that opens indented opens indented here too, and the gap after the label is that indentation (see [Input & Actions](#input--actions)) — e.g. a long ASSISTANT message becomes `beginning of answer begi…er  and then some more content ending` rather than just the tail.
+Folded window summaries use **head + "…" + tail** (the head filling the first ~40% of the content width, then the marker's one cell, then the tail filling the rest) for all one-shot content, so the user sees both the topic phrase and the latest content. What is cut is the content as it arrived — a folded row trims nothing, so a message that opens indented opens indented here too, and the gap after the label is that indentation (see [Input & Actions](#input--actions)) — e.g. a long ASSISTANT message becomes `beginning of answer begi…er  and then some more content ending` rather than just the tail.
 
-The head is cut second, against the cells the tail's cut actually spent: a cut keeps whole clusters, so a tail cut can spend less than its budget, and the cells it leaves would otherwise be blank at the end of the row instead of content. What can still be left over is narrower than the cluster the cut stopped at — half a CJK character, on a row of Chinese — and cannot be recovered, because a cluster is drawn whole or not at all.
+Each part fills its column exactly, because a cut keeps whole grapheme clusters and can spend a cell less than its column: a two-cell CJK character that straddles the boundary is dropped whole, and that cell is drawn as a space beside the marker. So two facts hold on every folded row rather than on the rows whose characters happen to fit — the "…" sits in the same column, and the last character of the tail ends at the window's right edge.
+
+**The arithmetic**, for a row whose content width is N cells — the terminal width less the fold marker, its space, and the `FoldedLabelWidth` label column:
+
+| Column | Cells | Note |
+|---|---|---|
+| head | ⌊0.4 · N⌋ | floor of 1, so something is always drawn |
+| the marker `…` | 1 | the cell after the head's column, so it never moves |
+| tail | N − ⌊0.4 · N⌋ − 1 | floor of 1; if the row is too narrow for that, the head is the whole row and there is no marker (which is also all N ≤ 2 can hold) |
+
+At N = 63 that is 25 + 1 + 37, and the marker is the 26th cell on every such row. What a column loses to a whole-cluster cut is drawn as spaces — at the END of the head and at the START of the tail, so both pads land beside the marker rather than at the row's end, which is what keeps the row's right edge fixed instead of leaving it short. That loss is 0 cells on ASCII text and at most 1 on text of two-cell characters such as CJK and emoji, a cluster being drawn whole or not at all, so a row shows at most two spaces of padding.
 
 **The only exception is streaming delta content** — tool argument deltas (`Af`) and the UF execution preview (`Uf` while `ToolStatusPending`). For these, the head is "what already happened" and the tail is "what just arrived", so a **leading `…`** is more useful: `…"content":"hello"}`. The user just wants to see the latest chunk, not the start of the stream.
 

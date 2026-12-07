@@ -136,13 +136,13 @@ func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 //
 //   - maxWidth <= 0  : return ("", "", false)
 //   - maxWidth <= 2  : render the head only (no room for "…" + tail)
-//   - maxWidth >= 3  : head at ~40% (integer math) with a hard floor of 1 col so
-//     something is always emitted, then "…", then the tail at ~60% with a floor
-//     of 1 col (if there is no room for that, fall back to head-only). The head's
-//     budget is then whatever the tail's cut left: a cut drops whole clusters, so
-//     it can spend less than its budget, and a cell nobody spends is blank at the
-//     end of the row, which is drawn unpadded (docs/tui.md → Folded Summary
-//     Truncation).
+//   - maxWidth >= 3  : the head fills the first ~40% of the columns (integer
+//     math, floor 1 so something is always emitted), then the "…", then the tail
+//     fills the rest (floor 1; with no room for that, the head is the row). A cut
+//     keeps whole clusters and can spend a cell less than its column, so each
+//     part is padded to its column with spaces — the pads sit beside the marker,
+//     which is what holds the marker's column and the row's right edge on every
+//     row (cutToCells, and docs/tui.md → Folded Summary Truncation).
 //   - if the full content already fits maxWidth cols, head is the whole thing
 //
 // Grapheme-cluster-aware: head and tail are bounded by grapheme cluster
@@ -173,8 +173,7 @@ func headAndTailParts(p summaryPrice, maxWidth int) (head, tail string, truncate
 		return cutMeasured(p.m, maxWidth, false), "", true
 	}
 
-	// 40/60 split, with the head taking the cells the tail's cut did not spend.
-	// Integer math: headWidth = maxWidth * 40 / 100.
+	// 40/60 split of the columns. Integer math: headWidth = maxWidth * 40 / 100.
 	// For typical widths (>= 5) this rounds close to 40%; very narrow
 	// widths (3-4) end up head=1, which is the floor.
 	headWidth := maxWidth * 40 / 100
@@ -186,8 +185,32 @@ func headAndTailParts(p summaryPrice, maxWidth int) (head, tail string, truncate
 		// Very narrow widths where head already claims most of the room.
 		return cutMeasured(p.m, maxWidth, false), "", true
 	}
-	tail = cutMeasured(p.m, tailWidth, true)
-	return cutMeasured(p.m, maxWidth-1-cellWidth(tail), false), tail, true
+	return cutToCells(p.m, headWidth, false), cutToCells(p.m, tailWidth, true), true
+}
+
+// cutToCells returns the column of content taken from the wanted end of the
+// message — with the spaces a whole-cluster cut could not fill it. The head is
+// padded at its end and the tail at its start, so both pads land beside the "…"
+// the caller draws between them: the cells no cluster can occupy stay inside the
+// row, next to the marker, rather than at the row's end where a blank cell reads
+// as a summary that stopped short.
+//
+// That is what makes the folded row's two layout facts hold on every row rather
+// than on the rows whose clusters happen to fit: the marker keeps its column, and
+// the row ends exactly where the window's content width does. A cut spends at most
+// its budget and drops a straddling cluster whole, so the pad is that remainder —
+// zero for ASCII, at most one cell for the wide text people type.
+func cutToCells(m measured, cells int, fromTail bool) string {
+	cut := cutMeasured(m, cells, fromTail)
+	pad := cells - cellWidth(cut)
+	switch {
+	case pad <= 0:
+		return cut
+	case fromTail:
+		return strings.Repeat(" ", pad) + cut
+	default:
+		return cut + strings.Repeat(" ", pad)
+	}
 }
 
 // escapeBreaks renders s as one logical line: each '\n' becomes the

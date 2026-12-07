@@ -5,17 +5,19 @@ package terminal
 // cut again. This file is the evidence that the reorder changed no output, and
 // the one place where it did change output is named as the bug it fixes.
 //
-// The oracles below are the previous implementations, verbatim. Keeping them is
-// the point: a differential test against a copy of the old code proves the new
-// one is the same function, which is what lets the reorder be reviewed on its
+// The `old*` oracles below are the previous implementations, verbatim. Keeping
+// them is the point: a differential test against a copy of the old code proves the
+// new one is the same function, which is what lets the reorder be reviewed on its
 // own merits instead of on a reading of every corpus case.
 //
-// The plan changed once more after the reorder: the head is cut against the cells
-// the tail's cut actually spent, because a whole-cluster cut can leave part of its
-// share unspent and those cells were blank at the end of the row. So the proof
-// below is stated about the CUTTERS — the fact the reorder rests on, and the one
-// a future plan change cannot invalidate — while oldHeadAndTailParts, the previous
-// plan in the previous order, is what the rebudget is measured against.
+// The plan changed once more after the reorder: the head and the tail are now each
+// padded to a fixed column, so the "…" keeps its column and the row reaches the
+// window's content edge on every row — a whole-cluster cut can spend a cell less
+// than its column, and those cells used to collect at the end of the row. The
+// proof below is therefore stated about the CUTTERS, the fact the reorder rests on
+// and the one a change to the plan above it cannot invalidate, while
+// oldHeadAndTailParts, the previous plan in the previous order, is what the
+// columns are measured against.
 
 import (
 	"strings"
@@ -156,60 +158,56 @@ func TestSummaryEscapeOrderIsEquivalent(t *testing.T) {
 	t.Logf("%d (content, budget, end) triples agree between the two orders", compared)
 }
 
-// TestHeadTakesTheTailsUnspentCells is the differential test for the rebudget
-// against the plan it replaced: oldHeadAndTailParts, which cut both sides to the
-// 40/60 split and let each keep whatever a whole-cluster cut left of its budget.
+// TestFoldedSummaryFillsItsColumns pins the two layout facts a folded row has to
+// hold on every row rather than on the rows whose clusters happen to fit: the head
+// is exactly its column and the tail exactly its column, so the "…" between them
+// never moves and the row ends where the window's content width does.
 //
-// Two things must hold where the two disagree — the tail is untouched, the head
-// only grows — and two must hold everywhere: head + "…" + tail never exceeds the
-// budget (a folded row that did would soft-wrap to two rows), and whatever is
-// left blank is narrower than ONE cluster. That last one is the residue the
-// rebudget cannot remove: a cluster is drawn whole or not at all, so a cut whose
-// remainder is narrower than the cluster it dropped leaves those cells empty.
-// With two-cell clusters — CJK, and the emoji in the corpus — that is half a
-// character, and it is stated against the corpus' own widest cluster rather than
-// against a literal 1, because the invariant is the cluster width and 1 is only
-// what it works out to for the text people type.
-func TestHeadTakesTheTailsUnspentCells(t *testing.T) {
-	compared, widened := 0, 0
+// It is stated as a differential against oldHeadAndTailParts — the same plan
+// without the padding — which is what shows a pad spends a CELL and not content:
+// the head is the old head plus spaces, the tail the old tail plus spaces, at every
+// budget on every corpus entry.
+func TestFoldedSummaryFillsItsColumns(t *testing.T) {
+	compared, padded := 0, 0
 	for _, raw := range summaryCorpus() {
 		for _, content := range []string{raw, prepareContent(raw)} {
-			widest := widestCellCluster(escapeBreaks(content))
+			p := priceSummary(content)
 			for w := 0; w <= 40; w++ {
-				oldH, oldT, oldTrunc := oldHeadAndTailParts(content, w)
-				gotH, gotT, gotTrunc := headAndTailParts(priceSummary(content), w)
-				if gotTrunc != oldTrunc {
-					t.Fatalf("headAndTailParts(%q, %d) truncated = %v, want %v", content, w, gotTrunc, oldTrunc)
-				}
-				if gotT != oldT {
-					t.Errorf("headAndTailParts(%q, %d) tail = %q, want the planned tail %q", content, w, gotT, oldT)
+				headWidth := max(1, w*40/100)
+				tailWidth := w - headWidth - 1
+				if w < 3 || tailWidth < 1 || p.escaped <= w {
+					// The head-only shapes and the content that never gets cut have
+					// no marker, so there is no column to hold.
 					continue
 				}
-				if !strings.HasPrefix(gotH, oldH) {
-					t.Errorf("headAndTailParts(%q, %d) head = %q no longer starts with %q", content, w, gotH, oldH)
+				gotH, gotT, truncated := headAndTailParts(p, w)
+				if !truncated {
+					t.Fatalf("headAndTailParts(%q, %d) reported no truncation for %d cells of content",
+						content, w, p.escaped)
+				}
+				if cells := cellWidth(gotH); cells != headWidth {
+					t.Errorf("headAndTailParts(%q, %d) head is %d cells, want its %d-cell column: %q",
+						content, w, cells, headWidth, gotH)
 					continue
 				}
-				gotCells := cellWidth(gotH) + cellWidth(gotT)
-				if gotT != "" {
-					gotCells++ // the marker sits between the two
-				}
-				if gotCells > w {
-					t.Errorf("headAndTailParts(%q, %d) is %d cells — over budget", content, w, gotCells)
+				if cells := cellWidth(gotT); cells != tailWidth {
+					t.Errorf("headAndTailParts(%q, %d) tail is %d cells, want its %d-cell column: %q",
+						content, w, cells, tailWidth, gotT)
 					continue
 				}
-				oldCells := cellWidth(oldH) + cellWidth(oldT)
-				if oldT != "" {
-					oldCells++
+				oldH, oldT, _ := oldHeadAndTailParts(content, w)
+				wantH := oldH + strings.Repeat(" ", headWidth-cellWidth(oldH))
+				wantT := strings.Repeat(" ", tailWidth-cellWidth(oldT)) + oldT
+				if gotH != wantH {
+					t.Errorf("headAndTailParts(%q, %d) head = %q, want the planned head padded: %q",
+						content, w, gotH, wantH)
 				}
-				if gotCells < oldCells {
-					t.Errorf("headAndTailParts(%q, %d) is %d cells, narrower than the %d it replaced", content, w, gotCells, oldCells)
+				if gotT != wantT {
+					t.Errorf("headAndTailParts(%q, %d) tail = %q, want the planned tail padded: %q",
+						content, w, gotT, wantT)
 				}
-				if gotCells > oldCells {
-					widened++
-				}
-				if slack := w - gotCells; gotTrunc && gotT != "" && slack > 0 && slack >= widest {
-					t.Errorf("headAndTailParts(%q, %d) leaves %d of the row's cells blank with no cluster that wide left over (widest is %d)",
-						content, w, slack, widest)
+				if gotH != oldH || gotT != oldT {
+					padded++
 				}
 				compared++
 			}
@@ -218,7 +216,7 @@ func TestHeadTakesTheTailsUnspentCells(t *testing.T) {
 	if compared == 0 {
 		t.Fatal("compared nothing — the corpus or the width range is empty")
 	}
-	t.Logf("%d (content, budget) pairs: %d rows got wider, the rest are unchanged", compared, widened)
+	t.Logf("%d (content, budget) pairs hold both columns; %d of them needed padding", compared, padded)
 }
 
 // TestTailPartsEscapeOrderIsEquivalent is the same proof for tailParts, over

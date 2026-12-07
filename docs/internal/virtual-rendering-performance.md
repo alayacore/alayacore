@@ -242,9 +242,15 @@ single window's full re-render, which is not what a rebuild of the buffer costs.
 
 A folded window is one marker line — `LABEL summary` — instead of a bordered box
 of three content rows and two rule rows. Text windows show the escaped head +
-"…" + tail of the content (40/60 split); tool windows the first input line; only
+"…" + tail of the content (40/60 split of the columns), each part padded to its
+column so the marker keeps its cell and the row reaches the content edge
+(docs/tui.md → Folded Summary Truncation); tool windows the first input line; only
 streaming delta windows use a leading "…", because there the latest chunk is what
-the reader wants.
+the reader wants. The padding is what a folded row costs beyond its cuts: two width
+walks over the row's own columns to find each part's remainder, and one small
+allocation per padded side — which only text of two-cell characters has. ASCII cuts
+fill their columns exactly, so `BenchmarkFoldedTextStreamingDelta`, which streams
+ASCII, is unmoved at 56 allocs/op.
 
 The first three rows run over one session shape — 120 windows at width 120 with a
 40-row viewport, holding **100 folded windows (80 tool + 20 reasoning) and 20
