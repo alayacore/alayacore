@@ -128,17 +128,21 @@ func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 // middle "…" marker is not included — callers render it themselves with their
 // own Style, which is what lets the marker be dimmed independently.
 //
-// Layout rule: first ~40% of maxWidth cols, a "…", then the last ~60%. The head
-// conveys the topic of the message ("Here's how to…", "The user is asking
-// about…"), the tail conveys the actual content / punchline. For streaming-tail
-// content (tool deltas, UF snapshots) callers use tailParts instead — there the
-// latest content is the only signal that matters.
+// Layout rule: a head, a "…", and a tail. The head conveys the topic of the
+// message ("Here's how to…", "The user is asking about…"), the tail conveys the
+// actual content / punchline — the bullets below give the widths. For
+// streaming-tail content (tool deltas, UF snapshots) callers use tailParts
+// instead — there the latest content is the only signal that matters.
 //
 //   - maxWidth <= 0  : return ("", "", false)
 //   - maxWidth <= 2  : render the head only (no room for "…" + tail)
-//   - maxWidth >= 3  : head + tail, ~40% / ~60% (integer math), with a hard
-//     floor of 1 col on head so something is always emitted, and a floor of
-//     1 col on tail (if head already claims the width, fall back to head-only)
+//   - maxWidth >= 3  : head at ~40% (integer math) with a hard floor of 1 col so
+//     something is always emitted, then "…", then the tail at ~60% with a floor
+//     of 1 col (if there is no room for that, fall back to head-only). The head's
+//     budget is then whatever the tail's cut left: a cut drops whole clusters, so
+//     it can spend less than its budget, and a cell nobody spends is blank at the
+//     end of the row, which is drawn unpadded (docs/tui.md → Folded Summary
+//     Truncation).
 //   - if the full content already fits maxWidth cols, head is the whole thing
 //
 // Grapheme-cluster-aware: head and tail are bounded by grapheme cluster
@@ -169,7 +173,8 @@ func headAndTailParts(p summaryPrice, maxWidth int) (head, tail string, truncate
 		return cutMeasured(p.m, maxWidth, false), "", true
 	}
 
-	// 40/60 split. Integer math: headWidth = maxWidth * 40 / 100.
+	// 40/60 split, with the head taking the cells the tail's cut did not spend.
+	// Integer math: headWidth = maxWidth * 40 / 100.
 	// For typical widths (>= 5) this rounds close to 40%; very narrow
 	// widths (3-4) end up head=1, which is the floor.
 	headWidth := maxWidth * 40 / 100
@@ -181,7 +186,8 @@ func headAndTailParts(p summaryPrice, maxWidth int) (head, tail string, truncate
 		// Very narrow widths where head already claims most of the room.
 		return cutMeasured(p.m, maxWidth, false), "", true
 	}
-	return cutMeasured(p.m, headWidth, false), cutMeasured(p.m, tailWidth, true), true
+	tail = cutMeasured(p.m, tailWidth, true)
+	return cutMeasured(p.m, maxWidth-1-cellWidth(tail), false), tail, true
 }
 
 // escapeBreaks renders s as one logical line: each '\n' becomes the

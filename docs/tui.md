@@ -956,7 +956,9 @@ The marker glyph is fixed by the terminal layout (`foldArrow`/`unfoldArrow` in `
 
 ### Folded Summary Truncation
 
-Folded window summaries use **head + "…" + tail** (40/60 split of the available width) for all one-shot content, so the user sees both the topic phrase and the latest content. What is cut is the content as it arrived — a folded row trims nothing, so a message that opens indented opens indented here too, and the gap after the label is that indentation (see [Input & Actions](#input--actions)) — e.g. a long ASSISTANT message becomes `beginning of answer begi…er  and then some more content ending` rather than just the tail.
+Folded window summaries use **head + "…" + tail** (a 40/60 split of the available width, the head then taking whatever the tail's cut left) for all one-shot content, so the user sees both the topic phrase and the latest content. What is cut is the content as it arrived — a folded row trims nothing, so a message that opens indented opens indented here too, and the gap after the label is that indentation (see [Input & Actions](#input--actions)) — e.g. a long ASSISTANT message becomes `beginning of answer begi…er  and then some more content ending` rather than just the tail.
+
+The head is cut second, against the cells the tail's cut actually spent: a cut keeps whole clusters, so a tail cut can spend less than its budget, and the cells it leaves would otherwise be blank at the end of the row instead of content. What can still be left over is narrower than the cluster the cut stopped at — half a CJK character, on a row of Chinese — and cannot be recovered, because a cluster is drawn whole or not at all.
 
 **The only exception is streaming delta content** — tool argument deltas (`Af`) and the UF execution preview (`Uf` while `ToolStatusPending`). For these, the head is "what already happened" and the tail is "what just arrived", so a **leading `…`** is more useful: `…"content":"hello"}`. The user just wants to see the latest chunk, not the start of the stream.
 

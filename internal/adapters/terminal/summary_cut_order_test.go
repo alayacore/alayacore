@@ -9,6 +9,13 @@ package terminal
 // the point: a differential test against a copy of the old code proves the new
 // one is the same function, which is what lets the reorder be reviewed on its
 // own merits instead of on a reading of every corpus case.
+//
+// The plan changed once more after the reorder: the head is cut against the cells
+// the tail's cut actually spent, because a whole-cluster cut can leave part of its
+// share unspent and those cells were blank at the end of the row. So the proof
+// below is stated about the CUTTERS — the fact the reorder rests on, and the one
+// a future plan change cannot invalidate — while oldHeadAndTailParts, the previous
+// plan in the previous order, is what the rebudget is measured against.
 
 import (
 	"strings"
@@ -40,6 +47,17 @@ func oldHeadAndTailParts(content string, maxWidth int) (head, tail string, trunc
 		return takeCells(escaped, maxWidth), "", true
 	}
 	return takeCells(escaped, headWidth), tailCells(escaped, tailWidth), true
+}
+
+// escapeThenCut is the previous order for a single cut: escape the whole message,
+// then take the budget from the wanted end. It is the oracle for cutMeasured,
+// which cuts and then escapes the cut.
+func escapeThenCut(content string, budget int, fromTail bool) string {
+	escaped := escapeBreaks(content)
+	if fromTail {
+		return tailCells(escaped, budget)
+	}
+	return takeCells(escaped, budget)
 }
 
 // oldTailParts is tailParts before the reorder: escape everything, convert to
@@ -102,29 +120,96 @@ func summaryCorpus() []string {
 }
 
 // TestSummaryEscapeOrderIsEquivalent is the equivalence proof for the reorder:
-// cutting first and escaping the cut gives byte-for-byte what escaping first
-// and cutting gave, at every budget, on both shapes of every corpus entry.
+// cutting first and escaping the cut gives byte-for-byte what escaping first and
+// cutting gave, at every budget, from both ends, on both shapes of every corpus
+// entry.
 //
-// The argument it checks is that escaping can only widen a character — a '\n'
-// is 0 cells and its marker is 2, a '\r' is 0 cells and is deleted, everything
-// else keeps its width — so the escaped text that fits a budget always sits
-// inside the raw cut, and re-cutting from the same end with the same budget
-// lands on the same boundary.
+// It is stated about cutMeasured rather than about one plan, because the cut is
+// what must not move while the plan above it is free to change shape — and every
+// summary path (headAndTailParts, tailParts) cuts through this function. The
+// argument it checks is that escaping can only widen a character — a '\n' is 0
+// cells and its marker is 2, a '\r' is 0 cells and is deleted, everything else
+// keeps its width — so the escaped text that fits a budget always sits inside the
+// raw cut, and re-cutting from the same end with the same budget lands on the
+// same boundary.
 func TestSummaryEscapeOrderIsEquivalent(t *testing.T) {
 	compared := 0
 	for _, raw := range summaryCorpus() {
 		for _, content := range []string{raw, prepareContent(raw)} {
+			m := measure(content)
+			for _, fromTail := range []bool{false, true} {
+				for budget := 0; budget <= 40; budget++ {
+					want := escapeThenCut(content, budget, fromTail)
+					if got := cutMeasured(m, budget, fromTail); got != want {
+						t.Errorf("cutMeasured(%q, %d, fromTail=%v) = %q, want %q",
+							content, budget, fromTail, got, want)
+						continue
+					}
+					compared++
+				}
+			}
+		}
+	}
+	if compared == 0 {
+		t.Fatal("compared nothing — the corpus or the budget range is empty")
+	}
+	t.Logf("%d (content, budget, end) triples agree between the two orders", compared)
+}
+
+// TestHeadTakesTheTailsUnspentCells is the differential test for the rebudget
+// against the plan it replaced: oldHeadAndTailParts, which cut both sides to the
+// 40/60 split and let each keep whatever a whole-cluster cut left of its budget.
+//
+// Two things must hold where the two disagree — the tail is untouched, the head
+// only grows — and two must hold everywhere: head + "…" + tail never exceeds the
+// budget (a folded row that did would soft-wrap to two rows), and whatever is
+// left blank is narrower than ONE cluster. That last one is the residue the
+// rebudget cannot remove: a cluster is drawn whole or not at all, so a cut whose
+// remainder is narrower than the cluster it dropped leaves those cells empty.
+// With two-cell clusters — CJK, and the emoji in the corpus — that is half a
+// character, and it is stated against the corpus' own widest cluster rather than
+// against a literal 1, because the invariant is the cluster width and 1 is only
+// what it works out to for the text people type.
+func TestHeadTakesTheTailsUnspentCells(t *testing.T) {
+	compared, widened := 0, 0
+	for _, raw := range summaryCorpus() {
+		for _, content := range []string{raw, prepareContent(raw)} {
+			widest := widestCellCluster(escapeBreaks(content))
 			for w := 0; w <= 40; w++ {
-				wantH, wantT, wantTrunc := oldHeadAndTailParts(content, w)
+				oldH, oldT, oldTrunc := oldHeadAndTailParts(content, w)
 				gotH, gotT, gotTrunc := headAndTailParts(priceSummary(content), w)
-				if gotH != wantH || gotT != wantT || gotTrunc != wantTrunc {
-					t.Errorf("headAndTailParts(%q, %d):\n  escape-then-cut = (%q, %q, %v)\n  cut-then-escape = (%q, %q, %v)",
-						content, w, wantH, wantT, wantTrunc, gotH, gotT, gotTrunc)
+				if gotTrunc != oldTrunc {
+					t.Fatalf("headAndTailParts(%q, %d) truncated = %v, want %v", content, w, gotTrunc, oldTrunc)
+				}
+				if gotT != oldT {
+					t.Errorf("headAndTailParts(%q, %d) tail = %q, want the planned tail %q", content, w, gotT, oldT)
 					continue
 				}
-				if cellWidth(gotH) > w || cellWidth(gotT) > w {
-					t.Errorf("headAndTailParts(%q, %d) over budget: head %d cells, tail %d cells",
-						content, w, cellWidth(gotH), cellWidth(gotT))
+				if !strings.HasPrefix(gotH, oldH) {
+					t.Errorf("headAndTailParts(%q, %d) head = %q no longer starts with %q", content, w, gotH, oldH)
+					continue
+				}
+				gotCells := cellWidth(gotH) + cellWidth(gotT)
+				if gotT != "" {
+					gotCells++ // the marker sits between the two
+				}
+				if gotCells > w {
+					t.Errorf("headAndTailParts(%q, %d) is %d cells — over budget", content, w, gotCells)
+					continue
+				}
+				oldCells := cellWidth(oldH) + cellWidth(oldT)
+				if oldT != "" {
+					oldCells++
+				}
+				if gotCells < oldCells {
+					t.Errorf("headAndTailParts(%q, %d) is %d cells, narrower than the %d it replaced", content, w, gotCells, oldCells)
+				}
+				if gotCells > oldCells {
+					widened++
+				}
+				if slack := w - gotCells; gotTrunc && gotT != "" && slack > 0 && slack >= widest {
+					t.Errorf("headAndTailParts(%q, %d) leaves %d of the row's cells blank with no cluster that wide left over (widest is %d)",
+						content, w, slack, widest)
 				}
 				compared++
 			}
@@ -133,7 +218,7 @@ func TestSummaryEscapeOrderIsEquivalent(t *testing.T) {
 	if compared == 0 {
 		t.Fatal("compared nothing — the corpus or the width range is empty")
 	}
-	t.Logf("%d (content, budget) pairs agree between the two orders", compared)
+	t.Logf("%d (content, budget) pairs: %d rows got wider, the rest are unchanged", compared, widened)
 }
 
 // TestTailPartsEscapeOrderIsEquivalent is the same proof for tailParts, over
