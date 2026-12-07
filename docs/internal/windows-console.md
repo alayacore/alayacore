@@ -224,7 +224,8 @@ the paste delivered, the head dropped, paste mode left. See
 **An external editor's buffer is block text, not keystrokes.** `blockText`
 (`input_field.go`) is what tasks text arriving as a chunk into something the input
 field may hold: CRLF and lone CR become LF, control characters other than the
-newlines go, trailing newlines go. It has always been the rule for a bracketed
+newlines go — the tab is the one kept, because indentation is content — and
+trailing newlines go. It has always been the rule for a bracketed
 paste; the editor handoff now runs the finished buffer through it as well. The
 reason is a Windows default rather than a Windows bug: notepad writes CRLF, and so
 does an editor configured for DOS line endings, so a prompt composed in `$EDITOR` came back with

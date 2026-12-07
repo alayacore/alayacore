@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -23,6 +24,50 @@ import (
 //  6. visStart is a rune index within the current line and belongs to that
 //     line (visLine): the visible start is inherently a rune boundary, so
 //     a wide character can never be split at the left edge.
+
+// paintedCluster is one cluster of the row a line paints: the rune range it
+// occupies in that row (a tab draws several runes where the line held one) and
+// the cells it draws.
+type paintedCluster struct{ start, end, cells int }
+
+// paintedRow is the row a line paints: its clusters in order, with a tab
+// replaced by the cells it spends — the distance from the column reached to the
+// next TabWidth stop. It is the invariant's own statement of that rule, summed
+// from graphemeClusters (the materializing oracle) rather than from the field's
+// walk, so the two agreeing means something.
+func paintedRow(line []rune) (row []rune, clusters []paintedCluster) {
+	col := 0
+	for _, c := range graphemeClusters(line) {
+		start := len(row)
+		if c.end-c.start == 1 && line[c.start] == '\t' {
+			cells := TabWidth - col%TabWidth
+			row = append(row, []rune(strings.Repeat(" ", cells))...)
+			col += cells
+			clusters = append(clusters, paintedCluster{start: start, end: len(row), cells: cells})
+			continue
+		}
+		row = append(row, line[c.start:c.end]...)
+		col += c.width
+		clusters = append(clusters, paintedCluster{start: start, end: len(row), cells: c.width})
+	}
+	return row, clusters
+}
+
+// paintedCells sums the cells of the clusters lying within [from,to) of a painted
+// row. The row's string is not measured instead: where the width table merges a
+// space a tab drew into a preceding prepended concatenation mark (U+0600), the
+// string prices that space at nothing while the row draws it and the caret math
+// counts it.
+func paintedCells(clusters []paintedCluster, from, to int) int {
+	cells := 0
+	for _, c := range clusters {
+		if c.start >= from && c.end <= to {
+			cells += c.cells
+		}
+	}
+	return cells
+}
+
 func assertInputFieldInvariants(t *testing.T, ctx string, g InputField) {
 	t.Helper()
 	check := func(format string, args ...any) {
@@ -46,8 +91,17 @@ func assertInputFieldInvariants(t *testing.T, ctx string, g InputField) {
 		check("visStart=%d out of range [0,%d] for line %q", g.visStart, lineLen, string(g.value[lineStart:lineEnd]))
 	}
 
+	// The painted row and the raw line are two coordinate systems: a tab is one
+	// rune of the line and the cells it draws in the row, so every comparison
+	// below says which of the two it is in.
+	line := g.value[lineStart:lineEnd]
+	start := min(g.visStart, len(line))
+	row, clusters := paintedRow(line)
+	prefix, _ := paintedRow(line[:start])
+	from := len(prefix)
+
 	vis := g.buildVisibleText()
-	visCells := runesWidth(vis)
+	visCells := paintedCells(clusters, from, from+len(vis))
 	if visCells > g.width {
 		check("visible width=%d exceeds viewport width=%d", visCells, g.width)
 	}
@@ -56,9 +110,7 @@ func assertInputFieldInvariants(t *testing.T, ctx string, g InputField) {
 
 	val := g.value
 	// Visible-start cell of the current line (shared by the cluster checks).
-	lineStart, lineEnd = g.currentLine(g.pos)
-	line := g.value[lineStart:lineEnd]
-	startCell := runesWidth(line[:min(g.visStart, len(line))])
+	startCell := runesWidth(line[:start])
 	// Width of the grapheme cluster at the cursor; 0 means the cursor is at
 	// end of line. When it exceeds the viewport width the cluster cannot
 	// physically fit, so cursor/cluster visibility are best-effort.
@@ -105,26 +157,29 @@ func assertInputFieldInvariants(t *testing.T, ctx string, g InputField) {
 	}
 
 	// Invariant 5: visible text must be the exact slice starting at the
-	// visible start (visStart is a rune index, so it is directly usable).
-	start := min(g.visStart, len(line))
+	// visible start (visStart is a rune index, so it is directly usable), with
+	// each tab drawn as the cells it spends rather than as the character
+	// (paintedRow states that rule; TestInputFieldTabCells pins it).
 	got := string(vis)
-	want := string(line[start : start+len(vis)])
-	if got != want {
+	if from+len(vis) > len(row) {
+		check("visible text runs past the painted line: from=%d len=%d row=%q", from, len(vis), string(row))
+	} else if want := string(row[from : from+len(vis)]); got != want {
 		check("visible text drift: got %q, want %q (slice from visStart=%d)", got, want, start)
 	}
 
-	// Invariant 7: truncation never splits a grapheme cluster — the right
-	// edge of the visible text must be a cluster boundary (or the line end).
-	if end := start + len(vis); end < len(line) {
+	// Invariant 7: truncation never splits a grapheme cluster — the right edge
+	// of the visible text must be a cluster boundary (or the line end). The
+	// edges are compared in the painted row's own coordinates.
+	if end := from + len(vis); end < len(row) {
 		onBoundary := false
-		for _, c := range graphemeClusters(line) {
+		for _, c := range clusters {
 			if c.start == end {
 				onBoundary = true
 				break
 			}
 		}
 		if !onBoundary {
-			check("visible text right edge %d splits a cluster (line %q, visible %q)", end, string(line), string(vis))
+			check("visible text right edge (painted offset %d) splits a cluster (line %q, visible %q)", end, string(line), string(vis))
 		}
 	}
 }
@@ -134,7 +189,7 @@ func assertInputFieldInvariants(t *testing.T, ctx string, g InputField) {
 // cursor jumps, value resets) across random viewport widths and asserts the
 // rendering/cursor invariants after every single step.
 func TestInputFieldFuzzInvariants(t *testing.T) {
-	chars := []rune("ab你cd好e世fg界h")
+	chars := []rune("ab你cd好e世fg界h\t")
 	keys := []string{"left", "right", "up", "down", "home", "end", "backspace", "delete"}
 
 	for _, seed := range []int64{1, 7, 42, 99, 1234, 2024, 31337, 55555, 77777, 99999} {

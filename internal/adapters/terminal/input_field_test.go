@@ -158,6 +158,61 @@ func TestInputFieldCaretCell(t *testing.T) {
 	}
 }
 
+// TestInputFieldTabCells pins the split a tab lives on: the value keeps the
+// character (so the prompt that goes over the wire is the one the user pasted),
+// and the field spends it as cells (a tab draws to the next TabWidth stop, which
+// the width table cannot price). The caret and the painted row have to agree, or
+// the real terminal cursor lands where the text is not.
+func TestInputFieldTabCells(t *testing.T) {
+	f := NewMultilineInputField()
+	f = f.WithWidth(40)
+	f = f.WithValue("\treturn").CaretEnd()
+	if got := f.Value(); got != "\treturn" {
+		t.Fatalf("value = %q, want the tab kept", got)
+	}
+	if want := TabWidth + len("return"); f.CaretCell() != want {
+		t.Fatalf("caret cell = %d, want %d", f.CaretCell(), want)
+	}
+	if want := strings.Repeat(" ", TabWidth) + "return"; string(f.buildVisibleText()) != want {
+		t.Fatalf("painted row = %q, want %q", string(f.buildVisibleText()), want)
+	}
+
+	// The stop is the line's own column, not one stop per tab: "ab\t" draws to
+	// cell TabWidth, and the caret after it is there.
+	f = NewInputField()
+	f = f.WithWidth(40)
+	f = f.WithValue("ab\t").CaretEnd()
+	if cell := f.CaretCell(); cell != TabWidth {
+		t.Fatalf("caret after \"ab\\t\" = %d, want %d", cell, TabWidth)
+	}
+	if want := "ab" + strings.Repeat(" ", TabWidth-2); string(f.buildVisibleText()) != want {
+		t.Fatalf("painted row = %q, want %q", string(f.buildVisibleText()), want)
+	}
+
+	// A caret sitting before the tab is at the tab's first cell.
+	f = f.WithCaretPos(2)
+	if cell := f.CaretCell(); cell != 2 {
+		t.Fatalf("caret before the tab = %d, want 2", cell)
+	}
+
+	// A pasted block arrives through the same rule: it keeps its tabs, and the
+	// box still draws the indentation (the paste is where tabs come from, since
+	// Tab is the focus toggle).
+	f = NewMultilineInputField()
+	f = f.WithWidth(40)
+	f = f.handlePaste(PasteMsg{Content: "if x {\n\treturn\n}\n"})
+	if want := "if x {\n\treturn\n}"; f.Value() != want {
+		t.Fatalf("pasted value = %q, want %q", f.Value(), want)
+	}
+	f = f.WithCaretPos(len([]rune("if x {\n\treturn")))
+	if cell := f.CaretCell(); cell != TabWidth+len("return") {
+		t.Fatalf("caret in the pasted line = %d, want %d", cell, TabWidth+len("return"))
+	}
+	if want := strings.Repeat(" ", TabWidth) + "return"; string(f.buildVisibleText()) != want {
+		t.Fatalf("painted pasted line = %q, want %q", string(f.buildVisibleText()), want)
+	}
+}
+
 // TestInputFieldCaretCellAlignedWithVisibleText is a regression test for a
 // bug where the real terminal caret drifted onto the last character when a
 // mixed CJK/ASCII line overflowed the input width.

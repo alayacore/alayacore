@@ -246,6 +246,18 @@ filter at a selector's. The attachment picker's path box is the exception — it
 a path, so every delete stops at the root and `Ctrl+W` takes a segment rather than a
 word, and `Ctrl+C` there is inert; [its keys](#attachment-picker) have the rest.
 
+Indentation in a draft is **spaces** when it is typed, and no key inserts a tab:
+`Tab` is the focus toggle, and there is no second byte to bind to inserting one —
+`Ctrl+I` *is* 0x09, and the parser reads it as the same key (`key_parser.go` →
+`KeyTab`). A tab reaches a draft the two ways text does, a pasted block and
+`$EDITOR` (`Ctrl+O`), and both keep it
+([Paste and terminal capability](#paste-and-terminal-capability)): `Ctrl+O` is
+the door for a draft that wants real indentation, since a paste is bounded by
+what the clipboard holds. A draft keeps its own leading whitespace either way:
+`parseSubmission` strips the trailing line endings and spaces a draft collects at
+its end and nothing else, so an indented first line survives the submit — the
+rule `plainio` and `terseio` follow too.
+
 ### Why `Shift+Enter` is not the line break
 
 `Enter` is CR. On most terminals `Shift+Enter` is *also* CR: the modifier never
@@ -288,9 +300,21 @@ program feature: the app opts in when it starts the screen
 wraps clipboard content in `ESC [ 200~` … `ESC [ 201~`. The parser reads
 whatever sits between those markers as data instead of as keystrokes
 (`key_parser.go` → `PasteMsg`), and the input field normalizes `\r\n`/`\r`/`\n`
-to `\n`, drops other control characters, and trims trailing newlines
-(`input_field.go` → `blockText`). Windows Terminal, and xterm / VTE /
-alacritty / kitty and friends on Unix, all take this path.
+to `\n`, drops control characters other than the newlines and the tab, and
+trims trailing newlines (`input_field.go` → `blockText`). Windows Terminal, and
+xterm / VTE / alacritty / kitty and friends on Unix, all take this path.
+
+The tab is the control character a block keeps, because a block is usually code
+and indentation is content: a draft is the text the user pasted, and what leaves
+the prompt for the session is that text, tabs and all. Drawing is where the tab
+is spent. The width table bills it as zero cells (a tab draws to the next stop,
+which is a question about the column it starts in, not about the character), so
+`walkLineClusters` reports one at its distance to the next `TabWidth` stop
+([8 cells](#glyphs-and-terminal-width)) and the field paints that many spaces —
+one place, so the caret, the horizontal scroll and the painted row agree instead
+of each unfolding a tab for itself. Dropping the character at the boundary
+instead is what flattened every pasted tab-indented block against the left
+margin, which reads as a paste that lost its tabs *and* its spaces.
 
 `blockText` is the rule for any text that arrives as a *block* rather than as
 keystrokes, so the finished buffer of an external editor goes through it too

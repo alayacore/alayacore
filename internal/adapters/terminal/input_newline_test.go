@@ -18,6 +18,7 @@ package terminal
 // actions cannot be confused with each other.
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -192,6 +193,42 @@ func TestPasteThenEnterSubmitsEverything(t *testing.T) {
 	}
 }
 
+// TestPastedTabsReachTheWireAsTabs is the other half of the block rule: a tab is
+// content, so what the model receives is the code the user pasted — the character
+// is not spent on the way in. The screen is the part that unfolds it (the field
+// draws a tab to the next TabWidth stop), which is the same split the tree makes
+// for every other tab it displays.
+func TestPastedTabsReachTheWireAsTabs(t *testing.T) {
+	const block = "func f() {\n\tif x {\n\t\treturn\n\t}\n}\n"
+
+	m := newTestTerminal()
+	var sent bytes.Buffer
+	m.sessionPipe = bufferWriteCloser{&sent}
+	m = feedMsg(t, m, PasteMsg{Content: block})
+
+	if want := strings.TrimSuffix(block, "\n"); m.promptBox.Value() != want {
+		t.Fatalf("draft = %q, want %q — the paste lost a character", m.promptBox.Value(), want)
+	}
+
+	// The indentation is drawn, not dropped: the line the caret is on paints its
+	// tab as cells. Two Up presses from the closing brace reach the "return" line,
+	// which sits behind two tabs.
+	m = feedMsg(t, m, KeyPressMsg{Code: KeyUp, Text: "up"})
+	m = feedMsg(t, m, KeyPressMsg{Code: KeyUp, Text: "up"})
+	if frame := m.View().Content; !strings.Contains(frame, strings.Repeat(" ", 2*TabWidth)+"return") {
+		t.Fatalf("frame does not draw the pasted indentation:\n%q", frame)
+	}
+
+	_, cmd := m.handleSubmit()
+	if cmd == nil {
+		t.Fatal("a pasted block did not submit")
+	}
+	runSubmit(t, cmd)
+	if got := sent.String(); !strings.Contains(got, `\tif x {`) {
+		t.Fatalf("frame sent %q, want it to carry the tab as the user pasted it", got)
+	}
+}
+
 // TestBlockText covers the rule for text that arrives as a block rather than as
 // keystrokes — the content between bracketed-paste markers, and the finished
 // buffer of an external editor (input_field.go → blockText). The two share one
@@ -208,7 +245,8 @@ func TestBlockText(t *testing.T) {
 		{"lone cr is a line ending too", "a\rb", "a\nb"},
 		{"the editor's final newline is trimmed", "a\nb\n", "a\nb"},
 		{"a buffer that only held newlines", "\r\n", ""},
-		{"tabs go, as they do for a paste", "a\tb", "ab"},
+		{"a tab is content, so a block keeps it", "a\tb", "a\tb"},
+		{"an indented block keeps its indentation", "if x {\n\treturn\n}", "if x {\n\treturn\n}"},
 		{"escape bytes are not pasted as keys", "\x1b[31mred", "[31mred"},
 		{"a nul cannot reach the screen", "a\x00b", "ab"},
 		{"unicode survives", "你好 😀", "你好 😀"},
@@ -247,6 +285,9 @@ func TestBlockTextIsTheRuleForBothBlockSources(t *testing.T) {
 			}
 			if strings.ContainsRune(pasted.Value(), '\r') {
 				t.Errorf("the pasted value still holds a CR: %q", pasted.Value())
+			}
+			if !strings.ContainsRune(pasted.Value(), '\t') {
+				t.Errorf("the tab was dropped: %q — indentation is content, and $EDITOR is where a draft gets it", pasted.Value())
 			}
 		})
 	}

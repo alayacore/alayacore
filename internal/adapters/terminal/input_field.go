@@ -275,8 +275,16 @@ func (m InputField) insertNewline() InputField {
 // blockText is the one rule for text that arrives as a *block* rather than as
 // keystrokes: the content between bracketed-paste markers, and the finished
 // buffer of an external editor. Line endings are normalized to LF, control
-// characters other than the newlines are dropped, and trailing newlines are
-// trimmed.
+// characters other than the newlines and the tab are dropped, and trailing
+// newlines are trimmed.
+//
+// The tab is the one control character kept, because a block is usually code
+// and indentation is content. What a tab *draws* is the input field's question,
+// not this rule's: the value holds the character the user pasted, and
+// walkLineClusters unfolds it to the next TabWidth stop when the line is
+// measured or painted — the same split the rest of the tree makes, since the
+// width table bills a tab as zero cells (width.go) and every cutter here unfolds
+// before measuring (expandTabs).
 //
 // Each part of that is load-bearing on a Windows host, where the two sources
 // disagree with every other terminal about line endings: the clipboard ends lines
@@ -311,7 +319,7 @@ func blockText(content string) []rune {
 
 	filtered := make([]rune, 0, len(normalized))
 	for _, r := range normalized {
-		if r == '\n' || isPrintableRune(r) {
+		if r == '\n' || r == '\t' || isPrintableRune(r) {
 			filtered = append(filtered, r)
 		}
 	}
@@ -345,8 +353,8 @@ func (m InputField) handlePaste(msg PasteMsg) InputField {
 // field, it makes "the value holds no break" true by construction instead of by
 // each caller remembering. The break is removed rather than replaced with a
 // space — that keeps every other character the block carried, matches the rule
-// blockText already applies to characters a buffer cannot represent (tabs and
-// NULs are dropped, not substituted), matches the keystroke path where LF
+// blockText already applies to characters a buffer cannot represent (NULs and
+// escape bytes are dropped, not substituted), matches the keystroke path where LF
 // arrives as Ctrl+J and is not inserted, and matches the HTML rule that a
 // single-line <input> strips newlines from its value.
 func stripLineBreaks(runes []rune) []rune {
@@ -595,7 +603,15 @@ func (m InputField) buildVisibleText() []rune {
 		if cells+width > m.width {
 			return false // do not split a cluster at the right edge
 		}
-		vis = append(vis, line[start:end]...)
+		if end-start == 1 && line[start] == '\t' {
+			// The value keeps the tab; the row carries the cells it draws. A
+			// tab written out would stop at the *screen* column — the box's
+			// border and prompt are to its left — so the width the walk just
+			// computed is spent as spaces instead.
+			vis = append(vis, []rune(strings.Repeat(" ", width))...)
+		} else {
+			vis = append(vis, line[start:end]...)
+		}
 		cells += width
 		return true
 	})
@@ -890,6 +906,15 @@ func (m InputField) WithStyles(focused, blurred inputFieldStyle) InputField {
 // cluster is the caret in, which cluster starts at or past this cell, which
 // clusters fit the viewport — are all answered partway through one line.
 //
+// A tab is reported at the cells it draws, not the zero the width table prices
+// it at: its width is the distance to the next TabWidth stop from the column the
+// walk has reached, which is the only place that column is known. Every caller
+// measures a prefix of one line from its start (or a suffix of a walk that began
+// there), so one rule — the tab's cells depend on the columns before it, and the
+// walk is in column order — keeps the sum, the caret and the painted row in
+// agreement. The character itself stays in the value; only its width is spent
+// here (see blockText).
+//
 // Segmentation and widths come from width.go's one table (walkCells), so the
 // caret, the cutters and the renderer cannot disagree about where a cluster
 // starts or how wide it is. The line is encoded to a string once per walk,
@@ -906,12 +931,17 @@ func walkLineClusters(line []rune, fn func(start, end, width int) bool) {
 		return
 	}
 	runeStart := 0
+	col := 0
 	walkCells(string(line), func(text string, cells int) bool {
 		n := utf8.RuneCountInString(text)
+		if text == "\t" {
+			cells = TabWidth - col%TabWidth
+		}
 		if !fn(runeStart, runeStart+n, cells) {
 			return false
 		}
 		runeStart += n
+		col += cells
 		return true
 	})
 }
