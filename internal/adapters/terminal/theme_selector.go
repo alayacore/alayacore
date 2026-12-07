@@ -5,7 +5,6 @@ package terminal
 // to preview and select themes in real-time.
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/alayacore/alayacore/internal/theme"
@@ -267,25 +266,20 @@ func (ts ThemeSelector) updateFilteredThemes() ThemeSelector {
 func (ts ThemeSelector) renderList() string {
 	var sb strings.Builder
 
-	titleStyle := NewStyle().Background(ts.Styles.ColorDim).Foreground(ts.Styles.ColorAccent).Bold(true)
-	sb.WriteString(titleStyle.Render(fmt.Sprintf("%-*s", ts.Width, "Theme Selector")))
-	sb.WriteString("\n")
-
 	filterBox := ts.Styles.RenderOpenBox(ts.FilterInput.View(), ts.Width, ts.FilterBorderColor())
 	sb.WriteString(filterBox)
 	sb.WriteString("\n")
 
 	sb.WriteString(ts.renderThemeList(Width(filterBox)))
 
-	helpStyle := NewStyle().Background(ts.Styles.ColorDim).Foreground(ts.Styles.ColorMuted)
-	var help string
+	var hints []helpHint
 	if ts.FilterInputFocused {
-		help = "tab: list | enter: select | esc: close"
+		hints = []helpHint{{"tab", "list"}, {"enter", "select"}, {"esc", "close"}}
 	} else {
-		help = "tab: search | j/k: navigate | enter: select | esc: close"
+		hints = []helpHint{{"j/k", "navigate"}, {"tab", "search"}, {"enter", "select"}, {"esc", "close"}}
 	}
 	sb.WriteString("\n")
-	sb.WriteString(renderHelpBar(helpStyle, help, ts.Width, ts.Styles))
+	sb.WriteString(renderHelpBar(hints, ts.Width, ts.Styles))
 
 	return sb.String()
 }
@@ -312,12 +306,13 @@ func (ts ThemeSelector) renderThemeList(width int) string {
 			if nameMaxWidth > 0 {
 				themeName, cut = truncateWithSuffix(themeName, nameMaxWidth)
 			}
+			// Rows are the terminal's own foreground, bold on the selected one
+			// (model_selector.go says why).
+			rowStyle := ts.Styles.Body
 			if i == ts.SelectedIdx {
-				// Selected row is bold (plain text + bold weight).
-				content.WriteString(renderCut(themeName, cut, NewStyle().Bold(true), ts.Styles))
-			} else {
-				content.WriteString(renderCut(themeName, cut, ts.Styles.System, ts.Styles))
+				rowStyle = ts.Styles.Body.Bold(true).Underline(true)
 			}
+			content.WriteString(renderCut(themeName, cut, rowStyle, ts.Styles))
 			if i < min(ts.ScrollIdx+listHeight, len(ts.filteredThemes))-1 {
 				content.WriteString("\n")
 			}

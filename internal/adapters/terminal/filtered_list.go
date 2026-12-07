@@ -98,9 +98,9 @@ func (fl FilteredListCore) WithFocus(hasFocus bool) FilteredListCore {
 // or the list (not the filter) has focus — the real caret should be hidden
 // in those states.
 //
-// Box layout: title (line 0), filter box top rule (line 1), filter input
-// content (line 2); overlays have no left border or padding, so content
-// starts at column 0.
+// Box layout: the filter box's top rule (line 0), the filter input's own row
+// (line 1), that box's bottom rule (line 2) — the overlay draws no title row above
+// it — and overlays have no left border or padding, so content starts at column 0.
 func (fl FilteredListCore) CaretPosition(box string, screenWidth, screenHeight int) (x, y int, ok bool) {
 	if fl.State == FilteredListClosed || !fl.HasFocus || !fl.FilterInputFocused {
 		return 0, 0, false
@@ -110,7 +110,7 @@ func (fl FilteredListCore) CaretPosition(box string, screenWidth, screenHeight i
 	// Prompt width from the same source as CaretCell (runesWidth), so the
 	// real caret lands exactly after the rendered prompt + filter text.
 	x = x0 + runesWidth([]rune(fl.FilterInput.Prompt)) + cell
-	y = y0 + 2
+	y = y0 + 1 // the input's row: one below the box's top rule
 	return x, y, true
 }
 

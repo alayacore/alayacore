@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -97,6 +98,22 @@ func TestTerminalViewScreenCursorHiddenStates(t *testing.T) {
 	}
 }
 
+// filterRow is the row of the overlay's own content that carries the filter input:
+// the box's first row is its top rule, so the input is the one below it. Computed
+// from the rendered box rather than written as a number, because the cursor's row is
+// what a layout change moves first — the title row that used to sit above the rule is
+// gone, and a literal expectation would have blessed the cursor left one row too low.
+func filterRow(t *testing.T, box string) int {
+	t.Helper()
+	for i, row := range strings.Split(stripANSI(box), "\n") {
+		if strings.Contains(row, "Search") || strings.Contains(row, "Filter") {
+			return i
+		}
+	}
+	t.Fatalf("no filter row in the overlay box: %q", stripANSI(box))
+	return -1
+}
+
 // TestTerminalViewOverlayCaret verifies the real cursor moves into the
 // focused overlay filter box and follows the filter text.
 func TestTerminalViewOverlayCaret(t *testing.T) {
@@ -104,23 +121,24 @@ func TestTerminalViewOverlayCaret(t *testing.T) {
 	m = m.openModelSelector() // filter input focused by default
 
 	// Expected: box origin (renderOverlay formula) + prompt (empty — no
-	// "/" prefix anymore) + cell (0) horizontally; + title/rule (2)
+	// "/" prefix anymore) + cell (0) horizontally; the input's own row
 	// vertically. Open boxes have no left border or padding.
 	box := m.modelSelector.View().Content
 	x0, y0 := overlayOrigin(box, 80, 24)
+	wantY := y0 + filterRow(t, box)
 	v := m.View()
 	if v.ScreenCursor == nil {
 		t.Fatal("expected real cursor in overlay filter when filter is focused")
 	}
-	if v.ScreenCursor.X != x0 || v.ScreenCursor.Y != y0+2 {
-		t.Fatalf("overlay cursor: got (%d,%d), want (%d,%d)", v.ScreenCursor.X, v.ScreenCursor.Y, x0, y0+2)
+	if v.ScreenCursor.X != x0 || v.ScreenCursor.Y != wantY {
+		t.Fatalf("overlay cursor: got (%d,%d), want (%d,%d) — the filter's row", v.ScreenCursor.X, v.ScreenCursor.Y, x0, wantY)
 	}
 
 	// Typing in the filter moves the cursor right by the text width.
 	m.modelSelector.FilterInput = m.modelSelector.FilterInput.WithValue("gpt4").CaretEnd()
 	v = m.View()
-	if v.ScreenCursor.X != x0+4 || v.ScreenCursor.Y != y0+2 {
-		t.Fatalf("overlay cursor with text: got (%d,%d), want (%d,%d)", v.ScreenCursor.X, v.ScreenCursor.Y, x0+4, y0+2)
+	if v.ScreenCursor.X != x0+4 || v.ScreenCursor.Y != wantY {
+		t.Fatalf("overlay cursor with text: got (%d,%d), want (%d,%d)", v.ScreenCursor.X, v.ScreenCursor.Y, x0+4, wantY)
 	}
 }
 
@@ -135,11 +153,12 @@ func TestTerminalViewThemeOverlayCaret(t *testing.T) {
 
 	box := m.themeSelector.View().Content
 	x0, y0 := overlayOrigin(box, 80, 24)
+	wantY := y0 + filterRow(t, box)
 	v := m.View()
 	if v.ScreenCursor == nil {
 		t.Fatal("expected real cursor in theme selector filter")
 	}
-	if v.ScreenCursor.X != x0 || v.ScreenCursor.Y != y0+2 {
-		t.Fatalf("theme overlay cursor: got (%d,%d), want (%d,%d)", v.ScreenCursor.X, v.ScreenCursor.Y, x0, y0+2)
+	if v.ScreenCursor.X != x0 || v.ScreenCursor.Y != wantY {
+		t.Fatalf("theme overlay cursor: got (%d,%d), want (%d,%d) — the filter's row", v.ScreenCursor.X, v.ScreenCursor.Y, x0, wantY)
 	}
 }

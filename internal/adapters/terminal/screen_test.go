@@ -287,8 +287,8 @@ func TestScreenTabRepaintsOnlyChangedRows(t *testing.T) {
 		t.Errorf("unchanged overlay title row must not be rewritten, got %q", out)
 	}
 	// Only the focus-dependent rows change: the help bar swaps to the
-	// list-focus text.
-	if !strings.Contains(out, "tab: search |") {
+	// list-focus hints.
+	if !strings.Contains(out, "navigate") || !strings.Contains(out, "search") {
 		t.Errorf("changed help row should be repainted, got %q", out)
 	}
 }

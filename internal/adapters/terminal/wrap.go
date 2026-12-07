@@ -806,25 +806,53 @@ func sameColor(a, b color.Color) bool {
 }
 
 // renderCuts renders one plain row in style with the markers at the given BYTE
-// offsets in styles.Status — for a row built by concatenation (a selector's
+// offsets in the dim register — for a row built by concatenation (a selector's
 // columns, a help row's key and description), where more than one cut can land.
 // The offsets are the plain row's own, so a caller reports where its cuts landed
 // rather than splitting every column into a run.
 func renderCuts(line string, style Style, styles *Styles, at ...int) string {
-	var b strings.Builder
-	prev := 0
+	return renderSpan(line, style, style, 0, 0, styles, at...)
+}
+
+// renderSpan is renderCuts with one span of the row emphasized: bytes [from, to)
+// take emph and the rest base, and the markers keep the dim register. It is how a
+// selected list row marks what it names — a model's name, a help row's key — without
+// restyling the columns beside it (a selector's numbers are not what was selected).
+func renderSpan(line string, base, emph Style, from, to int, styles *Styles, at ...int) string {
+	from = max(0, min(from, len(line)))
+	to = max(from, min(to, len(line)))
+	marks := make(map[int]bool, len(at))
 	for _, i := range at {
-		if i < prev || i+len(cutMarker) > len(line) {
-			continue // not a marker of this row: nothing to peel
+		if i >= 0 && i+len(cutMarker) <= len(line) {
+			marks[i] = true
 		}
-		if i > prev {
-			b.WriteString(style.Render(line[prev:i]))
-		}
-		b.WriteString(markerStyle(styles, style).Render(line[i : i+len(cutMarker)]))
-		prev = i + len(cutMarker)
 	}
-	if prev < len(line) {
-		b.WriteString(style.Render(line[prev:]))
+	styleAt := func(i int) Style {
+		if i >= from && i < to {
+			return emph
+		}
+		return base
+	}
+	var b strings.Builder
+	for pos := 0; pos < len(line); {
+		if marks[pos] {
+			b.WriteString(markerStyle(styles, base).Render(line[pos : pos+len(cutMarker)]))
+			pos += len(cutMarker)
+			continue
+		}
+		next := len(line)
+		for _, p := range [...]int{from, to} {
+			if p > pos && p < next {
+				next = p
+			}
+		}
+		for m := range marks {
+			if m > pos && m < next {
+				next = m
+			}
+		}
+		b.WriteString(styleAt(pos).Render(line[pos:next]))
+		pos = next
 	}
 	return b.String()
 }

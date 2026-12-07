@@ -146,8 +146,8 @@ func (s Style) Background(c color.Color) Style { s.bg = c; return s }
 func (s Style) GetForeground() color.Color { return s.fg }
 
 // GetBackground returns the background color (nil when unset). A style that draws
-// over a surface rather than plain paper — an overlay's help bar, its title row —
-// needs it to paint a second color on the same surface.
+// over a surface rather than plain paper needs it to paint a second color on the
+// same surface.
 func (s Style) GetBackground() color.Color { return s.bg }
 
 // Bold sets the bold attribute.

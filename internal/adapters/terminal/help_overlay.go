@@ -1,7 +1,6 @@
 package terminal
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/alayacore/alayacore/internal/commands"
@@ -443,25 +442,20 @@ func (hw HelpOverlay) View() View {
 	content := strings.Join(lines, "\n")
 	listBody := hw.Styles.RenderListBody(content, listHeight)
 
-	titleStyle := NewStyle().Background(hw.Styles.ColorDim).Foreground(hw.Styles.ColorAccent).Bold(true)
-	title := titleStyle.Render(fmt.Sprintf("%-*s", hw.Width, "Help"))
-
-	helpStyle := NewStyle().Background(hw.Styles.ColorDim).Foreground(hw.Styles.ColorMuted)
-	var help string
+	var hints []helpHint
 	if hw.FilterInputFocused {
-		help = "tab: list | esc: close"
+		hints = []helpHint{{"tab", "list"}, {"esc", "close"}}
 	} else {
-		base := "tab: filter | j/k: navigate"
+		hints = []helpHint{{"tab", "filter"}, {"j/k", "navigate"}}
 		if hw.SelectedIdx >= 0 && hw.SelectedIdx < hw.filteredLen() &&
 			hw.filteredItems[hw.SelectedIdx].Type == HelpItemCommand {
-			base += " | enter: copy to input"
+			hints = append(hints, helpHint{"enter", "copy to input"})
 		}
-		base += " | esc: close"
-		help = base
+		hints = append(hints, helpHint{"esc", "close"})
 	}
-	helpBar := renderHelpBar(helpStyle, help, hw.Width, hw.Styles)
+	helpBar := renderHelpBar(hints, hw.Width, hw.Styles)
 
-	return NewView(title + "\n" + filterBox + "\n" + listBody + "\n" + helpBar)
+	return NewView(filterBox + "\n" + listBody + "\n" + helpBar)
 }
 
 func (hw HelpOverlay) renderItem(item HelpItem, selected bool) string {
@@ -502,12 +496,14 @@ func (hw HelpOverlay) renderItem(item HelpItem, selected bool) string {
 		}
 	}
 
-	style := hw.Styles.System
-	if selected {
-		// Selected row is bold; rows are flush left with no indent.
-		style = NewStyle().Bold(true)
+	// Rows are the terminal's own foreground, and the selected one marks its KEY with
+	// weight and an underline; rows are flush left with no indent (model_selector.go
+	// says why a selection marks the name and not the columns beside it).
+	base := hw.Styles.Body
+	if !selected {
+		return renderCuts(line, base, hw.Styles, cuts...)
 	}
-	return renderCuts(line, style, hw.Styles, cuts...)
+	return renderSpan(line, base, base.Bold(true).Underline(true), 0, len(key), hw.Styles, cuts...)
 }
 
 func (hw HelpOverlay) RenderOverlay(baseContent string, screenWidth, screenHeight int) string {

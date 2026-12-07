@@ -89,7 +89,9 @@ func TestTabKeepsOverlayAtWideTerminal(t *testing.T) {
 
 	found := false
 	for r := 0; r < 50; r++ {
-		if strings.Contains(string(grid[r]), "Model Selector") {
+		// The filter box's placeholder is what names the overlay on screen now
+		// that the title row is gone.
+		if strings.Contains(string(grid[r]), "Search models") {
 			found = true
 			break
 		}
@@ -141,7 +143,9 @@ func TestTabKeepsOverlayNarrowTerminal(t *testing.T) {
 
 	found := false
 	for r := 0; r < 20; r++ {
-		if strings.Contains(string(grid[r]), "Model Selector") {
+		// The filter box's placeholder is what names the overlay on screen now
+		// that the title row is gone.
+		if strings.Contains(string(grid[r]), "Search models") {
 			found = true
 			break
 		}

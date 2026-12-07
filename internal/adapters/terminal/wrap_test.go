@@ -99,32 +99,12 @@ func TestTruncateWithSuffix(t *testing.T) {
 	}
 }
 
-// TestTruncationMarkerOnAFilledRowStaysVisible is the other half of the marker's
-// style, and the case that decides it: an overlay's help bar is a row FILLED with the
-// dim color, so the dim register cannot serve there — a marker in it would be its own
-// background and vanish. The bar keeps its own foreground for the mark, on its own
-// background, and the fill is what separates the mark from the text.
-func TestTruncationMarkerOnAFilledRowStaysVisible(t *testing.T) {
-	styles := DefaultStyles()
-	helpStyle := NewStyle().Background(styles.ColorDim).Foreground(styles.ColorMuted)
-	bar := renderHelpBar(helpStyle, strings.Repeat("tab: search | ", 6), 40, styles)
-
-	marker := markerStyle(styles, helpStyle)
-	if marker.GetForeground() == marker.GetBackground() {
-		t.Fatalf("the marker is painted in the fill it sits on: fg = bg = %v", marker.GetBackground())
-	}
-	if want := marker.Render(cutMarker); !strings.Contains(bar, want) {
-		t.Errorf("the bar's marker is not on the bar's background in the bar's own register, want %q in %q", want, bar)
-	}
-	// The dim style has no background at all: on the filled bar it would leave a hole.
-	if bare := styles.Status.Render(cutMarker); strings.Contains(bar, bare) {
-		t.Errorf("a marker fell back to the bare dim style, which has no background: %q", bar)
-	}
-}
-
-// TestMarkerStyleIsDimExceptOnADimFill pins the rule the nine surfaces share: the
-// mark takes the dim register, keeps whatever surface the row is painted on, and
-// falls back to the row's own foreground only where the two would coincide.
+// TestMarkerStyleIsDimExceptOnADimFill pins the rule every surface takes its marker
+// from: the mark is the dim register, on whatever surface the row is painted on, and
+// falls back to the row's own foreground only where the two would coincide — a row
+// filled with the dim color, where the mark would otherwise be invisible. No overlay
+// fills a hint row any more (the help bar is a rule with the hints inset), so this
+// guards the rule rather than a surface.
 func TestMarkerStyleIsDimExceptOnADimFill(t *testing.T) {
 	styles := DefaultStyles()
 	plain := styles.System

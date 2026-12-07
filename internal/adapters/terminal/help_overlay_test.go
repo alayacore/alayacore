@@ -188,7 +188,7 @@ func TestHelpOverlayViewWhenOpen(t *testing.T) {
 	// Tab to list, then RenderOverlay should contain navigation help text
 	hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
 	overlay := hw.RenderOverlay("base", 80, 24)
-	if !containsStr(overlay, "j/k: navigate") {
+	if !containsStr(overlay, "j/k") || !containsStr(overlay, "navigate") {
 		t.Error("RenderOverlay should contain navigation help text")
 	}
 }

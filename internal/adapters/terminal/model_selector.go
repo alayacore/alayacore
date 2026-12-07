@@ -230,10 +230,6 @@ func (ms ModelSelector) handleListKeys(key Chord) ModelSelector {
 func (ms ModelSelector) renderList() string {
 	var sb strings.Builder
 
-	titleStyle := NewStyle().Background(ms.Styles.ColorDim).Foreground(ms.Styles.ColorAccent).Bold(true)
-	sb.WriteString(titleStyle.Render(fmt.Sprintf("%-*s", ms.Width, "Model Selector")))
-	sb.WriteString("\n")
-
 	searchBox := ms.Styles.RenderOpenBox(ms.FilterInput.View(), ms.Width, ms.FilterBorderColor())
 	sb.WriteString(searchBox)
 	sb.WriteString("\n")
@@ -241,15 +237,14 @@ func (ms ModelSelector) renderList() string {
 	boxWidth := Width(searchBox)
 	sb.WriteString(ms.renderModelList(boxWidth))
 
-	helpStyle := NewStyle().Background(ms.Styles.ColorDim).Foreground(ms.Styles.ColorMuted)
-	var help string
+	var hints []helpHint
 	if ms.FilterInputFocused {
-		help = "tab: list | ctrl+r: reload | enter: select | esc: close"
+		hints = []helpHint{{"tab", "list"}, {"enter", "select"}, {"esc", "close"}, {"ctrl+r", "reload"}}
 	} else {
-		help = "tab: search | j/k: navigate | enter: select | esc: close"
+		hints = []helpHint{{"j/k", "navigate"}, {"tab", "search"}, {"enter", "select"}, {"esc", "close"}}
 	}
 	sb.WriteString("\n")
-	sb.WriteString(renderHelpBar(helpStyle, help, boxWidth, ms.Styles))
+	sb.WriteString(renderHelpBar(hints, boxWidth, ms.Styles))
 
 	return sb.String()
 }
@@ -387,6 +382,8 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	padding := max(0, nameMaxWidth-Width(name))
 	namePadded := name + strings.Repeat(" ", padding)
 	line := leftRaw + "  "
+	nameFrom := len(line)
+	nameTo := nameFrom + len(name)
 	if nameCut {
 		// Byte offsets into the plain row, which is what renderCuts splices on: the
 		// prefix is ASCII, and the marker is the last byte-run of its own column.
@@ -408,11 +405,15 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 		line += provRaw
 	}
 
-	style := ms.Styles.System
-	if isSelected {
-		style = NewStyle().Bold(true)
+	// Rows are the terminal's own foreground — a list is content, not the chrome around
+	// it — and the selected one marks its NAME with weight and an underline, never a
+	// third color and never the numbers beside it: the context limit and the provider
+	// say the same thing whichever row is selected.
+	base := ms.Styles.Body
+	if !isSelected {
+		return renderCuts(line, base, ms.Styles, cuts...)
 	}
-	return renderCuts(line, style, ms.Styles, cuts...)
+	return renderSpan(line, base, base.Bold(true).Underline(true), nameFrom, nameTo, ms.Styles, cuts...)
 }
 
 func formatContextLimit(n int64) string {

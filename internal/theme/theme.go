@@ -23,7 +23,7 @@ var lightThemeContent string
 // Each field maps to a key in the .conf theme files.
 type Theme struct {
 	// Core palette
-	Primary string `config:"primary" json:"primary"` // Accent color — prompt text, focused borders, overlay titles, the display cursor's window line
+	Primary string `config:"primary" json:"primary"` // Accent color — prompt text, focused borders, the display cursor's window line
 	Dim     string `config:"dim" json:"dim"`         // Dimmed color — unfocused borders, muted text
 	Muted   string `config:"muted" json:"muted"`     // Muted color — placeholders, secondary labels
 	Warning string `config:"warning" json:"warning"` // Warning color — alerts, caution, confirmations

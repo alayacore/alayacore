@@ -83,22 +83,101 @@ func renderOverlay(baseContent string, box string, screenWidth, screenHeight int
 	return sb.String()
 }
 
-// renderHelpBar renders an overlay's bottom help bar: the text is
-// truncated to the box width and padded by DISPLAY width so the bar
-// fills the box exactly. An overflowing help row would widen the
-// measured box (renderOverlay derives the box width from the widest
-// row) and shift the whole overlay horizontally — which is exactly what
-// happened when Tab toggled between the short input help and the longer
-// list help (the Tab-focus flicker).
-func renderHelpBar(helpStyle Style, help string, boxWidth int, styles *Styles) string {
-	help, cut := truncateWithSuffix(help, max(0, boxWidth))
-	if w := cellWidth(help); w < boxWidth {
-		// The bar's fill is the bar's style, so the padding is rendered with it;
-		// a cut's marker is the last cell before that fill.
-		return renderCut(help, cut, helpStyle, styles) + helpStyle.Render(strings.Repeat(" ", boxWidth-w))
-	}
-	return renderCut(help, cut, helpStyle, styles)
+// helpHint is one key/action pair a help bar shows: the key in bold, the action in the
+// same muted color, and a dim space between them. Weight is the whole difference — an
+// accent spent on a row of hints made the quietest row of the box the loudest thing on
+// the screen, and a hint bar is chrome rather than a call to action.
+type helpHint struct{ key, action string }
+
+// renderHelpBar renders the hints as the overlay's bottom rule, inset at its left: a
+// dim rule, the pairs, then the rule running on to the box's edge. There is no fill —
+// the hints are text on the page like the rows above them, where a band filled with
+// the dim color and written in the muted one was the least readable row of the box.
+//
+// The hint row is cut to the box like any other: too wide for the terminal, it ends in
+// the marker, which is the whole answer for a row the reader cannot make room in. A
+// terminal is a resizable window, so the marker says the one useful thing — drag it
+// wider — and says it in the register every other truncation marker takes.
+// helpRun is one styled run of a hint row: a key, its action, or a separator.
+type helpRun struct {
+	text  string
+	style Style
 }
+
+func renderHelpBar(hints []helpHint, boxWidth int, styles *Styles) string {
+	if boxWidth <= 0 {
+		return ""
+	}
+	rule := styles.Status
+	key := styles.System.Bold(true)
+	budget := boxWidth - 3 // the opening rule and its space, and the space after
+
+	runs := make([]helpRun, 0, 3*len(hints))
+	var plain strings.Builder
+	for i, h := range hints {
+		if i > 0 {
+			runs = append(runs, helpRun{helpHintsSeparator, rule})
+			plain.WriteString(helpHintsSeparator)
+		}
+		runs = append(runs, helpRun{h.key, key}, helpRun{" " + h.action, styles.System})
+		plain.WriteString(h.key + " " + h.action)
+	}
+
+	var body strings.Builder
+	used := cellWidth(plain.String())
+	if used <= budget {
+		for _, r := range runs {
+			body.WriteString(r.style.Render(r.text))
+		}
+	} else {
+		// Too wide for the terminal: keep what fits, end with the marker, and leave a
+		// cell for the rule that closes the row. A terminal is a resizable window, so
+		// the marker is the useful instruction — drag it wider.
+		rest := takeCells(plain.String(), max(0, budget-cellWidth(cutMarker)-1))
+		used = 0
+		for _, r := range runs {
+			if rest == "" {
+				break
+			}
+			if strings.HasPrefix(rest, r.text) {
+				body.WriteString(r.style.Render(r.text))
+				used += cellWidth(r.text)
+				rest = rest[len(r.text):]
+				continue
+			}
+			if r.text == helpHintsSeparator {
+				// A separator cut short says nothing — no dangling "|" before the
+				// marker: one space ends the hints instead.
+				body.WriteString(rule.Render(" "))
+				used++
+				break
+			}
+			body.WriteString(r.style.Render(rest))
+			used += cellWidth(rest)
+			break
+		}
+		if budget-used >= cellWidth(cutMarker) {
+			body.WriteString(markerStyle(styles, rule).Render(cutMarker))
+			used += cellWidth(cutMarker)
+		}
+	}
+
+	var row strings.Builder
+	row.WriteString(rule.Render("─ "))
+	row.WriteString(body.String())
+	row.WriteString(" ")
+	row.WriteString(rule.Render(strings.Repeat("─", max(0, budget-used))))
+	return row.String()
+}
+
+// helpHintsSeparator stands between two hints. An ASCII hyphen, not the "·" that reads
+// more like a separator: U+00B7 is East_Asian_Width=A, so a terminal that draws
+// Ambiguous glyphs double-width would charge it two cells while this table charges one,
+// and every separator would push the row past the box. The rule this row opens with is
+// already a box-drawing glyph under waiver (glyphs_test.go); a separator has an ASCII
+// alternative, so it takes it. Hyphen rather than "|": the bar is a rule with hints on
+// it, and a pipe reads as a field divider (which is what the status bar uses it for).
+const helpHintsSeparator = " - "
 
 // overlayOrigin returns the top-left screen position of an overlay box:
 // centered horizontally, bottom edge aligned at 60% down the terminal.

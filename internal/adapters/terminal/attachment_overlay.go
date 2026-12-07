@@ -7,7 +7,6 @@ package terminal
 // Users can toggle between modes with Ctrl+A.
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -638,10 +637,6 @@ func (aw AttachmentOverlay) View() View {
 func (aw AttachmentOverlay) render() string {
 	var sb strings.Builder
 
-	titleStyle := NewStyle().Background(aw.Styles.ColorDim).Foreground(aw.Styles.ColorAccent).Bold(true)
-	sb.WriteString(titleStyle.Render(fmt.Sprintf("%-*s", aw.Width, "Attachments")))
-	sb.WriteString("\n")
-
 	searchBox := aw.Styles.RenderOpenBox(aw.FilterInput.View(), aw.Width, aw.FilterBorderColor())
 	sb.WriteString(searchBox)
 	sb.WriteString("\n")
@@ -654,23 +649,21 @@ func (aw AttachmentOverlay) render() string {
 		aw.renderLocalBody(&sb, boxWidth)
 	}
 
-	helpStyle := NewStyle().Background(aw.Styles.ColorDim).Foreground(aw.Styles.ColorMuted)
-	var help string
-	// One line, one box width: the bar is truncated to the overlay's width, so a
-	// hint that does not fit is a hint nobody sees. Each state lists only what
-	// that state can do — which is also why the two paths through local mode
-	// differ. TestOverlayHelpBarsFit pins the budget; see that test before
-	// adding a fifth hint.
+	var hints []helpHint
+	// Each state lists only what that state can do — which is also why the two
+	// paths through local mode differ — and they are ordered by how often a reader
+	// wants them, since the bar drops from the tail what does not fit.
+	// TestOverlayHelpBarsFit pins what each state renders.
 	switch {
 	case aw.mode == modeURL:
-		help = "enter: add URL | ctrl+a: switch to local | esc: close"
+		hints = []helpHint{{"enter", "add URL"}, {"ctrl+a", "switch to local"}, {"esc", "close"}}
 	case aw.FilterInputFocused:
-		help = "tab: list | enter: pick | ctrl+w: up a level | ctrl+a: url"
+		hints = []helpHint{{"enter", "pick"}, {"tab", "list"}, {"ctrl+w", "up a level"}, {"ctrl+a", "url"}}
 	default:
-		help = "tab: search | j/k: navigate | enter: pick | esc: close"
+		hints = []helpHint{{"j/k", "navigate"}, {"enter", "pick"}, {"tab", "search"}, {"esc", "close"}}
 	}
 	sb.WriteString("\n")
-	sb.WriteString(renderHelpBar(helpStyle, help, boxWidth, aw.Styles))
+	sb.WriteString(renderHelpBar(hints, boxWidth, aw.Styles))
 
 	return sb.String()
 }
@@ -700,11 +693,11 @@ func (aw AttachmentOverlay) renderLocalBody(sb *strings.Builder, boxWidth int) {
 		// Rows are flush left like every other overlay list — no "> "
 		// marker, no indent. Selected row is bold; a cut's marker stays dim
 		// either way (renderCut).
+		rowStyle := aw.Styles.Body
 		if isSelected {
-			content.WriteString(renderCut(name, cut, NewStyle().Bold(true), aw.Styles))
-		} else {
-			content.WriteString(renderCut(name, cut, aw.Styles.System, aw.Styles))
+			rowStyle = aw.Styles.Body.Bold(true).Underline(true)
 		}
+		content.WriteString(renderCut(name, cut, rowStyle, aw.Styles))
 		if i < min(aw.ScrollIdx+listHeight, len(aw.filtered))-1 {
 			content.WriteString("\n")
 		}

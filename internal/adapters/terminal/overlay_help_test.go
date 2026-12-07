@@ -1,11 +1,10 @@
 package terminal
 
-// Every overlay closes with a one-line help bar drawn by renderHelpBar, which
-// truncates to the box width. A truncated hint is not a shortened hint — the key
-// simply never reaches the person using the overlay — and the bar truncates
-// rather than wrapping because a second row would change the overlay's height,
-// which the overlays deliberately share. So fitting the text is the only
-// available answer, and this test is what keeps it that way.
+// Every overlay closes with a one-line help bar drawn by renderHelpBar: the box's
+// bottom rule with the hints inset, in the two registers the box already uses (keys
+// bold, their actions muted, the rule dim). What this test holds is that each state's
+// list FITS at the width it is given, that only rule follows it, and that the row
+// closes the box exactly.
 //
 // The expected bars are spelled out here rather than read back from the
 // components, on the same reasoning as the example census in
@@ -23,7 +22,7 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 		name     string
 		boxWidth int
 		render   func() string
-		want     string
+		hints    string // the hint pairs, in the order the state lists them
 	}{
 		{
 			name: "attachment, path input", boxWidth: 60,
@@ -32,7 +31,7 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				aw.FilterInputFocused = true
 				return aw.View().Content
 			},
-			want: "tab: list | enter: pick | ctrl+w: up a level | ctrl+a: url",
+			hints: "enter pick - tab list - ctrl+w up a level - ctrl+a url",
 		},
 		{
 			name: "attachment, file list", boxWidth: 60,
@@ -41,13 +40,13 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				aw.FilterInputFocused = false
 				return aw.View().Content
 			},
-			want: "tab: search | j/k: navigate | enter: pick | esc: close",
+			hints: "j/k navigate - enter pick - tab search - esc close",
 		},
 		{
 			name:     "attachment, URL mode",
 			boxWidth: 60,
 			render:   func() string { return NewAttachmentOverlay(s).Open().switchToURL().View().Content },
-			want:     "enter: add URL | ctrl+a: switch to local | esc: close",
+			hints:    "enter add URL - ctrl+a switch to local - esc close",
 		},
 		{
 			name: "model, filter", boxWidth: 60,
@@ -56,7 +55,7 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				ms.FilterInputFocused = true
 				return ms.View().Content
 			},
-			want: "tab: list | ctrl+r: reload | enter: select | esc: close",
+			hints: "tab list - enter select - esc close - ctrl+r reload",
 		},
 		{
 			name: "model, list", boxWidth: 60,
@@ -65,7 +64,7 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				ms.FilterInputFocused = false
 				return ms.View().Content
 			},
-			want: "tab: search | j/k: navigate | enter: select | esc: close",
+			hints: "j/k navigate - tab search - enter select - esc close",
 		},
 		{
 			name: "theme, filter", boxWidth: 60,
@@ -74,7 +73,7 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				ts.FilterInputFocused = true
 				return ts.View().Content
 			},
-			want: "tab: list | enter: select | esc: close",
+			hints: "tab list - enter select - esc close",
 		},
 		{
 			name: "theme, list", boxWidth: 60,
@@ -83,7 +82,7 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				ts.FilterInputFocused = false
 				return ts.View().Content
 			},
-			want: "tab: search | j/k: navigate | enter: select | esc: close",
+			hints: "j/k navigate - tab search - enter select - esc close",
 		},
 		{
 			name:     "help, filter",
@@ -93,7 +92,7 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				hw.FilterInputFocused = true
 				return hw.View().Content
 			},
-			want: "tab: list | esc: close",
+			hints: "tab list - esc close",
 		},
 		{
 			name:     "help, list",
@@ -103,20 +102,53 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				hw.FilterInputFocused = false
 				return hw.View().Content
 			},
-			want: "tab: filter | j/k: navigate | enter: copy to input | esc: close",
+			hints: "tab filter - j/k navigate - enter copy to input - esc close",
 		},
 	} {
 		t.Run(st.name, func(t *testing.T) {
-			if w := cellWidth(st.want); w > st.boxWidth {
-				t.Errorf("help text is %d cells, which does not fit the %d-cell box; renderHelpBar would cut it",
-					w, st.boxWidth)
-			}
-
 			lines := strings.Split(stripANSI(st.render()), "\n")
-			row := strings.TrimRight(lines[len(lines)-1], " ")
-			if row != st.want {
-				t.Errorf("the bar that renders is %q, want %q", row, st.want)
+			row := lines[len(lines)-1]
+
+			// The bar opens with one rule cell and a space, then the hints, then a
+			// space and rule to the box's edge.
+			prefix := "─ " + st.hints + " "
+			if !strings.HasPrefix(row, prefix) {
+				t.Errorf("the bar that renders is %q, want it to open with %q", row, prefix)
+			}
+			if rest := strings.TrimPrefix(row, prefix); strings.Trim(rest, "─") != "" {
+				t.Errorf("the row carries %q after the hints, want rule only: %q", rest, row)
+			}
+			if w := cellWidth(row); w != st.boxWidth {
+				t.Errorf("the bar is %d cells, want the box's %d: %q", w, st.boxWidth, row)
 			}
 		})
+	}
+}
+
+// TestOverlayHelpBarCutsWithTheMarker holds the other end: a box too narrow for its
+// hints ends them in the marker and then rule. The marker is the instruction — a
+// terminal is a resizable window, and the row cannot make itself room — and it takes
+// the register every truncation marker in this UI takes, on the page with no fill
+// under it.
+func TestOverlayHelpBarCutsWithTheMarker(t *testing.T) {
+	styles := DefaultStyles()
+	ts := NewThemeSelector(styles).Open([]ThemeEntry{{Name: "dark"}}, "dark").WithSize(32, 10)
+	ts.FilterInputFocused = false
+
+	rows := strings.Split(ts.View().Content, "\n")
+	styled := rows[len(rows)-1]
+	plain := stripANSI(styled)
+
+	if !strings.Contains(plain, "…") {
+		t.Fatalf("a bar too narrow for its hints should end them with the marker: %q", plain)
+	}
+	if !strings.HasSuffix(plain, "─") {
+		t.Errorf("the rule should still close the row after the marker: %q", plain)
+	}
+	if w := cellWidth(plain); w != 32 {
+		t.Errorf("the bar is %d cells, want the box's 32: %q", w, plain)
+	}
+	if dim, total := countEllipsisStyles(styled, styles); dim != total || total == 0 {
+		t.Errorf("%d of the bar's %d markers are dim, want all of them: %q", dim, total, styled)
 	}
 }
