@@ -204,11 +204,11 @@ budget happened to end on.
 
 A deadline is not in that list, because the error cannot say whose it was. net's
 `errTimeout` — the `i/o timeout` of a connect nobody answered — reports
-`Is(context.DeadlineExceeded)` whatever set the deadline, and `mapErr` folds the
-caller's into the same value. Refusing the name refused every connect that met
-the dialer's own deadline, which is what a model server that stopped answering
-produces: the field saw `provider connection failed — retrying in 1s (retry
-1/3)`, then `dial tcp 192.168.3.233:9999: i/o timeout`, and no second retry.
+`Is(context.DeadlineExceeded)` whatever set the deadline, so refusing the name
+refuses the dialer's own deadline as well, and that is what a model server that
+stopped answering produces: the field's `dial tcp 192.168.3.233:9999: i/o timeout`
+was read as "the caller gave up" — `provider connection failed — retrying in 1s
+(retry 1/3)`, then the timeout, and no second retry.
 Whose deadline it was is a fact about the context, so the context is asked, by
 the layer that holds it: `sendWithRetry` checks `ctx.Err()` before it classifies,
 and a caller that gave up is reported as the cancellation. What reaches the

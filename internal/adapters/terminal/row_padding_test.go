@@ -299,7 +299,7 @@ func TestOpenBoxRowsAskForNoPadding(t *testing.T) {
 	}
 }
 
-// TestVisualLineCarriesItsWidthForFree pins the claim visualLine's doc makes: the
+// TestVisualLineCarriesItsPaddingForFree pins the claim visualLine's doc makes: the
 // count rides in the bytes Cont's bool already left unused, so carrying it costs no
 // memory. A 128 KB message is some ~2,600 of these rows held in a window's cache,
 // and 8 bytes each would be 20 KB a window that a performance change has no business

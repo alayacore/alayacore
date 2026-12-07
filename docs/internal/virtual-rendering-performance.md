@@ -617,7 +617,7 @@ the subject of [what is left](#what-is-left-in-the-frame-path).
 `appendDeltaToVisualLines`, which wraps only the delta and appends it to the
 existing `wrappedLines` slice. That avoids re-wrapping the accumulated content,
 and because streaming content carries no styling in normal mode, the incremental
-path never touches ANSI — no `styleByTag`, no `WrapWriter` style reapplication, no
+path never touches ANSI — no per-tag styling, no `WrapWriter` reapplication, no
 style state. The only styling exception is the overlay state: when an overlay is
 open, `BuildInner` wraps the plain rows in the dim `Body` color at return time
 (`bodyStyled` / `styleBodyLines`), caching the colored copy so steady frames

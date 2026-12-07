@@ -127,13 +127,10 @@ type renderCache struct {
 	joined     string
 	joinedDone bool
 
-	// line0Cursor is row 0 rendered in the cursor's register — the accent
-	// color and an underline on the label column (a folded line's content
-	// summary keeps the muted color) and, unfolded, on the label and the
-	// timestamp. The fold marker, the field bar and the pinned count keep
-	// the resting style. ScreenCursor rendering swaps row 0 for it; the row
-	// is the same width as the cached one, so the rest of the window (and all
-	// width accounting) is reused as-is.
+	// line0Cursor is row 0 rendered in the cursor's register — see
+	// cursorLine0 for what the register covers. ScreenCursor rendering swaps
+	// row 0 for it; the row is the same width as the cached one, so the rest
+	// of the window (and all width accounting) is reused as-is.
 	//
 	// Built on first request, not by Render: the folded variant costs a
 	// second BuildFolded, which for a text window is a pass over the whole
@@ -408,10 +405,9 @@ func (w *Window) SetMarkdownDefault(on bool) {
 //     a window is opened by this line and closed by the next window's own
 //     (the prompt box closes the last one).
 //
-// The cursor highlight recolors and underlines row 0's text — the label and,
-// on an unfolded line, the timestamp — never the fold marker, the field bar,
-// the pinned count, or a folded line's content summary. The markers are
-// layout constants, not theme values (constants.go).
+// The cursor highlight covers row 0's text and leaves its glyphs and, when the
+// window is folded, its summary alone — Window.cursorLine0 owns the list. The
+// markers are layout constants, not theme values (constants.go).
 //
 // The rows and their join are separate work, and not every caller wants
 // both — so they are separate calls: buildLines fills the rows, joined
@@ -578,8 +574,9 @@ func (w *Window) restingLineStyle() Style {
 
 // cursorLine0 returns row 0 in the cursor's register — the label column (and,
 // unfolded, the timestamp) recolored and underlined — building it on first
-// request and caching it in the render cache. The marker, the field bar, the
-// pinned count and a folded line's content summary keep their own styles.
+// request and caching it in the render cache. Everything else keeps its own
+// style: the marker and the bar the resting one (restingLineStyle), a folded
+// line's content summary its muted color.
 //
 // It is not built by Render on purpose: the folded variant costs a
 // second BuildFolded, which for a text window is a pass over the whole
@@ -601,8 +598,7 @@ func (w *Window) cursorLine0() string {
 	// the accent color and underlines it, so the line's text — label,
 	// timestamp — comes out highlighted as one unit. A tool window's name is
 	// content and keeps toolNameStyle, so it is not part of that unit; the
-	// marker, the field bar and the pinned count keep the resting style
-	// (restingLineStyle).
+	// marker and the bar keep the resting style (restingLineStyle).
 	styles := w.cache.frameStyles.Selected()
 	if w.Folded {
 		// The summary is content and keeps its muted color; the marker is
@@ -867,8 +863,8 @@ func (w *Window) unfoldedTitle(styles *Styles) (plain, styled string) {
 // is chrome and is meant to be scannable.
 //
 // It is the resting register: under the cursor the label and the timestamp
-// take Styles.Selected(), while the marker, the field bar and the pinned
-// count keep this style (restingLineStyle).
+// take Styles.Selected(), and everything restingLineStyle names keeps this
+// style.
 //
 // The color is the label color for EVERY window type except the system
 // errors: no window type earns an accent, because no user's task, reasoning
