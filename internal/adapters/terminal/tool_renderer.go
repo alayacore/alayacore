@@ -198,10 +198,16 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	if inputFirst != "" {
 		line += " " + inputFirst
 	}
-	line = truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
+	budget := max(0, width-foldedPrefixWidth)
+	// Whether the row has to be cut is asked BEFORE the cut, because the marker it
+	// appends is a run of its own: renderToolFoldedLine paints it, and a marker the
+	// row's own segments had already swallowed came out muted here and bold on a cut
+	// inside the name.
+	cutAtEnd := cellWidth(line) > budget
+	line = truncateWithSuffix(line, budget)
 	cells := cellWidth(line)
 
-	return renderToolFoldedLine(line, labelStyle, dotStyle, dot, r.name, inputFirstHasEllipsis, styles), cells
+	return renderToolFoldedLine(line, labelStyle, dotStyle, dot, r.name, inputFirstHasEllipsis, cutAtEnd, styles), cells
 }
 
 // toolFoldedInput returns the input portion that follows the tool
@@ -264,6 +270,30 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 // may have shortened (a 32-column pane does it to "execute_command"). See
 // runeBoundary for what an unaligned offset costs.
 func renderToolFoldedLine(
+	line string,
+	labelStyle, dotStyle Style,
+	dot, name string,
+	inputFirstHasEllipsis, cutAtEnd bool,
+	styles *Styles,
+) string {
+	// The marker a cut appended belongs to the row, not to a segment, so it is
+	// peeled off before the segments are painted and drawn last: a cut that lands
+	// inside the label column or the tool name would otherwise paint it in that
+	// run's weight, and a cut inside the input would paint it muted. Every summary
+	// marker in this UI is dim (styles.Status — docs/tui.md → Folded Summary
+	// Truncation); this row is the one that gets its marker from truncateWithSuffix
+	// rather than from tailParts.
+	body, marker := line, ""
+	if cutAtEnd && strings.HasSuffix(line, "…") {
+		body = line[:len(line)-len("…")]
+		marker = styles.Status.Render("…")
+	}
+	return renderToolFoldedBody(body, labelStyle, dotStyle, dot, name, inputFirstHasEllipsis, styles) + marker
+}
+
+// renderToolFoldedBody paints a folded tool row's segments, one per register, with
+// the row's truncation marker already off it (renderToolFoldedLine owns that).
+func renderToolFoldedBody(
 	line string,
 	labelStyle, dotStyle Style,
 	dot, name string,

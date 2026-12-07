@@ -553,70 +553,107 @@ func TestHeadAndTailParts(t *testing.T) {
 }
 
 func TestFoldedTextWindowEllipsisIsDimmed(t *testing.T) {
-	// The truncation marker ("…") in folded text summaries is rendered
-	// with the dim color (styles.Status), not muted (styles.System).
-	// This visually separates the marker from the actual content. Applies
-	// to both head+tail ("…middle…") and tail-only ("…tail") summaries.
+	// Every truncation marker a folded summary draws is dim (styles.Status, and no
+	// bold), whatever run it sits in: the middle marker of head+tail content, the
+	// leading marker of a delta preview, and the trailing marker a row that ran out
+	// of width gets. The markers the chrome draws — a status-bar segment, a selector
+	// column, the confirm dialog's title, a window's own label — inherit that row's
+	// one style instead, which is a different rule and is documented where each of
+	// them lives (docs/tui.md → Folded Summary Truncation).
 	styles := DefaultStyles()
-	wb := NewWindowBuffer(80, styles)
-
-	// AT (assistant) — uses headAndTailParts, middle "…" is dimmed.
 	longText := strings.Repeat("beginning of answer ", 3) + " and then some more content ending"
-	wb.AppendOrUpdate(tagAssistantText, "a1", longText)
-	wb.ToggleFold(0)
-	atRendered := wb.GetAll(-1, false)
-	atPlain := stripANSI(atRendered)
-	if !strings.Contains(atPlain, "…") {
-		t.Fatalf("AT folded summary should contain the middle ellipsis: %q", atPlain)
-	}
-	// Find the "…" in the rendered output and verify it carries the dim
-	// color codes (status style), not the muted ones.
-	if !containsDimEllipsis(atRendered, styles) {
-		t.Errorf("AT middle ellipsis should carry the dim (Status) color, got %q", atRendered)
+	command := `{"command":"` + strings.Repeat("ls -la /very/long/path ", 6) + `"}`
+
+	tests := []struct {
+		name string
+		// markerAfter is the byte offset of the summary in the plain row: a marker
+		// before it would be a leading one, and the notice's is not.
+		markerAfter int
+		// setup returns the frame the row is drawn in.
+		setup func() string
+	}{
+		{"text middle", foldedPrefixWidth + FoldedLabelWidth, func() string {
+			wb := NewWindowBuffer(80, styles)
+			wb.AppendOrUpdate(tagAssistantText, "a1", longText)
+			wb.ToggleFold(0)
+			return wb.GetAll(-1, false)
+		}},
+		{"reasoning middle", foldedPrefixWidth + FoldedLabelWidth, func() string {
+			// A reasoning window arrives folded, like a tool window and a notice.
+			wb := NewWindowBuffer(80, styles)
+			wb.AppendOrUpdate(tagAssistantReasoning, "r1", longText)
+			return wb.GetAll(-1, false)
+		}},
+		{"prompt middle", foldedPrefixWidth + FoldedLabelWidth, func() string {
+			wb := NewWindowBuffer(80, styles)
+			wb.AppendOrUpdate(tagUserText, "u1", longText)
+			wb.ToggleFold(0)
+			return wb.GetAll(-1, false)
+		}},
+		{"notice middle", foldedPrefixWidth + FoldedLabelWidth, func() string {
+			// A notice shares textRenderer, so its marker is the head+tail one and
+			// never a leading one (window.go's BuildFolded says so too).
+			wb := NewWindowBuffer(40, styles)
+			wb.AppendOrUpdate("SN", "n1", longText)
+			return wb.GetAll(-1, false)
+		}},
+		{"tool trailing", 0, func() string {
+			wb := NewWindowBuffer(60, styles)
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "c1", Name: "execute_command", Input: json.RawMessage(command),
+			}, 0)
+			return wb.GetAll(-1, false)
+		}},
+		{"tool leading", 0, func() string {
+			wb := NewWindowBuffer(50, styles)
+			wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write_file"}, 0)
+			wb.HandleToolInputDelta("t1", strings.Repeat(command, 2), 0)
+			return wb.GetAll(-1, false)
+		}},
 	}
 
-	// SN (system notify) — uses tailParts, leading "…" is dimmed.
-	wb2 := NewWindowBuffer(40, styles)
-	wb2.AppendOrUpdate("SN", "n1", strings.Repeat("very long system notification that will need truncation ", 3))
-	snRendered := wb2.GetAll(-1, false)
-	snPlain := stripANSI(snRendered)
-	if !strings.HasPrefix(snPlain, foldArrow+" SYSTEM NOTIFY") || !strings.Contains(snPlain, "…") {
-		t.Fatalf("SN folded summary should start with the leading ellipsis: %q", snPlain)
-	}
-	if !containsDimEllipsis(snRendered, styles) {
-		t.Errorf("SN leading ellipsis should carry the dim (Status) color, got %q", snRendered)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rendered := tt.setup()
+			plain := stripANSI(rendered)
+			if !strings.Contains(plain, "…") {
+				t.Fatalf("no truncation marker in the row: %q", plain)
+			}
+			if at := strings.Index(plain, "…"); tt.markerAfter > 0 && at < tt.markerAfter {
+				t.Errorf("the marker at %d is a leading one; it belongs inside the summary: %q", at, plain)
+			}
+			dim, total := countEllipsisStyles(rendered, styles)
+			if total == 0 {
+				t.Fatalf("no truncation marker in the row: %q", stripANSI(rendered))
+			}
+			if dim != total {
+				t.Errorf("%d of the row's %d markers are dim, want all of them: %q", dim, total, rendered)
+			}
+		})
 	}
 }
 
-// containsDimEllipsis checks that the first "…" character in the
-// rendered ANSI string is wrapped in the Status (dim) color — not the
-// System (muted) color used by the surrounding content. We do this by
-// rendering "…" with each style and seeing which escape codes appear
-// before it in the actual output.
-func containsDimEllipsis(rendered string, styles *Styles) bool {
+// countEllipsisStyles reports how many of the row's truncation markers carry the
+// dim style and how many the row has. A marker's style is the last SGR that opens
+// before it, which is how the renderers draw them: each run is written with its own
+// style and reset.
+func countEllipsisStyles(rendered string, styles *Styles) (dim, total int) {
 	dimStyled := styles.Status.Render("…")
-
-	// Find the position of the first "…" character (3 UTF-8 bytes).
-	idx := strings.Index(rendered, "…")
-	if idx < 0 {
-		return false
+	for at := 0; ; {
+		idx := strings.Index(rendered[at:], "…")
+		if idx < 0 {
+			return dim, total
+		}
+		idx += at
+		total++
+		if esc := strings.LastIndex(rendered[:idx], "\x1b["); esc >= 0 {
+			if m := strings.IndexByte(rendered[esc:], 'm'); m >= 0 &&
+				strings.HasPrefix(dimStyled, rendered[esc:esc+m+1]) {
+				dim++
+			}
+		}
+		at = idx + len("…")
 	}
-
-	// Look for the SGR sequence that styles this "…": the last "\x1b["
-	// that opens a sequence ending with 'm' before idx.
-	escStart := strings.LastIndex(rendered[:idx], "\x1b[")
-	if escStart < 0 {
-		return false
-	}
-	mIdx := strings.IndexByte(rendered[escStart:], 'm')
-	if mIdx < 0 {
-		return false
-	}
-	prefix := rendered[escStart : escStart+mIdx+1]
-
-	// Does this prefix match the dim style's prefix? If yes, the "…" is
-	// dim — the desired behavior.
-	return strings.HasPrefix(dimStyled, prefix)
 }
 
 func TestFoldedTextWindowShowsTail(t *testing.T) {

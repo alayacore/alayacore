@@ -70,10 +70,12 @@ type WindowRendering interface {
 	// the leading fold marker — Window.Render composes row 0 (marker +
 	// this) — and its display width, so the row that composes it carries a
 	// cell count no frame has to measure (wrap.go → visualLine.Cells).
-	// Long-form text windows summarize the escaped HEAD + "…"
-	// + TAIL of the content (see foldedSummary / headAndTailParts);
-	// short system messages use TAIL-only (see tailParts). Tool windows
-	// summarize the first input line. Truncation markers are rendered dim.
+	// Text windows — a notice or an error as well as the assistant's own text,
+	// they share textRenderer — summarize the escaped HEAD + "…" + TAIL of the
+	// content (see foldedSummary / headAndTailParts). A tool window summarizes its
+	// first input line, and the arguments of a tool call still streaming arrive as
+	// that line's TAIL with a leading "…" (see tailParts). Truncation markers are
+	// rendered dim.
 	BuildFolded(width int, styles *Styles) (inner string, cells int)
 
 	// Invalidate clears any cached rendering state.
