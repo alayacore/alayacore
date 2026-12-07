@@ -92,6 +92,7 @@ func TestChoosingAVolumeNavigatesInsteadOfJoining(t *testing.T) {
 	aw.entries = []fileEntry{{name: root, nameLower: strings.ToLower(root), isDir: true}}
 	aw.filtered = aw.entries
 	aw.SelectedIdx = 0
+	aw.SelectionArmed = true
 
 	aw, _ = aw.Update(KeyPressMsg{Code: KeyEnter})
 
@@ -121,6 +122,7 @@ func TestChoosingAnotherVolumeLandsOnIt(t *testing.T) {
 	aw.entries = []fileEntry{{name: other, nameLower: strings.ToLower(other), isDir: true}}
 	aw.filtered = aw.entries
 	aw.SelectedIdx = 0
+	aw.SelectionArmed = true
 
 	aw, _ = aw.Update(KeyPressMsg{Code: KeyEnter})
 
