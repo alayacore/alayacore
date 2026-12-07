@@ -1121,9 +1121,9 @@ Consequences:
   tabulation stop and draws nothing, so the cells it crosses are whatever the
   screen already held. A renderer that overwrites rows instead of clearing them
   must therefore write those cells itself (that is what `expandTabs` is for), and
-  the cells a selection copies back are spaces. A tab that survives to the
-  clipboard needs the program to put the text there — the draft and the wire keep
-  theirs (`blockText`), and `$EDITOR` hands the original back; see
+  the cells a selection copies back are spaces, and no frame can change that. What
+  keeps a tab is the value, not the picture: the draft and the wire carry theirs
+  (`blockText`), and `$EDITOR` hands the original back — see
   [Paste and terminal capability](#paste-and-terminal-capability).
 - **Terminal continuation works**: soft-wrapped rows are one logical line,
   so features like cross-row URL recognition behave normally.

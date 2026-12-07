@@ -100,7 +100,9 @@ func RenderDiffContent(content, name string, styles *Styles) string {
 }
 
 // prepareContent normalizes content for rendering by stripping ANSI escape
-// sequences and unfolding tabs to spaces (8-space width).
+// sequences and unfolding tabs: a tab draws to the next TabWidth stop, and this
+// tree has to write those cells itself (constants.go → tabStop, and
+// docs/tui.md → Copy fidelity on why a terminal will not).
 func prepareContent(s string) string {
 	s = stripANSI(s)
 	s = expandTabs(s)
