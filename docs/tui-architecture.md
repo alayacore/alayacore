@@ -93,6 +93,8 @@ Terminal (value type, root model)
 - Have `HandleKey(msg KeyMsg) → (Self, FilteredListResult)` — no I/O
 - Shared pure logic (filtering, list navigation) with no parent-visible
   results, so it needs neither a Cmd nor a Result
+- Holds the selection-armed flag that makes `Enter` act: false on `Open`, true
+  after the user edits the filter or `Tab` moves the keyboard to the list
 - Its `FilteredListResult` still carries `[]Result` for the inner `InputField`,
   which reports nothing today but keeps the core from assuming that
 

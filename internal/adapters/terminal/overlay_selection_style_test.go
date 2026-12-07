@@ -6,6 +6,8 @@ package terminal
 // third color for a row was a register the box does not have.
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -35,6 +37,7 @@ func TestSelectedModelRowMarksItsNameOnly(t *testing.T) {
 		{ID: 1, Name: "claude-sonnet-4", ProtocolType: "anthropic", ContextLimit: 200000},
 		{ID: 2, Name: "gpt-4o", ProtocolType: "openai", ContextLimit: 128000},
 	}, 1).Open().WithSize(52, 8)
+	ms.SelectionArmed = true
 
 	body := ms.View().Content
 	name := strings.Index(body, "claude-sonnet-4")
@@ -59,6 +62,83 @@ func TestSelectedModelRowMarksItsNameOnly(t *testing.T) {
 	other := strings.Index(body, "gpt-4o")
 	if sgr := sgrAt(body, other); strings.Contains(sgr, ";1") || strings.Contains(sgr, ";4") {
 		t.Errorf("an unselected row is styled, SGR %q: %q", sgr, stripANSI(body))
+	}
+}
+
+// A selector opens with nothing selected; the first user act — typing, a paste,
+// or Tab — makes the highlighted row the one Enter acts on. Drawing the mark
+// before that would promise an action Enter does not take.
+func TestOpenedListOverlaysMarkNoRow(t *testing.T) {
+	styles := DefaultStyles()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "alpha.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name  string
+		first string
+		view  func(armed bool) string
+	}{
+		{
+			name: "model selector", first: "Alpha",
+			view: func(armed bool) string {
+				ms := NewModelSelector(styles).LoadModels([]protocol.ModelInfo{
+					{ID: 1, Name: "Alpha", ProtocolType: "openai"},
+					{ID: 2, Name: "Beta", ProtocolType: "openai"},
+				}, 1).Open()
+				ms.SelectionArmed = armed
+				return ms.View().Content
+			},
+		},
+		{
+			name: "theme selector", first: "alpha",
+			view: func(armed bool) string {
+				ts := NewThemeSelector(styles).Open([]ThemeEntry{{Name: "alpha"}, {Name: "beta"}}, "alpha")
+				ts.SelectionArmed = armed
+				return ts.View().Content
+			},
+		},
+		{
+			name: "help overlay", first: ":mcp_authorize",
+			view: func(armed bool) string {
+				hw := NewHelpOverlay(styles).Open()
+				hw.SelectionArmed = armed
+				return hw.View().Content
+			},
+		},
+		{
+			name: "attachment picker", first: "alpha.txt",
+			view: func(armed bool) string {
+				aw := NewAttachmentOverlay(styles)
+				aw.lastDir = dir
+				aw = aw.Open()
+				aw.SelectionArmed = armed
+				return aw.View().Content
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := tc.view(false)
+			at := strings.Index(body, tc.first)
+			if at < 0 {
+				t.Fatalf("the first row is not in the view: %q", stripANSI(body))
+			}
+			if sgr := sgrAt(body, at); strings.Contains(sgr, ";1") || strings.Contains(sgr, ";4") {
+				t.Errorf("a freshly opened list marks a row, SGR %q: %q", sgr, stripANSI(body))
+			}
+
+			body = tc.view(true)
+			at = strings.Index(body, tc.first)
+			if at < 0 {
+				t.Fatalf("the first row is not in the armed view: %q", stripANSI(body))
+			}
+			if sgr := sgrAt(body, at); !strings.Contains(sgr, ";4") {
+				t.Errorf("an armed list does not mark its row, SGR %q: %q", sgr, stripANSI(body))
+			}
+		})
 	}
 }
 

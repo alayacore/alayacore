@@ -31,6 +31,16 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				aw.FilterInputFocused = true
 				return aw.View().Content
 			},
+			hints: "tab list - ctrl+w up a level - ctrl+a url",
+		},
+		{
+			name: "attachment, path input armed", boxWidth: 60,
+			render: func() string {
+				aw := NewAttachmentOverlay(s).Open()
+				aw.FilterInputFocused = true
+				aw.SelectionArmed = true
+				return aw.View().Content
+			},
 			hints: "enter pick - tab list - ctrl+w up a level - ctrl+a url",
 		},
 		{
@@ -55,6 +65,16 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 				ms.FilterInputFocused = true
 				return ms.View().Content
 			},
+			hints: "tab list - esc close - ctrl+r reload",
+		},
+		{
+			name: "model, filter armed", boxWidth: 60,
+			render: func() string {
+				ms := NewModelSelector(s).Open()
+				ms.FilterInputFocused = true
+				ms.SelectionArmed = true
+				return ms.View().Content
+			},
 			hints: "tab list - enter select - esc close - ctrl+r reload",
 		},
 		{
@@ -71,6 +91,16 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 			render: func() string {
 				ts := NewThemeSelector(s).Open([]ThemeEntry{{Name: "dark"}}, "dark")
 				ts.FilterInputFocused = true
+				return ts.View().Content
+			},
+			hints: "tab list - esc close",
+		},
+		{
+			name: "theme, filter armed", boxWidth: 60,
+			render: func() string {
+				ts := NewThemeSelector(s).Open([]ThemeEntry{{Name: "dark"}}, "dark")
+				ts.FilterInputFocused = true
+				ts.SelectionArmed = true
 				return ts.View().Content
 			},
 			hints: "tab list - enter select - esc close",

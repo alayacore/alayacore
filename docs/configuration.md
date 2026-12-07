@@ -317,7 +317,7 @@ Press `Ctrl+P` to open the model selector. From there:
 | Key | Action |
 |-----|--------|
 | `j` / `k` | Navigate models |
-| `Enter` | Select model |
+| `Enter` | Select the highlighted model (after typing to filter or `Tab` to the list) |
 | `Ctrl+R` | Reload models from config file |
 
 When you select a model:

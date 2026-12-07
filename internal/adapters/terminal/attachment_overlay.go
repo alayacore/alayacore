@@ -90,6 +90,7 @@ func (aw AttachmentOverlay) WithFocus(focused bool) AttachmentOverlay {
 func (aw AttachmentOverlay) Open() AttachmentOverlay {
 	aw.State = FilteredListOpen
 	aw.mode = modeLocal
+	aw.SelectionArmed = false
 	aw.lastFilterValue = "\x00"
 	aw.FilterInputFocused = true
 	aw.FilterInput = aw.FilterInput.WithActive(true)
@@ -287,7 +288,7 @@ func (aw AttachmentOverlay) handleLocalModeKeys(filterChanged bool, key Chord, i
 	if !aw.FilterInputFocused {
 		aw = aw.handleListKeys(key)
 	}
-	if aw.FilterInputFocused && key == keyEnter && len(aw.filtered) > 0 && inputWasFocused {
+	if aw.FilterInputFocused && key == keyEnter && aw.SelectionActive() && len(aw.filtered) > 0 && inputWasFocused {
 		aw = aw.handleSearchEnter()
 	}
 	return aw
@@ -306,6 +307,9 @@ func (aw AttachmentOverlay) toggleMode() AttachmentOverlay {
 func (aw AttachmentOverlay) switchToURL() AttachmentOverlay {
 	aw.savedLocalPath = aw.FilterInput.Value()
 	aw.mode = modeURL
+	// The box's value is replaced programmatically, so no selection carries over
+	// from the mode the user left.
+	aw.SelectionArmed = false
 	savedURL := aw.savedURLPath
 	aw.savedURLPath = ""
 	if savedURL != "" {
@@ -324,6 +328,9 @@ func (aw AttachmentOverlay) switchToURL() AttachmentOverlay {
 func (aw AttachmentOverlay) switchToLocal() AttachmentOverlay {
 	aw.savedURLPath = aw.FilterInput.Value()
 	aw.mode = modeLocal
+	// The box's value is replaced programmatically, so no selection carries over
+	// from the mode the user left.
+	aw.SelectionArmed = false
 	saved := aw.savedLocalPath
 	aw.savedLocalPath = ""
 	if saved != "" {
@@ -359,6 +366,9 @@ func (aw AttachmentOverlay) autocompleteDir(dirName string) AttachmentOverlay {
 	}
 	aw.FilterInput = aw.FilterInput.WithValue(dirValue(dir))
 	aw.lastFilterValue = "\x00"
+	// Entering a directory replaces the listing under the selection. The next
+	// Enter must be a fresh act, not the tail of the one that navigated here.
+	aw.SelectionArmed = false
 	return aw.updateFiltered()
 }
 
@@ -658,7 +668,10 @@ func (aw AttachmentOverlay) render() string {
 	case aw.mode == modeURL:
 		hints = []helpHint{{"enter", "add URL"}, {"ctrl+a", "switch to local"}, {"esc", "close"}}
 	case aw.FilterInputFocused:
-		hints = []helpHint{{"enter", "pick"}, {"tab", "list"}, {"ctrl+w", "up a level"}, {"ctrl+a", "url"}}
+		if aw.SelectionActive() {
+			hints = append(hints, helpHint{"enter", "pick"})
+		}
+		hints = append(hints, helpHint{"tab", "list"}, helpHint{"ctrl+w", "up a level"}, helpHint{"ctrl+a", "url"})
 	default:
 		hints = []helpHint{{"j/k", "navigate"}, {"enter", "pick"}, {"tab", "search"}, {"esc", "close"}}
 	}
@@ -682,7 +695,7 @@ func (aw AttachmentOverlay) renderLocalBody(sb *strings.Builder, boxWidth int) {
 	var content strings.Builder
 	for i := aw.ScrollIdx; i < min(aw.ScrollIdx+listHeight, len(aw.filtered)); i++ {
 		e := aw.filtered[i]
-		isSelected := i == aw.SelectedIdx
+		isSelected := aw.SelectionActive() && i == aw.SelectedIdx
 
 		name := e.name
 		if e.isDir && !hasTrailingSep(name) {

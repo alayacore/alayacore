@@ -24,7 +24,7 @@ To use other providers, edit the config file directly. See [configuration.md](co
 
 1. **Start a conversation** — Type a prompt and press `Enter`. The agent will stream a response.
 2. **Give it a task** — Try `"read main.go and explain what this project does"`. The agent will use the `read_file` tool (or `search_content` to find content first), then answer.
-3. **Switch models** — Press `Ctrl+P` to open the model selector. Press `Ctrl+R` to reload the config, `Enter` to select.
+3. **Switch models** — Press `Ctrl+P` to open the model selector. Type to filter or press `Tab` to the list, then `Enter` to select; `Ctrl+R` reloads the config.
 4. **Save your session** — Type `:save my-session.alaya` or press `Ctrl+S`.
 
 ## Cross-Platform Support

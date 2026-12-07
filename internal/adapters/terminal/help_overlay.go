@@ -208,6 +208,7 @@ func (hw HelpOverlay) WithFocus(focused bool) HelpOverlay {
 
 func (hw HelpOverlay) Open() HelpOverlay {
 	hw.State = FilteredListOpen
+	hw.SelectionArmed = false
 	hw.FilterInput = hw.FilterInput.WithValue("")
 	hw.lastFilterValue = "\x00"
 	hw.FilterInputFocused = true
@@ -293,33 +294,13 @@ func (hw HelpOverlay) Update(msg Msg) (HelpOverlay, []Result) {
 	fl, result := hw.FilteredListCore.HandleKey(keyMsg)
 	hw.FilteredListCore = fl
 
+	// Enter copies the highlighted command, whether the filter or the list holds
+	// the keyboard. A freshly opened help window has neither, so Enter is a slip
+	// and leaves the prompt alone.
 	var pendingCmd string
-	if key == keyEnter && result.Handled && !fl.FilterInputFocused {
-		if hw.SelectedIdx >= 0 && hw.SelectedIdx < hw.filteredLen() {
-			item := hw.filteredItems[hw.SelectedIdx]
-			if !item.IsSection && item.Type == HelpItemCommand {
-				parts := strings.Fields(item.Key)
-				if len(parts) > 0 {
-					pendingCmd = parts[0]
-				} else {
-					pendingCmd = item.Key
-				}
-			}
-		}
-	}
-
-	// When search is focused, Enter selects the first filtered command
-	if key == keyEnter && result.Handled && fl.FilterInputFocused && hw.filteredLen() > 0 {
-		for _, item := range hw.filteredItems {
-			if !item.IsSection && item.Type == HelpItemCommand {
-				parts := strings.Fields(item.Key)
-				if len(parts) > 0 {
-					pendingCmd = parts[0]
-				} else {
-					pendingCmd = item.Key
-				}
-				break
-			}
+	if key == keyEnter && result.Handled {
+		if idx, ok := fl.EnterTarget(hw.filteredLen()); ok {
+			pendingCmd = helpItemCommand(hw.filteredItems[idx])
 		}
 	}
 
@@ -346,6 +327,19 @@ func (hw HelpOverlay) Update(msg Msg) (HelpOverlay, []Result) {
 		return hw, result.Results
 	}
 	return hw, nil
+}
+
+// helpItemCommand returns the command a help row copies, or "" when the row is
+// not a command: a key binding and a section header have nothing to put in the
+// prompt, so Enter on one stays a no-op.
+func helpItemCommand(item HelpItem) string {
+	if item.IsSection || item.Type != HelpItemCommand {
+		return ""
+	}
+	if parts := strings.Fields(item.Key); len(parts) > 0 {
+		return parts[0]
+	}
+	return item.Key
 }
 
 func (hw HelpOverlay) moveDown() HelpOverlay {
@@ -431,7 +425,7 @@ func (hw HelpOverlay) View() View {
 	} else {
 		endIdx := min(hw.ScrollIdx+listHeight, hw.filteredLen())
 		for i := hw.ScrollIdx; i < endIdx; i++ {
-			lines = append(lines, hw.renderItem(hw.filteredItems[i], i == hw.SelectedIdx))
+			lines = append(lines, hw.renderItem(hw.filteredItems[i], hw.SelectionActive() && i == hw.SelectedIdx))
 		}
 	}
 

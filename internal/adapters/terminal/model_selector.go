@@ -131,6 +131,7 @@ func (ms ModelSelector) WithFocus(focused bool) ModelSelector {
 
 func (ms ModelSelector) Open() ModelSelector {
 	ms.State = FilteredListOpen
+	ms.SelectionArmed = false
 	ms.FilterInput = ms.FilterInput.WithValue("")
 	ms.lastFilterValue = "\x00"
 	ms.FilterInputFocused = true
@@ -174,11 +175,10 @@ func (ms ModelSelector) Update(msg Msg) (ModelSelector, []Result) {
 		return ms, []Result{ReloadModelsMsg{}}
 	}
 
-	if key == keyEnter && result.Handled && !fl.FilterInputFocused {
-		if len(ms.filteredModels) > 0 && fl.SelectedIdx >= 0 {
-			ms.activeModel = &ms.filteredModels[fl.SelectedIdx]
-			fl = fl.Close()
-			ms.FilteredListCore = fl
+	if key == keyEnter && result.Handled {
+		if idx, ok := fl.EnterTarget(len(ms.filteredModels)); ok {
+			ms.activeModel = &ms.filteredModels[idx]
+			ms.FilteredListCore = fl.Close()
 			return ms, []Result{ModelSelectedMsg{ID: ms.activeModel.ID}}
 		}
 	}
@@ -190,11 +190,6 @@ func (ms ModelSelector) Update(msg Msg) (ModelSelector, []Result) {
 		if !ms.FilterInputFocused {
 			ms = ms.handleListKeys(key)
 		}
-		if ms.FilterInputFocused && key == keyEnter && len(ms.filteredModels) > 0 {
-			ms = ms.handleSearchEnter()
-			ms.FilteredListCore = fl.Close()
-			return ms, []Result{ModelSelectedMsg{ID: ms.activeModel.ID}}
-		}
 		return ms, nil
 	}
 
@@ -202,13 +197,6 @@ func (ms ModelSelector) Update(msg Msg) (ModelSelector, []Result) {
 		ms = ms.handleListKeys(key)
 	}
 	return ms, nil
-}
-
-func (ms ModelSelector) handleSearchEnter() ModelSelector {
-	ms.SelectedIdx = 0
-	ms.activeModel = &ms.filteredModels[0]
-	ms.FilteredListCore = ms.FilteredListCore.Close()
-	return ms
 }
 
 func (ms ModelSelector) handleListKeys(key Chord) ModelSelector {
@@ -239,7 +227,11 @@ func (ms ModelSelector) renderList() string {
 
 	var hints []helpHint
 	if ms.FilterInputFocused {
-		hints = []helpHint{{"tab", "list"}, {"enter", "select"}, {"esc", "close"}, {"ctrl+r", "reload"}}
+		hints = []helpHint{{"tab", "list"}}
+		if ms.SelectionActive() {
+			hints = append(hints, helpHint{"enter", "select"})
+		}
+		hints = append(hints, helpHint{"esc", "close"}, helpHint{"ctrl+r", "reload"})
 	} else {
 		hints = []helpHint{{"j/k", "navigate"}, {"tab", "search"}, {"enter", "select"}, {"esc", "close"}}
 	}
@@ -349,7 +341,7 @@ func (ms ModelSelector) measureColumns(innerWidth, idWidth int) (nameMaxWidth, c
 
 func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, provColWidth int) string {
 	m := ms.filteredModels[i]
-	isSelected := i == ms.SelectedIdx
+	isSelected := ms.SelectionActive() && i == ms.SelectedIdx
 
 	idxStr := fmt.Sprintf("%0*d", idWidth, m.ID)
 	leftRaw := idxStr // flush left — no indent, no "> " marker

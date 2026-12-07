@@ -28,6 +28,21 @@ import (
 // cupRe matches a CUP cursor-position sequence "\x1b[<row>;<col>H".
 var cupRe = regexp.MustCompile(`\x1b\[\d+;\d+H`)
 
+// A confirm dialog answers y/n, never Enter. It is not a selectable list, and
+// the "no selection until the user acts" rule of the list overlays must not
+// leak into it: Enter is already inert here and stays that way.
+func TestConfirmDialogIgnoresEnter(t *testing.T) {
+	cd := NewConfirmDialog(DefaultStyles()).OpenQuit()
+
+	cd, results := cd.Update(KeyPressMsg(Key{Code: KeyEnter}))
+	if len(results) != 0 {
+		t.Fatalf("Enter on a confirm dialog produced %#v", results)
+	}
+	if !cd.IsOpen() {
+		t.Fatal("Enter closed the confirm dialog")
+	}
+}
+
 // openToolDialog builds an open tool-confirm dialog sized like a
 // 60-column terminal.
 func openToolDialog(t *testing.T, toolName, input string) ConfirmDialog {

@@ -64,6 +64,7 @@ func (ts ThemeSelector) WithFocus(focused bool) ThemeSelector {
 func (ts ThemeSelector) Open(themes []ThemeEntry, activeTheme string) ThemeSelector {
 	ts.themes = themes
 	ts.State = FilteredListOpen
+	ts.SelectionArmed = false
 	ts.FilterInput = ts.FilterInput.WithValue("")
 	ts.lastFilterValue = "\x00"
 	ts.FilterInputFocused = true
@@ -164,22 +165,17 @@ func (ts ThemeSelector) Update(msg Msg) (ThemeSelector, []Result) {
 			return ts.Close(), nil
 		}
 
-		// Enter on list: select theme.
-		if key == keyEnter && !fl.FilterInputFocused {
-			if sel := ts.GetSelectedTheme(); sel != nil {
+		// Enter selects the highlighted row, whether the filter or the list holds
+		// the keyboard. A freshly opened selector has neither, so Enter is a slip
+		// and falls through.
+		if key == keyEnter {
+			if idx, ok := fl.EnterTarget(len(ts.filteredThemes)); ok {
+				ts.SelectedIdx = idx
+				sel := ts.filteredThemes[idx]
 				ts = ts.loadPreviewTheme()
 				ts.State = FilteredListClosed
 				return ts, []Result{ThemeSelectedMsg{Name: sel.Name}}
 			}
-		}
-
-		// Enter on filter: select first matched theme.
-		if key == keyEnter && fl.FilterInputFocused && len(ts.filteredThemes) > 0 {
-			ts.SelectedIdx = 0
-			sel := ts.filteredThemes[0]
-			ts = ts.loadPreviewTheme()
-			ts.State = FilteredListClosed
-			return ts, []Result{ThemeSelectedMsg{Name: sel.Name}}
 		}
 
 		// Filter changed: update filtered list and load preview for first result.
@@ -274,7 +270,11 @@ func (ts ThemeSelector) renderList() string {
 
 	var hints []helpHint
 	if ts.FilterInputFocused {
-		hints = []helpHint{{"tab", "list"}, {"enter", "select"}, {"esc", "close"}}
+		hints = []helpHint{{"tab", "list"}}
+		if ts.SelectionActive() {
+			hints = append(hints, helpHint{"enter", "select"})
+		}
+		hints = append(hints, helpHint{"esc", "close"})
 	} else {
 		hints = []helpHint{{"j/k", "navigate"}, {"tab", "search"}, {"enter", "select"}, {"esc", "close"}}
 	}
@@ -309,7 +309,7 @@ func (ts ThemeSelector) renderThemeList(width int) string {
 			// Rows are the terminal's own foreground, bold on the selected one
 			// (model_selector.go says why).
 			rowStyle := ts.Styles.Body
-			if i == ts.SelectedIdx {
+			if ts.SelectionActive() && i == ts.SelectedIdx {
 				rowStyle = ts.Styles.Body.Bold(true).Underline(true)
 			}
 			content.WriteString(renderCut(themeName, cut, rowStyle, ts.Styles))

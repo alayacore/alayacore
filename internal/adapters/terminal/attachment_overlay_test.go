@@ -90,6 +90,84 @@ func TestAttachmentOverlayListRowsFlushLeft(t *testing.T) {
 // the whole directory. Ctrl+W is the chord because it is a control byte — see
 // the note in docs/tui.md, and the comment on the binding itself for why neither
 // shift+backspace nor ctrl+backspace can be made to work here.
+// Entering a directory replaces the listing under the selection. The Enter that
+// navigated cannot double as the Enter that picks from the new listing; the
+// user has to act again.
+func TestAttachmentDirectoryNavigationDisarmsSelection(t *testing.T) {
+	styles := DefaultStyles()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	aw := NewAttachmentOverlay(styles)
+	aw.lastDir = dir
+	aw = aw.Open()
+	aw = typeInto(aw, AttachmentOverlay.Update, "sub", noKey)
+	if !aw.SelectionArmed {
+		t.Fatal("typing into the path box did not arm the selection")
+	}
+
+	aw, results := aw.Update(keyMsg(keyEnter))
+	if len(results) != 0 || !aw.IsOpen() {
+		t.Fatalf("Enter on a directory = %#v, open %v; want navigation only", results, aw.IsOpen())
+	}
+	if aw.SelectionArmed {
+		t.Error("entering a directory left the next Enter armed")
+	}
+
+	aw, results = aw.Update(keyMsg(keyEnter))
+	if len(results) != 0 || !aw.IsOpen() {
+		t.Errorf("a second Enter acted on the new listing: %#v, open %v", results, aw.IsOpen())
+	}
+}
+
+// Only an insertion arms the attachment picker. Backspace/Ctrl+W/Ctrl+U walk
+// the path; they are navigation, not a search, and must not leave Enter armed
+// for whatever the new listing happens to put first.
+func TestAttachmentPathDeletionDoesNotArmSelection(t *testing.T) {
+	styles := DefaultStyles()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "alpha.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	aw := NewAttachmentOverlay(styles)
+	aw.lastDir = dir
+	aw = aw.Open()
+
+	aw, _ = aw.Update(keyMsg(keyBackspace))
+	if aw.SelectionArmed {
+		t.Error("a path deletion armed the selection")
+	}
+
+	aw, results := aw.Update(keyMsg(keyEnter))
+	if len(results) != 0 || !aw.IsOpen() {
+		t.Errorf("Enter after only a path deletion acted: %#v, open %v", results, aw.IsOpen())
+	}
+}
+
+// URL mode has no list to select from: its box is the thing Enter commits, so
+// a non-empty URL still submits immediately.
+func TestAttachmentURLModeEnterStillSubmitsNonEmptyURL(t *testing.T) {
+	styles := DefaultStyles()
+	aw := NewAttachmentOverlay(styles).Open().switchToURL()
+
+	aw, results := aw.Update(keyMsg(keyEnter))
+	if len(results) != 0 || !aw.IsOpen() {
+		t.Fatalf("Enter on an empty URL = %#v, open %v; want a no-op", results, aw.IsOpen())
+	}
+
+	aw = typeInto(aw, AttachmentOverlay.Update, "https://example.com/a.png", noKey)
+	aw, results = aw.Update(keyMsg(keyEnter))
+	if len(results) == 0 {
+		t.Fatal("Enter on a non-empty URL did not attach it")
+	}
+	if aw.IsOpen() {
+		t.Error("attaching a URL left the overlay open")
+	}
+}
+
 func TestSegmentDeleteKeyIsCtrlW(t *testing.T) {
 	styles := DefaultStyles()
 

@@ -156,7 +156,11 @@ exception: a picker's only degree of freedom is its selection — `ScrollIdx` is
 derived from it (`filtered_list.go` → `EnsureVisible`), so there is no viewport
 an arrow could move, and binding the arrows there would bind one state twice.
 `j`/`k` navigate, `Enter` selects, `Esc` closes, `Tab` swaps between the filter
-input and the list. Two consequences are wanted rather than tolerated: the wheel
+input and the list. A freshly opened list has no selection: `Enter` does nothing
+until the filter has been edited (typing or a paste) or `Tab` has moved the
+keyboard to the list. That is the same disposition the empty prompt's `Enter`
+already has — a key pressed before there is anything to act on is a slip, and
+silence is the answer. Two consequences are wanted rather than tolerated: the wheel
 is inert while an overlay is open (it arrives as the arrows, and the arrows
 answer to nothing here), and `q` no longer closes a picker — it was a convention
 stacked on top of `Esc`, and one key per job is why `Esc` is the only way out.
@@ -563,6 +567,11 @@ deletes, not the reader.
 | `Ctrl+A` | Switch to URL mode |
 | `Esc` | Close picker without adding |
 
+`Enter` acts only once the picker has a selection: type or paste a filter
+fragment, or `Tab` to the file list. Opening the picker and pressing `Enter`
+does nothing — the box already holds the directory path, so "empty box" cannot
+be the signal here.
+
 **URL Mode**:
 Enter a remote URL to attach as an attachment.
 
@@ -663,7 +672,7 @@ The display area organizes content into separate windows — one per message or 
 
 Every window spends exactly ONE row of chrome — its own line — and it never draws a border. That line opens with the fold marker (`+` folded, `-` unfolded), then the label in the fixed `FoldedLabelWidth` column, so the label sits at the same cell in both states and folding never moves it. What follows the label is what tells the two states apart: the content summary when folded, the arrival timestamp right-aligned to the window edge when unfolded — with the message's hidden-line count beside it while that row is pinned to the screen top ([Sticky Window Line](#sticky-window-line)). Nothing delimits a window's end: the next window's own line does, and the last one is closed by the live-edge row and the prompt box under it. A *floating* surface instead brackets its content with top and bottom rules — the prompt box around the draft (and, when files are attached, the badge rows above it), a selector overlay around its filter box. In a selector, that box's closing rule is the only divider between the search and the bare list under it, and the help bar closes the overlay below.
 
-That help bar is the overlay's bottom rule with the hints inset at its left: `─ tab list | enter select | esc close ──────`. Two registers — keys in bold, their actions in the same muted color, the rule and the separators dim — because weight is enough to say which half is the key: one flat color for both read as a single gray sentence, and the accent spent on a row of hints made the quietest row of the box the loudest thing on the screen. The separator is an ASCII `-`: a `·` would read better but it is East_Asian_Width=A, so a terminal that draws ambiguous glyphs double-width would charge it two cells and push the row past the box (the [glyph policy](#glyphs-and-terminal-width) explains why the rule itself is the one ambiguous glyph this row cannot avoid). The hints are listed per state (what that state can do) in the order they matter, and a row too narrow to hold them ends in the marker and then rule: a terminal is a resizable window, so the marker is the useful instruction — make it wider — and the row cannot make room for itself.
+That help bar is the overlay's bottom rule with the hints inset at its left: `─ tab list - enter select - esc close ──────`. Two registers — keys in bold, their actions in the same muted color, the rule and the separators dim — because weight is enough to say which half is the key: one flat color for both read as a single gray sentence, and the accent spent on a row of hints made the quietest row of the box the loudest thing on the screen. The separator is an ASCII `-`: a `·` would read better but it is East_Asian_Width=A, so a terminal that draws ambiguous glyphs double-width would charge it two cells and push the row past the box (the [glyph policy](#glyphs-and-terminal-width) explains why the rule itself is the one ambiguous glyph this row cannot avoid). The hints are listed per state (what that state can do) in the order they matter, and a row too narrow to hold them ends in the marker and then rule: a terminal is a resizable window, so the marker is the useful instruction — make it wider — and the row cannot make room for itself. A filter-focused overlay omits `enter select` until the filter has been edited or `Tab` has armed a selection.
 
 ### Window Order
 
@@ -1333,7 +1342,7 @@ Press `F1` or type `:help` to open a help overlay listing all keybindings and co
 | `Esc` | Close help overlay |
 | `j` | Move selection down |
 | `k` | Move selection up |
-| `Enter` | Copy selected command to input (commands only; with the filter focused, the first match) |
+| `Enter` | Copy the highlighted command to input (commands only). Does nothing until the filter has been edited or `Tab` moves the keyboard to the list |
 | `Ctrl+C` | Clear the filter (filter focused) |
 
 The help overlay is organized into four sections:
