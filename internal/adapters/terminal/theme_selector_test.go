@@ -6,6 +6,15 @@ import (
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
+// selectedThemeEntry returns the theme at SelectedIdx, or nil when there is
+// none. Production asks the selector for its selection only through EnterTarget.
+func selectedThemeEntry(ts ThemeSelector) *ThemeEntry {
+	if ts.SelectedIdx < 0 || ts.SelectedIdx >= len(ts.filteredThemes) {
+		return nil
+	}
+	return &ts.filteredThemes[ts.SelectedIdx]
+}
+
 func TestThemeSelectorCancelRestoresOriginalTheme(t *testing.T) {
 	styles := NewStyles(theme.DefaultTheme())
 	ts := NewThemeSelector(styles)
@@ -26,7 +35,7 @@ func TestThemeSelectorCancelRestoresOriginalTheme(t *testing.T) {
 	ts, _ = ts.Update(KeyPressMsg(Key{Code: KeyTab}))
 	ts, _ = ts.Update(KeyPressMsg(Key{Code: 'j'}))
 
-	selected := ts.GetSelectedTheme()
+	selected := selectedThemeEntry(ts)
 	if selected == nil || selected.Name != "theme-light" {
 		t.Errorf("Expected selected theme 'theme-light', got '%v'", selected)
 	}
@@ -61,7 +70,7 @@ func TestThemeSelectorEnterSavesTheme(t *testing.T) {
 	if ts.IsOpen() {
 		t.Errorf("Expected theme selector to be closed after Enter")
 	}
-	selected := ts.GetSelectedTheme()
+	selected := selectedThemeEntry(ts)
 	if selected == nil || selected.Name != "theme-light" {
 		t.Errorf("Expected selected theme 'theme-light', got '%v'", selected)
 	}

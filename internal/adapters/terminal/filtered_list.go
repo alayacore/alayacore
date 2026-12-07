@@ -58,6 +58,8 @@ type FilteredListCore struct {
 	// picker opens with the directory path in its box (withListedDirValue), so
 	// "non-empty" would arm it immediately, and programmatic navigation would
 	// arm it again. What matters is that the user acted, not what the box holds.
+	// A programmatic change that replaces what can be selected — an attachment
+	// mode switch or entering a directory — clears it again.
 	SelectionArmed bool
 
 	FilterInput        InputField
@@ -67,16 +69,17 @@ type FilteredListCore struct {
 
 func (fl FilteredListCore) IsOpen() bool { return fl.State != FilteredListClosed }
 
-// SelectionActive reports whether Enter has a target. A list that holds the
-// keyboard is always active — the user moved there with Tab — and so is a list
-// whose filter the user has edited. A list opened and left untouched is not.
+// SelectionActive reports whether an open list's Enter has a target. A list
+// whose filter is not the keyboard target is active — Tab moved there — and so
+// is a list whose filter the user has edited. A list opened and left untouched
+// is not.
 func (fl FilteredListCore) SelectionActive() bool {
-	return fl.SelectionArmed || !fl.FilterInputFocused
+	return fl.State == FilteredListOpen && (fl.SelectionArmed || !fl.FilterInputFocused)
 }
 
 // EnterTarget returns the row Enter should act on in a list of n items. ok is
-// false on a freshly opened list (no selection yet), an empty list, or an index
-// outside it; callers then leave Enter a no-op.
+// false when the list is closed or has no active selection, when it is empty, or
+// when SelectedIdx is outside it; callers then leave Enter a no-op.
 func (fl FilteredListCore) EnterTarget(n int) (int, bool) {
 	if !fl.SelectionActive() || n <= 0 || fl.SelectedIdx < 0 || fl.SelectedIdx >= n {
 		return 0, false
@@ -84,10 +87,12 @@ func (fl FilteredListCore) EnterTarget(n int) (int, bool) {
 	return fl.SelectedIdx, true
 }
 
-// armSelection marks the selection actionable. Called only from the three ways
-// the user can engage a selector: typing, pasting, and Tab.
+// armSelection marks an open list's selection actionable. Called from the three
+// ways the user can engage a selector: a filter edit, a paste, and Tab.
 func (fl FilteredListCore) armSelection() FilteredListCore {
-	fl.SelectionArmed = true
+	if fl.State == FilteredListOpen {
+		fl.SelectionArmed = true
+	}
 	return fl
 }
 

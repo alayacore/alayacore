@@ -294,9 +294,6 @@ func (hw HelpOverlay) Update(msg Msg) (HelpOverlay, []Result) {
 	fl, result := hw.FilteredListCore.HandleKey(keyMsg)
 	hw.FilteredListCore = fl
 
-	// Enter copies the highlighted command, whether the filter or the list holds
-	// the keyboard. A freshly opened help window has neither, so Enter is a slip
-	// and leaves the prompt alone.
 	var pendingCmd string
 	if key == keyEnter && result.Handled {
 		if idx, ok := fl.EnterTarget(hw.filteredLen()); ok {

@@ -89,6 +89,12 @@ func renderOverlay(baseContent string, box string, screenWidth, screenHeight int
 // the screen, and a hint bar is chrome rather than a call to action.
 type helpHint struct{ key, action string }
 
+// helpRun is one styled run of a hint row: a key, its action, or a separator.
+type helpRun struct {
+	text  string
+	style Style
+}
+
 // renderHelpBar renders the hints as the overlay's bottom rule, inset at its left: a
 // dim rule, the pairs, then the rule running on to the box's edge. There is no fill —
 // the hints are text on the page like the rows above them, where a band filled with
@@ -98,12 +104,6 @@ type helpHint struct{ key, action string }
 // the marker, which is the whole answer for a row the reader cannot make room in. A
 // terminal is a resizable window, so the marker says the one useful thing — drag it
 // wider — and says it in the register every other truncation marker takes.
-// helpRun is one styled run of a hint row: a key, its action, or a separator.
-type helpRun struct {
-	text  string
-	style Style
-}
-
 func renderHelpBar(hints []helpHint, boxWidth int, styles *Styles) string {
 	if boxWidth <= 0 {
 		return ""

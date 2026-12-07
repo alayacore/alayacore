@@ -288,8 +288,10 @@ func (aw AttachmentOverlay) handleLocalModeKeys(filterChanged bool, key Chord, i
 	if !aw.FilterInputFocused {
 		aw = aw.handleListKeys(key)
 	}
-	if aw.FilterInputFocused && key == keyEnter && aw.SelectionActive() && len(aw.filtered) > 0 && inputWasFocused {
-		aw = aw.handleSearchEnter()
+	if key == keyEnter && inputWasFocused {
+		if _, ok := aw.EnterTarget(len(aw.filtered)); ok {
+			aw = aw.handleSearchEnter()
+		}
 	}
 	return aw
 }
@@ -307,8 +309,6 @@ func (aw AttachmentOverlay) toggleMode() AttachmentOverlay {
 func (aw AttachmentOverlay) switchToURL() AttachmentOverlay {
 	aw.savedLocalPath = aw.FilterInput.Value()
 	aw.mode = modeURL
-	// The box's value is replaced programmatically, so no selection carries over
-	// from the mode the user left.
 	aw.SelectionArmed = false
 	savedURL := aw.savedURLPath
 	aw.savedURLPath = ""
@@ -328,8 +328,6 @@ func (aw AttachmentOverlay) switchToURL() AttachmentOverlay {
 func (aw AttachmentOverlay) switchToLocal() AttachmentOverlay {
 	aw.savedURLPath = aw.FilterInput.Value()
 	aw.mode = modeLocal
-	// The box's value is replaced programmatically, so no selection carries over
-	// from the mode the user left.
 	aw.SelectionArmed = false
 	saved := aw.savedLocalPath
 	aw.savedLocalPath = ""
@@ -366,8 +364,7 @@ func (aw AttachmentOverlay) autocompleteDir(dirName string) AttachmentOverlay {
 	}
 	aw.FilterInput = aw.FilterInput.WithValue(dirValue(dir))
 	aw.lastFilterValue = "\x00"
-	// Entering a directory replaces the listing under the selection. The next
-	// Enter must be a fresh act, not the tail of the one that navigated here.
+	// A new listing starts unarmed: the next Enter must be a fresh act.
 	aw.SelectionArmed = false
 	return aw.updateFiltered()
 }

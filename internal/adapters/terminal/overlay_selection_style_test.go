@@ -68,7 +68,7 @@ func TestSelectedModelRowMarksItsNameOnly(t *testing.T) {
 // A selector opens with nothing selected; the first user act — typing, a paste,
 // or Tab — makes the highlighted row the one Enter acts on. Drawing the mark
 // before that would promise an action Enter does not take.
-func TestOpenedListOverlaysMarkNoRow(t *testing.T) {
+func TestListOverlaysMarkOnlyAnArmedRow(t *testing.T) {
 	styles := DefaultStyles()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "alpha.txt"), []byte("x"), 0o600); err != nil {

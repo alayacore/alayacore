@@ -570,7 +570,10 @@ deletes, not the reader.
 `Enter` acts only once the picker has a selection: type or paste a filter
 fragment, or `Tab` to the file list. Opening the picker and pressing `Enter`
 does nothing — the box already holds the directory path, so "empty box" cannot
-be the signal here.
+be the signal here. Entering a directory starts the new listing with no
+selection again, and switching between local and URL mode does the same: the
+Enter that navigated or switched does not double as the Enter that picks from
+the new state.
 
 **URL Mode**:
 Enter a remote URL to attach as an attachment.

@@ -132,18 +132,33 @@ func TestAttachmentPathDeletionDoesNotArmSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	aw := NewAttachmentOverlay(styles)
-	aw.lastDir = dir
-	aw = aw.Open()
+	for _, tc := range []struct {
+		name string
+		key  Chord
+	}{
+		{name: "backspace", key: keyBackspace},
+		{name: "ctrl+w", key: keyCtrlW},
+		{name: "ctrl+u", key: keyCtrlU},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			aw := NewAttachmentOverlay(styles)
+			aw.lastDir = dir
+			aw = aw.Open()
+			before := aw.FilterInput.Value()
 
-	aw, _ = aw.Update(keyMsg(keyBackspace))
-	if aw.SelectionArmed {
-		t.Error("a path deletion armed the selection")
-	}
+			aw, _ = aw.Update(keyMsg(tc.key))
+			if got := aw.FilterInput.Value(); got == before {
+				t.Fatalf("the path did not change: %q", got)
+			}
+			if aw.SelectionArmed {
+				t.Error("a path deletion armed the selection")
+			}
 
-	aw, results := aw.Update(keyMsg(keyEnter))
-	if len(results) != 0 || !aw.IsOpen() {
-		t.Errorf("Enter after only a path deletion acted: %#v, open %v", results, aw.IsOpen())
+			aw, results := aw.Update(keyMsg(keyEnter))
+			if len(results) != 0 || !aw.IsOpen() {
+				t.Errorf("Enter after only a path deletion acted: %#v, open %v", results, aw.IsOpen())
+			}
+		})
 	}
 }
 

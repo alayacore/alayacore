@@ -106,13 +106,6 @@ func (ts ThemeSelector) selectThemeByName(name string) ThemeSelector {
 
 // --- Theme Management ---
 
-func (ts ThemeSelector) GetSelectedTheme() *ThemeEntry {
-	if len(ts.filteredThemes) == 0 || ts.SelectedIdx < 0 || ts.SelectedIdx >= len(ts.filteredThemes) {
-		return nil
-	}
-	return &ts.filteredThemes[ts.SelectedIdx]
-}
-
 func (ts ThemeSelector) GetPreviewTheme() *theme.Theme {
 	return ts.previewTheme
 }
@@ -165,9 +158,6 @@ func (ts ThemeSelector) Update(msg Msg) (ThemeSelector, []Result) {
 			return ts.Close(), nil
 		}
 
-		// Enter selects the highlighted row, whether the filter or the list holds
-		// the keyboard. A freshly opened selector has neither, so Enter is a slip
-		// and falls through.
 		if key == keyEnter {
 			if idx, ok := fl.EnterTarget(len(ts.filteredThemes)); ok {
 				ts.SelectedIdx = idx
