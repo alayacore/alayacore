@@ -725,11 +725,14 @@ func wrapLabels(labels []string, width int, style Style) string {
 
 // truncateWithSuffix truncates a PLAIN (ANSI-free) string to fit within
 // maxWidth display columns, appending "…" to mark the cut. The result is
-// guaranteed to be at most maxWidth display columns wide, provided the
-// input contains no unexpanded tabs — the width table counts a tab as 0
-// width while a terminal moves to the next tabulation stop, so the cells are
-// not the table's to give (constants.go → tabStop). Callers must expandTabs
-// (see tool_render.go) before truncating content that may contain tabs.
+// guaranteed to be at most maxWidth display columns wide.
+//
+// It spends tabs itself (expandTabs, tool_render.go): a truncated string is a
+// chrome row — a label, a hint, a folded summary — never a body row drawn from
+// column 0, and a tab left raw there would paint nothing and leave the cells it
+// crossed holding the previous frame's text (constants.go → tabStop). Callers
+// need not think about it, which is the point: the rule lives here rather than in
+// the fourteen callers that would each have to remember it.
 //
 // Styling is the caller's job: truncate the plain text first, then render
 // with the caller's Style — the ellipsis then inherits the style
@@ -740,6 +743,7 @@ func truncateWithSuffix(content string, maxWidth int) string {
 	if maxWidth <= 0 {
 		return ""
 	}
+	content = expandTabs(content)
 	if cellWidth(content) <= maxWidth {
 		return content
 	}

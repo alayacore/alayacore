@@ -79,6 +79,12 @@ func TestTruncateWithSuffix(t *testing.T) {
 		// Exact boundary behavior
 		{"exact fit no truncation", "hello", 5, "hello"},
 		{"one over", "hello!", 5, "hell\u2026"},
+
+		// A tab is spent before the cut: this is a chrome row, where a raw tab
+		// would leave the cells it crosses unpainted (see the function's doc).
+		{"tab spent, fits", "a\tb", 20, "a       b"},
+		{"tab spent, then cut", "a\tb", 4, "a  \u2026"},
+		{"tab is not counted as nothing", "\tx", 9, "        x"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
