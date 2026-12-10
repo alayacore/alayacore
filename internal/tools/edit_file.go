@@ -146,39 +146,23 @@ func (s *editSession) Write(p []byte) (int, error) {
 // source. After a successful commit, Close() will not remove the temp file
 // (it no longer exists at its original path).
 //
-// The rename is the commit point, so everything that can fail comes before it
-// and nothing fallible may follow it. A chmod after the rename broke exactly
-// that: the file was replaced, the mode call failed, and the tool reported
-// failure for an edit that had already landed — the one outcome a caller
-// cannot recover from, because it contradicts what it was told.
+// The commit itself — the source's mode, the flush, the close, the rename, and
+// the order they must keep — is atomicfile.Commit's, which write_file goes
+// through as well. Only the source's own handle is this tool's business: on
+// Windows the rename fails if the target still has one open, and everything that
+// had to be read has been read by now.
 func (s *editSession) commit() error {
-	// CreateTemp makes the file 0600, so the source's mode has to be applied
-	// explicitly. Doing it on the temp handle (rather than by path after the
-	// rename) also keeps the final step the only step that moves the file.
-	if err := s.tempFile.Chmod(s.fileInfo.Mode()); err != nil {
-		return fmt.Errorf("failed to set file permissions: %w", err)
-	}
-
-	// Flush before the rename: the rename is atomic, but it does not order the
-	// data write behind it, so a power loss can leave the renamed file present
-	// but empty. Best effort, as in write_file — the data is already written
-	// and some filesystems reject Sync.
-	_ = s.tempFile.Sync()
-
-	if err := s.tempFile.Close(); err != nil {
-		return fmt.Errorf("failed to close temp file: %w", err)
-	}
-	s.tempFile = nil
-
 	if err := s.srcFile.Close(); err != nil {
 		return fmt.Errorf("failed to close source file: %w", err)
 	}
 	s.srcFile = nil
 
-	// On Windows, os.Rename fails with "Access is denied" if the target
-	// file still has an open handle — all handles are closed above.
-	if err := os.Rename(s.tempPath, s.srcPath); err != nil {
-		return fmt.Errorf("failed to replace file: %w", err)
+	// The mode on the temp file is the source's, not CreateTemp's 0600: the edit
+	// must not be the thing that makes a script stop running.
+	err := atomicfile.Commit(s.tempFile, s.srcPath, s.fileInfo.Mode())
+	s.tempFile = nil // Commit closed it, or closed it before reporting
+	if err != nil {
+		return err
 	}
 	s.committed = true
 

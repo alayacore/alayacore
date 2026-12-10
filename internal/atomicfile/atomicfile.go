@@ -18,7 +18,8 @@
 // There are two entry points, differing only in what they do when the *directory*
 // cannot hold a temp file: Write (atomic or an error) and WriteBestEffort (which
 // falls back to the in-place write described above). See their docs for which
-// callers get which, and why.
+// callers get which, and why. Both end in Commit, which is also how
+// internal/tools/edit_file.go lands its edit.
 package atomicfile
 
 import (
@@ -131,9 +132,46 @@ func write(path string, data []byte, perm os.FileMode, inPlaceFallback bool) (bo
 		perm &^= currentUmask()
 	}
 
-	if err := writeAndClose(tmp, data, perm); err != nil {
+	if _, writeErr := tmp.Write(data); writeErr != nil {
+		// Close before removing: on Windows a file with an open handle cannot be
+		// deleted, so removing first would leak both the temp file and the handle.
+		tmp.Close()
 		os.Remove(tmpPath)
+		return false, fmt.Errorf("write temp file: %w", writeErr)
+	}
+
+	if err := Commit(tmp, target, perm); err != nil {
 		return false, err
+	}
+
+	return false, nil
+}
+
+// Commit replaces target with the temp file f, atomically, and removes f when it
+// cannot. perm is applied to f first; chmod ignores the type bits in it, so a
+// caller may pass an os.FileInfo mode as it found it.
+//
+// The order is the guarantee: everything that can fail — the chmod, the flush, the
+// close — happens before the rename, and nothing fallible may follow it. A chmod
+// after the rename would report failure for a file the caller had already been
+// told was replaced. The flush is what makes the rename mean "complete": a rename
+// is atomic but does not order the data write behind it, so without it a power cut
+// leaves the file present and empty. It is best effort, because some filesystems
+// reject fsync and the data is already written.
+//
+// The content is written by the caller, not here: write_file has it in memory and
+// edit_file streams into f, and the step the two share is the commit, not the bytes.
+func Commit(f *os.File, target string, perm os.FileMode) error {
+	tmpPath := f.Name()
+
+	if err := f.Chmod(perm); err != nil {
+		removeTemp(f, tmpPath)
+		return fmt.Errorf("set mode of temp file: %w", err)
+	}
+	_ = f.Sync()
+	if err := f.Close(); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("close temp file: %w", err)
 	}
 
 	// Commits the new content or leaves the old file untouched. On Windows a
@@ -142,30 +180,17 @@ func write(path string, data []byte, perm os.FileMode, inPlaceFallback bool) (bo
 	// does not.
 	if err := os.Rename(tmpPath, target); err != nil {
 		os.Remove(tmpPath)
-		return false, fmt.Errorf("replace %s: %w", target, err)
+		return fmt.Errorf("replace %s: %w", target, err)
 	}
 
-	return false, nil
+	return nil
 }
 
-// writeAndClose fills the temp file, restores the target's mode, and flushes it
-// to stable storage before the caller renames it into place. Without the sync a
-// power loss can leave the renamed file present but empty: the rename is atomic,
-// but it does not order the data write behind it.
-func writeAndClose(f *os.File, data []byte, perm os.FileMode) error {
-	if _, err := f.Write(data); err != nil {
-		return fmt.Errorf("write temp file: %w", err)
-	}
-	// Best effort: some filesystems reject fsync and the data is already
-	// written, so failing here would be worse than a weaker guarantee.
-	_ = f.Sync()
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("close temp file: %w", err)
-	}
-	if err := os.Chmod(f.Name(), perm); err != nil {
-		return fmt.Errorf("set mode of temp file: %w", err)
-	}
-	return nil
+// removeTemp discards a temp file whose handle is still open: it closes the handle
+// first, because on Windows a file cannot be deleted while one is held.
+func removeTemp(f *os.File, path string) {
+	f.Close()
+	os.Remove(path)
 }
 
 // writeInPlace replaces an existing file's content without a rename. It is the
@@ -185,7 +210,7 @@ func writeInPlace(target string, data []byte) error {
 		f.Close()
 		return fmt.Errorf("write %s: %w", target, err)
 	}
-	_ = f.Sync() // best effort; see writeAndClose
+	_ = f.Sync() // best effort; see Commit
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("close %s: %w", target, err)
 	}
