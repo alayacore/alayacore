@@ -151,6 +151,10 @@ func write(path string, data []byte, perm os.FileMode, inPlaceFallback bool) (bo
 // cannot. perm is applied to f first; chmod ignores the type bits in it, so a
 // caller may pass an os.FileInfo mode as it found it.
 //
+// f must be a sibling of target — a caller creates it in the target's own
+// directory — because a rename across filesystems fails, and a sibling is the only
+// location guaranteed to be on the destination's device.
+//
 // The order is the guarantee: everything that can fail — the chmod, the flush, the
 // close — happens before the rename, and nothing fallible may follow it. A chmod
 // after the rename would report failure for a file the caller had already been

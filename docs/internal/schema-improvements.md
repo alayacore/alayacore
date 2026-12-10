@@ -26,10 +26,6 @@ func NewWriteFileTool() llm.Tool {
 > is about the schema + `TypedExecute` pattern, and a copy of the write strategy
 > here would go stale behind the code it copies.
 
-## Before vs After
-
-The old approach required writing raw JSON schemas and manual `json.Unmarshal` in every tool function. The new approach uses struct tags and `TypedExecute` to eliminate both. See the Pattern Overview above for the current style — a tool definition is a tagged struct and one `TypedExecute` call, with compile-time type safety and no manual JSON handling.
-
 ## Schema Tag Syntax
 
 ```go
@@ -74,7 +70,7 @@ No `jsonschema_type` tag is needed — just use the appropriate Go type and the 
 
 1. **Single source of truth** — Schema defined once via struct tags
 2. **Type-safe** — Compile-time checking of input types
-3. **Less boilerplate** — ~50-60% less code per tool
+3. **Less boilerplate** — a field is one line, and there is no schema JSON to keep in step with it
 4. **Easier to maintain** — Add a field = add one line with tags
 5. **Better separation** — Tool definition vs. execution logic
 6. **Testable** — Execute functions can be tested independently

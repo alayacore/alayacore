@@ -3,6 +3,7 @@ package atomicfile
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -42,12 +43,18 @@ func TestCommitReplacesTheTarget(t *testing.T) {
 	if string(data) != "new content" {
 		t.Errorf("content = %q, want %q", data, "new content")
 	}
-	info, err := os.Stat(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if perm := info.Mode().Perm(); perm != 0o755 {
-		t.Errorf("mode = %o, want 0755", perm)
+	// Windows has no permission bits to assert: os.Stat reports a file as 0666
+	// there, whatever chmod was given, so the mode is a Unix claim only. The tests
+	// that assert it for a whole write live in perm_unix_test.go for the same
+	// reason.
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := info.Mode().Perm(); perm != 0o755 {
+			t.Errorf("mode = %o, want 0755", perm)
+		}
 	}
 	if _, err := os.Stat(tmpPath); !os.IsNotExist(err) {
 		t.Errorf("temp file survived the commit (stat err = %v)", err)

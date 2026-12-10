@@ -34,7 +34,8 @@ func NewWriteFileTool() llm.Tool {
 		Build()
 }
 
-// executeWriteFile replaces a file's content.
+// executeWriteFile writes a file, creating it and any missing parent directory
+// when they are not there.
 //
 // The write itself is internal/atomicfile's: the new content goes to a sibling
 // temp file that is renamed over the target, so a failed or interrupted write can
@@ -66,7 +67,7 @@ func executeWriteFile(_ context.Context, args WriteFileInput) ([]llm.ContentPart
 
 	// Made absolute rather than left as the caller wrote it: the temp file this
 	// tool picks is a path the tool chose, and its name reaches the model inside
-	// the IO errors atomicfile.Write returns. One form across the whole
+	// the IO errors atomicfile.WriteBestEffort returns. One form across the whole
 	// create-write-rename also means nothing can reinterpret the path
 	// mid-operation. Writing through a symlink to the file it points at is
 	// atomicfile's doing (see atomicfile.Resolve); a link that cannot be followed
