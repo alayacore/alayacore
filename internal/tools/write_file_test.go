@@ -209,6 +209,68 @@ func TestWriteFileNamesTheFileItCouldNotCreateADirectoryFor(t *testing.T) {
 	}
 }
 
+// A link whose target is not there is refused rather than written over: renaming
+// a temp file onto the link would destroy the layout the user built, and creating
+// the target would put the bytes at a path the model never named while the result
+// reported the path it asked for. The message names both, which is what makes the
+// model's next move — naming the target, or removing the link — explicit.
+func TestWriteFileRefusesADanglingSymlink(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "config.conf")
+	missing := filepath.Join(dir, "gone", "config.conf")
+	if err := os.Symlink(missing, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	_, err := executeWriteFile(context.Background(), WriteFileInput{Path: link, Content: "x"})
+	if err == nil {
+		t.Fatal("write_file followed a link whose target does not exist")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, missing) {
+		t.Errorf("error = %q, want the condition and where it points (%q)", msg, missing)
+	}
+
+	info, lerr := os.Lstat(link)
+	if lerr != nil {
+		t.Fatalf("the link is gone: %v", lerr)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced by a regular file")
+	}
+	if _, serr := os.Stat(missing); !os.IsNotExist(serr) {
+		t.Errorf("the link's target was created (stat err = %v)", serr)
+	}
+}
+
+// A link standing in for one of the path's own directory components gets the same
+// diagnosis. Without it the error comes from MkdirAll as "file exists" — a
+// collision that is not happening, because the link does exist and the directory
+// it names does not.
+func TestWriteFileNamesADanglingDirectoryLink(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "pkg")
+	missing := filepath.Join(dir, "no-such-dir")
+	if err := os.Symlink(missing, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	_, err := executeWriteFile(context.Background(), WriteFileInput{
+		Path:    filepath.Join(link, "sub", "file.go"),
+		Content: "x",
+	})
+	if err == nil {
+		t.Fatal("write_file accepted a path below a link that points nowhere")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, missing) {
+		t.Errorf("error = %q, want the link's condition and target %q", msg, missing)
+	}
+	if strings.Contains(msg, "file exists") {
+		t.Errorf("error = %q reports a collision that is not happening", msg)
+	}
+}
+
 // TestWriteFileOverwritePreservesMode locks in the overwrite semantics:
 // replacing an existing file must NOT reset its permissions (a 0755
 // script stays executable). This matches edit_file's mode preservation.

@@ -43,15 +43,16 @@ func NewWriteFileTool() llm.Tool {
 // target up front, which meant a crash or a full disk destroyed the original — the
 // very risk edit_file guards against.
 //
-// That package also owns the two rules this tool used to spell out here: an
-// existing file keeps its exact mode while a new one is narrowed by the umask,
-// and a writable file inside a read-only directory still gets written. That last
-// one is why this tool calls WriteBestEffort rather than Write: the tool's promise
-// is "write the file the model named", and refusing because the *directory* is
-// read-only would remove a capability the user already had (their alternative is a
-// shell command, not a safer write). The fallback it uses is not atomic, which is
-// what internal/atomicfile documents; AlayaCore's own config files call Write and
-// fail loudly instead.
+// That package also owns the rules this tool used to spell out here: an existing
+// file keeps its exact mode while a new one is narrowed by the umask, a writable
+// file inside a read-only directory still gets written, and a symlink that can be
+// followed is written through instead of replaced. The second one is why this tool
+// calls WriteBestEffort rather than Write: the tool's promise is "write the file
+// the model named", and refusing because the *directory* is read-only would remove
+// a capability the user already had (their alternative is a shell command, not a
+// safer write). The fallback it uses is not atomic, which is what
+// internal/atomicfile documents; AlayaCore's own config files call Write and fail
+// loudly instead.
 func executeWriteFile(_ context.Context, args WriteFileInput) ([]llm.ContentPart, error) {
 	if args.Path == "" {
 		return nil, fmt.Errorf("path is required")
@@ -68,10 +69,20 @@ func executeWriteFile(_ context.Context, args WriteFileInput) ([]llm.ContentPart
 	// the IO errors atomicfile.Write returns. One form across the whole
 	// create-write-rename also means nothing can reinterpret the path
 	// mid-operation. Writing through a symlink to the file it points at is
-	// atomicfile.Write's own doing (see atomicfile.ResolveSymlink).
+	// atomicfile's doing (see atomicfile.Resolve); a link that cannot be followed
+	// is refused before anything is written.
 	target := args.Path
 	if abs, absErr := filepath.Abs(target); absErr == nil {
 		target = abs
+	}
+
+	// The path is resolved here as well as inside the write, for the diagnosis: a
+	// path below a link that points nowhere would otherwise fail inside MkdirAll as
+	// "mkdir …: file exists" — a collision that is not happening, naming the wrong
+	// thing. The write resolves again because its own temp file has to be the
+	// target's sibling; this call is only to refuse early with the right reason.
+	if _, resolveErr := atomicfile.Resolve(target); resolveErr != nil {
+		return nil, fmt.Errorf("cannot write %s: %w", target, resolveErr)
 	}
 
 	// The model names a file, not the tree above it, so a directory that does not

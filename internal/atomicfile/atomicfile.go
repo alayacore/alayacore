@@ -22,7 +22,9 @@
 package atomicfile
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -39,8 +41,9 @@ import (
 //
 // A symlink is written through rather than replaced: the temp file is created
 // beside the link's target, so the link still points at the file it named (see
-// ResolveSymlink). A hard link is not: the rename replaces one directory entry,
-// and the other names keep the old content.
+// Resolve). A link that cannot be followed is an error rather than a rename over
+// the link — Resolve says why. A hard link is not handled either way: the rename
+// replaces one directory entry, and the other names keep the old content.
 //
 // Write is safe to call concurrently, from this process or others: each call
 // commits a temp file of its own, and last writer wins on the target. It does not
@@ -81,7 +84,10 @@ func WriteBestEffort(path string, data []byte, perm os.FileMode) (inPlace bool, 
 // write is the implementation both entry points share. Its bool reports that the
 // in-place fallback was taken, which only WriteBestEffort allows.
 func write(path string, data []byte, perm os.FileMode, inPlaceFallback bool) (bool, error) {
-	target := ResolveSymlink(path)
+	target, resolveErr := Resolve(path)
+	if resolveErr != nil {
+		return false, fmt.Errorf("cannot write %s: %w", path, resolveErr)
+	}
 
 	// One Stat decides both the mode and whether the in-place fallback below is
 	// allowed. A second Stat would only look like it validated the target, while
@@ -186,20 +192,100 @@ func writeInPlace(target string, data []byte) error {
 	return nil
 }
 
-// ResolveSymlink returns the file a path really names when the path is a
-// symlink, so that a caller replacing the file replaces the target rather than
-// the link itself: a config file symlinked out of a dotfiles repository must stay
-// a symlink. A path that is not a link, or a link that cannot be resolved, is
-// returned as given, so a caller then fails with the OS's own reason instead of
-// this package's guess at one.
-func ResolveSymlink(path string) string {
+// Resolve returns the file a path really names, following a symlink to its target
+// so that a caller replacing the file replaces the target rather than the link: a
+// config file symlinked out of a dotfiles repository must stay a symlink.
+//
+// A link that cannot be followed is an error naming the link and where it points.
+// Both alternatives are worse — renaming a temp file over the link destroys the
+// layout the user built, and writing where it points puts the bytes somewhere the
+// caller never named while the result reports the path it was given. The error
+// leaves that choice with the caller, who can name the target directly.
+//
+// A path that is not a link is returned as given, because it may be a file that
+// does not exist yet: that is what a write creates. What is checked is whether the
+// path can be *reached*, so a link above it that points nowhere is named too,
+// rather than reported as a missing file.
+func Resolve(path string) (string, error) {
 	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&os.ModeSymlink == 0 {
-		return path
+	switch {
+	case err == nil && info.Mode()&os.ModeSymlink == 0:
+		return path, nil
+	case err == nil:
+		resolved, resolveErr := filepath.EvalSymlinks(path)
+		if resolveErr != nil {
+			return "", symlinkError(path, resolveErr)
+		}
+		return resolved, nil
 	}
-	resolved, err := filepath.EvalSymlinks(path)
+
+	if link, ok := danglingAncestor(path); ok {
+		_, resolveErr := filepath.EvalSymlinks(link)
+		return "", symlinkError(link, resolveErr)
+	}
+	return path, nil
+}
+
+// symlinkError describes a link that cannot be followed. A target that is simply
+// not there says so; a loop or a permission failure is not "does not exist", and
+// saying it was would send the caller looking for a missing file that is really a
+// cycle.
+func symlinkError(link string, resolveErr error) error {
+	target := linkTarget(link)
+	switch {
+	case target == "":
+		return fmt.Errorf("it is a symlink that cannot be resolved: %w", resolveErr)
+	case errors.Is(resolveErr, fs.ErrNotExist):
+		return fmt.Errorf("it is a symlink to %s, which does not exist", target)
+	default:
+		return fmt.Errorf("it is a symlink to %s, which cannot be resolved: %w", target, resolveErr)
+	}
+}
+
+// linkTarget returns where a link points, as an absolute path, or "" when it
+// cannot be read. A link stores its target relative to its own directory, so the
+// raw text names a path that resolves from nowhere: "../missing.md" in a message
+// is not the file anyone looked for.
+func linkTarget(link string) string {
+	raw, err := os.Readlink(link)
 	if err != nil {
-		return path
+		return ""
 	}
-	return resolved
+	if !filepath.IsAbs(raw) {
+		raw = filepath.Join(filepath.Dir(link), raw)
+	}
+	if abs, absErr := filepath.Abs(raw); absErr == nil {
+		return abs
+	}
+	return raw
+}
+
+// danglingAncestor walks up from path to the deepest component Lstat can still
+// see, and reports it when that component is a link that does not resolve: such a
+// link is exactly what stops the walk, and naming it is the difference between
+// "mkdir …: file exists" — a collision that is not happening — and the thing that
+// is actually wrong.
+//
+// The walk starts at the parent, because a path Lstat cannot even see is not a
+// link itself: it cannot be reached at all, so whatever is at fault is at or above
+// it. A link that does resolve is walked past, since the components below it are
+// then simply missing — which is a normal write — and anything that exists and is
+// not a link ends the walk.
+func danglingAncestor(path string) (string, bool) {
+	for p := filepath.Dir(path); ; {
+		info, err := os.Lstat(p)
+		if err == nil {
+			if info.Mode()&os.ModeSymlink == 0 {
+				return "", false
+			}
+			if _, resolveErr := filepath.EvalSymlinks(p); resolveErr != nil {
+				return p, true
+			}
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return "", false
+		}
+		p = parent
+	}
 }

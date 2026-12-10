@@ -80,8 +80,10 @@ func TestEditFileSymlinkPreservesTargetMode(t *testing.T) {
 // A dangling symlink (target not yet created) is not a missing path: the link
 // exists, and edit_file cannot create the target it points at. The message has
 // to say that, because "file not found" about a path the model can see sends it
-// back to the same path — write_file, which does create through the link, would
-// have succeeded, so the difference is the whole diagnosis.
+// back to the same path. `atomicfile.Resolve` produces the wording for both tools:
+// write_file refuses the same link for its own reason (writing through it would
+// put the bytes where the model never named, and renaming over it would destroy
+// the link), so the two tools now agree instead of one succeeding.
 func TestEditFileDanglingSymlinkNamesTheTarget(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(dir, "dangling.txt")
