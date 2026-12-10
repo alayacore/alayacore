@@ -28,6 +28,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Write replaces the contents of path with data, atomically, or reports why it
@@ -269,12 +270,29 @@ func symlinkError(link string, resolveErr error) error {
 	target := linkTarget(link)
 	switch {
 	case target == "":
-		return fmt.Errorf("it is a symlink that cannot be resolved: %w", resolveErr)
+		return fmt.Errorf("it is a symlink that cannot be resolved: %s", osCause(resolveErr))
 	case errors.Is(resolveErr, fs.ErrNotExist):
 		return fmt.Errorf("it is a symlink to %s, which does not exist", target)
 	default:
-		return fmt.Errorf("it is a symlink to %s, which cannot be resolved: %w", target, resolveErr)
+		return fmt.Errorf("it is a symlink to %s, which cannot be resolved: %s", target, osCause(resolveErr))
 	}
+}
+
+// osCause is the OS's reason without the operation name filepath.EvalSymlinks puts
+// in front of it: "EvalSymlinks: too many links" names the Go function that noticed
+// the cycle, where the reader can act on "too many links". A failure that arrives as
+// a *fs.PathError is unwrapped to its Err for the same reason — the path is already
+// in the message, once.
+//
+// Both shapes have to be handled: a cycle comes back as a bare
+// errors.New (filepath's own literal, not a PathError), so the prefix is its text
+// and has to be named here to be trimmed.
+func osCause(err error) string {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) && pathErr.Err != nil {
+		return pathErr.Err.Error()
+	}
+	return strings.TrimPrefix(err.Error(), "EvalSymlinks: ")
 }
 
 // linkTarget returns where a link points, as an absolute path, or "" when it

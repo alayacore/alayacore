@@ -96,8 +96,16 @@ func TestWriteRefusesASymlinkLoop(t *testing.T) {
 	if err == nil {
 		t.Fatal("Write followed a symlink loop")
 	}
-	if msg := err.Error(); !strings.Contains(msg, "cannot be resolved") {
+	msg := err.Error()
+	if !strings.Contains(msg, "cannot be resolved") {
 		t.Errorf("error = %q, want it to say the link cannot be resolved", msg)
+	}
+	// The reason must not arrive with Go's function name glued to its front:
+	// filepath.EvalSymlinks reports a cycle as its own literal, "EvalSymlinks: too
+	// many links", and echoing the error left a reader to skip past the name of a
+	// function to reach the thing they can act on.
+	if strings.Contains(msg, "EvalSymlinks") {
+		t.Errorf("error = %q names an internal function instead of the reason", msg)
 	}
 
 	info, lerr := os.Lstat(first)
