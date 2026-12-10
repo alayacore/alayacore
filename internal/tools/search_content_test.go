@@ -707,3 +707,26 @@ func TestSearchContentSearchesADirectoryNamedLikeAFlag(t *testing.T) {
 		t.Errorf("result contains a file outside the named path — the path was read as a flag: %q", text)
 	}
 }
+
+// Same condition, same words. Left to ripgrep, this arrives as "No such file or
+// directory (os error 2)" about a link the model can see, which reads as if the
+// path were not there; the tool names the link instead.
+func TestSearchContentNamesADanglingSymlink(t *testing.T) {
+	requireRipgrep(t)
+
+	dir := t.TempDir()
+	link := filepath.Join(dir, "dangling")
+	target := filepath.Join(dir, "gone", "real")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	_, err := executeSearchContent(context.Background(), SearchContentInput{Pattern: "x", Path: link})
+	if err == nil {
+		t.Fatal("search_content searched a link whose target does not exist")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, target) {
+		t.Errorf("error = %q, want the condition and where it points (%q)", msg, target)
+	}
+}

@@ -490,3 +490,37 @@ func extractFirstText(parts []llm.ContentPart) string {
 	}
 	return ""
 }
+
+// A dangling symlink is not a missing path: the link is there, and what is missing
+// is the file it names. The OS's own "no such file or directory" about a path the
+// model can see sends it back to the same path, so the condition is named — in the
+// words write_file and edit_file use, since it is one condition.
+func TestReadFileNamesADanglingSymlink(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "dangling.txt")
+	target := filepath.Join(dir, "gone", "real.txt")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	_, err := executeReadFile(context.Background(), ReadFileInput{Path: link})
+	if err == nil {
+		t.Fatal("read_file accepted a link whose target does not exist")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, target) {
+		t.Errorf("error = %q, want the condition and where it points (%q)", msg, target)
+	}
+}
+
+// The diagnosis is for links only. An ordinary missing file keeps the OS's own
+// words, which is what a model recovering from a wrong path needs to see.
+func TestReadFileLeavesAPlainMissingFileToTheOS(t *testing.T) {
+	_, err := executeReadFile(context.Background(), ReadFileInput{Path: filepath.Join(t.TempDir(), "gone.txt")})
+	if err == nil {
+		t.Fatal("read_file read a file that is not there")
+	}
+	if strings.Contains(err.Error(), "symlink") {
+		t.Errorf("error = %q, want the OS's own words for a missing file", err)
+	}
+}

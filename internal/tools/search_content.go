@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/atomicfile"
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
@@ -140,6 +141,14 @@ func searchDir() string {
 func runSearch(ctx context.Context, args SearchContentInput, dir string, stdout, stderr io.Writer) (int, error) {
 	if args.Pattern == "" {
 		return 0, fmt.Errorf("pattern is required")
+	}
+
+	// A link that cannot be followed is named as such, rather than left to
+	// ripgrep, whose "No such file or directory (os error 2)" about a path the
+	// model can see reads as if the path were not there. Same words as the file
+	// tools: one condition, one spelling.
+	if _, resolveErr := atomicfile.Resolve(args.Path); resolveErr != nil {
+		return 0, fmt.Errorf("cannot search %s: %w", args.Path, resolveErr)
 	}
 
 	rgArgs := buildSearchContentArgs(args)

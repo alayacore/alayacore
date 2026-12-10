@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/alayacore/alayacore/internal/atomicfile"
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
@@ -105,6 +106,24 @@ func knownMediaType(mimeType string) (string, bool) {
 	}
 }
 
+// openFileForRead opens path for reading, naming a symlink that cannot be followed
+// instead of letting the OS report its target as missing.
+//
+// "open …: no such file or directory" is about the target, while what the model can
+// see is the link, so it retries the same path. The words are the writing tools'
+// (see atomicfile.Resolve), because it is one condition. Resolved only after Open
+// failed, so a read that works pays nothing for the diagnosis.
+func openFileForRead(path string) (*os.File, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		if _, resolveErr := atomicfile.Resolve(path); resolveErr != nil {
+			return nil, fmt.Errorf("cannot read %s: %w", path, resolveErr)
+		}
+		return nil, err
+	}
+	return file, nil
+}
+
 func executeReadFile(ctx context.Context, args ReadFileInput) ([]llm.ContentPart, error) {
 	// Serialize against in-process file mutations for the whole read.
 	// edit_file's commit is a rename, so a reader could skip the lock and
@@ -134,7 +153,7 @@ func executeReadFile(ctx context.Context, args ReadFileInput) ([]llm.ContentPart
 	// media sniffing) and every read. Statting the open file instead of
 	// the path means the size decision and the content read are the same
 	// snapshot — the file cannot change between check and use (TOCTOU).
-	file, err := os.Open(args.Path)
+	file, err := openFileForRead(args.Path)
 	if err != nil {
 		return nil, err
 	}

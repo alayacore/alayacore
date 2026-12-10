@@ -342,10 +342,12 @@ and nothing else.**
   echoed, is the part of a result the caller cannot derive: `search_content` says
   which files ripgrep's defaults left out, because "No matches found" over a tree
   that was not read in full is a false negative the model has no way to detect.
-  `edit_file` and `write_file` likewise tell a dangling symlink apart from a
-  missing file rather than reporting "not found" for a path that exists — in the
-  same words, because both read the condition from `internal/atomicfile`'s
-  `Resolve` rather than each deciding for itself.
+  The tools that take a path likewise tell a dangling symlink apart from a missing
+  file rather than reporting "not found" for a path that exists: `read_file`,
+  `edit_file`, `write_file` and `search_content` say it in the same words, because
+  each reads the condition from `internal/atomicfile`'s `Resolve` rather than
+  deciding for itself. Only the verb is the tool's own — "cannot read", "cannot
+  edit", "cannot write", "cannot search".
 - **A next step is not a diagnosis.** `old_string not found` has several causes —
   a stale read, a mis-transcription, differing whitespace — and every one of them
   has the same remedy, so the message states the remedy (read the file, copy from
