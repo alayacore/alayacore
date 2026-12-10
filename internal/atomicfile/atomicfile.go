@@ -36,9 +36,12 @@ import (
 // perm is the mode for a file that does not exist yet, narrowed by the process
 // umask exactly as os.WriteFile would narrow it; an existing file keeps its own
 // mode, so a rewrite cannot drop bits the user deliberately set (a 0755 script
-// would stop running under a 0077 umask). Because a rename needs permission on
-// the directory rather than on the file, an existing file is replaced even when
-// it is read-only — the same trade most editors make.
+// would stop running under a 0077 umask). That includes setuid, setgid and sticky:
+// a rewrite that silently stripped them would leave a program that runs as the
+// wrong user, or not at all. Ownership is not kept — the temp file is the writer's,
+// so the rename gives the target the writer's owner and group. Because a rename
+// needs permission on the directory rather than on the file, an existing file is
+// replaced even when it is read-only — the same trade most editors make.
 //
 // A symlink is written through rather than replaced: the temp file is created
 // beside the link's target, so the link still points at the file it named (see
@@ -100,7 +103,10 @@ func write(path string, data []byte, perm os.FileMode, inPlaceFallback bool) (bo
 			return false, fmt.Errorf("cannot write to %s: it is a directory", path)
 		case info.Mode().IsRegular():
 			existing = true
-			perm = info.Mode().Perm()
+			// The whole mode, not .Perm(): setuid/setgid/sticky are bits the user
+			// set deliberately, and Commit's chmod ignores the type bits, so passing
+			// them as found is what "keeps its own mode" means.
+			perm = info.Mode()
 		}
 	}
 

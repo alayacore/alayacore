@@ -265,3 +265,35 @@ func TestWriteFollowsSymlink(t *testing.T) {
 		t.Errorf("target content = %q, want %q", data, "new")
 	}
 }
+
+// An existing file keeps its special mode bits too. "Keeps its own mode" is about
+// the mode, not just the nine permission bits: a setuid program whose content is
+// rewritten but whose bit is stripped runs as the wrong user, and nothing in the
+// result says so.
+//
+// The bits are set with os.ModeSetuid and friends — the 0o4755 spelling is not how
+// Go represents them, and chmod receives only the low nine bits, so a test written
+// that way would assert that nothing was dropped while never having set anything.
+func TestWriteExistingFileKeepsSpecialModeBits(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "suid-tool")
+	if err := os.WriteFile(path, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const want = os.FileMode(0o755) | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
+	if err := os.Chmod(path, want); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Write(path, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := info.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
+	if got != want {
+		t.Errorf("mode = %v, want %v (a rewrite must not drop bits the user set)", got, want)
+	}
+}

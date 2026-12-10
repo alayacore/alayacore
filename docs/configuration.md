@@ -345,6 +345,12 @@ truncated one, even if the write is interrupted. If the directory cannot hold th
 temporary file this needs, the switch fails and says so rather than degrading to a
 write that another process could read half-finished.
 
+The file may be a symlink, and a dotfiles checkout is the usual reason: the write
+goes through it, so the link stays a link and the settings land in the file you
+actually keep. A link whose target is missing is reported as that and nothing is
+written — renaming over the link would break the layout you arranged, and writing
+where it points would put the settings in a file you did not name.
+
 ### Model Selection Priority
 
 When a session starts (or reloads via `:model_load`), the active model is resolved using this priority chain:
