@@ -121,8 +121,8 @@ func TestWriteFileFollowsSymlink(t *testing.T) {
 
 // TestWriteFileCreatesNewFile verifies that a brand-new file is created
 // and its content is readable back. The exact permission bits are
-// asserted against the cached umask in write_file_perm_test.go — they
-// differ on Windows.
+// asserted against the cached umask in internal/atomicfile/perm_unix_test.go —
+// they differ on Windows.
 func TestWriteFileCreatesNewFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new.txt")
 
@@ -146,6 +146,66 @@ func TestWriteFileCreatesNewFile(t *testing.T) {
 	}
 	if string(data) != "hello" {
 		t.Fatalf("content = %q, want %q", string(data), "hello")
+	}
+}
+
+// The tree is created, and the result says nothing about it: a directory that
+// came into being is not a weaker guarantee, and "created the directory" is a
+// claim this process cannot make without racing the very creation it describes.
+//
+// The strict behavior stays with AlayaCore's own writers — internal/agent's tests
+// pin that a save into a missing directory fails
+// (TestSaveSessionErrorNamesTheOperationOnce).
+func TestWriteFileCreatesMissingParentDirs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pkg", "sub", "file.go")
+
+	parts, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "package sub\n"})
+	if err != nil {
+		t.Fatalf("executeWriteFile into a missing directory: %v", err)
+	}
+	text, ok := parts[0].(*llm.TextPart)
+	if !ok {
+		t.Fatalf("result is %T, want *llm.TextPart", parts[0])
+	}
+	if text.Text != "File written successfully" {
+		t.Errorf("result = %q, want the plain success message", text.Text)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if string(data) != "package sub\n" {
+		t.Errorf("content = %q, want %q", data, "package sub\n")
+	}
+}
+
+// A regular file standing where a directory has to be is reported with the file
+// the model asked for. mkdir(2) names the path it tried and the reason, so the
+// one thing this layer adds is what the write was for; a temp path would be noise
+// the model never chose and cannot act on.
+func TestWriteFileNamesTheFileItCouldNotCreateADirectoryFor(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(blocker, "file.txt")
+	_, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "y"})
+	if err == nil {
+		t.Fatal("writing through a regular file succeeded")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, path) {
+		t.Errorf("error = %q, want it to name the file being written", msg)
+	}
+	if !strings.Contains(msg, "not a directory") {
+		t.Errorf("error = %q, want the OS's own reason", msg)
+	}
+	// The message must not name a temp path: that is the tool's own invention,
+	// and an error the model cannot map back to the path it chose.
+	if strings.Contains(msg, ".tmp-") {
+		t.Errorf("error = %q names a temp file the model never chose", msg)
 	}
 }
 

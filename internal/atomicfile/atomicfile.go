@@ -46,7 +46,9 @@ import (
 // commits a temp file of its own, and last writer wins on the target. It does not
 // create the parent directory — callers that own a fresh config directory create
 // it first, and a write that failed for a missing directory would otherwise look
-// like it had somewhere to go.
+// like it had somewhere to go. internal/tools/write_file.go creates the parent
+// itself before calling WriteBestEffort, for the reason its comment gives — the
+// decision is that tool's, and this package's default stays the strict one.
 //
 // A directory that cannot hold a temp file is an error here, not a reason to
 // write in place: this is the call for files AlayaCore owns, and for them a

@@ -14,6 +14,10 @@ import (
 // process umask narrows it — the same 0644 os.WriteFile used.
 const defaultWriteMode = os.FileMode(0o644)
 
+// defaultDirMode is the mode for a directory this tool has to create, before the
+// umask narrows it — the mode `mkdir -p` would have made.
+const defaultDirMode = os.FileMode(0o755)
+
 // WriteFileInput represents the input for the write_file tool
 type WriteFileInput struct {
 	Path    string `json:"path" jsonschema:"required" jsonschema_desc:"File path to write"`
@@ -23,7 +27,7 @@ type WriteFileInput struct {
 func NewWriteFileTool() llm.Tool {
 	return llm.NewTool(
 		"write_file",
-		"Create a new file or replace the entire content of an existing file. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit_file instead.",
+		"Create a new file or replace the entire content of an existing file. Missing parent directories are created. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit_file instead.",
 	).
 		WithSchema(llm.MustGenerateSchema(WriteFileInput{})).
 		WithExecute(llm.TypedExecute(executeWriteFile)).
@@ -68,6 +72,16 @@ func executeWriteFile(_ context.Context, args WriteFileInput) ([]llm.ContentPart
 	target := args.Path
 	if abs, absErr := filepath.Abs(target); absErr == nil {
 		target = abs
+	}
+
+	// The model names a file, not the tree above it, so a directory that does not
+	// exist yet is a normal request here — not the caller bug internal/atomicfile
+	// reports to the writers that own their directory. MkdirAll is a no-op when it
+	// is already there and tolerates a concurrent creation, so nothing is checked
+	// first; the accepted cost is that a typo'd path grows a tree instead of
+	// failing, which is why the tool description says directories are created.
+	if mkErr := os.MkdirAll(filepath.Dir(target), defaultDirMode); mkErr != nil {
+		return nil, fmt.Errorf("cannot write %s: %w", target, mkErr)
 	}
 
 	inPlace, err := atomicfile.WriteBestEffort(target, []byte(args.Content), defaultWriteMode)

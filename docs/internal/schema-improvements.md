@@ -8,36 +8,23 @@ Instead of writing raw JSON schemas and manual unmarshaling, each tool defines a
 
 ```go
 type WriteFileInput struct {
-	Path    string `json:"path" jsonschema:"required,description=The path of the file to write"`
-	Content string `json:"content" jsonschema:"required,description=The content to write to the file"`
+	Path    string `json:"path" jsonschema:"required" jsonschema_desc:"File path to write"`
+	Content string `json:"content" jsonschema:"required" jsonschema_desc:"Content to write to the file"`
 }
 
 func NewWriteFileTool() llm.Tool {
-	return llm.NewTool("write_file", "Write content to a file").
+	return llm.NewTool("write_file", "Create a new file or replace the entire content of an existing file. …").
 		WithSchema(llm.MustGenerateSchema(WriteFileInput{})).
 		WithExecute(llm.TypedExecute(executeWriteFile)).
 		Build()
 }
-
-func executeWriteFile(_ context.Context, args WriteFileInput) ([]llm.ContentPart, error) {
-	if args.Path == "" {
-		return nil, fmt.Errorf("path is required")
-	}
-	// Empty content is valid: it truncates the file. (Rejecting it left the
-	// model with no way to empty a file.) The write itself is atomic —
-	// resolveWriteTarget, os.CreateTemp beside the target, writeAndClose, then
-	// rename — so an interrupted write cannot truncate the original, and the
-	// mode is preserved (or, for a new file, newFilePerm(umask)).
-	if err := writeAtomically(args.Path, args.Content); err != nil {
-		return nil, err
-	}
-	return []llm.ContentPart{&llm.TextPart{Text: "File written successfully"}}, nil
-}
 ```
 
-> The body above is condensed: the real `write_file.go` inlines the
-> create/write/rename sequence in `executeWriteFile`. This document is about
-> the schema + `TypedExecute` pattern, not the write strategy.
+> `executeWriteFile` is not shown: how a file is actually written — the temp
+> file, the rename, the mode rules, creating the parent directory — is
+> `internal/tools/write_file.go`'s and `internal/atomicfile`'s subject. This page
+> is about the schema + `TypedExecute` pattern, and a copy of the write strategy
+> here would go stale behind the code it copies.
 
 ## Before vs After
 
@@ -47,21 +34,27 @@ The old approach required writing raw JSON schemas and manual `json.Unmarshal` i
 
 ```go
 type Example struct {
-	Name     string `json:"name" jsonschema:"required,description=The name"`
-	Count    int    `json:"count" jsonschema:"description=The count"`
-	Rate     float64 `json:"rate" jsonschema:"description=Rate per second"`
-	Enabled  bool   `json:"enabled" jsonschema:"description=Whether enabled"`
-	Type     string `json:"type" jsonschema:"required,description=The type,enum=foo|bar|baz"`
-	Optional string `json:"optional" jsonschema:"description=This is optional"`
+	Name     string  `json:"name" jsonschema:"required" jsonschema_desc:"The name"`
+	Count    int     `json:"count" jsonschema_desc:"The count"`
+	Rate     float64 `json:"rate" jsonschema_desc:"Rate per second"`
+	Enabled  bool    `json:"enabled" jsonschema_desc:"Whether enabled"`
+	Type     string  `json:"type" jsonschema:"required" jsonschema_desc:"The type" jsonschema_enum:"foo|bar|baz"`
+	Optional string  `json:"optional" jsonschema_desc:"This is optional"`
 }
 ```
 
 | Tag | Description |
 |-----|-------------|
-| `required` | Field is required in the JSON schema |
-| `description=...` | Field description for the LLM |
-| `type=...` | Override the inferred type (rarely needed) |
-| `enum=...` | Pipe-separated allowed values |
+| `jsonschema:"required"` | Field is required in the JSON schema |
+| `jsonschema_desc:"..."` | Field description for the LLM |
+| `jsonschema_type:"..."` | Override the inferred type (rarely needed) |
+| `jsonschema_enum:"a\|b\|c"` | Pipe-separated allowed values |
+
+Each directive is its own tag key rather than a comma-separated list inside one,
+because a description is free text: a flat format makes any comma or `=` in it
+delimiter syntax. `parseSchemaTag` in `internal/llm/schema.go` is the parser, and
+its doc comment is the authority on the keys — prose here cannot fail a build,
+while a tag the parser does not look up silently DROPS the description.
 
 ### Type Inference
 
@@ -75,7 +68,7 @@ JSON schema types are **automatically inferred** from Go field types:
 | `float32`, `float64` | `"number"` |
 | `bool` | `"boolean"` |
 
-No `type=` tag is needed — just use the appropriate Go type and the schema generator handles it.
+No `jsonschema_type` tag is needed — just use the appropriate Go type and the schema generator handles it.
 
 ## Benefits
 
