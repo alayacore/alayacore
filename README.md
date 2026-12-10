@@ -117,8 +117,12 @@ go build -o alayacore .
 **Run tests**:
 
 ```sh
-go test ./...
+make test
 ```
+
+`make test` refuses to start without `tmux` and `ripgrep` — the suite needs both — and
+runs it shuffled, the order CI uses. Plain `go test ./...` skips the tests that need
+them instead (see [Development Principles](docs/development-principles.md#a-skipped-test-is-not-a-passing-test)).
 
 ## Anthropic API Note
 

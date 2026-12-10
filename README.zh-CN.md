@@ -117,8 +117,10 @@ go build -o alayacore .
 **运行测试**：
 
 ```sh
-go test ./...
+make test
 ```
+
+`make test` 在缺少 `tmux` 或 `ripgrep` 时拒绝启动——测试套件两者都需要——并以打乱的顺序运行，即 CI 使用的顺序。直接 `go test ./...` 会跳过依赖它们的测试（见[开发规范](docs/development-principles.md#a-skipped-test-is-not-a-passing-test)）。
 
 ## Anthropic API 说明
 
