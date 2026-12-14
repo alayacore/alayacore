@@ -121,7 +121,7 @@ func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 }
 
 // headAndTailParts returns the leading and trailing parts of a message for a
-// folded text window (REASONING / ASSISTANT / PROMPT) as separate
+// folded text window (REASONING / ASSISTANT / USER-TEXT) as separate
 // strings, plus a flag indicating whether the content was truncated. The
 // middle "…" marker is not included — callers render it themselves with their
 // own Style, which is what lets the marker be dimmed independently.

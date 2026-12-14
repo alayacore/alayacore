@@ -45,7 +45,7 @@ import (
 //     not take it back — the model has been given it, and Contents holds it.
 //   - Not spliced, still in the queue when the task ended → delivered as the
 //     next prompt if the task landed (this is "type the next thing while it is
-//     working", and the common case), dropped with an SM notify if it did not.
+//     working", and the common case), dropped with an SM notice if it did not.
 //     The words never put anything on the wire, so a task that dies cannot
 //     leave them to run on afterwards: a queue that survived a cancel would
 //     start a task on its own the moment the canceled one unwound — a stop

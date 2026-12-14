@@ -58,7 +58,7 @@ Terminal (value type, root model)
 ├── Asynchronous messages still handled by Update: session load results,
 │   ScreenSizeMsg, tickMsg / submitTickMsg (the periodic beat and a submit's
 │   one-shot refresh, which arms no beat of its own), themePreviewMsg, editor
-│   events, displayError/NotifyMsg, FocusMsg/BlurMsg, PasteMsg.
+│   events, displayErrorMsg/displayNoticeMsg, FocusMsg/BlurMsg, PasteMsg.
 │
 ├── Components (each has Update returning []Result):
 │   ├── DisplayModel      Update(msg Msg) → (DisplayModel,     []Result)
@@ -126,7 +126,7 @@ asynchronous facts from the runtime and the session.
 | `emitCommand` (frame write) | `Cmd` | Always in Update context |
 | `submitCmd` (batch frame writes) | `Cmd` | Multiple writes, one unit |
 | `startMCPAuthFlow` (OAuth) | `Sequence` | Multi-phase: notify → open browser → wait for callback |
-| `displayErrorMsg` / `displayNotifyMsg` | `Cmd` → `Terminal.Update` handler | Routes all `WriteError`/`WriteNotify` through the event loop |
+| `displayErrorMsg` / `displayNoticeMsg` | `Cmd` → `Terminal.Update` handler | Routes all `WriteError`/`WriteNotice` through the event loop |
 | `WriteError` (in Init) | `Batch` of `displayErrorMsg` Cmds | Now goes through Update like all other display writes |
 | `StartCallbackServer` | Direct write in Update | Unavoidable — Cmd needs resultCh |
 

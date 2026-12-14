@@ -565,19 +565,13 @@ func (w *Window) lineStyle(styles *Styles) Style {
 }
 
 // chromeStyle returns the style every structural mark on a window's own line is
-// drawn in: the fold marker, the pinned row's " | " bar and its "N lines hidden"
-// count. The dim color in bold — a gutter mark keeps the row's weight but takes
-// none of its type's color. (The truncation marker "…" is the other case: it
-// marks text from inside the text, so it takes neither the weight nor the color
-// around it — renderCut.)
-//
-// It is fixed by the mark, not by the row: a marker says the row's state (folded,
-// or its content follows), which is the same fact on an error row as on an
-// answer, so lineStyleForTag's color never reaches column 0 — a mark about the
-// row is not a name for it, and only names carry a type's color. Styles.Selected()
-// swaps neither Status nor anything else a mark is drawn in (it touches Label
-// and the underline), so the marks are also the same bytes under the cursor and
-// the highlight starts at the text (docs/tui.md → Cursor highlight).
+// drawn in — the fold marker, the pinned row's " | " bar and its "N lines hidden"
+// count: the dim color in bold. It is fixed by the mark, not by the row, so
+// lineStyleForTag's color never reaches column 0, and Styles.Selected() touches
+// Label and the underline, never Status, so the cursor's register never does
+// either (docs/tui.md → Cursor highlight says why). The truncation marker "…" is
+// the other case — a mark inside text, which takes neither the weight nor the
+// color around it (renderCut).
 func chromeStyle(styles *Styles) Style {
 	if styles == nil {
 		return NewStyle().Bold(true)

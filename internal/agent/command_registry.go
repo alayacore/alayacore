@@ -18,7 +18,7 @@ import (
 // task holds the one it started with (see modelRuntime and session_model.go).
 // A user switching models while an answer streams is not a race the dispatcher
 // has to refuse; it is a switch that lands on the next prompt, and the session
-// says so in a notify.
+// says so in a notice.
 //
 // commandHandler is a function that handles a command.
 //

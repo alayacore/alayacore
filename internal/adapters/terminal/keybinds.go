@@ -283,7 +283,7 @@ func (m Terminal) handleConfirmMCPAuth(r *ConfirmResult, fromCmd bool) (Terminal
 // The callback server is started synchronously (needed before the Cmd);
 // all user-facing I/O (notification, browser, frame writes) runs in the Cmd.
 //
-// Uses Sequence to split into phases so all display output (notify/error)
+// Uses Sequence to split into phases so all display output (notice/error)
 // flows through messages handled by Terminal.Update rather than direct calls
 // to m.out from inside a goroutine.
 //
@@ -640,7 +640,7 @@ func (m Terminal) handleSubmit() (Terminal, Cmd) {
 
 	// No refusal for a running task here: the prompt is sent anyway. The
 	// session splices a prompt that arrives mid-task into that task at its
-	// next step boundary (steering) and acknowledges it with a notify — or
+	// next step boundary (steering) and acknowledges it with a notice — or
 	// refuses it with an SM error when its steering queue is full. Refusing
 	// here, as this used to on m.inProgress, would keep steering out of the
 	// TUI entirely: nothing would ever reach the session for it to steer with.

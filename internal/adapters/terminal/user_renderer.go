@@ -157,7 +157,7 @@ func (r *userRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 }
 
 // BuildFolded returns the single-line folded form: the label column, then a
-// head + "…" + tail summary of the content — "PROMPT 📷2 the head of the
+// head + "…" + tail summary of the content — "USER-TEXT 📷2 the head of the
 // prompt…its tail" — cut to fit width minus the arrow. The content summarized is
 // the media badges followed by the text (compactMediaSummary, "📷2 📄1"), so the
 // badges land in the head and stay visible however long the prompt is. A media-only

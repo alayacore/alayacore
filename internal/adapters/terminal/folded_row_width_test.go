@@ -13,8 +13,8 @@ import (
 // characters, in a text window or a prompt (docs/tui.md → Folded Summary
 // Truncation).
 //
-// Nineteen columns is the floor: the fold marker, its space and the label column
-// take eighteen, so a narrower pane has no cell left for a summary and its rows are
+// Seventeen columns is the floor: the fold marker, its space and the label column
+// take sixteen, so a narrower pane has no cell left for a summary and its rows are
 // the label alone.
 func TestFoldedTextRowFillsThePane(t *testing.T) {
 	// Long enough to be cut at every width the sweep covers, then short enough to fit
@@ -34,7 +34,7 @@ func TestFoldedTextRowFillsThePane(t *testing.T) {
 	}
 	styles := DefaultStyles()
 
-	for width := 19; width <= 120; width++ {
+	for width := 17; width <= 120; width++ {
 		markerColumns := map[int]bool{}
 		for _, c := range cases {
 			wb := NewWindowBuffer(width, styles)

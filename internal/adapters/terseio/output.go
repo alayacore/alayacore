@@ -281,7 +281,7 @@ func (o *answerOutput) bufferFinalText(id, content string) {
 //     answer is discarded (a partial answer is never printed) and the exit
 //     code machinery is triggered; before that the error is a startup
 //     diagnostic and does neither.
-//   - notify: rendered to stderr (diagnostics must not pollute stdout).
+//   - notice: rendered to stderr (diagnostics must not pollute stdout).
 //   - task: on the in_progress true→false edge, the final answer is flushed.
 //
 // The payload is decoded by protocol as the type its envelope names, so this

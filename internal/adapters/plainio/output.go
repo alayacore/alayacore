@@ -404,7 +404,7 @@ func (o *stdoutOutput) handleSystemMCP(m protocol.MCPMsg) {
 	case protocol.MCPStatusAuthRunning:
 		o.printMCPStatus("waiting for authorization for %q…", m.Server)
 	case protocol.MCPStatusDone:
-		// Completion is already announced by the session's notify
+		// Completion is already announced by the session's notice
 		// ("MCP servers initialized: ..."). Just release any running
 		// auth flow — this covers both natural completion and :mcp_skip.
 		if o.onMCPDone != nil {

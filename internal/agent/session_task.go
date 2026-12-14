@@ -604,7 +604,7 @@ func (s *Session) handleStepStats(stats llm.StepStats) error {
 // handleRetry tells the adapter that a transient provider failure is being
 // handled — a rate limit, an overload, a gateway blip, a dropped connection, or a
 // stream that was cut and is about to be continued — so it is visible while it
-// happens instead of looking like a hang. It is deliberately a notify, not an
+// happens instead of looking like a hang. It is deliberately a notice, not an
 // error: the task has not failed. Only when every attempt is exhausted does the
 // ordinary error path (writeError / the final failed step) report a failure.
 func (s *Session) handleRetry(n llm.RetryNotice) error {
@@ -706,7 +706,7 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 	// not words the user wrote, so it is never echoed as a user tag: it is not
 	// part of Contents (the callers discard it on failure and the summary
 	// replaces it on success), and an ID advertised to the adapter that no
-	// record holds is one :fork cannot resolve. The notify frames around the
+	// record holds is one :fork cannot resolve. The notice frames around the
 	// summarize already say it is happening. It still takes a history ID, like
 	// every finalized part.
 	promptPart := &llm.TextPart{Text: summarizePrompt}

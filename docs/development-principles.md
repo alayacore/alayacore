@@ -77,8 +77,9 @@ never import the agent package.
 That applies to every system-message payload an adapter reads, not only to
 `ModelInfo`, and `protocol.DecodeSystemMsg` is the one decoder: the agent
 encodes a payload, an adapter switches on the decoded type, and neither keeps a
-copy of the shape. The two theme payloads are the exception, for the reason
-`internal/protocol/sm.go` states.
+copy of the shape. Every type the `MsgType*` constants name has its payload there
+and a case in the decoder; the two theme payloads carry the palette as raw JSON so
+the package need not import `internal/theme` (`internal/protocol/sm.go` says why).
 
 ```
 internal/protocol/  ← System-message payloads and their decoder, the protocol
@@ -95,8 +96,7 @@ internal/commands/  ← Command name constants (CI/CO vocabulary), the writer an
                       adapter sends a CI frame through, and the renderer for a
                       command's CO result
 internal/config/    ← Key-value parsing primitives, CLI Settings (no domain types)
-internal/agent/     ← Domain types: modelConfig, runtimeConfig, and the two
-                      theme SM payloads (see internal/protocol/sm.go)
+internal/agent/     ← Domain types: modelConfig, runtimeConfig
 ```
 
 This prevents circular dependencies and keeps the boundary clean. When a

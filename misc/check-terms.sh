@@ -150,8 +150,9 @@ report "$hits" 'a file name that no longer exists — say what it is called now'
 # a caller can do about them. docs/commands.md's table is checked against
 # protocol.CmdErrorCodes by TestCommandsDocErrorCodesMatchTheProtocol; this is the
 # copy that test cannot see — a literal in Go, and a name in prose anywhere else.
-# `ERROR` is left out: it is also a UI label ("SYSTEM ERROR"), so a word grep
-# cannot tell the code from the label. Its successor, INTERNAL_UNCLASSIFIED, is
+# `ERROR` is left out: it is also the UI label of the error window (the `ERROR`
+# row), so a word grep cannot tell the code from the label. Its successor,
+# INTERNAL_UNCLASSIFIED, is
 # in the list, which is what a reintroduction of the old fallback would have to
 # spell.
 old_codes='INVALID_ARGS|UNKNOWN_COMMAND|NOT_FOUND|MODEL_NOT_FOUND|INVALID_STATE|NOT_CONFIGURED|MODEL_VALIDATION|MODEL_ERROR|UNAVAILABLE|BUSY|SHUTTING_DOWN|MCP_NOT_READY|NOT_IN_PROGRESS|NOTHING_TO_CANCEL|LOAD_FAILED|THEME_ERROR|IO_ERROR|PERSIST_FAILED|NOT_INITIALIZED|UNCLASSIFIED|BAD_FRAME'
@@ -163,17 +164,30 @@ report "$hits" 'a retired CO error code in prose — docs/commands.md has the ta
 # ── 7. Retired command names ───────────────────────────────────────────────
 # Protocol v20 renamed :mcp_confirm to :mcp_authorize: the command carries the
 # authorization code the browser produced, and "confirm" in this vocabulary
-# already means answering a pending tool call (:tool_confirm). Nothing should
-# spell the old name — a literal sends a command the core answers with
+# already means answering a pending tool call (:tool_confirm). Protocol v21
+# renamed :video_config to :video_config_set, matching the other setters and no
+# longer sharing its string with the video_config SM. Nothing should spell
+# either old name — a literal sends a command the core answers with
 # REQUEST_UNKNOWN_COMMAND, and a comment teaches a name the wire no longer has.
+# The colon form is matched, so the video_config SM keeps its name.
 # docs/architecture.md is exempt because its version history is where a retired
 # name belongs: it is the record of the rename, not a reader's instruction.
-retired_cmds='\bmcp_confirm\b'
+retired_cmds='\bmcp_confirm\b|:video_config\b'
 hits=$(grep -rnE "$retired_cmds" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
-report "$hits" 'a command name retired by protocol v20 — say :mcp_authorize'
+report "$hits" 'a command name retired by protocol v20/v21 — say :mcp_authorize or :video_config_set'
 hits=$(grep -rnE "$retired_cmds" --include=*.md docs adapter-guide README.md README.zh-CN.md 2>/dev/null |
 	grep -v '^docs/architecture.md:')
-report "$hits" 'a command name retired by protocol v20 — say :mcp_authorize'
+report "$hits" 'a command name retired by protocol v20/v21 — say :mcp_authorize or :video_config_set'
+
+# ── 7b. Retired SM type literals ───────────────────────────────────────────
+# Protocol v21 renamed two SM types: notify is notice, and tool_confirm is
+# tool_confirm_request (the request; a tool_confirm *command* answers it). The
+# old spellings are matched as the envelope literal, the only shape they could
+# take on the wire — the bare words stay in English prose and in the MCP
+# notification API.
+retired_sm='"type":"notify"|"type":"tool_confirm"'
+hits=$(grep -rnE "$retired_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/' | grep -v '^docs/architecture.md:')
+report "$hits" 'a retired SM type literal from protocol v21 — say notice or tool_confirm_request'
 
 # ── 6. One spelling for English, everywhere ───────────────────────────────
 # The British form of each pair; the American one is the tree's. Two deliberate
