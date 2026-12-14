@@ -144,8 +144,8 @@ func TestTaskCompletionSettlesPendingTools(t *testing.T) {
 	out.handleSystemFrame(`{"type":"task","data":{"in_progress":false,"current_step":0,"max_steps":1,"context_tokens":0}}`)
 
 	rendered := stripANSI(out.WindowBuffer().GetAll(-1, false))
-	if !containsToolLabel(rendered, "TOOL CALL ✗") {
-		t.Errorf("pending tool must settle to TOOL CALL ✗, got %q", rendered)
+	if !containsToolLabel(rendered, "TOOL-CALL ✗") {
+		t.Errorf("pending tool must settle to TOOL-CALL ✗, got %q", rendered)
 	}
 	if containsToolLabel(rendered, "⠋") {
 		t.Errorf("pending tool must no longer show a spinner frame, got %q", rendered)
@@ -175,10 +175,10 @@ func TestTaskCompletionDoesNotDisturbSettledTools(t *testing.T) {
 	out.handleSystemFrame(`{"type":"task","data":{"in_progress":false,"current_step":0,"max_steps":1,"context_tokens":0}}`)
 
 	rendered := stripANSI(wb.GetAll(-1, false))
-	if !strings.Contains(rendered, "TOOL CALL ✓") {
+	if !strings.Contains(rendered, "TOOL-CALL ✓") {
 		t.Errorf("successful tool must stay ✓ after task completion, got %q", rendered)
 	}
-	if !strings.Contains(rendered, "TOOL CALL ✗") {
+	if !strings.Contains(rendered, "TOOL-CALL ✗") {
 		t.Errorf("failed tool must stay ✗ after task completion, got %q", rendered)
 	}
 	if strings.Contains(rendered, "did not complete") {
@@ -187,7 +187,7 @@ func TestTaskCompletionDoesNotDisturbSettledTools(t *testing.T) {
 }
 
 // containsToolLabel reports whether the plain content contains the given
-// label sequence (e.g. "TOOL CALL ✗").
+// label sequence (e.g. "TOOL-CALL ✗").
 func containsToolLabel(content, label string) bool {
 	return strings.Contains(content, label)
 }
@@ -220,8 +220,8 @@ func TestUnansweredToolSettlesFromItsFrame(t *testing.T) {
 	wb.HandleToolOutput("call_1", "tool call did not complete", true, 7)
 
 	rendered := stripANSI(wb.GetAll(-1, false))
-	if !containsToolLabel(rendered, "TOOL CALL ✗") {
-		t.Errorf("settled call must show TOOL CALL ✗, got %q", rendered)
+	if !containsToolLabel(rendered, "TOOL-CALL ✗") {
+		t.Errorf("settled call must show TOOL-CALL ✗, got %q", rendered)
 	}
 	// The folded row keeps the arguments that did arrive, and the explanation is
 	// the window's body (what unfolding shows).

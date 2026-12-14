@@ -3,7 +3,7 @@ package terminal
 // Tests for the tool status indicator (spinner while running, ✓/✗ when
 // done — drawn in the tool-name style so it stays out of the cursor
 // register), the folded/unfolded delta preview ellipsis position (tail shown,
-// "…" at the line start), and the USER PROMPT label.
+// "…" at the line start), and the USER-TEXT label.
 
 import (
 	"encoding/json"
@@ -79,7 +79,7 @@ func TestToolStatusIndicatorStaysOutOfTheCursorRegister(t *testing.T) {
 				if strings.Contains(row, cursorLineStyle(styles).Render(tc.glyph)) {
 					t.Errorf("folded=%v: the status glyph must not take the cursor register: %q", folded, row)
 				}
-				if got, want := styleRun(row, "TOOL CALL"), cursorLineStyle(styles).Render("TOOL CALL"); got != want {
+				if got, want := styleRun(row, "TOOL-CALL"), cursorLineStyle(styles).Render("TOOL-CALL"); got != want {
 					t.Errorf("folded=%v: the label should still highlight:\n"+
 						"  got:  %q\n  want: %q", folded, got, want)
 				}
@@ -115,8 +115,8 @@ func TestToolRunningShowsSpinner(t *testing.T) {
 }
 
 // TestToolStatusIndicatorHeaderStates drives the WindowBuffer through the
-// full lifecycle: pending header shows TOOL CALL + spinner, success shows
-// TOOL CALL ✓, error shows TOOL CALL ✗.
+// full lifecycle: pending header shows TOOL-CALL + spinner, success shows
+// TOOL-CALL ✓, error shows TOOL-CALL ✗.
 func TestToolStatusIndicatorHeaderStates(t *testing.T) {
 	wb := NewWindowBuffer(60, DefaultStyles())
 	wb.HandleToolInputEvent(protocol.ToolInputData{
@@ -125,13 +125,13 @@ func TestToolStatusIndicatorHeaderStates(t *testing.T) {
 		Input:  json.RawMessage("execute_command: lscpu"),
 	}, 0)
 
-	// Pending (executing): line is "+ TOOL CALL ⠋ …" — a separator space
+	// Pending (executing): line is "+ TOOL-CALL ⠋ …" — a separator space
 	// and a spinner frame right after the label.
 	plain := stripANSI(wb.GetAll(-1, false))
-	if !strings.HasPrefix(plain, foldArrow+" TOOL CALL ") {
-		t.Fatalf("pending header should start with the fold marker + 'TOOL CALL ' + space, got %q", plain)
+	if !strings.HasPrefix(plain, foldArrow+" TOOL-CALL ") {
+		t.Fatalf("pending header should start with the fold marker + 'TOOL-CALL ' + space, got %q", plain)
 	}
-	rest := []rune(strings.TrimPrefix(plain, foldArrow+" TOOL CALL "))
+	rest := []rune(strings.TrimPrefix(plain, foldArrow+" TOOL-CALL "))
 	if len(rest) == 0 {
 		t.Fatal("pending header has nothing after the label")
 	}
@@ -149,15 +149,15 @@ func TestToolStatusIndicatorHeaderStates(t *testing.T) {
 	// Success: plain ✓ after the separator space.
 	wb.HandleToolOutput("t1", "x86_64", false, 0)
 	plain = stripANSI(wb.GetAll(-1, false))
-	if !strings.Contains(plain, "TOOL CALL ✓") {
-		t.Errorf("success header should contain TOOL CALL ✓, got %q", plain)
+	if !strings.Contains(plain, "TOOL-CALL ✓") {
+		t.Errorf("success header should contain TOOL-CALL ✓, got %q", plain)
 	}
 
 	// Error: plain ✗ after the separator space.
 	wb.HandleToolOutput("t1", "boom", true, 0)
 	plain = stripANSI(wb.GetAll(-1, false))
-	if !strings.Contains(plain, "TOOL CALL ✗") {
-		t.Errorf("error header should contain TOOL CALL ✗, got %q", plain)
+	if !strings.Contains(plain, "TOOL-CALL ✗") {
+		t.Errorf("error header should contain TOOL-CALL ✗, got %q", plain)
 	}
 }
 
@@ -245,13 +245,13 @@ func TestUserPromptFolded(t *testing.T) {
 				name:      "multi-line fits entirely: newlines escaped as \\n",
 				textParts: []string{"first line\nsecond line\nthird line"},
 				width:     100,
-				wantExact: "USER PROMPT     first line\\nsecond line\\nthird line",
+				wantExact: "USER-TEXT     first line\\nsecond line\\nthird line",
 			},
 			{
 				name:      "multiple text parts: summary covers all parts",
 				textParts: []string{"part one", "part two"},
 				width:     100,
-				wantExact: "USER PROMPT     part one\\npart two",
+				wantExact: "USER-TEXT     part one\\npart two",
 			},
 		}
 		for _, tc := range cases {
@@ -319,7 +319,7 @@ func TestUserPromptFolded(t *testing.T) {
 					if !strings.Contains(plain, "…") {
 						t.Fatalf("expected middle ellipsis: %q", plain)
 					}
-					rest := strings.TrimPrefix(plain, foldArrow+" USER PROMPT")
+					rest := strings.TrimPrefix(plain, foldArrow+" USER-TEXT")
 					if strings.HasPrefix(rest, "…") {
 						t.Errorf("ellipsis must NOT be at line START: %q", plain)
 					}
@@ -337,7 +337,7 @@ func TestUserPromptFolded(t *testing.T) {
 	})
 }
 
-// TestUserPromptLabel: the user window label is "USER PROMPT" in both the
+// TestUserPromptLabel: the user window label is "USER-TEXT" in both the
 // unfolded window line and the folded one, and its content stays aligned
 // at the fixed label column like every other window type.
 func TestUserPromptLabel(t *testing.T) {
@@ -346,18 +346,18 @@ func TestUserPromptLabel(t *testing.T) {
 
 	// Unfolded by default: the window's own line carries the label.
 	plain := stripANSI(wb.GetAll(-1, false))
-	if !strings.HasPrefix(plain, unfoldArrow+" USER PROMPT") {
-		t.Errorf("window line should carry the 'USER PROMPT' label, got %q", plain)
+	if !strings.HasPrefix(plain, unfoldArrow+" USER-TEXT") {
+		t.Errorf("window line should carry the 'USER-TEXT' label, got %q", plain)
 	}
 
-	// Folded (Space): "+ USER PROMPT     what is lisp?".
+	// Folded (Space): "+ USER-TEXT     what is lisp?".
 	wb.ToggleFold(0)
 	plain = stripANSI(wb.GetAll(-1, false))
-	if !strings.HasPrefix(plain, foldArrow+" USER PROMPT     what is lisp?") {
-		t.Errorf("folded user line should start with the fold marker + 'USER PROMPT', got %q", plain)
+	if !strings.HasPrefix(plain, foldArrow+" USER-TEXT     what is lisp?") {
+		t.Errorf("folded user line should start with the fold marker + 'USER-TEXT', got %q", plain)
 	}
 	if c := contentColumn(plain); c != 2+FoldedLabelWidth {
-		t.Errorf("folded USER content column = %d, want %d: %q", c, 2+FoldedLabelWidth, plain)
+		t.Errorf("folded USER-TEXT content column = %d, want %d: %q", c, 2+FoldedLabelWidth, plain)
 	}
 }
 

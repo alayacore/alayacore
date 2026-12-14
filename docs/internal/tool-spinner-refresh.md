@@ -3,7 +3,7 @@
 ## Problem
 
 While a tool executes with no output (e.g. `sleep 60`, a long compile, a
-slow MCP call), the tool window's header spinner (`TOOL CALL ⠋`) freezes
+slow MCP call), the tool window's header spinner (`TOOL-CALL ⠋`) freezes
 at the last rendered frame.
 
 Root cause chain:

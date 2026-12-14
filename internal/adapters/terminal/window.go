@@ -306,7 +306,7 @@ func (w *Window) HandleToolInput(data protocol.ToolInputData, historyID uint64) 
 				tr.setName(data.Name)
 			} else if tr.name == "" {
 				// AF frame arrived with empty name. Give the row a name token
-				// so it does not read as a bare "TOOL CALL" line.
+				// so it does not read as a bare "TOOL-CALL" line.
 				tr.setName("_")
 			}
 			tr.setToolInput(string(data.Input))
@@ -684,9 +684,8 @@ func replaceFirstLine(s, first string) string {
 }
 
 // windowLabel returns the header label for the window type, e.g.
-// "TOOL CALL edit_file", "REASONING", "ASSISTANT", "USER PROMPT",
-// "SYSTEM NOTIFY", "SYSTEM ERROR", or "UNKNOWN <tag>" for a frame tag this
-// adapter does not know.
+// "TOOL-CALL edit_file", "REASONING", "ASSISTANT", "USER-TEXT", "NOTICE", "ERROR", or
+// "UNKNOWN <tag>" for a frame tag this adapter does not know.
 //
 // A tool window is the one type whose label carries more than labelForTag's
 // word (the tool name), so it is handled here; every other tag comes from that
@@ -706,7 +705,10 @@ func (w *Window) windowLabel() string {
 // labelForTag returns the header label for every window row that is not a tool
 // window — the text and user renderers read it for their folded label, and
 // Window.windowLabel reads it for every non-tool row, so the folded and
-// unfolded forms cannot disagree. An unrecognized frame tag is named
+// unfolded forms cannot disagree. Each label names what the row is, in the
+// vocabulary's own nouns (a prompt, an answer, a notice; reasoning; an error),
+// with no source prefix and no wire verb: USER-TEXT, REASONING, ASSISTANT,
+// TOOL-CALL, NOTICE, ERROR. An unrecognized frame tag is named
 // "UNKNOWN <tag>": the row still says what it is, and the tag is the two ASCII
 // letters the frame carried, so the label fits the fixed column.
 func labelForTag(tag string) string {
@@ -716,11 +718,11 @@ func labelForTag(tag string) string {
 	case tagAssistantText:
 		return "ASSISTANT"
 	case tagUserText:
-		return "USER PROMPT"
+		return "USER-TEXT"
 	case TagWindowSN:
-		return "SYSTEM NOTIFY"
+		return "NOTICE"
 	case TagWindowSE:
-		return "SYSTEM ERROR"
+		return "ERROR"
 	}
 	if tag == "" {
 		return "UNKNOWN"
@@ -739,7 +741,7 @@ func labelForTag(tag string) string {
 // summary when folded, the timestamp when unfolded.
 //
 // The label and the timestamp are drawn in styles (lineStyle →
-// lineStyleForTag: bold label color, or the error color for SYSTEM ERROR);
+// lineStyleForTag: bold label color, or the error color for ERROR);
 // styles is the resting set unless the cursor is on this window, when the
 // caller hands in Styles.Selected() and those fields are highlighted
 // (Window.cursorLine0). The marker, the field bar and the annotation take
@@ -831,16 +833,16 @@ func (w *Window) timeStamp() string {
 // unfoldedTitle returns an unfolded window's label in two forms: the plain
 // text (for the row's width accounting) and the styled rendering.
 //
-// Tool windows keep the folded line's layout — bold "TOOL CALL" + a space
+// Tool windows keep the folded line's layout — bold "TOOL-CALL" + a space
 // + the status indicator in the fixed label column, then the tool name:
-// "- TOOL CALL ⠋    execute_command". The label and the indicator share one
+// "- TOOL-CALL ⠋  execute_command". The label and the indicator share one
 // color at rest so they read as a unit; the bold name is the semantic payload.
-// Other windows use their plain label ("ASSISTANT", "SYSTEM NOTIFY",
-// "USER PROMPT", …).
+// Other windows use their plain label ("ASSISTANT", "NOTICE",
+// "USER-TEXT", …).
 //
 // The name takes toolNameStyle, the same style the folded row paints it
 // with, so folding a window leaves it alone; the status indicator takes it too
-// (statusDot), so the cursor's register recolors the "TOOL CALL" label and
+// (statusDot), so the cursor's register recolors the "TOOL-CALL" label and
 // leaves the indicator and the name in the content color. Everything else on
 // the row takes lineStyleForTag's style.
 //
@@ -883,7 +885,7 @@ func (w *Window) unfoldedTitle(styles *Styles) (plain, styled string) {
 // The color is the label color for EVERY window type except the system
 // errors: no window type earns an accent, because no user's task, reasoning
 // step, answer or tool call is more urgent than another (the resting accent is
-// the prompt box's — docs/tui.md, "Fold Mode"). SYSTEM ERROR keeps the error
+// the prompt box's — docs/tui.md, "Fold Mode"). ERROR keeps the error
 // color, because an error has to be recognizable at a glance and from the far
 // end of the transcript.
 //

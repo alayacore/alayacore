@@ -120,7 +120,7 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 
 	// Input: streaming delta preview (truncated JSON) or the full input.
 	// Neither carries the status indicator nor the "name: " prefix — the
-	// indicator lives in the header line (TOOL CALL ⠋) and the tool name is
+	// indicator lives in the header line (TOOL-CALL ⠋) and the tool name is
 	// shown there too. Content is plain (no color, no bold); only the
 	// "───" separator and any leading "…" truncation marker keep their
 	// styled colors (muted / dim). The plain rows gain the dim Body color
@@ -173,7 +173,7 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 }
 
 // BuildFolded returns the single-line folded form for tool windows:
-// "TOOL CALL ⠋    execute_command lscpu…" — bold TOOL CALL + status
+// "TOOL-CALL ⠋  execute_command lscpu…" — bold TOOL-CALL + status
 // indicator (rotating spinner while streaming/executing, ✓/✗ when done,
 // the label in the label color and the indicator in the tool-content
 // color) in the fixed label column, then the tool name (bold + muted) +
@@ -238,7 +238,7 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 	inputFirst := firstLine(prepareContent(r.toolInput))
 	// The input's first line is usually "name: args". The tool name is
 	// shown right after the label column, so strip the repeated prefix
-	// ("TOOL CALL ⠋ execute_command lscpu", not "execute_command:
+	// ("TOOL-CALL ⠋ execute_command lscpu", not "execute_command:
 	// execute_command: lscpu").
 	if r.name != "" {
 		if stripped, ok := strings.CutPrefix(inputFirst, r.name+":"); ok {
@@ -249,7 +249,7 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 }
 
 // renderToolFoldedLine applies per-segment styling to a tool window's
-// folded line. The "TOOL CALL" label takes labelStyle (see lineStyleForTag);
+// folded line. The "TOOL-CALL" label takes labelStyle (see lineStyleForTag);
 // the status indicator and the tool name take toolNameStyle, so the cursor's
 // register recolors the label and leaves them in the content color; the
 // separator space and the label-column padding are plain (they are spaces);
@@ -318,7 +318,7 @@ func renderToolFoldedBody(
 
 	// Status indicator — the tool-content color (muted + bold), the same
 	// register as the name, so the cursor's accent and underline stop at the
-	// "TOOL CALL" label and do not reach it.
+	// "TOOL-CALL" label and do not reach it.
 	dotEnd := cut(toolLen + sepLen + dotLen)
 	if dotEnd > sepEnd {
 		sb.WriteString(dotStyle.Render(line[sepEnd:dotEnd]))
@@ -403,7 +403,7 @@ func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
 }
 
 // defaultToolRender renders a tool call's input as a muted argument block:
-// no status indicator (it lives in the header line's TOOL CALL ⠋) and no
+// no status indicator (it lives in the header line's TOOL-CALL ⠋) and no
 // "name: " prefix (the tool name lives in the header line too).
 //
 // What it strips is exactly the framing FormatCall added — "<name>:", one

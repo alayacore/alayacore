@@ -232,11 +232,11 @@ func TestDisplayRefreshIdleSkipsRenderWithFinishedTool(t *testing.T) {
 	}
 }
 
-// toolSpinnerGlyph extracts the spinner frame right after the "TOOL CALL "
+// toolSpinnerGlyph extracts the spinner frame right after the "TOOL-CALL "
 // label from stripped (plain) rendered content. Returns "" if absent.
 func toolSpinnerGlyph(t *testing.T, content string) string {
 	t.Helper()
-	const label = "TOOL CALL "
+	const label = "TOOL-CALL "
 	i := strings.Index(content, label)
 	if i < 0 {
 		return ""

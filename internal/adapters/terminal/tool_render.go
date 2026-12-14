@@ -23,11 +23,14 @@ const (
 
 // toolHeaderLabel is the fixed tool-window label shown in the header line.
 // The status indicator (spinner while running, ✓/✗ when done) follows
-// after one separating space: "TOOL CALL ⠋ execute_command".
-const toolHeaderLabel = "TOOL CALL"
+// after one separating space: "TOOL-CALL ⠋ execute_command". Hyphenated
+// and not "TOOLCALL": two words stay two words, and the hyphen is the one
+// ASCII joiner. It is TOOL-CALL rather than TOOL because the label names the
+// event, like every other label, and it is the vocabulary's own term.
+const toolHeaderLabel = "TOOL-CALL"
 
 // toolLabelSep is the single space between the tool label and its status
-// indicator ("TOOL CALL ⠋", "TOOL CALL ✓").
+// indicator ("TOOL-CALL ⠋", "TOOL-CALL ✓").
 const toolLabelSep = " "
 
 // toolLabelWithIndicator returns the fixed label-column text for a tool
@@ -37,10 +40,10 @@ func toolLabelWithIndicator(dot string) string {
 }
 
 // statusDot returns the tool status indicator character and the style the
-// caller wants it drawn in, shown right after the "TOOL CALL" label in the
-// header line ("TOOL CALL ⠋", "TOOL CALL ✓"). Both callers pass
+// caller wants it drawn in, shown right after the "TOOL-CALL" label in the
+// header line ("TOOL-CALL ⠋", "TOOL-CALL ✓"). Both callers pass
 // toolNameStyle: the indicator is status text beside the name, so it keeps the
-// content color when the cursor register recolors the "TOOL CALL" label. At
+// content color when the cursor register recolors the "TOOL-CALL" label. At
 // rest that is the same muted, bold style as the label.
 func (s ToolStatus) statusDot(indicatorStyle Style) (string, Style) {
 	switch s {

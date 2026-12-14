@@ -8,7 +8,7 @@ package terminal
 // mark about the row rather than a name, so it takes the chrome register — the
 // dim color, bold (chromeStyle) — in every window type and stays there while the
 // cursor is on the row: the gutter never takes a tag's color (the error color on
-// a SYSTEM ERROR row included) and never takes the accent. The cursor register
+// a ERROR row included) and never takes the accent. The cursor register
 // is the same object with the label (and error) colors swapped for the accent
 // color and underlined (Styles.Selected()).
 //
@@ -42,11 +42,11 @@ func chromeLine(styles *Styles) Style { return styles.Status.Bold(true) }
 func cursorLineStyle(styles *Styles) Style { return styles.Selected().Label.Bold(true) }
 
 // toolRow returns the transcript row belonging to the tool window (the one
-// carrying "TOOL CALL"), whatever its index — the window above it may be
+// carrying "TOOL-CALL"), whatever its index — the window above it may be
 // unfolded and push it down.
 func toolRow(out string) string {
 	for _, row := range strings.Split(out, "\n") {
-		if strings.Contains(stripANSI(row), "TOOL CALL") {
+		if strings.Contains(stripANSI(row), "TOOL-CALL") {
 			return row
 		}
 	}
@@ -83,7 +83,7 @@ func TestWindowLineIsOneStyle(t *testing.T) {
 
 // TestUserPromptFoldedLabelColumnIsPlain: a folded user row builds its label
 // column the same way — the label in the row's register, the padding to the
-// column outside it — so the cursor's underline marks "USER PROMPT" and stops,
+// column outside it — so the cursor's underline marks "USER-TEXT" and stops,
 // and the summary behind it keeps the muted style. The marker is dim.
 func TestUserPromptFoldedLabelColumnIsPlain(t *testing.T) {
 	const width = 60
@@ -96,7 +96,7 @@ func TestUserPromptFoldedLabelColumnIsPlain(t *testing.T) {
 	// The marker takes the chrome register; the label takes the row's register.
 	row := firstRow(wb.GetAll(idx, false))
 	cursor := cursorLineStyle(styles)
-	if want := chromeLine(styles).Render(foldArrow) + " " + columnLabel(cursor, "USER PROMPT"); !strings.HasPrefix(row, want) {
+	if want := chromeLine(styles).Render(foldArrow) + " " + columnLabel(cursor, "USER-TEXT"); !strings.HasPrefix(row, want) {
 		t.Errorf("folded user row:\n  got:  %q\n  want prefix: %q", row, want)
 	}
 	if !strings.Contains(row, styles.System.Render("what is lisp?")) {
@@ -143,7 +143,7 @@ func TestCursorRegisterIsColorAndUnderline(t *testing.T) {
 
 // TestFocusedErrorRowKeepsTheErrorColor: the cursor's register underlines the
 // label and the timestamp and recolors the label to the accent — except on a
-// SYSTEM ERROR row, whose label is red because the row is an error. The error
+// ERROR row, whose label is red because the row is an error. The error
 // color says what the row is, the underline says where the cursor is, and the
 // register erases neither: the red stays and the underline is the mark. The
 // marker keeps the chrome register either way.
@@ -154,7 +154,7 @@ func TestFocusedErrorRowKeepsTheErrorColor(t *testing.T) {
 	idx := wb.AppendOrUpdate(TagWindowSE, "se-1", "session failed")
 	pinCreatedAt(wb)
 
-	const label = "SYSTEM ERROR"
+	const label = "ERROR"
 	errorText := styles.Error.Bold(true)
 	focused := errorText.Underline(true)
 	accented := errorText.Foreground(styles.ColorAccent).Underline(true)
@@ -173,7 +173,7 @@ func TestFocusedErrorRowKeepsTheErrorColor(t *testing.T) {
 		}
 	}
 
-	// SYSTEM ERROR arrives folded; the folded row carries the label alone.
+	// ERROR arrives folded; the folded row carries the label alone.
 	if !wb.WindowAt(idx).Folded {
 		t.Fatal("fixture: a system error window should arrive folded")
 	}
@@ -306,7 +306,7 @@ func TestToolNameIsIdenticalFoldedAndUnfolded(t *testing.T) {
 			t.Errorf("%s: the name must not take the cursor's color — it is the row's payload, "+
 				"not chrome: %q", tc.what, tc.row)
 		}
-		if tc.cursor && !strings.Contains(tc.row, cursorLineStyle(styles).Render("TOOL CALL")) {
+		if tc.cursor && !strings.Contains(tc.row, cursorLineStyle(styles).Render("TOOL-CALL")) {
 			t.Errorf("%s: the label must still highlight when the cursor is here: %q", tc.what, tc.row)
 		}
 		if tc.folded && !strings.Contains(tc.row, styles.ToolContent.Render(" lscpu")) {

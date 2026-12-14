@@ -116,7 +116,7 @@ func TestStickyPinEntersAndLeavesAtTheRightBoundaries(t *testing.T) {
 		{1, own, "the line is cut off: pinned"},
 		{9, own, "still pinned: body rows remain below it"},
 		{10, own, "the pin has displaced the window's last body row: it is the whole of the window"},
-		{11, unfoldArrow + " USER PROMPT", "the window is entirely above the viewport: the next window's line"},
+		{11, unfoldArrow + " USER-TEXT", "the window is entirely above the viewport: the next window's line"},
 	}
 	for _, tc := range cases {
 		rows := stickyRows(t, wb, tc.yOffset, h)
@@ -156,7 +156,7 @@ func TestStickyPinStandsAloneWhenItTakesTheLastBodyRow(t *testing.T) {
 	}
 	// The next window follows the pin immediately: no displaced row, and no
 	// blank row standing in for the one the pin spent.
-	if !strings.HasPrefix(rows[1], unfoldArrow+" USER PROMPT") {
+	if !strings.HasPrefix(rows[1], unfoldArrow+" USER-TEXT") {
 		t.Errorf("row 1 = %q, want the next window's own line", rows[1])
 	}
 	if rows[2] != "next message" {

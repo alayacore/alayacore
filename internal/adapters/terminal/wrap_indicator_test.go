@@ -32,8 +32,8 @@ func TestFoldedToolLine(t *testing.T) {
 	if !strings.HasPrefix(plain, foldArrow) {
 		t.Errorf("Folded line should start with the fold marker, got %q", plain)
 	}
-	if !strings.Contains(plain, "TOOL") || !strings.Contains(plain, "test_tool") {
-		t.Errorf("Folded line should contain TOOL + tool name, got %q", plain)
+	if !strings.Contains(plain, "TOOL-CALL") || !strings.Contains(plain, "test_tool") {
+		t.Errorf("Folded line should contain TOOL-CALL + tool name, got %q", plain)
 	}
 	// Long content is truncated to a single line.
 	if strings.Contains(plain, "\n") {
@@ -86,8 +86,8 @@ func TestFoldedDiffLine(t *testing.T) {
 	if !strings.HasPrefix(stripANSI(rendered), foldArrow) {
 		t.Error("Folded line must not contain box borders")
 	}
-	if !strings.Contains(stripANSI(rendered), "TOOL CALL") || !strings.Contains(stripANSI(rendered), "edit_file") {
-		t.Errorf("Folded diff should show TOOL CALL + tool name, got %q", stripANSI(rendered))
+	if !strings.Contains(stripANSI(rendered), "TOOL-CALL") || !strings.Contains(stripANSI(rendered), "edit_file") {
+		t.Errorf("Folded diff should show TOOL-CALL + tool name, got %q", stripANSI(rendered))
 	}
 }
 
@@ -120,24 +120,24 @@ func TestUnfoldedWindowHasHeaderAndBox(t *testing.T) {
 func TestFoldedSystemWindowLabels(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
 
-	// System notify (SN) — folded by default, shows SYSTEM NOTIFY label.
+	// System notify (SN) — folded by default, shows NOTICE label.
 	wb.AppendOrUpdate("SN", "sys-1", "nothing to cancel")
 	rendered := wb.GetAll(-1, false)
 	plain := stripANSI(rendered)
-	if !strings.HasPrefix(plain, foldArrow+" SYSTEM NOTIFY") {
-		t.Errorf("System notify window should start with the fold marker + 'SYSTEM NOTIFY', got %q", plain)
+	if !strings.HasPrefix(plain, foldArrow+" NOTICE") {
+		t.Errorf("System notify window should start with the fold marker + 'NOTICE', got %q", plain)
 	}
 	if !strings.Contains(plain, "nothing to cancel") {
 		t.Errorf("System notify window should show content after label, got %q", plain)
 	}
 
-	// System error (SE) — folded by default, shows SYSTEM ERROR label.
+	// System error (SE) — folded by default, shows ERROR label.
 	wb.AppendOrUpdate("SE", "sys-2", "something failed")
 	rendered = wb.GetAll(-1, false)
 	lines := strings.Split(rendered, "\n")
 	plain = stripANSI(lines[len(lines)-1])
-	if !strings.HasPrefix(plain, foldArrow+" SYSTEM ERROR") {
-		t.Errorf("System error window should start with the fold marker + 'SYSTEM ERROR', got %q", plain)
+	if !strings.HasPrefix(plain, foldArrow+" ERROR") {
+		t.Errorf("System error window should start with the fold marker + 'ERROR', got %q", plain)
 	}
 	if !strings.Contains(plain, "something failed") {
 		t.Errorf("System error window should show content after label, got %q", plain)
@@ -148,7 +148,7 @@ func TestUnfoldedSystemWindowHeaderLabels(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
 
 	// Unfold both system windows: the labeled top rules must show SYSTEM
-	// NOTIFY / SYSTEM ERROR.
+	// NOTIFY / ERROR.
 	wb.AppendOrUpdate("SN", "sys-1", "nothing to cancel")
 	wb.AppendOrUpdate("SE", "sys-2", "something failed")
 	wb.ToggleFold(0)
@@ -157,13 +157,13 @@ func TestUnfoldedSystemWindowHeaderLabels(t *testing.T) {
 	rendered := wb.GetAll(-1, false)
 	lines := strings.Split(rendered, "\n")
 
-	if !strings.HasPrefix(stripANSI(lines[0]), "- SYSTEM NOTIFY") {
-		t.Errorf("Unfolded notify window line should carry 'SYSTEM NOTIFY', got %q", stripANSI(lines[0]))
+	if !strings.HasPrefix(stripANSI(lines[0]), "- NOTICE") {
+		t.Errorf("Unfolded notify window line should carry 'NOTICE', got %q", stripANSI(lines[0]))
 	}
 	// SE window: window line + content = 2 lines, so its own line is at
 	// index 2.
-	if !strings.HasPrefix(stripANSI(lines[2]), "- SYSTEM ERROR") {
-		t.Errorf("Unfolded error window line should carry 'SYSTEM ERROR', got %q", stripANSI(lines[2]))
+	if !strings.HasPrefix(stripANSI(lines[2]), "- ERROR") {
+		t.Errorf("Unfolded error window line should carry 'ERROR', got %q", stripANSI(lines[2]))
 	}
 }
 
@@ -182,7 +182,7 @@ func TestFoldedLabelColors(t *testing.T) {
 	rendered := wb.GetAll(-1, false)
 	lines := strings.Split(rendered, "\n")
 
-	// Labels other than SYSTEM ERROR are bold + Styles.Label (muted by
+	// Labels other than ERROR are bold + Styles.Label (muted by
 	// default), and the content summary behind them is muted — a different
 	// style on purpose, which is what lets the cursor highlight recolor
 	// the label without touching the summary.
@@ -223,23 +223,23 @@ func TestFoldedLabelColors(t *testing.T) {
 		t.Errorf("ASSISTANT content summary should be muted: %q", line)
 	}
 
-	// SYSTEM NOTIFY: label keeps the label color (muted).
-	line = findLine("SYSTEM NOTIFY")
-	if !strings.Contains(line, columnLabel(labelBold, "SYSTEM NOTIFY")) {
-		t.Errorf("SYSTEM NOTIFY label should keep the label (muted) color: %q", line)
+	// NOTICE: label keeps the label color (muted).
+	line = findLine("NOTICE")
+	if !strings.Contains(line, columnLabel(labelBold, "NOTICE")) {
+		t.Errorf("NOTICE label should keep the label (muted) color: %q", line)
 	}
 	if !strings.Contains(line, styles.System.Render("nothing to cancel")) {
-		t.Errorf("SYSTEM NOTIFY content summary should be muted: %q", line)
+		t.Errorf("NOTICE content summary should be muted: %q", line)
 	}
 
-	// SYSTEM ERROR: label keeps its Error (red) color + bold (uniform with
+	// ERROR: label keeps its Error (red) color + bold (uniform with
 	// every other label), content muted.
-	line = findLine("SYSTEM ERROR")
-	if !strings.Contains(line, columnLabel(styles.Error.Bold(true), "SYSTEM ERROR")) {
-		t.Errorf("SYSTEM ERROR label should keep the Error (red) color: %q", line)
+	line = findLine("ERROR")
+	if !strings.Contains(line, columnLabel(styles.Error.Bold(true), "ERROR")) {
+		t.Errorf("ERROR label should keep the Error (red) color: %q", line)
 	}
 	if !strings.Contains(line, styles.System.Render("session failed")) {
-		t.Errorf("SYSTEM ERROR content summary should be muted: %q", line)
+		t.Errorf("ERROR content summary should be muted: %q", line)
 	}
 }
 
@@ -255,7 +255,7 @@ func TestFoldedToolLabelColor(t *testing.T) {
 
 	rendered := wb.GetAll(-1, false)
 
-	// "TOOL CALL" is plain bold (the label color), the status indicator
+	// "TOOL-CALL" is plain bold (the label color), the status indicator
 	// shares the label color so they read as a single colored unit, the
 	// tool name is bold + muted (so it stands out from the arguments), and
 	// the arguments after the name stay muted (no bold).
@@ -265,8 +265,8 @@ func TestFoldedToolLabelColor(t *testing.T) {
 	// cannot tell the two apart. What pins the name's style as its own is
 	// TestToolNameIsIdenticalFoldedAndUnfolded, which compares the two fold
 	// states under the cursor, where they differ.
-	if !strings.Contains(rendered, styles.Label.Bold(true).Render("TOOL CALL")) {
-		t.Errorf("TOOL CALL label should be plain bold (the label color): %q", rendered)
+	if !strings.Contains(rendered, styles.Label.Bold(true).Render("TOOL-CALL")) {
+		t.Errorf("TOOL-CALL label should be plain bold (the label color): %q", rendered)
 	}
 	if !strings.Contains(rendered, styles.ToolContent.Bold(true).Render("edit_file")) {
 		t.Errorf("tool name should be bold + muted: %q", rendered)
@@ -345,12 +345,12 @@ func TestFoldedToolStatusIndicatorNoReplacementChar(t *testing.T) {
 	if strings.Contains(rendered, "\uFFFD") {
 		t.Errorf("folded line contains replacement char: %q", rendered)
 	}
-	if !strings.Contains(plain, "TOOL CALL ✓") {
-		t.Errorf("folded line should contain TOOL CALL + success check, got %q", plain)
+	if !strings.Contains(plain, "TOOL-CALL ✓") {
+		t.Errorf("folded line should contain TOOL-CALL + success check, got %q", plain)
 	}
 	// Content column must be exactly "arrow + space" + label column.
 	if c := contentColumn(plain); c != 2+FoldedLabelWidth {
-		t.Errorf("folded TOOL content column = %d, want %d: %q", c, 2+FoldedLabelWidth, plain)
+		t.Errorf("folded TOOL-CALL content column = %d, want %d: %q", c, 2+FoldedLabelWidth, plain)
 	}
 
 	// Unfolded.
@@ -359,8 +359,8 @@ func TestFoldedToolStatusIndicatorNoReplacementChar(t *testing.T) {
 	if strings.Contains(rendered, "\uFFFD") {
 		t.Errorf("unfolded header contains replacement char: %q", rendered)
 	}
-	if !strings.Contains(stripANSI(rendered), "TOOL CALL ✓") {
-		t.Errorf("unfolded header should contain TOOL CALL + success check, got %q", stripANSI(rendered))
+	if !strings.Contains(stripANSI(rendered), "TOOL-CALL ✓") {
+		t.Errorf("unfolded header should contain TOOL-CALL + success check, got %q", stripANSI(rendered))
 	}
 }
 
@@ -612,7 +612,7 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 		}},
 		// A cut that lands in the label column — a pane too narrow for the column
 		// itself. The marker is the row's there too: not the label's bold, and not
-		// the error color of a SYSTEM ERROR row.
+		// the error color of a ERROR row.
 		{"text label cut", 0, func() string {
 			wb := NewWindowBuffer(10, styles)
 			wb.AppendOrUpdate(tagAssistantText, "a2", "hello there")
@@ -634,7 +634,7 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 			return wb.GetAll(-1, false)
 		}},
 		{"system error unfolded label cut", 0, func() string {
-			wb := NewWindowBuffer(10, styles)
+			wb := NewWindowBuffer(6, styles)
 			wb.AppendOrUpdate(TagWindowSE, "e3", "session failed")
 			if wb.WindowAt(0).Folded {
 				wb.ToggleFold(0)
@@ -806,7 +806,7 @@ func TestFoldedTextWindowHeadAndTailUpdatesOnDelta(t *testing.T) {
 	}
 	// The middle ellipsis sits between head and tail — the line does NOT
 	// begin with "…" (that's tailParts's behavior).
-	if strings.HasPrefix(plain, foldArrow+" ASSISTANT       …") {
+	if strings.HasPrefix(plain, foldArrow+" ASSISTANT     …") {
 		t.Errorf("folded summary must not start with a leading ellipsis: %q", plain)
 	}
 	if !strings.Contains(plain, "…") {

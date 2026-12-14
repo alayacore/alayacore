@@ -43,11 +43,11 @@ func TestHMLPositioningWithFoldedWindows(t *testing.T) {
 	// Row layout while a1 is unfolded (7 total rows: a window's own line and
 	// its content, nothing else — the fixture is asserted below so this
 	// comment cannot rot again):
-	//   0:   + TOOL CALL ✓     read_file ⋯     (folded)
+	//   0:   + TOOL-CALL ✓   read_file ⋯     (folded)
 	//   1:   - ASSISTANT                       (unfolded: its own line)
 	//   2-4: its three content lines
-	//   5:   + TOOL CALL ✓     grep ⋯          (folded)
-	//   6:   + TOOL CALL ✓     cat ⋯           (folded)
+	//   5:   + TOOL-CALL ✓   grep ⋯          (folded)
+	//   6:   + TOOL-CALL ✓   cat ⋯           (folded)
 	// Viewport [0,4): rows 0,1,2,3 — the top row is window 0, but its center
 	// (row 2) and its bottom (row 3) are inside window 1.
 	if got := wb.GetTotalLines(); got != 7 {

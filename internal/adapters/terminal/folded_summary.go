@@ -121,7 +121,7 @@ func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 }
 
 // headAndTailParts returns the leading and trailing parts of a message for a
-// folded text window (REASONING / ASSISTANT / USER PROMPT) as separate
+// folded text window (REASONING / ASSISTANT / PROMPT) as separate
 // strings, plus a flag indicating whether the content was truncated. The
 // middle "…" marker is not included — callers render it themselves with their
 // own Style, which is what lets the marker be dimmed independently.
@@ -295,7 +295,7 @@ func cutMeasured(m measured, budget int, fromTail bool) string {
 
 // padLabel left-justifies a folded-window label to the fixed label
 // column (FoldedLabelWidth, display columns) so content lines align
-// across window types. Longer labels (e.g. "TOOL execute_command") are
+// across window types. Longer labels (e.g. "TOOL-CALL execute_command") are
 // returned unchanged. Width is measured in display columns (not bytes) —
 // labels may contain multi-byte glyphs such as the tool indicator.
 func padLabel(label string) string {

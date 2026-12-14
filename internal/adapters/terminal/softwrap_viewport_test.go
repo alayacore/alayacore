@@ -99,7 +99,7 @@ func TestRenderVirtualFragmentOutput(t *testing.T) {
 	// Folded fragment: single short line, unpadded (its EL erase clears
 	// any previous frame's residue on the row, keeping selections free of
 	// trailing spaces).
-	if !strings.Contains(plain, foldArrow+" REASONING       short reasoning") {
+	if !strings.Contains(plain, foldArrow+" REASONING     short reasoning") {
 		t.Errorf("AR folded line missing: %q", plain)
 	}
 }
@@ -312,7 +312,7 @@ func TestDisplayViewSoftWrapRows(t *testing.T) {
 	if !strings.HasPrefix(plain, unfoldArrow+" ASSISTANT") {
 		t.Errorf("the cut-off window's own line should be pinned at row 0: %q", plain)
 	}
-	if !strings.Contains(plain, "REASONING") || !strings.Contains(plain, "USER") {
+	if !strings.Contains(plain, "REASONING") || !strings.Contains(plain, "USER-TEXT") {
 		t.Errorf("viewport should include the folded windows: %q", plain)
 	}
 	// No rule at all: the viewport is mid-window and the folded windows

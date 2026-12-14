@@ -46,13 +46,13 @@ func TestHandleToolInputEvent(t *testing.T) {
 		t.Errorf("Expected ToolStatusError, got %v", wb.WindowAt(0).RawStatus())
 	}
 
-	// A result with no call becomes a SYSTEM ERROR window rather than a
+	// A result with no call becomes a ERROR window rather than a
 	// tool window (TestToolOutputWithoutCallIsAnError pins the shape).
 	wb.HandleToolOutput("nonexistent", "output", false, 0)
 }
 
 // TestToolOutputWithoutCallIsAnError: a UF result with no prior AF is a
-// malformed stream. The adapter reports it as SYSTEM ERROR with the same
+// malformed stream. The adapter reports it as ERROR with the same
 // wording the session loader uses, instead of inventing a tool window whose
 // ✓ would claim a call that never arrived.
 func TestToolOutputWithoutCallIsAnError(t *testing.T) {
@@ -64,7 +64,7 @@ func TestToolOutputWithoutCallIsAnError(t *testing.T) {
 	}
 	w := wb.WindowAt(0)
 	if got := w.Tag(); got != TagWindowSE {
-		t.Errorf("window tag = %q, want %q (SYSTEM ERROR)", got, TagWindowSE)
+		t.Errorf("window tag = %q, want %q (ERROR)", got, TagWindowSE)
 	}
 	if !w.Folded {
 		t.Error("the error window should be folded like every system message")
@@ -98,7 +98,7 @@ func TestRenderWindowContentWithStatus(t *testing.T) {
 	if content == "" {
 		t.Error("Expected non-empty content")
 	}
-	// The tool indicator (⠋/✓/✗) lives in the header line ("TOOL CALL ⠋"),
+	// The tool indicator (⠋/✓/✗) lives in the header line ("TOOL-CALL ⠋"),
 	// not the content — content shows the bare argument without the
 	// tool-name prefix.
 	if containsAnySpinner(content) {

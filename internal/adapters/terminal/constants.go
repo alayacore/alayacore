@@ -206,11 +206,16 @@ const statusIdleGlyph = "⠿"
 // non-ASCII character it draws, and fails on an unclassified glyph, on a
 // stale entry, and on a glyph whose measured width contradicts its class.
 
-// FoldedLabelWidth is the width of the label column in a window's own
-// line ("+ LABEL content…" folded, "- LABEL … timestamp" unfolded), so
-// content starts at the same column for every window type (USER PROMPT,
-// REASONING, ASSISTANT, SYSTEM NOTIFY, SYSTEM ERROR, TOOL). The widest
-// label is "SYSTEM NOTIFY" (13 columns); the column is 16 to keep a
-// separating space before content and leave headroom for longer labels
-// (e.g. "SYSTEM ERROR", "TOOL CALL") without re-tuning.
-const FoldedLabelWidth = 16
+// FoldedLabelWidth is the width of the label column in a window's own line
+// ("+ LABEL  content…" folded, "- LABEL  … timestamp" unfolded): the marker
+// and its space take foldedPrefixWidth, and this column follows, so content
+// starts at the same cell on every window row.
+//
+// The whole prefix is two tab stops — foldedPrefixWidth + FoldedLabelWidth ==
+// 2 * TabWidth, 16 cells — so the text that follows a tag begins on the
+// terminal's own tab grid, the one TabWidth and tabStop (and expandTabs, for
+// tabs in content) already use. The widest label is "UNKNOWN ZZ" (10 columns),
+// so the column is 14: the label is left-justified and the cells it does not
+// use are gutter, which is what keeps every label clear of the text beside it
+// and leaves room for a longer one without re-tuning.
+const FoldedLabelWidth = 2*TabWidth - foldedPrefixWidth
