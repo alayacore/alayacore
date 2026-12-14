@@ -383,8 +383,8 @@ removed: #f38ba8
 
 | Color | Used for |
 |-------|----------|
-| `primary` | User input text, emphasis, focused box rules, and the text on the display cursor's window line (label and timestamp; a `SYS ERROR` row keeps its `error` color when focused and takes the underline alone; the fold marker, the pinned row's ` \| ` and its hidden-line count take the dim, bold chrome register instead). The prompt box and the cursor's window line are the two surfaces that carry it; the status bar is one muted foreground |
-| `dim` | Unfocused box rules (the prompt box and a selector overlay's filter box), the status bar while an overlay dims it, an overlay's help-bar rule, the live edge |
+| `primary` | User input text, emphasis, focused box rules, and the text on the display cursor's window line (label and timestamp; a `SYS ERROR` row keeps its `error` color when focused and takes the underline alone; the fold marker, the tool status indicator, the pinned row's ` \| ` and its hidden-line count take the dim, bold chrome register instead). The prompt box and the cursor's window line are the two surfaces that carry it; the status bar is one muted foreground |
+| `dim` | Unfocused box rules (the prompt box and a selector overlay's filter box), the status bar while an overlay dims it, an overlay's help-bar rule, the live edge, and a window line's chrome marks — the fold marker, the tool status indicator, the pinned row's ` \| ` and its hidden-line count |
 | `muted` | Secondary text, system messages, tool content, the window line's default color, the status bar (segments, ` \| ` separators and indicator — one foreground) |
 | `warning` | Confirm dialogs, multi-line prompt hints |
 | `error` | Errors, and the `SYS ERROR` line |

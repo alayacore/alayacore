@@ -41,10 +41,10 @@ func toolLabelWithIndicator(dot string) string {
 
 // statusDot returns the tool status indicator character and the style the
 // caller wants it drawn in, shown right after the "TOOL CALL" label in the
-// header line ("TOOL CALL ⠋", "TOOL CALL ✓"). Both callers pass
-// toolNameStyle: the indicator is status text beside the name, so it keeps the
-// content color when the cursor register recolors the "TOOL CALL" label. At
-// rest that is the same muted, bold style as the label.
+// header line ("TOOL CALL ⠋", "TOOL CALL ✓"). Both callers pass chromeStyle:
+// the glyph is a mark about the row's state — one cell, the same register the
+// fold marker and the pinned row's bar and count take — so it recedes from the
+// text beside it and the cursor register never reaches it.
 func (s ToolStatus) statusDot(indicatorStyle Style) (string, Style) {
 	switch s {
 	case ToolStatusSuccess:

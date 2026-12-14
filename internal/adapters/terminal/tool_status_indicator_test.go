@@ -1,7 +1,7 @@
 package terminal
 
 // Tests for the tool status indicator (spinner while running, ✓/✗ when
-// done — drawn in the tool-name style so it stays out of the cursor
+// done — a mark in the chrome register, so it stays out of the cursor
 // register), the folded/unfolded delta preview ellipsis position (tail shown,
 // "…" at the line start), and the USER PROMPT label.
 
@@ -14,9 +14,9 @@ import (
 )
 
 // TestToolStatusIndicatorUsesTheGivenStyle verifies every status glyph is
-// rendered using the style the caller supplies (both callers pass
-// toolNameStyle, so the cursor register cannot recolor it), and stays exactly
-// 1 display column wide so the label column alignment holds.
+// rendered using the style the caller supplies (both callers pass chromeStyle,
+// so the cursor register cannot recolor it), and stays exactly 1 display
+// column wide so the label column alignment holds.
 func TestToolStatusIndicatorUsesTheGivenStyle(t *testing.T) {
 	indicator := NewStyle().Foreground(Color("#abcdef"))
 	for _, st := range []ToolStatus{ToolStatusNone, ToolStatusPending, ToolStatusSuccess, ToolStatusError} {
@@ -41,13 +41,13 @@ func TestToolStatusIndicatorUsesTheGivenStyle(t *testing.T) {
 }
 
 // TestToolStatusIndicatorStaysOutOfTheCursorRegister: the ✓/✗ (and the
-// spinner while running) is status text beside the tool name, not the "TOOL
-// CALL" chrome, so under the window cursor it keeps the tool-name style — no
-// accent color, no underline — in both fold states. The label still
-// highlights, which is what keeps the cursor visible.
+// spinner while running) is a mark about the row's state, so it takes the
+// chrome register and under the window cursor it keeps it — no accent color, no
+// underline — in both fold states. The label still highlights, which is what
+// keeps the cursor visible.
 func TestToolStatusIndicatorStaysOutOfTheCursorRegister(t *testing.T) {
 	styles := DefaultStyles()
-	indicator := toolNameStyle(styles)
+	indicator := chromeLine(styles)
 
 	cases := []struct {
 		glyph   string

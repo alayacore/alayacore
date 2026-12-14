@@ -175,8 +175,8 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 // BuildFolded returns the single-line folded form for tool windows:
 // "TOOL CALL ⠋  execute_command lscpu…" — bold TOOL CALL + status
 // indicator (rotating spinner while streaming/executing, ✓/✗ when done,
-// the label in the label color and the indicator in the tool-content
-// color) in the fixed label column, then the tool name (bold + muted) +
+// the label in the label color and the indicator in the chrome register)
+// in the fixed label column, then the tool name (bold + muted) +
 // first input line (or the streaming delta preview tail, ellipsis at the
 // line start in dim), truncated to fit width minus arrow. No wrapping is
 // performed — only the first input line is read.
@@ -186,7 +186,7 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	}
 
 	labelStyle := lineStyleForTag(r.Tag(), styles)
-	dot, dotStyle := r.status.statusDot(toolNameStyle(styles))
+	dot, dotStyle := r.status.statusDot(chromeStyle(styles))
 
 	inputFirst, inputFirstHasEllipsis := r.toolFoldedInput(width, dot)
 
@@ -250,14 +250,14 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 
 // renderToolFoldedLine applies per-segment styling to a tool window's
 // folded line. The "TOOL CALL" label takes labelStyle (see lineStyleForTag);
-// the status indicator and the tool name take toolNameStyle, so the cursor's
-// register recolors the label and leaves them in the content color; the
-// separator space and the label-column padding are plain (they are spaces);
-// everything after the name is content and takes the muted content color (with
-// the "…" marker dim when inputFirstHasEllipsis is true).
+// the status indicator takes chromeStyle; the tool name takes toolNameStyle —
+// so the cursor's register recolors the label and leaves the mark and the
+// name alone; the separator space and the label-column padding are plain (they
+// are spaces); everything after the name is content and takes the muted
+// content color (with the "…" marker dim when inputFirstHasEllipsis is true).
 //
-// The name (and the indicator beside it) has to be the same style the
-// unfolded row paints it with: see toolNameStyle.
+// The name has to be the same style the unfolded row paints it with: see
+// toolNameStyle.
 //
 // Every offset here is a position in the line as BuildFolded BUILT it, and
 // the line it receives has been through truncateWithSuffix since — so each one

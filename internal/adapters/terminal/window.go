@@ -565,13 +565,13 @@ func (w *Window) lineStyle(styles *Styles) Style {
 }
 
 // chromeStyle returns the style every structural mark on a window's own line is
-// drawn in — the fold marker, the pinned row's " | " bar and its "N lines hidden"
-// count: the dim color in bold. It is fixed by the mark, not by the row, so
-// lineStyleForTag's color never reaches column 0, and Styles.Selected() touches
-// Label and the underline, never Status, so the cursor's register never does
-// either (docs/tui.md → Cursor highlight says why). The truncation marker "…" is
-// the other case — a mark inside text, which takes neither the weight nor the
-// color around it (renderCut).
+// drawn in — the fold marker, the tool status indicator, the pinned row's
+// " | " bar and its "N lines hidden" count: the dim color in bold. It is fixed
+// by the mark, not by the row, so lineStyleForTag's color never reaches column
+// 0, and Styles.Selected() touches Label and the underline, never Status, so
+// the cursor's register never does either (docs/tui.md → Cursor highlight says
+// why). The truncation marker "…" is the other case — a mark inside text, which
+// takes neither the weight nor the color around it (renderCut).
 func chromeStyle(styles *Styles) Style {
 	if styles == nil {
 		return NewStyle().Bold(true)
@@ -740,9 +740,9 @@ func labelForTag(tag string) string {
 // styles is the resting set unless the cursor is on this window, when the
 // caller hands in Styles.Selected() and those fields are highlighted
 // (Window.cursorLine0). The marker, the field bar and the annotation take
-// chromeStyle in every register. A tool window's name
-// and status indicator are the text pieces that are not line style: they take
-// toolNameStyle in both fold states (unfoldedTitle).
+// chromeStyle in every register. A tool window's name is the piece that is not
+// line style: it takes toolNameStyle in both fold states, and the status
+// indicator beside it chromeStyle (unfoldedTitle).
 //
 // Widths, in priority order: the marker and the label always render (the
 // label is what identifies the window); then the timestamp, then the
@@ -830,16 +830,16 @@ func (w *Window) timeStamp() string {
 //
 // Tool windows keep the folded line's layout — bold "TOOL CALL" + a space
 // + the status indicator in the fixed label column, then the tool name:
-// "- TOOL CALL ⠋  execute_command". The label and the indicator share one
-// color at rest so they read as a unit; the bold name is the semantic payload.
+// "- TOOL CALL ⠋  execute_command". The indicator is a mark about the row's
+// state and takes chromeStyle; the bold name is the semantic payload.
 // Other windows use their plain label ("ASSISTANT", "SYS NOTICE",
 // "USER PROMPT", …).
 //
 // The name takes toolNameStyle, the same style the folded row paints it
-// with, so folding a window leaves it alone; the status indicator takes it too
-// (statusDot), so the cursor's register recolors the "TOOL CALL" label and
-// leaves the indicator and the name in the content color. Everything else on
-// the row takes lineStyleForTag's style.
+// with, so folding a window leaves it alone; the status indicator takes
+// chromeStyle (statusDot), so the cursor's register recolors the "TOOL CALL"
+// label and leaves the indicator, the name and the arguments alone. Everything
+// else on the row takes lineStyleForTag's style.
 //
 // The colors come from styles, so a caller wanting the cursor's register
 // passes Styles.Selected() and gets a highlighted label. The name is not
@@ -848,7 +848,7 @@ func (w *Window) unfoldedTitle(styles *Styles) (plain, styled string) {
 	labelStyle := lineStyleForTag(w.Tag(), styles)
 	if tr, ok := w.renderer.(*toolRenderer); ok && tr.name != "" {
 		nameStyle := toolNameStyle(styles)
-		dot, dotStyle := tr.status.statusDot(nameStyle)
+		dot, dotStyle := tr.status.statusDot(chromeStyle(styles))
 		label := padLabel(toolLabelWithIndicator(dot))
 		var sb strings.Builder
 		sb.WriteString(labelStyle.Render(label[:len(toolHeaderLabel)]))
@@ -901,18 +901,19 @@ func lineStyleForTag(tag string, styles *Styles) Style {
 	return styles.Label.Bold(true)
 }
 
-// toolNameStyle is the style a tool window's name — and its status
-// indicator — is drawn in — in BOTH fold states. That is the reason it exists
+// toolNameStyle is the style a tool window's name is drawn in — in BOTH fold
+// states. That is the reason it exists
 // as a named function rather than as the expression written out twice: writing
 // it twice is what once let folded and unfolded drift apart, since Label and
 // ToolContent are both muted and the two only differed under the cursor — the
 // name turned to the accent color folded and stayed muted unfolded, so folding
 // a window repainted the one token the reader was looking at.
 //
-// The name is the row's payload, not chrome, and the indicator is status text
-// beside it, so they are deliberately NOT lineStyleForTag's style: the
-// highlight leaves them (and the arguments) alone. Bold, like the line: the
-// name has to hold its own against the muted arguments that follow it.
+// The name is the row's payload, not chrome, so it is deliberately NOT
+// lineStyleForTag's style: the highlight leaves it (and the arguments) alone.
+// The status indicator beside it is a mark and takes chromeStyle instead
+// (statusDot). Bold, like the line: the name has to hold its own against the
+// muted arguments that follow it.
 func toolNameStyle(styles *Styles) Style {
 	if styles == nil {
 		return NewStyle().Bold(true)

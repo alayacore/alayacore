@@ -59,11 +59,11 @@ type Styles struct {
 	// cursor highlight recolors: the text that names the window, never the
 	// content underneath it. The things that must keep their own style,
 	// unswapped by Styles.Selected(), are a folded line's summary (System), a
-	// tool window's name and status indicator (ToolContent — toolNameStyle,
-	// window.go), the attachment badges (Attachment), Error — the other name
-	// style, which keeps its color when focused and only gains the underline —
-	// and the fold marker, the ` | ` bar and the `N lines hidden` count, which
-	// take the chrome register (chromeStyle).
+	// tool window's name (ToolContent — toolNameStyle, window.go), the
+	// attachment badges (Attachment), Error — the other name style, which keeps
+	// its color when focused and only gains the underline — and the fold
+	// marker, the tool status indicator, the ` | ` bar and the `N lines hidden`
+	// count, which take the chrome register (chromeStyle).
 	Label Style
 	// Body is the style for plain body text (assistant messages,
 	// reasoning, user message text, tool input/output). It carries NO
