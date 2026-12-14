@@ -276,8 +276,9 @@ Why the shape is cheap where it is cheap:
   still *reads* everything to cut head and tail — see
   [the folded summary](#the-folded-summary-is-priced-from-counts).
 - **Cursor moves do not rebuild rows**: only the navigational element is
-  recolored — the label text on a folded line (not the tool status indicator),
-  the label and timestamp on an unfolded one — reusing the cached
+  restyled — the label text on a folded line (not the tool status indicator),
+  the label and timestamp on an unfolded one; an error row is underlined and keeps
+  its color — reusing the cached
   content (`renderCursor`, `renderCache.line0Cursor`). The fold marker, the
   status indicator, the pinned row's ` | ` and its count keep their own styles:
   the marker, the bar and the count the chrome register (dim, bold), the

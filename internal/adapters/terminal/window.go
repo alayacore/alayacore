@@ -575,9 +575,9 @@ func (w *Window) lineStyle(styles *Styles) Style {
 // or its content follows), which is the same fact on an error row as on an
 // answer, so lineStyleForTag's color never reaches column 0 — a mark about the
 // row is not a name for it, and only names carry a type's color. Styles.Selected()
-// swaps Label and Error, not Status, so the marks are also the same bytes under
-// the cursor and the highlight starts at the text (docs/tui.md → Cursor
-// highlight).
+// swaps neither Status nor anything else a mark is drawn in (it touches Label
+// and the underline), so the marks are also the same bytes under the cursor and
+// the highlight starts at the text (docs/tui.md → Cursor highlight).
 func chromeStyle(styles *Styles) Style {
 	if styles == nil {
 		return NewStyle().Bold(true)
@@ -607,11 +607,11 @@ func (w *Window) cursorLine0() string {
 		return w.cache.line0Cursor
 	}
 	w.cache.line0CursorDone = true
-	// Selected() swaps every color that names a window (label, error) for
-	// the accent color and underlines it, so the line's text — label,
-	// timestamp — comes out highlighted as one unit. A tool window's name is
-	// content and keeps toolNameStyle, so it is not part of that unit; the
-	// marker and the bar take chromeStyle.
+	// Selected() recolors the label to the accent color and underlines the two
+	// name styles, so the line's text — label, timestamp — comes out
+	// highlighted as one unit; an error row keeps its error color and is
+	// underlined alone. A tool window's name is content and keeps toolNameStyle,
+	// so it is not part of that unit; the marker and the bar take chromeStyle.
 	styles := w.cache.frameStyles.Selected()
 	if w.Folded {
 		// The summary is content and keeps its muted color; the marker takes

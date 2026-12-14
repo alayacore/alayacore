@@ -141,6 +141,57 @@ func TestCursorRegisterIsColorAndUnderline(t *testing.T) {
 	}
 }
 
+// TestFocusedErrorRowKeepsTheErrorColor: the cursor's register underlines the
+// label and the timestamp and recolors the label to the accent — except on a
+// SYSTEM ERROR row, whose label is red because the row is an error. The error
+// color says what the row is, the underline says where the cursor is, and the
+// register erases neither: the red stays and the underline is the mark. The
+// marker keeps the chrome register either way.
+func TestFocusedErrorRowKeepsTheErrorColor(t *testing.T) {
+	const width = 80
+	styles := DefaultStyles()
+	wb := NewWindowBuffer(width, styles)
+	idx := wb.AppendOrUpdate(TagWindowSE, "se-1", "session failed")
+	pinCreatedAt(wb)
+
+	const label = "SYSTEM ERROR"
+	errorText := styles.Error.Bold(true)
+	focused := errorText.Underline(true)
+	accented := errorText.Foreground(styles.ColorAccent).Underline(true)
+
+	check := func(state, row string, marker string) {
+		t.Helper()
+		if got, want := styleRun(row, label), focused.Render(label); got != want {
+			t.Errorf("%s: the focused error label should keep the error color under the underline:\n"+
+				"  got:  %q\n  want: %q", state, got, want)
+		}
+		if strings.Contains(row, accented.Render(label)) || strings.Contains(row, cursorLineStyle(styles).Render(label)) {
+			t.Errorf("%s: the focused error label must not take the accent color: %q", state, row)
+		}
+		if !strings.HasPrefix(row, chromeLine(styles).Render(marker)+" ") {
+			t.Errorf("%s: the marker keeps the chrome register: %q", state, row)
+		}
+	}
+
+	// SYSTEM ERROR arrives folded; the folded row carries the label alone.
+	if !wb.WindowAt(idx).Folded {
+		t.Fatal("fixture: a system error window should arrive folded")
+	}
+	check("folded", firstRow(wb.GetAll(idx, false)), foldArrow)
+	if plain := firstRow(wb.GetAll(-1, false)); !strings.Contains(plain, errorText.Render(label)) {
+		t.Errorf("the plain error label should be the error color, unlined: %q", plain)
+	}
+
+	// Unfolded it also carries the timestamp, in the same register.
+	wb.ToggleFold(idx)
+	row := firstRow(wb.GetAll(idx, false))
+	check("unfolded", row, unfoldArrow)
+	stamp := pinnedTime.Format(timeStampLayout)
+	if got, want := styleRun(row, stamp), focused.Render(stamp); got != want {
+		t.Errorf("the focused error timestamp should take the same register:\n  got:  %q\n  want: %q", got, want)
+	}
+}
+
 // TestOverlayTakesTheUnderlineWithTheColor: an overlay dims the accent to the dim
 // color, which is how the highlight disappears while a modal owns the screen. The
 // underline is not a color, so it has to be dropped on purpose — a mark that

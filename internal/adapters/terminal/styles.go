@@ -60,9 +60,10 @@ type Styles struct {
 	// content underneath it. The things that must keep their own style,
 	// unswapped by Styles.Selected(), are a folded line's summary (System), a
 	// tool window's name and status indicator (ToolContent — toolNameStyle,
-	// window.go), the attachment badges (Attachment), and the fold marker,
-	// the ` | ` bar and the `N lines hidden` count, which take the chrome
-	// register (chromeStyle).
+	// window.go), the attachment badges (Attachment), Error — the other name
+	// style, which keeps its color when focused and only gains the underline —
+	// and the fold marker, the ` | ` bar and the `N lines hidden` count, which
+	// take the chrome register (chromeStyle).
 	Label Style
 	// Body is the style for plain body text (assistant messages,
 	// reasoning, user message text, tool input/output). It carries NO
@@ -271,16 +272,18 @@ func (s *Styles) Dimmed() *Styles {
 }
 
 // Selected returns a copy of Styles in which the window-chrome text styles
-// carry the accent color and an underline: the register a window's own line
-// text is drawn in while the window cursor is on it. The underline is the same
-// fact for a terminal that cannot tell the accent from the color beside it — a
-// monochrome theme, a remapped palette — and it covers exactly the cells the
-// color does, because both are attributes of the one Style each field is drawn
-// with.
+// carry the cursor's register: the label takes the accent color and an
+// underline, the error style an underline alone. The underline is the one
+// channel that says "the cursor is here" on every row — the same fact for a
+// terminal that cannot tell the accent from the color beside it, a monochrome
+// theme or a remapped palette — and it covers exactly the cells the text does,
+// because both are attributes of the one Style each field is drawn with.
 //
-// Only the styles that name a window are swapped — Label and Error, which are
-// exactly the colors lineStyleForTag can return. Everything else keeps its
-// color, so the highlight marks the window and never what it says (see
+// The error style keeps its color on purpose: a SYSTEM ERROR row's label is red
+// because the row is an error, which is a meaning rather than a type's name
+// color, and focusing the row must not be what erases it — the underline says
+// where the cursor is without overwriting what the row is. Everything else keeps
+// its color too, so the highlight marks the window and never what it says (see
 // Styles.Label for what that leaves out and why). The marker and the pinned
 // row's ` | ` and count are structure and measurement, not text: they take the
 // chrome register (chromeStyle), which this function does not swap, so they
@@ -299,6 +302,6 @@ func (s *Styles) Selected() *Styles {
 	c := *s
 	mark := !s.dimmed
 	c.Label = c.Label.Foreground(s.ColorAccent).Underline(mark)
-	c.Error = c.Error.Foreground(s.ColorAccent).Underline(mark)
+	c.Error = c.Error.Underline(mark)
 	return &c
 }
