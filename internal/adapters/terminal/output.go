@@ -481,27 +481,18 @@ func (to *outputWriter) handleSystemFrame(value string) {
 	if err != nil {
 		return
 	}
-	// The two theme payloads carry theme.Theme, which protocol does not depend on
-	// (protocol/sm.go says why), so they are the only ones this adapter reads
-	// itself. Everything else is decoded by protocol as the type its envelope
-	// names, so a payload's shape lives in one place and a renamed field is a
-	// compile error in the handler below rather than a zero value drawn as empty.
-	switch protocol.SystemMsgType(env.Type) {
-	case protocol.MsgTypeTheme:
-		to.handleSystemTheme(env.Data)
-	case protocol.MsgTypeThemeList:
-		to.handleSystemThemeList(env.Data)
-	default:
-		msg, derr := protocol.DecodeSystemMsg(env)
-		if derr != nil {
-			// A known type whose payload is not that type. An adapter draws what
-			// it is handed and degrades on what it cannot use — the asymmetry
-			// protocol.KindAllowed documents — so the frame is dropped, and the
-			// stream is not.
-			return
-		}
-		to.applySystemMsg(msg)
+	// Every payload is decoded by protocol as the type its envelope names, so a
+	// payload's shape lives in one place and a renamed field is a compile error
+	// in the handler below rather than a zero value drawn as empty.
+	msg, derr := protocol.DecodeSystemMsg(env)
+	if derr != nil {
+		// A known type whose payload is not that type. An adapter draws what it
+		// is handed and degrades on what it cannot use — the asymmetry
+		// protocol.KindAllowed documents — so the frame is dropped, and the
+		// stream is not.
+		return
 	}
+	to.applySystemMsg(msg)
 	to.dirty.Store(true)
 }
 
@@ -522,6 +513,10 @@ func (to *outputWriter) applySystemMsg(msg protocol.SystemMsg) {
 		to.handleSystemModel(m)
 	case protocol.ModelListMsg:
 		to.handleSystemModelList(m)
+	case protocol.ThemeMsg:
+		to.handleSystemTheme(m)
+	case protocol.ThemeListMsg:
+		to.handleSystemThemeList(m)
 	case protocol.ReasoningLevelMsg:
 		to.status.updateReasoningLevel(m.Level)
 	case protocol.VideoConfigMsg:
@@ -624,45 +619,28 @@ func (to *outputWriter) handleSystemModelList(m protocol.ModelListMsg) {
 	to.status.updateModelList(m.Models)
 }
 
-// themePayload and themeListPayload are this adapter's copy of the two theme SM
-// payloads. They are the only pair an adapter decodes itself: they carry
-// theme.Theme, and protocol does not depend on that package (protocol/sm.go says
-// why). The agent's side is internal/agent/session_types.go.
-//
-// A struct here cannot make the two ends agree, so two tests do. The agent's
-// adapter_guide_tables_test.go checks its structs against the table
-// adapter-guide/README.md documents, and this package's sm_payload_drift_test.go
-// feeds that same documented shape through this decoder — so a rename on either
-// side meets a test, and the doc is the shape both are measured against.
-type themePayload struct {
-	Name string `json:"name"`
-}
-
-type themeListPayload struct {
-	Themes []struct {
-		Name  string       `json:"name"`
-		Theme *theme.Theme `json:"theme"`
-	} `json:"themes"`
-}
-
 // handleSystemTheme activates a theme by name. The palette comes from the cache
 // theme_list filled; the frame carries no colors of its own.
-func (to *outputWriter) handleSystemTheme(data json.RawMessage) {
-	var m themePayload
-	if json.Unmarshal(data, &m) != nil {
-		return
-	}
+func (to *outputWriter) handleSystemTheme(m protocol.ThemeMsg) {
 	to.status.updateTheme(m.Name, nil)
 }
 
-func (to *outputWriter) handleSystemThemeList(data json.RawMessage) {
-	var m themeListPayload
-	if json.Unmarshal(data, &m) != nil {
-		return
-	}
-	infos := make([]ThemeEntry, len(m.Themes))
-	for i, t := range m.Themes {
-		infos[i] = ThemeEntry{Name: t.Name, Theme: t.Theme}
+// handleSystemThemeList caches every palette from the wire's entries. The
+// palette travels as raw JSON (protocol.ThemeEntry says why), so this is where
+// it is read as a theme.Theme; an entry whose palette does not parse is skipped
+// rather than taking the list with it, since the rest are still usable.
+func (to *outputWriter) handleSystemThemeList(m protocol.ThemeListMsg) {
+	infos := make([]ThemeEntry, 0, len(m.Themes))
+	for _, e := range m.Themes {
+		var palette *theme.Theme
+		if len(e.Theme) > 0 && string(e.Theme) != "null" {
+			var t theme.Theme
+			if json.Unmarshal(e.Theme, &t) != nil {
+				continue
+			}
+			palette = &t
+		}
+		infos = append(infos, ThemeEntry{Name: e.Name, Theme: palette})
 	}
 	to.status.updateThemeList(infos)
 }

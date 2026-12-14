@@ -238,20 +238,26 @@ func (s *Session) sendThemeMsg() {
 		return
 	}
 	name := rm.getActiveTheme()
-	s.writeSystemMsg(themeMsg{Name: name})
+	s.writeSystemMsg(protocol.ThemeMsg{Name: name})
 }
 
-// loadThemeFromFile loads a theme from a file path and returns its info.
-// Returns parse errors from theme loading (unknown fields, type mismatches),
-// or an error when the file cannot be read at all — the caller reports it, so
-// a theme the user wrote is never silently absent from the list.
-func loadThemeFromFile(path string) (themeInfo, []string, error) {
+// loadThemeFromFile loads a theme from a file path and returns it as the wire's
+// entry: the name and the palette as JSON, which is how the palette travels
+// without protocol importing internal/theme (protocol.ThemeEntry says why).
+// Returns parse errors from theme loading (unknown fields, type mismatches), or
+// an error when the file cannot be read at all — the caller reports it, so a
+// theme the user wrote is never silently absent from the list.
+func loadThemeFromFile(path string) (protocol.ThemeEntry, []string, error) {
 	name := strings.TrimSuffix(filepath.Base(path), ".conf")
 	t, errs, err := theme.LoadTheme(path)
 	if err != nil {
-		return themeInfo{}, nil, err
+		return protocol.ThemeEntry{}, nil, err
 	}
-	return themeInfo{Name: name, Theme: t}, errs, nil
+	palette, err := json.Marshal(t)
+	if err != nil {
+		return protocol.ThemeEntry{}, nil, err
+	}
+	return protocol.ThemeEntry{Name: name, Theme: palette}, errs, nil
 }
 
 // sendThemeListMsg sends the full list of available themes with content.
@@ -271,7 +277,7 @@ func (s *Session) sendThemeListMsg() {
 		s.writeError(fmt.Sprintf("themes folder %s: %v", s.ThemesFolder, err))
 		return
 	}
-	infos := make([]themeInfo, 0, len(confs))
+	infos := make([]protocol.ThemeEntry, 0, len(confs))
 	for _, path := range confs {
 		info, errs, err := loadThemeFromFile(path)
 		// Parse errors are shown even when the theme loaded: a value the reader
@@ -288,7 +294,7 @@ func (s *Session) sendThemeListMsg() {
 		infos = append(infos, info)
 	}
 	if len(infos) > 0 {
-		s.writeSystemMsg(themeListMsg{Themes: infos})
+		s.writeSystemMsg(protocol.ThemeListMsg{Themes: infos})
 	}
 }
 

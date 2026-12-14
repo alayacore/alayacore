@@ -937,6 +937,7 @@ client speaking this protocol sends the full name.
 
 | Command | args | CO result (success) |
 |---------|------|---------------------|
+| `quit` | — | `null` |
 | `cancel` | `[keep_steering]` | `null` |
 | `save` | `[filename]` | `{"path":...}` |
 | `fork` | `<history_id> <filename>` | `{"path":...,"count":...,"history_id":...}` |

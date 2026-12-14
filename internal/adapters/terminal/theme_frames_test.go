@@ -2,19 +2,13 @@ package terminal
 
 import "testing"
 
-// TestThemePayloadsMatchTheGuide pins the two SM payloads this package decodes
-// itself — theme and theme_list, the pair that carries theme.Theme (see
-// themePayload) — against the shapes adapter-guide/README.md documents.
-//
-// The other twelve payloads get that guarantee for free: protocol owns their
-// types, so this adapter reads the same struct the session writes and a rename
-// cannot land on one side only. These two have a copy on each side, so each end
-// is measured against the guide instead — the agent's
-// adapter_guide_tables_test.go checks its structs against that table, and this
-// test feeds the table's shape through this decoder. A stale copy then fails a
-// test rather than dropping a field on the floor, which is what a theme that
-// quietly stops applying looks like.
-func TestThemePayloadsMatchTheGuide(t *testing.T) {
+// TestThemeFramesFillTheCache: theme_list caches every palette the frame
+// carries, and theme activates one of them by name. Both go through
+// protocol.DecodeSystemMsg like every other system message now — the palette
+// arrives as raw JSON inside protocol.ThemeEntry, so this adapter is the one
+// that reads it as a theme.Theme (protocol/sm.go says why the type cannot live
+// there).
+func TestThemeFramesFillTheCache(t *testing.T) {
 	w := NewTerminalOutput(DefaultStyles())
 
 	// theme_list carries every theme, palettes included; the adapter caches it.
@@ -44,5 +38,25 @@ func TestThemePayloadsMatchTheGuide(t *testing.T) {
 	}
 	if snap.ActiveThemeData == nil || snap.ActiveThemeData.Primary != "#1e66f5" {
 		t.Errorf("active palette = %+v, want the cached theme-light colors", snap.ActiveThemeData)
+	}
+}
+
+// TestThemeListSkipsAnUnreadablePalette: one entry whose palette cannot be read
+// is dropped and the rest of the list still lands. A theme file the user wrote
+// wrong must not cost the selector every other theme, and the adapter degrades
+// rather than dropping the frame (protocol.KindAllowed states the asymmetry).
+func TestThemeListSkipsAnUnreadablePalette(t *testing.T) {
+	w := NewTerminalOutput(DefaultStyles())
+
+	w.handleSystemFrame(`{"type":"theme_list","data":{"themes":[` +
+		`{"name":"broken","theme":{"primary":42}},` +
+		`{"name":"theme-dark","theme":{"primary":"#89d4fa"}}]}}`)
+
+	snap := w.SnapshotStatus()
+	if len(snap.CachedThemes) != 1 {
+		t.Fatalf("cached themes = %d, want 1 (the unreadable entry is skipped)", len(snap.CachedThemes))
+	}
+	if got := snap.CachedThemes[0].Name; got != "theme-dark" {
+		t.Errorf("cached theme = %q, want theme-dark", got)
 	}
 }

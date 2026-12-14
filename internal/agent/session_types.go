@@ -11,7 +11,6 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/protocol"
-	"github.com/alayacore/alayacore/internal/theme"
 )
 
 // ============================================================================
@@ -55,13 +54,16 @@ const (
 	SessionClosed
 )
 
-// String returns a stable, human-readable name for the state.
+// String returns a stable, human-readable name for the state. The two phases
+// before ready never ride the wire — setState broadcasts only SessionReady and
+// SessionClosed — so their names are this package's, while those two come from
+// protocol (the field's vocabulary where a frame can carry it).
 func (s SessionState) String() string {
 	switch s {
 	case SessionStarting:
-		return protocol.SessionStateStarting
+		return "starting"
 	case SessionInitializing:
-		return protocol.SessionStateInitializing
+		return "initializing"
 	case SessionReady:
 		return protocol.SessionStateReady
 	case SessionClosed:
@@ -74,39 +76,13 @@ func (s SessionState) String() string {
 // ============================================================================
 // TagSystemMsg (SM) payload types
 //
-// The payloads an adapter must decode live in internal/protocol, beside the
-// MsgType* constants that name them: they cross the adapter/agent boundary, and a
-// shape spelled on both sides is how a field rename became a silently dropped
-// frame (see protocol/sm.go). The three below stay here because they carry
-// theme.Theme, which protocol must not depend on (protocol/sm.go says why), and
-// the terminal's copy of them is pinned by a drift test.
+// Every payload an adapter decodes lives in internal/protocol, beside the
+// MsgType* constants that name them: they cross the adapter/agent boundary, and
+// a shape spelled on both sides is how a field rename became a silently dropped
+// frame (see protocol/sm.go). That includes the two theme payloads, whose
+// palette travels as raw JSON precisely so protocol need not import
+// internal/theme (protocol/sm.go says why).
 // ============================================================================
-
-// themeMsg carries the active theme's name (type "theme").
-//
-// The name only: the palettes travel in theme_list, which an adapter caches, so
-// this frame says which entry is active and nothing else. (A `theme` object was
-// documented here and never sent; the field is gone rather than populated twice.)
-type themeMsg struct {
-	Name string `json:"name"`
-}
-
-func (themeMsg) SystemMsgType() string { return string(protocol.MsgTypeTheme) }
-
-// themeInfo carries a theme's name and full content for adapters.
-type themeInfo struct {
-	Name  string       `json:"name"`
-	Theme *theme.Theme `json:"theme"`
-}
-
-// themeListMsg carries all available themes (type "theme_list").
-// Sent once on startup (TUI only — skipped under NoTheme) so the
-// terminal can cache theme content locally.
-type themeListMsg struct {
-	Themes []themeInfo `json:"themes"`
-}
-
-func (themeListMsg) SystemMsgType() string { return string(protocol.MsgTypeThemeList) }
 
 // sessionMeta is the frontmatter metadata.
 //

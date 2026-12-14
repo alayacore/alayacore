@@ -10,15 +10,13 @@ package protocol
 // value that the adapter drops in silence — which is what happened when a tool
 // confirmation carried `call_id` and one adapter read `id`.
 //
-// Every type here implements SystemMsg and is reachable from DecodeSystemMsg, so
-// the vocabulary and its decoder cannot disagree about what a type is called.
-//
-// The two theme payloads (theme, theme_list) are the exception and stay in
-// internal/agent: they carry theme.Theme, and internal/theme imports the tool
-// layer, internal/llm and internal/config. Naming that type here would drag
-// those into every package that reads a frame — and into the test build of the
-// tool layer itself, which imports this package. The terminal's copy of those
-// two shapes is pinned by a drift test instead.
+// Every type the MsgType* constants name has its payload here and a case in
+// DecodeSystemMsg, so the vocabulary and its decoder cannot disagree about what
+// a type is called, and no adapter has to read one frame itself. The two theme
+// payloads need one concession to stay: theme.Theme lives in internal/theme,
+// which imports the tool and llm layers, so this package must not import it —
+// ThemeEntry carries the palette as raw JSON instead, and the agent marshals its
+// theme.Theme into it while an adapter unmarshals it into its own.
 
 import "encoding/json"
 
@@ -61,6 +59,32 @@ type ModelListMsg struct {
 }
 
 func (ModelListMsg) SystemMsgType() string { return string(MsgTypeModelList) }
+
+// ThemeMsg carries the active theme's name (type "theme").
+//
+// The name only: the palettes travel in ThemeListMsg, which an adapter caches,
+// so this frame says which entry is active and nothing else.
+type ThemeMsg struct {
+	Name string `json:"name"`
+}
+
+func (ThemeMsg) SystemMsgType() string { return string(MsgTypeTheme) }
+
+// ThemeEntry is one palette in a ThemeListMsg: the theme's name and its full
+// content. Theme is raw JSON — see the package note above for why the palette is
+// not a theme.Theme here — so the bytes on the wire stay the theme's own.
+type ThemeEntry struct {
+	Name  string          `json:"name"`
+	Theme json.RawMessage `json:"theme"`
+}
+
+// ThemeListMsg carries every available theme, palettes included (type
+// "theme_list"). Sent once on startup so an adapter can cache the colors.
+type ThemeListMsg struct {
+	Themes []ThemeEntry `json:"themes"`
+}
+
+func (ThemeListMsg) SystemMsgType() string { return string(MsgTypeThemeList) }
 
 // ReasoningLevelMsg carries the reasoning level (type "reasoning_level").
 type ReasoningLevelMsg struct {
@@ -165,11 +189,12 @@ func (MessageVersionMsg) SystemMsgType() string { return string(MsgTypeVersion) 
 // A nil msg with a nil error means "a type this build does not know", which is
 // not a failure: the SM vocabulary grows without breaking readers, the same
 // promise the frame tags make one level down, so an adapter built against an
-// older generation keeps working and simply ignores what it cannot name. A
-// non-nil error means the envelope named a type this build knows and its payload
-// was not that type — the adapter's own choice is to report or drop it, because
-// an adapter only draws what it is handed (see the unknown-kind note in
-// kinds.go).
+// older generation keeps working and simply ignores what it cannot name. Every
+// type this build does know has a case below, so nil never stands for a type
+// the vocabulary declares. A non-nil error means the envelope named a type this
+// build knows and its payload was not that type — the adapter's own choice is to
+// report or drop it, because an adapter only draws what it is handed (see the
+// unknown-kind note in kinds.go).
 func DecodeSystemMsg(env SystemMsgEnvelope) (SystemMsg, error) {
 	switch SystemMsgType(env.Type) {
 	case MsgTypeError:
@@ -182,6 +207,10 @@ func DecodeSystemMsg(env SystemMsgEnvelope) (SystemMsg, error) {
 		return decodeSystemPayload[ModelMsg](env.Data)
 	case MsgTypeModelList:
 		return decodeSystemPayload[ModelListMsg](env.Data)
+	case MsgTypeTheme:
+		return decodeSystemPayload[ThemeMsg](env.Data)
+	case MsgTypeThemeList:
+		return decodeSystemPayload[ThemeListMsg](env.Data)
 	case MsgTypeReasoningLevel:
 		return decodeSystemPayload[ReasoningLevelMsg](env.Data)
 	case MsgTypeVideoConfig:

@@ -39,17 +39,15 @@ const (
 	MsgTypeSteering       SystemMsgType = "steering"
 )
 
-// Session states — the "state" field of a "session" system message. The
-// session broadcasts two of them: ready (initialization settled, prompts are
-// accepted) and closed (the terminal frame, sent as run() exits). starting and
-// initializing are named here for completeness: they are the same field's
-// vocabulary, and a reader of a frame should not have to guess them from the
-// producer.
+// Session states — the "state" field of a "session" system message. These are
+// the two the wire carries, and the only two: ready (initialization settled,
+// prompts are accepted) and closed (the terminal frame, sent as run() exits).
+// The session's own phase machine has phases before ready (constructing,
+// initializing MCP), and they stay inside the agent — a value declared here is
+// one an adapter may branch on, so a name here has to be one a frame can carry.
 const (
-	SessionStateStarting     = "starting"
-	SessionStateInitializing = "initializing"
-	SessionStateReady        = "ready"
-	SessionStateClosed       = "closed"
+	SessionStateReady  = "ready"
+	SessionStateClosed = "closed"
 )
 
 // MCP init statuses — the "status" field of an "mcp" system message. The values

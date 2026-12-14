@@ -49,8 +49,8 @@ func smPayloads() map[string]any {
 		string(protocol.MsgTypeVersion):        protocol.MessageVersionMsg{},
 		string(protocol.MsgTypeModel):          protocol.ModelMsg{},
 		string(protocol.MsgTypeModelList):      protocol.ModelListMsg{},
-		string(protocol.MsgTypeTheme):          themeMsg{},
-		string(protocol.MsgTypeThemeList):      themeListMsg{},
+		string(protocol.MsgTypeTheme):          protocol.ThemeMsg{},
+		string(protocol.MsgTypeThemeList):      protocol.ThemeListMsg{},
 		string(protocol.MsgTypeReasoningLevel): protocol.ReasoningLevelMsg{},
 		string(protocol.MsgTypeVideoConfig):    protocol.VideoConfigMsg{},
 		string(protocol.MsgTypeTask):           protocol.TaskMsg{},
@@ -231,12 +231,18 @@ func TestDocsCommandsTableMatchesTheRegistry(t *testing.T) {
 }
 
 // TestAdapterGuideCommandTableMatchesTheRegistry checks the guide's full command
-// list, where a name is a CI `name` value and carries no colon.
+// list, where a name is a CI `name` value and carries no colon. Both directions:
+// a name in the table that the session does not dispatch is a client sending a
+// command that can only fail, and a command missing from the table is one a
+// client built from the guide never learns — `quit` was missing while the count
+// below hid it behind the two async commands, so the check is now membership,
+// not a number.
 func TestAdapterGuideCommandTableMatchesTheRegistry(t *testing.T) {
 	known := dispatchedCommands(t)
 	guide := readDoc(t, "../../adapter-guide/README.md")
 
 	rowPattern := regexp.MustCompile("^\\| `([a-z_]+)`(?:\\s*/\\s*`([a-z_]+)`)?\\s*\\|")
+	documented := map[string]bool{}
 	checked := 0
 	for _, row := range tableAfter(t, guide, "| Command | args | CO result (success) |") {
 		m := rowPattern.FindStringSubmatch(row)
@@ -250,11 +256,17 @@ func TestAdapterGuideCommandTableMatchesTheRegistry(t *testing.T) {
 			if !known[commands.Canonical(name)] {
 				t.Errorf("adapter-guide lists %q, which the session does not dispatch", name)
 			}
+			documented[commands.Canonical(name)] = true
 			checked++
 		}
 	}
-	if checked < len(commandDefs) {
-		t.Errorf("adapter-guide documents %d commands; the registry has %d", checked, len(commandDefs))
+	if checked == 0 {
+		t.Error("no command rows were checked — the table's shape changed, so the check went quiet")
+	}
+	for name := range known {
+		if !documented[name] {
+			t.Errorf("adapter-guide's command table does not document %q", name)
+		}
 	}
 }
 
@@ -471,17 +483,10 @@ func TestAdapterGuideMCPStatusesMatchTheProtocol(t *testing.T) {
 //
 // Without this, a type could join the vocabulary with a payload and no decoder
 // case, and every adapter would drop it in silence — the failure mode
-// protocol/sm.go exists to end. The two theme payloads are the stated exception:
-// they carry theme.Theme, which protocol does not depend on, so the adapter that
-// draws them decodes them itself. Asserting nil for those two is what keeps the
-// exception a decision rather than an oversight: add one to protocol and this
-// test says so.
+// protocol/sm.go exists to end. There is no exception list: every SM type the
+// vocabulary declares has a payload protocol decodes, the two theme ones
+// included (their palette travels as raw JSON, protocol.ThemeEntry says why).
 func TestSMPayloadsRoundTripThroughTheDecoder(t *testing.T) {
-	themed := map[string]bool{
-		string(protocol.MsgTypeTheme):     true,
-		string(protocol.MsgTypeThemeList): true,
-	}
-
 	for smType, payload := range smPayloads() {
 		data, err := json.Marshal(payload)
 		if err != nil {
@@ -491,13 +496,6 @@ func TestSMPayloadsRoundTripThroughTheDecoder(t *testing.T) {
 		msg, err := protocol.DecodeSystemMsg(protocol.SystemMsgEnvelope{Type: smType, Data: data})
 		if err != nil {
 			t.Errorf("%q: decode: %v", smType, err)
-			continue
-		}
-
-		if themed[smType] {
-			if msg != nil {
-				t.Errorf("%q is decoded by protocol; drop it from this test's exception list", smType)
-			}
 			continue
 		}
 		if msg == nil {
