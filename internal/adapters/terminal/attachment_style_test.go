@@ -110,7 +110,7 @@ func TestFoldedBadgesFallBackWhenTheCutLandsInsideThem(t *testing.T) {
 	if n := strings.Count(line, "\x1b[1m") + strings.Count(line, "\x1b[1;"); n != 1 {
 		t.Errorf("a badge run cut mid-way must not be half-styled: %d bold runs in %q, want 1 (the label)", n, line)
 	}
-	if plain := stripANSI(line); !strings.HasPrefix(plain, "USER-TEXT") {
+	if plain := stripANSI(line); !strings.HasPrefix(plain, "USER PROMPT") {
 		t.Errorf("the label column is unaffected by the fallback: %q", plain)
 	}
 }

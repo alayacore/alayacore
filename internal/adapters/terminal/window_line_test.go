@@ -141,7 +141,7 @@ func TestWindowLineNeverExceedsWidth(t *testing.T) {
 // short of which the timestamp must be gone and at which it must be there.
 func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
 	styles := DefaultStyles()
-	// The tool label is "TOOL-CALL ⠋" padded to the label column, then the
+	// The tool label is "TOOL CALL ⠋" padded to the label column, then the
 	// name.
 	label := padLabel(toolLabelWithIndicator("✓")) + "execute_command"
 	fits := foldedPrefixWidth + cellWidth(label) + 1 + timeStampWidth
@@ -159,7 +159,7 @@ func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
 	}
 
 	plain := open(fits - 1)
-	if !strings.HasPrefix(plain, unfoldArrow+" TOOL-CALL") {
+	if !strings.HasPrefix(plain, unfoldArrow+" TOOL CALL") {
 		t.Errorf("the label must survive: %q", firstRow(plain))
 	}
 	if !strings.Contains(firstRow(plain), "execute_command") {
@@ -240,8 +240,8 @@ func TestWindowLineToolHeaderIsTheFoldedHeader(t *testing.T) {
 	wb.ToggleFold(0)
 
 	plain := stripANSI(wb.GetAll(-1, false))
-	if !strings.HasPrefix(plain, unfoldArrow+" TOOL-CALL ✓") {
-		t.Errorf("unfolded tool line should carry 'TOOL-CALL ✓', got %q", firstRow(plain))
+	if !strings.HasPrefix(plain, unfoldArrow+" TOOL CALL ✓") {
+		t.Errorf("unfolded tool line should carry 'TOOL CALL ✓', got %q", firstRow(plain))
 	}
 	if !strings.Contains(wb.GetAll(-1, false), styles.ToolContent.Bold(true).Render("execute_command")) {
 		t.Error("the tool name should be bold + muted, as in the folded line")
@@ -254,7 +254,7 @@ func TestWindowLineToolHeaderIsTheFoldedHeader(t *testing.T) {
 // call alike, because they are all conversation — and the error color is the
 // one exception, because an error has to be recognizable at a glance. The fold
 // marker in front of them takes no part in that: it is a mark about the row
-// rather than a name, so it is dim on every type, ERROR included.
+// rather than a name, so it is dim on every type, SYS ERROR included.
 func TestWindowLineColorIsTheDefaultExceptErrors(t *testing.T) {
 	defaultLine := func(s *Styles) Style { return s.Label.Bold(true) }
 	errorLine := func(s *Styles) Style { return s.Error.Bold(true) }
@@ -265,12 +265,12 @@ func TestWindowLineColorIsTheDefaultExceptErrors(t *testing.T) {
 		label string
 		style func(*Styles) Style
 	}{
-		{"user prompt", tagUserText, "USER-TEXT", defaultLine},
+		{"user prompt", tagUserText, "USER PROMPT", defaultLine},
 		{"reasoning", tagAssistantReasoning, "REASONING", defaultLine},
 		{"assistant", tagAssistantText, "ASSISTANT", defaultLine},
-		{"tool call", wire.TagAssistantF, "TOOL-CALL", defaultLine},
-		{"system notify", TagWindowSN, "NOTICE", defaultLine},
-		{"system error", TagWindowSE, "ERROR", errorLine},
+		{"tool call", wire.TagAssistantF, "TOOL CALL", defaultLine},
+		{"system notify", TagWindowSN, "SYS NOTICE", defaultLine},
+		{"system error", TagWindowSE, "SYS ERROR", errorLine},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -309,7 +309,7 @@ func TestWindowLineColorIsTheDefaultExceptErrors(t *testing.T) {
 
 // TestFoldMarkerIsDimInEveryRegister: the marker in column 0 is a mark about the
 // row — folded, or content follows — not a name, so it takes the chrome register on
-// every window type (the error color of a ERROR row included), in both
+// every window type (the error color of a SYS ERROR row included), in both
 // fold states, and whether or not the cursor is on the row. The label is the
 // only piece of the line that carries a window's color, so the gutter cannot
 // leak one and the highlight cannot reach it.

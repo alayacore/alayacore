@@ -150,8 +150,8 @@ report "$hits" 'a file name that no longer exists — say what it is called now'
 # a caller can do about them. docs/commands.md's table is checked against
 # protocol.CmdErrorCodes by TestCommandsDocErrorCodesMatchTheProtocol; this is the
 # copy that test cannot see — a literal in Go, and a name in prose anywhere else.
-# `ERROR` is left out: it is also the UI label of the error window (the `ERROR`
-# row), so a word grep cannot tell the code from the label. Its successor,
+# `ERROR` is left out: it is also part of the UI label of the error window (the
+# `SYS ERROR` row), so a word grep cannot tell the code from the label. Its successor,
 # INTERNAL_UNCLASSIFIED, is
 # in the list, which is what a reintroduction of the old fallback would have to
 # spell.

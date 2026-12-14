@@ -267,7 +267,7 @@ func (wb *WindowBuffer) HandleToolOutputDelta(id, text string, historyID uint64)
 }
 
 // HandleToolOutput processes a TagUserF (UF) frame. A result with no prior
-// AF window is a malformed stream; it becomes a ERROR window and its
+// AF window is a malformed stream; it becomes a SYS ERROR window and its
 // output is not shown.
 func (wb *WindowBuffer) HandleToolOutput(id, output string, isError bool, historyID uint64) {
 	wb.mu.Lock()

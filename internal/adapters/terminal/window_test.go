@@ -172,7 +172,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		renderedLines := strings.Split(rendered, "\n")
 
 		// New folded design: folded windows are a single header line
-		// (fold marker + "TOOL-CALL indicator edit_file …") with no border
+		// (fold marker + "TOOL CALL indicator edit_file …") with no border
 		// and no fold-indicator row.
 		if len(renderedLines) != 1 {
 			t.Errorf("Rendered diff has %d lines, should fold to 1", len(renderedLines))
@@ -180,8 +180,8 @@ func TestWindowBufferDiff(t *testing.T) {
 		if strings.Contains(rendered, "⁝") {
 			t.Error("Folded window should not contain the old fold indicator")
 		}
-		if !strings.Contains(stripANSI(rendered), "TOOL-CALL") || !strings.Contains(stripANSI(rendered), "edit_file") {
-			t.Errorf("Folded diff should show TOOL-CALL + tool name, got %q", stripANSI(rendered))
+		if !strings.Contains(stripANSI(rendered), "TOOL CALL") || !strings.Contains(stripANSI(rendered), "edit_file") {
+			t.Errorf("Folded diff should show TOOL CALL + tool name, got %q", stripANSI(rendered))
 		}
 	})
 
@@ -597,7 +597,7 @@ func TestArrivingUserPromptIsUnfolded(t *testing.T) {
 	}
 	// Its own line and its content — the request is on screen in full.
 	plain := stripANSI(wb.GetAll(-1, false))
-	if !strings.HasPrefix(plain, unfoldArrow+" USER-TEXT") || !strings.Contains(plain, "what is lisp?") {
+	if !strings.HasPrefix(plain, unfoldArrow+" USER PROMPT") || !strings.Contains(plain, "what is lisp?") {
 		t.Errorf("rendered prompt = %q, want the window line and the prompt text", plain)
 	}
 }

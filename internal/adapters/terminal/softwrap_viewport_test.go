@@ -312,7 +312,7 @@ func TestDisplayViewSoftWrapRows(t *testing.T) {
 	if !strings.HasPrefix(plain, unfoldArrow+" ASSISTANT") {
 		t.Errorf("the cut-off window's own line should be pinned at row 0: %q", plain)
 	}
-	if !strings.Contains(plain, "REASONING") || !strings.Contains(plain, "USER-TEXT") {
+	if !strings.Contains(plain, "REASONING") || !strings.Contains(plain, "USER PROMPT") {
 		t.Errorf("viewport should include the folded windows: %q", plain)
 	}
 	// No rule at all: the viewport is mid-window and the folded windows

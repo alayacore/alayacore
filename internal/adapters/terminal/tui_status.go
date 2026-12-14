@@ -17,7 +17,7 @@ import (
 // starts. Nothing in this segment marks live vs frozen: the indicator that
 // opens the bar does (the spinner turning while a task runs, the still braille
 // cell (⠿) once it ends — see renderStatusBar). Tool windows carry their own
-// state in the header instead ("TOOL-CALL ⠋/✓/✗", see tool_render.go).
+// state in the header instead ("TOOL CALL ⠋/✓/✗", see tool_render.go).
 func statusStepsSegment(inProgress bool, currentStep int, maxSteps int, lastCurrentStep int, lastMaxSteps int) string {
 	if inProgress && currentStep > 0 {
 		if maxSteps > 0 {

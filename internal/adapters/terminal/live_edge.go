@@ -70,8 +70,8 @@ package terminal
 // secondary-label color the status segment it replaced used. No bold either
 // — the running task is marked by the spinner's motion, not by a color.
 //
-// Case: lowercase. Uppercase in this UI is a block heading (`USER-TEXT`,
-// `TOOL-CALL`, padded to FoldedLabelWidth), and a heading here would be
+// Case: lowercase. Uppercase in this UI is a block heading (`USER PROMPT`,
+// `TOOL CALL`, padded to FoldedLabelWidth), and a heading here would be
 // read as one more window title, with the eye looking for its content box
 // underneath. Runtime readouts are lowercase throughout — the status
 // segments, the placeholder, the help bars.

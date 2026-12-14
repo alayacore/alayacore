@@ -213,7 +213,7 @@ func TestUserPromptFoldedMediaSummary(t *testing.T) {
 	}
 
 	line, cells := ur.BuildFolded(100, styles)
-	want := "USER-TEXT     📷2 🎵1 analyze this"
+	want := "USER PROMPT   📷2 🎵1 analyze this"
 	if got := stripANSI(line); got != want {
 		t.Errorf("BuildFolded() = %q, want %q", got, want)
 	}
@@ -230,7 +230,7 @@ func TestUserPromptFoldedMediaSummary(t *testing.T) {
 func TestUserPromptFoldedKeepsItsIndentation(t *testing.T) {
 	ur := &userRenderer{textParts: []string{strings.Repeat(" ", 3) + "if x {"}}
 	line, _ := ur.BuildFolded(100, DefaultStyles())
-	if got, want := stripANSI(line), "USER-TEXT        if x {"; got != want {
+	if got, want := stripANSI(line), "USER PROMPT      if x {"; got != want {
 		t.Errorf("folded row = %q, want %q", got, want)
 	}
 
@@ -253,7 +253,7 @@ func TestUserPromptFoldedMediaOnlySummary(t *testing.T) {
 	}
 
 	line, _ := ur.BuildFolded(30, DefaultStyles())
-	want := "USER-TEXT     📷2 🎵1 🎬1"
+	want := "USER PROMPT   📷2 🎵1 🎬1"
 	if got := stripANSI(line); got != want {
 		t.Errorf("BuildFolded() = %q, want %q", got, want)
 	}

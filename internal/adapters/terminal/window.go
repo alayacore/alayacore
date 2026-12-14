@@ -306,7 +306,7 @@ func (w *Window) HandleToolInput(data protocol.ToolInputData, historyID uint64) 
 				tr.setName(data.Name)
 			} else if tr.name == "" {
 				// AF frame arrived with empty name. Give the row a name token
-				// so it does not read as a bare "TOOL-CALL" line.
+				// so it does not read as a bare "TOOL CALL" line.
 				tr.setName("_")
 			}
 			tr.setToolInput(string(data.Input))
@@ -678,7 +678,8 @@ func replaceFirstLine(s, first string) string {
 }
 
 // windowLabel returns the header label for the window type, e.g.
-// "TOOL-CALL edit_file", "REASONING", "ASSISTANT", "USER-TEXT", "NOTICE", "ERROR", or
+// "TOOL CALL edit_file", "REASONING", "ASSISTANT", "USER PROMPT", "SYS NOTICE",
+// "SYS ERROR", or
 // "UNKNOWN <tag>" for a frame tag this adapter does not know.
 //
 // A tool window is the one type whose label carries more than labelForTag's
@@ -701,8 +702,8 @@ func (w *Window) windowLabel() string {
 // Window.windowLabel reads it for every non-tool row, so the folded and
 // unfolded forms cannot disagree. Each label names what the row is, in the
 // vocabulary's own nouns (a prompt, an answer, a notice; reasoning; an error),
-// with no source prefix and no wire verb: USER-TEXT, REASONING, ASSISTANT,
-// TOOL-CALL, NOTICE, ERROR. An unrecognized frame tag is named
+// with no source prefix and no wire verb: USER PROMPT, REASONING, ASSISTANT,
+// TOOL CALL, SYS NOTICE, SYS ERROR. An unrecognized frame tag is named
 // "UNKNOWN <tag>": the row still says what it is, and the tag is the two ASCII
 // letters the frame carried, so the label fits the fixed column.
 func labelForTag(tag string) string {
@@ -712,11 +713,11 @@ func labelForTag(tag string) string {
 	case tagAssistantText:
 		return "ASSISTANT"
 	case tagUserText:
-		return "USER-TEXT"
+		return "USER PROMPT"
 	case TagWindowSN:
-		return "NOTICE"
+		return "SYS NOTICE"
 	case TagWindowSE:
-		return "ERROR"
+		return "SYS ERROR"
 	}
 	if tag == "" {
 		return "UNKNOWN"
@@ -827,16 +828,16 @@ func (w *Window) timeStamp() string {
 // unfoldedTitle returns an unfolded window's label in two forms: the plain
 // text (for the row's width accounting) and the styled rendering.
 //
-// Tool windows keep the folded line's layout — bold "TOOL-CALL" + a space
+// Tool windows keep the folded line's layout — bold "TOOL CALL" + a space
 // + the status indicator in the fixed label column, then the tool name:
-// "- TOOL-CALL ⠋  execute_command". The label and the indicator share one
+// "- TOOL CALL ⠋  execute_command". The label and the indicator share one
 // color at rest so they read as a unit; the bold name is the semantic payload.
-// Other windows use their plain label ("ASSISTANT", "NOTICE",
-// "USER-TEXT", …).
+// Other windows use their plain label ("ASSISTANT", "SYS NOTICE",
+// "USER PROMPT", …).
 //
 // The name takes toolNameStyle, the same style the folded row paints it
 // with, so folding a window leaves it alone; the status indicator takes it too
-// (statusDot), so the cursor's register recolors the "TOOL-CALL" label and
+// (statusDot), so the cursor's register recolors the "TOOL CALL" label and
 // leaves the indicator and the name in the content color. Everything else on
 // the row takes lineStyleForTag's style.
 //

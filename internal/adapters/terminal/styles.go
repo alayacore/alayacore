@@ -54,7 +54,7 @@ type Styles struct {
 	Confirm Style
 	// Label is the resting style for the chrome of a window's own line (its
 	// label and timestamp, in both fold states: "ASSISTANT", "REASONING",
-	// "TOOL-CALL", "USER-TEXT", …). It is a field of its own — not derived
+	// "TOOL CALL", "USER PROMPT", …). It is a field of its own — not derived
 	// from System at the call site — because it is exactly what the window
 	// cursor highlight recolors: the text that names the window, never the
 	// content underneath it. The things that must keep their own style,
@@ -279,7 +279,7 @@ func (s *Styles) Dimmed() *Styles {
 // theme or a remapped palette — and it covers exactly the cells the text does,
 // because both are attributes of the one Style each field is drawn with.
 //
-// The error style keeps its color on purpose: a ERROR row's label is red
+// The error style keeps its color on purpose: a SYS ERROR row's label is red
 // because the row is an error, which is a meaning rather than a type's name
 // color, and focusing the row must not be what erases it — the underline says
 // where the cursor is without overwriting what the row is. Everything else keeps
