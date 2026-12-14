@@ -279,7 +279,9 @@ Why the shape is cheap where it is cheap:
   recolored — the label text on a folded line (not the tool status indicator),
   the label and timestamp on an unfolded one — reusing the cached
   content (`renderCursor`, `renderCache.line0Cursor`). The fold marker, the
-  status indicator, the pinned row's ` | ` and its count keep the resting style.
+  status indicator, the pinned row's ` | ` and its count keep their own styles:
+  the marker, the bar and the count the chrome register (dim, bold), the
+  indicator the tool's content color.
 - **Fewer total lines**: one line per folded window and one row of chrome per
   unfolded window, shrinking `lineHeights` and the scrolling math proportionally.
   The 120-window session above is 190 document lines.

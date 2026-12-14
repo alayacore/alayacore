@@ -356,11 +356,11 @@ func TestRenderVirtualWindowCursorHighlight(t *testing.T) {
 
 	// Scrolled into the middle: the window's own line is off-screen but
 	// pinned, so the cursor still shows — on the pinned row, whose marker
-	// keeps the row's resting style.
+	// stays dim.
 	wb.SetViewportPosition(2, 5)
 	out = wb.GetAll(idx, false)
-	if !strings.HasPrefix(out, lineStyle(styles).Render(unfoldArrow)+" ") {
-		t.Errorf("the pinned row should keep the marker in the row's resting style: %q", out)
+	if !strings.HasPrefix(out, chromeLine(styles).Render(unfoldArrow)+" ") {
+		t.Errorf("the pinned row should keep the marker in the chrome register: %q", out)
 	}
 	if !strings.Contains(out, wantLabel) {
 		t.Errorf("the pinned row's label should be in the accent color: %q", out)

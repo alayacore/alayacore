@@ -610,6 +610,44 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 			wb.HandleToolInputDelta("t1", strings.Repeat(command, 2), 0)
 			return wb.GetAll(-1, false)
 		}},
+		// A cut that lands in the label column — a pane too narrow for the column
+		// itself. The marker is the row's there too: not the label's bold, and not
+		// the error color of a SYSTEM ERROR row.
+		{"text label cut", 0, func() string {
+			wb := NewWindowBuffer(10, styles)
+			wb.AppendOrUpdate(tagAssistantText, "a2", "hello there")
+			wb.ToggleFold(0)
+			return wb.GetAll(-1, false)
+		}},
+		{"prompt label cut", 0, func() string {
+			wb := NewWindowBuffer(10, styles)
+			wb.AppendOrUpdate(tagUserText, "u2", "hello there")
+			wb.ToggleFold(0)
+			return wb.GetAll(-1, false)
+		}},
+		{"system error folded label cut", 0, func() string {
+			wb := NewWindowBuffer(10, styles)
+			wb.AppendOrUpdate(TagWindowSE, "e2", "session failed")
+			if !wb.WindowAt(0).Folded {
+				wb.ToggleFold(0)
+			}
+			return wb.GetAll(-1, false)
+		}},
+		{"system error unfolded label cut", 0, func() string {
+			wb := NewWindowBuffer(10, styles)
+			wb.AppendOrUpdate(TagWindowSE, "e3", "session failed")
+			if wb.WindowAt(0).Folded {
+				wb.ToggleFold(0)
+			}
+			return wb.GetAll(-1, false)
+		}},
+		{"tool label cut", 0, func() string {
+			wb := NewWindowBuffer(8, styles)
+			wb.HandleToolInputEvent(protocol.ToolInputData{
+				CallID: "c2", Name: "execute_command", Input: json.RawMessage(`{}`),
+			}, 0)
+			return wb.GetAll(-1, false)
+		}},
 		// The chrome draws the same mark, and it takes the same register there: a
 		// status bar is one muted color, a label is bold, a dialog title bold and
 		// warning-colored — the marker is none of those things.

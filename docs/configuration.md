@@ -383,7 +383,7 @@ removed: #f38ba8
 
 | Color | Used for |
 |-------|----------|
-| `primary` | User input text, emphasis, focused box rules, and the text on the display cursor's window line (label, timestamp and, on a pinned row, its hidden-line count; the fold marker and the ` \| ` between those fields keep the row's resting color). The prompt box and the cursor's window line are the two surfaces that carry it; the status bar is one muted foreground |
+| `primary` | User input text, emphasis, focused box rules, and the text on the display cursor's window line (label and timestamp; the fold marker, the pinned row's ` \| ` and its hidden-line count take the dim, bold chrome register instead). The prompt box and the cursor's window line are the two surfaces that carry it; the status bar is one muted foreground |
 | `dim` | Unfocused box rules (the prompt box and a selector overlay's filter box), the status bar while an overlay dims it, an overlay's help-bar rule, the live edge |
 | `muted` | Secondary text, system messages, tool content, the window line's default color, the status bar (segments, ` \| ` separators and indicator — one foreground) |
 | `warning` | Confirm dialogs, multi-line prompt hints |

@@ -53,16 +53,16 @@ type Styles struct {
 	Status  Style
 	Confirm Style
 	// Label is the resting style for the chrome of a window's own line (its
-	// label, timestamp and, on the pinned row, the hidden-line count:
-	// "ASSISTANT", "REASONING", "TOOL CALL", "USER PROMPT", …) in both fold
-	// states. It is a field of its own — not derived from System at the call
-	// site — because it is exactly what the window cursor highlight recolors:
-	// the text that names the window, never the content underneath it. The
-	// things that must keep their own style, unswapped by Styles.Selected(),
-	// are a folded line's summary (System), a tool window's name and status
-	// indicator (ToolContent — toolNameStyle, window.go), the attachment
-	// badges (Attachment), and the marker and ` | `, which keep the row's
-	// resting style (restingLineStyle).
+	// label and timestamp, in both fold states: "ASSISTANT", "REASONING",
+	// "TOOL CALL", "USER PROMPT", …). It is a field of its own — not derived
+	// from System at the call site — because it is exactly what the window
+	// cursor highlight recolors: the text that names the window, never the
+	// content underneath it. The things that must keep their own style,
+	// unswapped by Styles.Selected(), are a folded line's summary (System), a
+	// tool window's name and status indicator (ToolContent — toolNameStyle,
+	// window.go), the attachment badges (Attachment), and the fold marker,
+	// the ` | ` bar and the `N lines hidden` count, which take the chrome
+	// register (chromeStyle).
 	Label Style
 	// Body is the style for plain body text (assistant messages,
 	// reasoning, user message text, tool input/output). It carries NO
@@ -282,8 +282,9 @@ func (s *Styles) Dimmed() *Styles {
 // exactly the colors lineStyleForTag can return. Everything else keeps its
 // color, so the highlight marks the window and never what it says (see
 // Styles.Label for what that leaves out and why). The marker and the pinned
-// row's ` | ` are structure, not text: the row keeps the resting style on them
-// (Window.restingLineStyle), so they never take this register.
+// row's ` | ` and count are structure and measurement, not text: they take the
+// chrome register (chromeStyle), which this function does not swap, so they
+// never take this register.
 //
 // The accent is ColorAccent — the theme's primary, the same color the prompt
 // box and a focused rule carry — so the palette has a single highlight color

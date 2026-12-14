@@ -18,6 +18,7 @@ package terminal
 // tool_status_indicator_test.go; this file is about the shape they sit in.
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -248,11 +249,12 @@ func TestWindowLineToolHeaderIsTheFoldedHeader(t *testing.T) {
 }
 
 // TestWindowLineColorIsTheDefaultExceptErrors pins the rule the line colors
-// follow: EVERY window type is painted in the default label style — a user
-// task, a reasoning step, an answer and a tool call alike, because they are
-// all conversation — and the error color is the one exception, because an
-// error has to be recognizable at a glance. Whatever the type, the whole
-// line takes that one style, marker to timestamp.
+// follow: EVERY window type's text — its label and timestamp — is painted in
+// the default label style — a user task, a reasoning step, an answer and a tool
+// call alike, because they are all conversation — and the error color is the
+// one exception, because an error has to be recognizable at a glance. The fold
+// marker in front of them takes no part in that: it is a mark about the row
+// rather than a name, so it is dim on every type, SYSTEM ERROR included.
 func TestWindowLineColorIsTheDefaultExceptErrors(t *testing.T) {
 	defaultLine := func(s *Styles) Style { return s.Label.Bold(true) }
 	errorLine := func(s *Styles) Style { return s.Error.Bold(true) }
@@ -288,11 +290,56 @@ func TestWindowLineColorIsTheDefaultExceptErrors(t *testing.T) {
 				t.Fatalf("row = %q, want it to carry %q", stripANSI(row), tc.label)
 			}
 			st := tc.style(styles)
-			for _, glyph := range []string{unfoldArrow, tc.label, pinnedTime.Format(timeStampLayout)} {
+			for _, glyph := range []string{tc.label, pinnedTime.Format(timeStampLayout)} {
 				if !strings.Contains(row, st.Render(glyph)) {
 					t.Errorf("%q should be painted in the line's style: %q", glyph, row)
 				}
 			}
+			if !strings.HasPrefix(row, chromeLine(styles).Render(unfoldArrow)+" ") {
+				t.Errorf("the marker should take the chrome register on every window type: %q", row)
+			}
+			// …and the type's color must not reach it: the error color is the one
+			// that would show, so it is named rather than assumed.
+			if strings.HasPrefix(row, st.Render(unfoldArrow)+" ") {
+				t.Errorf("the marker must not take the line's style: %q", row)
+			}
 		})
+	}
+}
+
+// TestFoldMarkerIsDimInEveryRegister: the marker in column 0 is a mark about the
+// row — folded, or content follows — not a name, so it takes the chrome register on
+// every window type (the error color of a SYSTEM ERROR row included), in both
+// fold states, and whether or not the cursor is on the row. The label is the
+// only piece of the line that carries a window's color, so the gutter cannot
+// leak one and the highlight cannot reach it.
+func TestFoldMarkerIsDimInEveryRegister(t *testing.T) {
+	tags := []string{tagUserText, tagAssistantReasoning, tagAssistantText, wire.TagAssistantF, TagWindowSN, TagWindowSE}
+	for _, tag := range tags {
+		for _, folded := range []bool{false, true} {
+			for _, cursor := range []bool{false, true} {
+				name := fmt.Sprintf("%s/folded=%v/cursor=%v", tag, folded, cursor)
+				t.Run(name, func(t *testing.T) {
+					styles := DefaultStyles()
+					wb := NewWindowBuffer(80, styles)
+					idx := wb.AppendOrUpdate(tag, "w1", "hello")
+					pinCreatedAt(wb)
+					if wb.WindowAt(idx).Folded != folded {
+						wb.ToggleFold(idx)
+					}
+					row := firstRow(wb.GetAll(-1, false))
+					if cursor {
+						row = firstRow(wb.GetAll(idx, false))
+					}
+					marker := unfoldArrow
+					if folded {
+						marker = foldArrow
+					}
+					if want := chromeLine(styles).Render(marker) + " "; !strings.HasPrefix(row, want) {
+						t.Errorf("marker = %q, want the chrome register: %q", want, row)
+					}
+				})
+			}
+		}
 	}
 }

@@ -203,12 +203,12 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 		// the same rule, and headAndTailParts reserves the marker's cell for both).
 		plainLine += "…" + tail
 	}
-	line, _ := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net, as in textRenderer
+	line, cut := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net, as in textRenderer
 	cells := cellWidth(line)
 
 	return foldedRow{
 		line: line, label: label, labelText: userLabel, head: head, tail: tail,
-		truncated: truncated, media: mediaSummary,
+		truncated: truncated, media: mediaSummary, cut: cut,
 	}.style(styles), cells
 }
 
@@ -227,6 +227,7 @@ type foldedRow struct {
 	tail      string // content kept from the back; "" when nothing was cut
 	truncated bool   // head+tail truncation cut into the content
 	media     string // the badge summary as it stood before truncation
+	cut       bool   // the safety-net truncation shortened the row itself
 }
 
 // style paints the row's runs: the label in the window line's register, the
@@ -240,21 +241,35 @@ type foldedRow struct {
 // the badge run itself there is no intact run to paint, and the summary stays
 // in the content's muted color rather than showing half a badge in bold.
 func (row foldedRow) style(styles *Styles) string {
+	// The marker the row's own truncation appended is the row's, not the run the
+	// cut landed in: peel it off and draw it last in the dim register (renderCut;
+	// renderFoldedLineWithEllipsis and renderToolFoldedLine do the same for their
+	// rows). A row that was not cut is passed as it arrived — content that itself
+	// ends in "…" is content.
+	line := row.line
+	rowMarker := ""
+	if row.cut && strings.HasSuffix(line, cutMarker) {
+		line = line[:len(line)-len(cutMarker)]
+		rowMarker = cutMarker
+		if styles != nil {
+			rowMarker = styles.Status.Render(cutMarker)
+		}
+	}
 	labelStyle := lineStyleForTag(tagUserText, styles)
-	if len(row.line) <= len(row.label) {
-		// The truncation cut into the label column: the whole row is the label.
-		return labelStyle.Render(row.line)
+	if len(line) <= len(row.label) {
+		// The truncation cut into the label column: the whole rest is the label.
+		return labelStyle.Render(line) + rowMarker
 	}
 	// The column padding is not the label: the label text goes out in the row's
 	// register and the padding plain, so the cursor's underline marks the label
 	// and stops at it. The text end is a rune boundary — a truncation can leave
 	// an ellipsis where the text ends.
-	textEnd := runeBoundary(row.line, len(row.labelText))
+	textEnd := runeBoundary(line, len(row.labelText))
 	var rendered strings.Builder
-	rendered.WriteString(labelStyle.Render(row.line[:textEnd]))
-	rendered.WriteString(row.line[textEnd:len(row.label)])
+	rendered.WriteString(labelStyle.Render(line[:textEnd]))
+	rendered.WriteString(line[textEnd:len(row.label)])
 
-	rest := row.line[len(row.label):]
+	rest := line[len(row.label):]
 	mediaRun := 0
 	if strings.HasPrefix(rest, row.media) {
 		mediaRun = min(len(row.media), len(row.head))
@@ -267,7 +282,7 @@ func (row foldedRow) style(styles *Styles) string {
 
 	if !row.truncated {
 		rendered.WriteString(styles.System.Render(rest))
-		return rendered.String()
+		return rendered.String() + rowMarker
 	}
 	// head + "…" + tail, now that the badge run is off the front. The "…"
 	// might have been cut by the safety-net truncation.
@@ -275,20 +290,20 @@ func (row foldedRow) style(styles *Styles) string {
 	if headEnd > len(rest) {
 		// head was truncated mid-way — fall back to muted
 		rendered.WriteString(styles.System.Render(rest))
-		return rendered.String()
+		return rendered.String() + rowMarker
 	}
 	rendered.WriteString(styles.System.Render(rest[:headEnd]))
 	ell := len("…")
 	if headEnd+ell > len(rest) {
 		// "…" was cut — render the rest as muted
 		rendered.WriteString(styles.System.Render(rest[headEnd:]))
-		return rendered.String()
+		return rendered.String() + rowMarker
 	}
 	rendered.WriteString(styles.Status.Render(rest[headEnd : headEnd+ell]))
 	if headEnd+ell < len(rest) {
 		rendered.WriteString(styles.System.Render(rest[headEnd+ell:]))
 	}
-	return rendered.String()
+	return rendered.String() + rowMarker
 }
 
 // ============================================================================

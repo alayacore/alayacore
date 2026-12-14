@@ -337,12 +337,12 @@ func TestPinnedAnnotationYieldsToTheTimestamp(t *testing.T) {
 }
 
 // TestPinnedCountIgnoresTheWindowCursor: the pinned row's "<n> lines hidden"
-// is a measurement, not a name, so it keeps the row's resting style in both
+// is a measurement, not a name, so it takes the chrome register in both
 // registers — the cells it paints are the same ones with the cursor on the
 // row and away from it, so moving the pointer over the pin repaints the label
 // and the timestamp and leaves the count alone. It is the one field of the
 // row that does not answer to the cursor; the " | " beside it is the other.
-// What resting buys the mark's shape is docs/tui.md's, under
+// What the chrome register buys the mark's shape is docs/tui.md's, under
 // "Cursor highlight".
 func TestPinnedCountIgnoresTheWindowCursor(t *testing.T) {
 	const count = "3 lines hidden"
@@ -361,12 +361,12 @@ func TestPinnedCountIgnoresTheWindowCursor(t *testing.T) {
 	if got, want := styleRun(row, stamp), cursorLineStyle(styles).Render(stamp); got != want {
 		t.Errorf("the timestamp should take the cursor's register:\n  got:  %q\n  want: %q", got, want)
 	}
-	if got, want := styleRun(row, "|"), lineStyle(styles).Render("|"); got != want {
-		t.Errorf("the separator should keep the row's resting style under the cursor:\n"+
+	if got, want := styleRun(row, "|"), chromeLine(styles).Render("|"); got != want {
+		t.Errorf("the separator should take the chrome register under the cursor:\n"+
 			"  got:  %q\n  want: %q", got, want)
 	}
-	if got, want := styleRun(row, count), lineStyle(styles).Render(count); got != want {
-		t.Errorf("the count should keep the row's resting style under the cursor:\n"+
+	if got, want := styleRun(row, count), chromeLine(styles).Render(count); got != want {
+		t.Errorf("the count should take the chrome register under the cursor:\n"+
 			"  got:  %q\n  want: %q", got, want)
 	}
 
@@ -377,8 +377,8 @@ func TestPinnedCountIgnoresTheWindowCursor(t *testing.T) {
 	if in, out := styleRun(row, count), styleRun(plainRow, count); in != out {
 		t.Errorf("the count changed when the cursor arrived:\n  under the cursor: %q\n  away:             %q", in, out)
 	}
-	if got, want := styleRun(plainRow, "|"), lineStyle(styles).Render("|"); got != want {
-		t.Errorf("the separator should take the row's own style on the plain row too:\n"+
+	if got, want := styleRun(plainRow, "|"), chromeLine(styles).Render("|"); got != want {
+		t.Errorf("the separator should take the chrome register on the plain row too:\n"+
 			"  got:  %q\n  want: %q", got, want)
 	}
 }
@@ -531,7 +531,7 @@ func TestStickyPinAddsNoAllocations(t *testing.T) {
 // TestStickyPinFollowsTheWindowCursor: the pinned row is the window's own line, so
 // when the cursor is on that window it is the highlighted variant — the
 // selected window's line stays visible while its body scrolls. The marker
-// keeps the row's resting style; the label carries the highlight.
+// stays dim; the label carries the highlight.
 func TestStickyPinFollowsTheWindowCursor(t *testing.T) {
 	styles := DefaultStyles()
 	wb := stickyFixture()
@@ -539,8 +539,8 @@ func TestStickyPinFollowsTheWindowCursor(t *testing.T) {
 	pinCreatedAt(wb)
 
 	cursorRow := firstRow(wb.GetAll(0, false))
-	if !strings.HasPrefix(cursorRow, lineStyle(styles).Render(unfoldArrow)+" ") {
-		t.Errorf("the pinned row should keep the marker in the row's resting style: %q", cursorRow)
+	if !strings.HasPrefix(cursorRow, chromeLine(styles).Render(unfoldArrow)+" ") {
+		t.Errorf("the pinned row should keep the marker in the chrome register: %q", cursorRow)
 	}
 	if !strings.Contains(cursorRow, cursorLineStyle(styles).Render("ASSISTANT")) {
 		t.Errorf("with the cursor on the scrolled window its pinned label should be highlighted: %q", cursorRow)

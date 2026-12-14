@@ -331,14 +331,16 @@ func (r *textRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	summaryWidth := max(0, width-foldedPrefixWidth-FoldedLabelWidth)
 	summary, ellipsisOffset := foldedSummary(r.summaryContent(r.rawContent()), summaryWidth)
 	line += summary
-	// Safety net: the row is exactly the budget, so this never cuts. If it ever did,
-	// the summary's own marker offset would be stale and renderFoldedLineWithEllipsis
-	// falls back to one muted run — which is why the count is not threaded here.
-	line, _ = truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
+	// Safety net: the row is the summary's own budget, so this only cuts when the
+	// pane is too narrow for the label column itself. The flag is threaded so the
+	// marker the cut appended is drawn as a marker wherever it landed
+	// (renderFoldedLineWithEllipsis). The summary's own offset goes stale when this
+	// cuts, and the renderer falls back to one muted run for the content.
+	line, cut := truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
 	// The row is measured where it is plain and short — at most the column budget
 	// — so its width costs a walk of what is drawn, not of the message behind it.
 	cells := cellWidth(line)
-	return renderFoldedLineWithEllipsis(line, label, ellipsisOffset, r.tag, styles), cells
+	return renderFoldedLineWithEllipsis(line, label, ellipsisOffset, cut, r.tag, styles), cells
 }
 
 // renderFoldedLineWithEllipsis styles a folded line: the label
@@ -353,7 +355,20 @@ func (r *textRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 // muted-only, producing inconsistent visual weight between head and
 // tail. The label is bold by design (it's the "chrome"); the head is
 // content and should match the tail's muted weight.
-func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, tag string, styles *Styles) string {
+func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, cut bool, tag string, styles *Styles) string {
+	// The marker the row's own truncation appended is the row's, not the run the
+	// cut landed in — the label column included, which is where a pane too narrow
+	// for the column cuts. Peel it off and draw it last in the dim register
+	// (renderCut; renderToolFoldedLine peels a tool row's the same way). A row
+	// that was not cut is passed as it arrived: content ending in "…" is content.
+	rowMarker := ""
+	if cut && strings.HasSuffix(line, cutMarker) {
+		line = line[:len(line)-len(cutMarker)]
+		rowMarker = cutMarker
+		if styles != nil {
+			rowMarker = styles.Status.Render(cutMarker)
+		}
+	}
 	labelPart := padLabel(label)
 	// The label column is a byte offset into a line a later truncation may
 	// have shortened into the middle of the column — and the ellipsis it
@@ -369,10 +384,10 @@ func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, tag st
 		styledLabel += line[textEnd:labelEnd]
 	}
 	if len(line) <= labelEnd {
-		return styledLabel
+		return styledLabel + rowMarker
 	}
 	if styles == nil {
-		return styledLabel + line[labelEnd:]
+		return styledLabel + line[labelEnd:] + rowMarker
 	}
 	content := line[labelEnd:]
 	// The marker's offset was computed before the caller's safety-net
@@ -383,7 +398,7 @@ func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, tag st
 	// one run when the offset no longer holds.
 	if ellipsisOffset < 0 || ellipsisOffset+len("…") > len(content) ||
 		!strings.HasPrefix(content[ellipsisOffset:], "…") {
-		return styledLabel + styles.System.Render(content)
+		return styledLabel + styles.System.Render(content) + rowMarker
 	}
 	// Content = padding + head + "…" + tail.
 	head := content[:ellipsisOffset]
@@ -392,7 +407,7 @@ func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, tag st
 	return styledLabel +
 		styles.System.Render(head) +
 		styles.Status.Render(marker) +
-		styles.System.Render(tail)
+		styles.System.Render(tail) + rowMarker
 }
 
 // TryLineCount returns the line count from cached wrapped lines (fast path).
