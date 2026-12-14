@@ -144,8 +144,9 @@ Each tag is two characters: **side** + **kind**.
 | `I` / `O` | command **I**nput / **O**utput | CI, CO |
 | `M` | **M**essage | SM |
 
-**Case convention:** Uppercase tags carry complete/authoritative content;
-lowercase tags carry streaming delta content:
+**Case convention:** Uppercase tags carry complete, authoritative content;
+lowercase tags carry provisional content — the streaming deltas, and the `Uf`
+preview snapshot, which is a snapshot rather than a continuation:
 - `Ax` — assistant content delta (text or reasoning, per the item's `"type"`), appended to the window per chunk
 - `AX` — complete assistant content, sent after all deltas for that block (content is empty in delta mode; it carries the full text during replay or `--no-delta` mode)
 - `Af` — tool argument delta, a partial JSON chunk during streaming

@@ -300,7 +300,7 @@ func (ms ModelSelector) measureColumns(innerWidth, idWidth int) (nameMaxWidth, c
 		if w := Width(m.Name); w > longestName {
 			longestName = w
 		}
-		if w := Width(formatContextLimit(int64(m.ContextLimit))); w > naturalCtx {
+		if w := Width(formatContextLimit(m.ContextLimit)); w > naturalCtx {
 			naturalCtx = w
 		}
 		if w := Width(capitalize(m.ProtocolType)); w > naturalProv {
@@ -351,7 +351,7 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	// markers landed.
 	var cuts []int
 
-	ctx := formatContextLimit(int64(m.ContextLimit))
+	ctx := formatContextLimit(m.ContextLimit)
 	ctxCut := false
 	if ctxColWidth > 0 {
 		ctx, ctxCut = truncateWithSuffix(ctx, ctxColWidth)
@@ -430,7 +430,7 @@ func formatContextLimit(n int64) string {
 }
 
 func buildSearchStr(m *searchableModel) string {
-	ctx := formatContextLimit(int64(m.ContextLimit))
+	ctx := formatContextLimit(m.ContextLimit)
 	provider := capitalize(m.ProtocolType)
 	return strings.ToLower(fmt.Sprintf("%d %s %s %s", m.ID, m.Name, ctx, provider))
 }

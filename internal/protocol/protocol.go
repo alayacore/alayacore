@@ -148,7 +148,7 @@ type ModelInfo struct {
 	BaseURL        string          `json:"base_url"`
 	APIKey         string          `json:"api_key"`
 	ModelName      string          `json:"model_name"`
-	ContextLimit   int             `json:"context_limit"`
+	ContextLimit   int64           `json:"context_limit"`
 	MaxTokens      int             `json:"max_tokens"`
 	Reasoning0     json.RawMessage `json:"reasoning_0,omitempty"`
 	Reasoning1     json.RawMessage `json:"reasoning_1,omitempty"`

@@ -115,7 +115,7 @@ func toModelInfos(models []modelConfig) []protocol.ModelInfo {
 			BaseURL:        m.BaseURL,
 			APIKey:         m.APIKey,
 			ModelName:      m.ModelName,
-			ContextLimit:   m.ContextLimit,
+			ContextLimit:   int64(m.ContextLimit),
 			MaxTokens:      m.MaxTokens,
 			Reasoning0:     m.Reasoning0,
 			Reasoning1:     m.Reasoning1,

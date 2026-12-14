@@ -35,11 +35,14 @@
 // interleave, stream half-way, and be reordered by id. They are not a
 // self-contained content item, so they carry their own shape.
 //
-// Lowercase tags carry streaming delta / incremental content:
+// Case carries authority: uppercase tags carry complete, authoritative content,
+// lowercase tags carry provisional content — the streaming deltas and the one
+// snapshot preview:
 //
 //   - Ax: Assistant content delta (streaming fragment; "type" says text or reasoning)
 //   - Af: Assistant function / tool call delta (partial JSON argument)
-//   - Uf: Tool result preview snapshot (ephemeral, display-only; the
+//   - Uf: Tool result preview snapshot (ephemeral, display-only; one frame
+//     replaces the last, so it is a snapshot and not a continuation — the
 //     authoritative result always arrives via UF)
 //
 // AX behavior varies by mode:
@@ -104,7 +107,7 @@ const (
 	TagUserX      = "UX" // User content — JSON content item (type + text/uri/…)
 	TagAssistantX = "AX" // Assistant content — JSON content item (type + text)
 
-	TagUserEnd = "UE" // User message end — flushes staged content as one window
+	TagUserEnd = "UE" // User message end — flushes staged content as one message
 
 	// Command control plane — ID-correlated request/response, mirroring
 	// the tool control plane (AF/UF). Payloads are plain JSON, no envelope.
