@@ -1,1 +1,0 @@
-SM{"type":"tool_confirm","data":{"call_id":"t1"}}

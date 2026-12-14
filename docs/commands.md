@@ -10,7 +10,7 @@ plane (AF/UF):
 ```
 CI{"command_id":"<command-id>","name":"<command>","args":"<args-string>"}   adapter → agent
 CO{"command_id":"<command-id>","result":<result>}                         agent → adapter
-CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","message":"..."}}  ← failure
+CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","text":"..."}}  ← failure
 ```
 
 - The adapter generates the `command_id` and the agent echoes it back — every
@@ -23,7 +23,7 @@ CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","message":
   could correlate. The same goes for frame-level failures that are not commands
   at all (a malformed frame, a bad content frame, an unknown tag).
 - `result` is structured JSON defined per command (see table below); on
-  failure it is a uniform error object `{code, message}`. Rendering is the
+  failure it is a uniform error object `{code, text}`. Rendering is the
   adapter's job: CO carries no display text — adapters correlate the CO `command_id`
   with the CI they sent (which carries the `name`) to render results.
 - Adapters translate the human-facing `:command args` text into CI frames;
@@ -33,7 +33,7 @@ CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","message":
 - Async commands (`:continue`, `:summarize`) reply `{"status":"started"}`
   immediately; completion is reported via the `task` SM message carrying
   `command_id`.
-- Command results never travel as SM `error`/`notify` — those are reserved
+- Command results never travel as SM `error`/`notice` — those are reserved
   for non-command events (task errors, MCP status, etc.).
 
 ## Arguments
@@ -64,7 +64,7 @@ token picks a behavior rather than supplying a value — `[keep_steering]`.
 
 ## Error codes
 
-A failed CO carries `{"code": ..., "message": ...}`. `message` is for display
+A failed CO carries `{"code": ..., "text": ...}`. `text` is for display
 and may change; `code` is the contract, and these are all of them — a client can
 branch on it without reading the source. `protocol.CmdErrorCodes` is the same
 list on the Go side, and `make check` fails if the two disagree.
@@ -89,7 +89,7 @@ whole string for the detail.
 | `REQUEST_MODEL_UNKNOWN` | no model has that id |
 | `REQUEST_INVALID_STATE` | the request cannot be satisfied by this history, e.g. forking across an unpaired tool call |
 | `CONFIG_MISSING` | nothing is configured to act on: no model, no MCP server, no session file |
-| `CONFIG_MODEL_INVALID` | the config parsed but models were rejected; `message` lists why |
+| `CONFIG_MODEL_INVALID` | the config parsed but models were rejected; `text` lists why |
 | `CONFIG_MODEL_FAILED` | the model subsystem failed: switching, rebuilding, or creating the provider |
 | `CONFIG_UNSUPPORTED` | the feature does not exist in this adapter mode |
 | `STATE_BUSY` | a task is already running |
@@ -107,7 +107,7 @@ whole string for the detail.
 Everything in this table is dispatched from the session's main loop and answered
 before the next input is read, so any of it can be used at any time — including
 while a task is running. The model switch is the one worth saying out loud: it
-takes effect on the next prompt, and the session reports that in a `notify` (see
+takes effect on the next prompt, and the session reports that in a `notice` (see
 below).
 
 `:continue` and `:summarize` are not here. They need an LLM call, so they start a
@@ -124,14 +124,14 @@ task of their own and answer asynchronously; they are under
 | `:tool_confirm <call_id>` | Confirm a pending tool execution | `{"call_id"}` |
 | `:tool_decline <call_id>` | Decline a pending tool execution | `{"call_id"}` |
 | `:reasoning_level_set <0\|1\|2>` | Set reasoning level (0=off, 1=normal, 2=max). Default: 1 — set the startup level with `--reasoning-level <0\|1\|2>` (CLI flag wins over the session file's saved `reasoning_level`) | `{"level"}` |
-| `:video_config <fps> <res>` | Set the default video FPS and resolution (`res`: 0=default, 1=max) applied to videos ingested after it — each video keeps the settings it was ingested with | `{"fps","res"}` |
+| `:video_config_set <fps> <res>` | Set the default video FPS and resolution (`res`: 0=default, 1=max) applied to videos ingested after it — each video keeps the settings it was ingested with | `{"fps","res"}` |
 | `:mcp_authorize <server> <code> <redirect_uri> [iss]` | Complete the pending MCP authorization with an authorization code | `{"server"}` |
 | `:mcp_decline <server>` | Decline the pending MCP authorization | `{"server"}` |
 | `:mcp_skip` | Skip MCP server initialization | `null` |
 | `:model_set <id>` | Switch to a model by numeric ID | `{"active_id","active_name"}` |
 | `:model_load` | Reload model configs from the config file | `{"models"}` |
 
-`:reasoning_level_set` and `:video_config` say what happens *from now on*, so
+`:reasoning_level_set` and `:video_config_set` say what happens *from now on*, so
 they are accepted while a task runs and take effect at its next request — the
 request already being built keeps the level it was built with, and the videos
 already in the record keep the settings they were ingested with. Changing the
@@ -149,7 +149,7 @@ executing inside. It is accepted mid-task because a task takes one snapshot of
 its model when it starts — the agent and the context window that belongs to it —
 and runs to its end on that snapshot, so the switch cannot reach the step in
 flight. It takes effect on the next prompt, and the session says so with a
-`notify` frame at the moment it happens, because the alternative is an answer
+`notice` frame at the moment it happens, because the alternative is an answer
 arriving from a model the user believes they already left. That is why the
 vocabulary has no "wait for the task to finish" refusal: the only command that
 ever needed one now explains itself instead.

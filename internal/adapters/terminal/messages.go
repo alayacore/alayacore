@@ -17,7 +17,7 @@ package terminal
 //
 //	KeyMsg (KeyPressMsg), PasteMsg, FocusMsg, BlurMsg, ScreenSizeMsg, tickMsg,
 //	submitTickMsg, themePreviewMsg, sessionLoadedMsg, sessionLoadingErrorMsg,
-//	editorStartMsg, EditorFinishedMsg, displayErrorMsg, displayNotifyMsg
+//	editorStartMsg, EditorFinishedMsg, displayErrorMsg, displayNoticeMsg
 
 func (QuitMsg) isMsg()                {}
 func (SuspendMsg) isMsg()             {}
@@ -38,7 +38,7 @@ func (sessionLoadingErrorMsg) isMsg() {}
 func (editorStartMsg) isMsg()         {}
 func (EditorFinishedMsg) isMsg()      {}
 func (displayErrorMsg) isMsg()        {}
-func (displayNotifyMsg) isMsg()       {}
+func (displayNoticeMsg) isMsg()       {}
 
 // failOnUnknownDispatch makes the two dispatch-table defaults fatal: Update's
 // unknown-message case (tui.go) and applyResult's unknown-result tail

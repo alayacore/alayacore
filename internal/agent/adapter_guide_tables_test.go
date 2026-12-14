@@ -46,20 +46,20 @@ import (
 // payload here, or its table row goes unchecked.
 func smPayloads() map[string]any {
 	return map[string]any{
-		string(protocol.MsgTypeVersion):        protocol.MessageVersionMsg{},
-		string(protocol.MsgTypeModel):          protocol.ModelMsg{},
-		string(protocol.MsgTypeModelList):      protocol.ModelListMsg{},
-		string(protocol.MsgTypeTheme):          protocol.ThemeMsg{},
-		string(protocol.MsgTypeThemeList):      protocol.ThemeListMsg{},
-		string(protocol.MsgTypeReasoningLevel): protocol.ReasoningLevelMsg{},
-		string(protocol.MsgTypeVideoConfig):    protocol.VideoConfigMsg{},
-		string(protocol.MsgTypeTask):           protocol.TaskMsg{},
-		string(protocol.MsgTypeError):          protocol.ErrorMsg{},
-		string(protocol.MsgTypeNotify):         protocol.NotifyMsg{},
-		string(protocol.MsgTypeToolConfirm):    protocol.ToolConfirmMsg{},
-		string(protocol.MsgTypeMCP):            protocol.MCPMsg{},
-		string(protocol.MsgTypeSession):        protocol.SessionMsg{},
-		string(protocol.MsgTypeSteering):       protocol.SteeringMsg{},
+		string(protocol.MsgTypeVersion):            protocol.MessageVersionMsg{},
+		string(protocol.MsgTypeModel):              protocol.ModelMsg{},
+		string(protocol.MsgTypeModelList):          protocol.ModelListMsg{},
+		string(protocol.MsgTypeTheme):              protocol.ThemeMsg{},
+		string(protocol.MsgTypeThemeList):          protocol.ThemeListMsg{},
+		string(protocol.MsgTypeReasoningLevel):     protocol.ReasoningLevelMsg{},
+		string(protocol.MsgTypeVideoConfig):        protocol.VideoConfigMsg{},
+		string(protocol.MsgTypeTask):               protocol.TaskMsg{},
+		string(protocol.MsgTypeError):              protocol.ErrorMsg{},
+		string(protocol.MsgTypeNotice):             protocol.NoticeMsg{},
+		string(protocol.MsgTypeToolConfirmRequest): protocol.ToolConfirmMsg{},
+		string(protocol.MsgTypeMCP):                protocol.MCPMsg{},
+		string(protocol.MsgTypeSession):            protocol.SessionMsg{},
+		string(protocol.MsgTypeSteering):           protocol.SteeringMsg{},
 	}
 }
 
@@ -330,10 +330,10 @@ func TestAdapterGuideSMTablesMatchTheProtocol(t *testing.T) {
 func TestSMPayloadsAnnounceDeclaredTypes(t *testing.T) {
 	declared := map[string]bool{}
 	for _, v := range []string{
-		string(protocol.MsgTypeError), string(protocol.MsgTypeNotify), string(protocol.MsgTypeTask),
+		string(protocol.MsgTypeError), string(protocol.MsgTypeNotice), string(protocol.MsgTypeTask),
 		string(protocol.MsgTypeModel), string(protocol.MsgTypeModelList), string(protocol.MsgTypeTheme),
 		string(protocol.MsgTypeThemeList), string(protocol.MsgTypeReasoningLevel),
-		string(protocol.MsgTypeVideoConfig), string(protocol.MsgTypeToolConfirm),
+		string(protocol.MsgTypeVideoConfig), string(protocol.MsgTypeToolConfirmRequest),
 		string(protocol.MsgTypeMCP), string(protocol.MsgTypeSession), string(protocol.MsgTypeVersion),
 		string(protocol.MsgTypeSteering),
 	} {

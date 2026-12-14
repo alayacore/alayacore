@@ -163,7 +163,7 @@ main.go → config.Parse() → Settings
                 ↓
         Session created with tools and system prompt
           (app.StartSession writes the collected startup errors as SM `error`
-           frames and the skill discovery outcome as SM `notify` frames, so a
+           frames and the skill discovery outcome as SM `notice` frames, so a
            container that loaded nothing is visible in every adapter)
 ```
 

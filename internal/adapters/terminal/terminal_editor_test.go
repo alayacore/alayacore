@@ -610,7 +610,7 @@ func TestWindowBufferNonDeltaMessages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriteSystemMsg failed: %v", err)
 	}
-	err = protocol.WriteSystemMsg(out, protocol.NotifyMsg{Text: "Notification"})
+	err = protocol.WriteSystemMsg(out, protocol.NoticeMsg{Text: "Notification"})
 	if err != nil {
 		t.Fatalf("WriteSystemMsg failed: %v", err)
 	}

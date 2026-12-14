@@ -90,7 +90,7 @@ func StartSession(cfg *Config, output io.Writer, input io.Reader) (*agentpkg.Ses
 	// reports the outcome, because "0 skills loaded" is not an error and was
 	// therefore invisible — the state users describe as "the flag does nothing".
 	for _, n := range cfg.Notices {
-		_ = protocol.WriteSystemMsg(output, protocol.NotifyMsg{Text: n})
+		_ = protocol.WriteSystemMsg(output, protocol.NoticeMsg{Text: n})
 	}
 
 	if !session.HasModels() {

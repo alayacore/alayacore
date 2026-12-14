@@ -245,8 +245,8 @@ func (o *answerOutput) handleCommandOut(value string) {
 	}
 	if msg.IsError {
 		var errObj protocol.CmdError
-		if json.Unmarshal(msg.Result, &errObj) == nil && errObj.Message != "" {
-			fmt.Fprintf(o.stderr, "[error: %s]\n", errObj.Message)
+		if json.Unmarshal(msg.Result, &errObj) == nil && errObj.Text != "" {
+			fmt.Fprintf(o.stderr, "[error: %s]\n", errObj.Text)
 			o.hasError.Store(true)
 			if o.errorClosed.CompareAndSwap(false, true) {
 				close(o.errorCh)
@@ -304,7 +304,7 @@ func (o *answerOutput) handleSystemFrame(value string) {
 //
 // A nil msg is a type this build does not know, which is not a failure: the SM
 // vocabulary grows without breaking readers. The types with nothing for a
-// stdout-is-only-the-answer adapter (model, theme, reasoning, tool_confirm, …)
+// stdout-is-only-the-answer adapter (model, theme, reasoning, tool_confirm_request, …)
 // fall through the same way.
 func (o *answerOutput) applySystemMsg(msg protocol.SystemMsg) {
 	switch m := msg.(type) {
@@ -335,7 +335,7 @@ func (o *answerOutput) applySystemMsg(msg protocol.SystemMsg) {
 			close(o.errorCh)
 		}
 
-	case protocol.NotifyMsg:
+	case protocol.NoticeMsg:
 		fmt.Fprintf(o.stderr, "[%s]\n", m.Text)
 
 	case protocol.SteeringMsg:
@@ -389,7 +389,7 @@ func (o *answerOutput) handleSystemMCP(m protocol.MCPMsg) {
 			o.onMCPConnected(m.Server)
 		}
 	case protocol.MCPStatusFailed:
-		o.mcpStatus("failed %q: %s", m.Server, m.Error)
+		o.mcpStatus("failed %q: %s", m.Server, m.Text)
 	case protocol.MCPStatusAuthRequired:
 		o.mcpStatus("server %q requires authorization", m.Server)
 		if o.mcpAuthRequired != nil {

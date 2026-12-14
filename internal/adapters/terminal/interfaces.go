@@ -100,7 +100,7 @@ type OutputWriter interface {
 
 	// Output methods
 	WriteError(msg string)
-	WriteNotify(msg string)
+	WriteNotice(msg string)
 
 	// Confirm dialog support
 	GetPendingToolConfirm() (id, toolName, toolInput string, ok bool)

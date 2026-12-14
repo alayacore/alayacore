@@ -102,7 +102,7 @@ var commandDefs = []command{
 		func(s *Session, values []string) (any, error) { return s.handleToolDeclineCmd(values) }},
 	{commands.CommandNameFork,
 		func(s *Session, values []string) (any, error) { return s.handleFork(values) }},
-	{commands.CommandNameVideoConfig,
+	{commands.CommandNameVideoConfigSet,
 		func(s *Session, values []string) (any, error) { return s.handleVideoConfig(values) }},
 	{commands.CommandNameMCPAuthorize,
 		func(s *Session, values []string) (any, error) { return s.handleMCPAuthorize(values) }},

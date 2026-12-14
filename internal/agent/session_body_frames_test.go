@@ -100,7 +100,7 @@ func TestLoadSession_ReadsCRLF(t *testing.T) {
 func TestLoadSession_RejectsANonContentFrame(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"hello"}`,
-		`SM{"type":"notify","data":{"text":"whatever"}}`,
+		`SM{"type":"notice","data":{"text":"whatever"}}`,
 	)
 
 	_, err := loadSession(path)

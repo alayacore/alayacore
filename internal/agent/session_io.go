@@ -491,7 +491,7 @@ func (s *Session) submitPrompt(parts []llm.ContentPart) {
 		go s.runTaskNormal(ctx, parts)
 	case errors.Is(err, errMCPNotReady) && s.pending == nil:
 		s.pending = parts
-		s.writeNotify("prompt deferred until MCP initialization completes")
+		s.writeNotice("prompt deferred until MCP initialization completes")
 	case errors.Is(err, errTaskBusy):
 		// A task is running: steer it rather than refuse. Only a full steering
 		// queue is refused, and the refusal carries its own reason — the generic
@@ -753,7 +753,7 @@ func (s *Session) handleReasoningLevelSet(values []string) (any, error) {
 func (s *Session) handleVideoConfig(values []string) (any, error) {
 	// The dispatcher has already checked the shape and split it; what is left to
 	// reject is a value that is not a number in range.
-	usage := commands.UsageLine(commands.CommandNameVideoConfig)
+	usage := commands.UsageLine(commands.CommandNameVideoConfigSet)
 	fps, err := strconv.Atoi(values[0])
 	if err != nil || fps < 1 {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: usage}
@@ -920,7 +920,7 @@ func (s *Session) handleQuit() (any, error) {
 		// Its deferral was announced, so its loss is too — a drop is never
 		// silent.
 		s.pending = nil
-		s.writeNotify("prompt dropped — the session is quitting")
+		s.writeNotice("prompt dropped — the session is quitting")
 	}
 	return nil, nil
 }
@@ -951,7 +951,7 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 	// check that queues words), so the queue is empty by construction.
 	if s.pending != nil {
 		s.pending = nil
-		s.writeNotify("prompt dropped — it was canceled before it could start")
+		s.writeNotice("prompt dropped — it was canceled before it could start")
 		return nil, nil
 	}
 	if s.activeTask != nil {

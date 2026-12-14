@@ -36,7 +36,7 @@ func (s *Session) saveContentToFileWithContext(path string, contents []llm.Conte
 	if s.modelService != nil {
 		// Atomic and snapshot respectively: this runs on the task goroutine
 		// when a mid-task summarize backs up, while run() may be applying a
-		// :reasoning_level_set or :video_config the user sent.
+		// :reasoning_level_set or :video_config_set the user sent.
 		reasoningLevel = s.modelService.ReasoningLevel()
 		video := s.modelService.VideoConfig()
 		videoFPS, videoRes = video.FPS, video.Res

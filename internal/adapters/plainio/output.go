@@ -213,8 +213,8 @@ func (o *stdoutOutput) handleCommandOut(value string) {
 	}
 	if msg.IsError {
 		var errObj protocol.CmdError
-		if json.Unmarshal(msg.Result, &errObj) == nil && errObj.Message != "" {
-			fmt.Fprintf(o.writer, "\n[error: %s]\n", errObj.Message)
+		if json.Unmarshal(msg.Result, &errObj) == nil && errObj.Text != "" {
+			fmt.Fprintf(o.writer, "\n[error: %s]\n", errObj.Text)
 			o.lastTag = ""
 			o.lastHistoryID = ""
 		}
@@ -331,7 +331,7 @@ func (o *stdoutOutput) applySystemMsg(msg protocol.SystemMsg) {
 		o.lastTag = ""
 		o.lastHistoryID = ""
 
-	case protocol.NotifyMsg:
+	case protocol.NoticeMsg:
 		fmt.Fprintf(o.writer, "\n[%s]\n", m.Text)
 		o.lastTag = ""
 		o.lastHistoryID = ""
@@ -395,7 +395,7 @@ func (o *stdoutOutput) handleSystemMCP(m protocol.MCPMsg) {
 			o.deferHook(func() { o.onMCPConnected(m.Server) })
 		}
 	case protocol.MCPStatusFailed:
-		o.printMCPStatus("failed %q: %s", m.Server, m.Error)
+		o.printMCPStatus("failed %q: %s", m.Server, m.Text)
 	case protocol.MCPStatusAuthRequired:
 		o.printMCPStatus("server %q requires authorization", m.Server)
 		if o.mcpAuthRequired != nil {

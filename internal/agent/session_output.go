@@ -91,12 +91,12 @@ func (s *Session) writeErrorf(format string, args ...any) {
 	s.writeError(fmt.Sprintf(format, args...))
 }
 
-func (s *Session) writeNotify(msg string) {
-	s.writeSystemMsg(protocol.NotifyMsg{Text: msg})
+func (s *Session) writeNotice(msg string) {
+	s.writeSystemMsg(protocol.NoticeMsg{Text: msg})
 }
 
-func (s *Session) writeNotifyf(format string, args ...any) {
-	s.writeNotify(fmt.Sprintf(format, args...))
+func (s *Session) writeNoticef(format string, args ...any) {
+	s.writeNotice(fmt.Sprintf(format, args...))
 }
 
 // writeSteering reports one steering lifecycle event as an SM "steering"
@@ -127,9 +127,9 @@ func (s *Session) writeCmdResult(commandID string, result any, err error) {
 		if errors.As(err, &ce) {
 			code = ce.Code
 		}
-		data, marshalErr := json.Marshal(protocol.CmdError{Code: code, Message: err.Error()})
+		data, marshalErr := json.Marshal(protocol.CmdError{Code: code, Text: err.Error()})
 		if marshalErr != nil {
-			data = json.RawMessage(`{"code":"INTERNAL_UNCLASSIFIED","message":"failed to serialize command error"}`)
+			data = json.RawMessage(`{"code":"INTERNAL_UNCLASSIFIED","text":"failed to serialize command error"}`)
 		}
 		msg.Result = data
 	case result != nil:
@@ -137,7 +137,7 @@ func (s *Session) writeCmdResult(commandID string, result any, err error) {
 		if marshalErr != nil {
 			// A serialization failure is itself a command error.
 			msg.IsError = true
-			msg.Result = json.RawMessage(`{"code":"INTERNAL_UNCLASSIFIED","message":"failed to serialize command result"}`)
+			msg.Result = json.RawMessage(`{"code":"INTERNAL_UNCLASSIFIED","text":"failed to serialize command result"}`)
 		} else {
 			msg.Result = data
 		}

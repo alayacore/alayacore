@@ -49,7 +49,7 @@ Every capability available to built-in adapters must be achievable through frame
 | agent → adapter (stdout) | `Af` | Tool call arguments (streaming delta, partial JSON; absent with `--no-delta`) |
 | agent → adapter (stdout) | `Uf` | Tool result preview snapshot (ephemeral, display-only; authoritative result arrives via `UF`; absent with `--no-delta`) |
 | agent → adapter (stdout) | `CO` | Command results (JSON `{command_id, result, is_error}` — one per CI) |
-| agent → adapter (stdout) | `SM` | System state — task, model, theme, reasoning, mcp, session, error, notify, tool_confirm, version |
+| agent → adapter (stdout) | `SM` | System state — task, model, theme, reasoning, mcp, session, error, notice, tool_confirm_request, version |
 
 > **Note:** User content (`UX`) flows in **both** directions.
 > On **stdin** they carry new user input; on **stdout** they carry the agent's

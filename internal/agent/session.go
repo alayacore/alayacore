@@ -516,6 +516,6 @@ func (s *Session) announceUnmatchedToolConfirms() {
 		return
 	}
 
-	s.writeNotifyf("--tool-confirm names %s, which no configured tool answers to — no tool will ask for confirmation on that account. Check the spelling; an MCP tool's name is known only after its server connects.",
+	s.writeNoticef("--tool-confirm names %s, which no configured tool answers to — no tool will ask for confirmation on that account. Check the spelling; an MCP tool's name is known only after its server connects.",
 		strings.Join(unmatched, ", "))
 }

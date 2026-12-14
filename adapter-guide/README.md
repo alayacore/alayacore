@@ -59,7 +59,7 @@ be read as a complete one.
 The first `SM` frame of a session is the version frame:
 
 ```
-SM{"type":"version","data":{"message_version":20,"core_version":"<build-time version>"}}
+SM{"type":"version","data":{"message_version":21,"core_version":"<build-time version>"}}
 ```
 
 `message_version` identifies the wire format described in this document — the
@@ -110,7 +110,7 @@ A content item is `{"type":...}` plus that kind's payload:
 
 The same shape is used at the top level and inside a tool result's `output`
 array. `fps`/`res` are a video's own settings: they are fixed when the video
-enters the conversation, so a later `:video_config` never rewrites it.
+enters the conversation, so a later `:video_config_set` never rewrites it.
 
 Which kinds a plane admits is fixed by the protocol, not by the shape: `UX`
 bodies and `UF.output` elements carry `text`/`image`/`video`/`audio`/`document`
@@ -360,7 +360,7 @@ Session writes → stdout:      UX{"id":"1","time":"...","type":"image","uri":".
 All media types accept either `data:` URIs or plain URLs. Media frames and text
 can be combined in any order. The adapter accumulates them all until the first
 non-`UX` tag. A video may carry its own `fps`/`res`; if it does not, the core
-stamps the session default (from `:video_config`) when the video is ingested.
+stamps the session default (from `:video_config_set`) when the video is ingested.
 
 ## Example: Session Replay Flow
 
@@ -534,7 +534,7 @@ after one the transcript an adapter has accumulated is not the session's
    are available. The adapter should display them so the user can fix their
    `model.conf`. After `:model_load`, the same validation
    errors arrive differently: the command **fails** with a CO frame
-   (`code:"CONFIG_MODEL_INVALID"`, errors joined in `message`) — the user must
+   (`code:"CONFIG_MODEL_INVALID"`, errors joined in `text`) — the user must
    see them to fix the config.
 
 3. **MCP config errors**: At startup, MCP configuration errors (empty server
@@ -725,7 +725,7 @@ Uf-execute-command-preview.txt Uf{"id":"14","call_id":"t5","text":"total 42..."}
 
 ```
 CO-save-success.txt            CO{"command_id":"2","result":{"path":"/tmp/x.alaya"}}
-CO-command-error.txt           CO{"command_id":"2","is_error":true,"result":{"code":"REQUEST_MODEL_UNKNOWN","message":"model_set: model not found: 99"}}
+CO-command-error.txt           CO{"command_id":"2","is_error":true,"result":{"code":"REQUEST_MODEL_UNKNOWN","text":"model_set: model not found: 99"}}
 CO-task-started.txt            CO{"command_id":"9","result":{"status":"started"}}
 ```
 
@@ -744,16 +744,16 @@ The system-message samples follow with their schema.
 | `video_config` | `fps` (int), `res` (int) | `SM-video-config.txt` |
 | `task` | `in_progress` (bool), `current_step` (int, opt), `max_steps` (int, opt), `context_tokens` (int), `command_id` (string, opt — set when the task was started by `continue`/`summarize`), `step_tps` (float, opt — latest step's end-to-end throughput in tokens/sec: output tokens ÷ round-trip duration, latency included; absent until a step with output tokens completes; 0 for a step with no output tokens), `ttft_ms` (int, opt — latest step's time-to-first-token in ms) | `SM-task-start.txt`, `SM-task-step.txt`, `SM-task-end.txt` |
 | `error` | `text` (string) | `SM-error.txt` |
-| `notify` | `text` (string) | `SM-notify.txt` |
-| `tool_confirm` | `call_id` (string) — one-way notification; the user's decision is returned via the `tool_confirm` / `tool_decline` commands (CI frames), not via an SM response | `SM-tool-confirm.txt` |
-| `mcp` | `status` (string: one of `connecting`, `auth_required`, `auth_running`, `connected`, `failed`, `done`), `server` (string, opt), `url` (string, opt — set for `auth_required`; may contain `{{redirect_uri}}` and `{{state}}` placeholders), `error` (string, opt — set for `failed`) | `SM-mcp-connecting.txt`, `SM-mcp-auth-required.txt`, `SM-mcp-auth-running.txt`, `SM-mcp-connected.txt`, `SM-mcp-failed.txt`, `SM-mcp-done.txt` |
+| `notice` | `text` (string) | `SM-notice.txt` |
+| `tool_confirm_request` | `call_id` (string) — a one-way request; the user's decision is returned via the `tool_confirm` / `tool_decline` commands (CI frames), not via an SM response | `SM-tool-confirm-request.txt` |
+| `mcp` | `status` (string: one of `connecting`, `auth_required`, `auth_running`, `connected`, `failed`, `done`), `server` (string, opt), `url` (string, opt — set for `auth_required`; may contain `{{redirect_uri}}` and `{{state}}` placeholders), `text` (string, opt — the failure line, set for `failed`) | `SM-mcp-connecting.txt`, `SM-mcp-auth-required.txt`, `SM-mcp-auth-running.txt`, `SM-mcp-connected.txt`, `SM-mcp-failed.txt`, `SM-mcp-done.txt` |
 | `session` | `state` (string: `ready` — sent **exactly once**, when initialization completes; `closed` — sent **exactly once**, as the last frame before the session exits) | `SM-session-ready.txt`, `SM-session-closed.txt` |
 | `steering` | `phase` (string: one of `queued`, `delivered`, `dropped`, `refused`), `reason` (string, opt — `canceled`, `failed` or `quit`; set only for `dropped`), `text` (string, opt — a human-readable line; `delivered` carries none) | `SM-steering-queued.txt`, `SM-steering-delivered.txt`, `SM-steering-dropped.txt`, `SM-steering-refused.txt` |
 
 Complete wire values:
 
 ```
-SM-message-version.txt         {"type":"version","data":{"message_version":20,"core_version":"(set at build time)"}}
+SM-message-version.txt         {"type":"version","data":{"message_version":21,"core_version":"(set at build time)"}}
 SM-model.txt                   {"type":"model","data":{"active_id":4,"active_name":"DeepSeek / DeepSeek-V4 Flash","context_limit":1000000}}
 SM-model-list.txt              {"type":"model_list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol_type":"anthropic","base_url":"https://api.anthropic.com","api_key":"sk-ant-...","model_name":"claude-haiku-4-20260515","context_limit":200000,"max_tokens":0,"serial_tool_calls":false,"input_modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol_type":"openai","base_url":"https://api.deepseek.com/v1","api_key":"sk-ds-...","model_name":"deepseek-v4-flash","context_limit":1000000,"max_tokens":0,"serial_tool_calls":false,"input_modalities":null}]}}
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}
@@ -764,13 +764,13 @@ SM-task-start.txt              {"type":"task","data":{"in_progress":true,"curren
 SM-task-step.txt               {"type":"task","data":{"in_progress":true,"current_step":2,"max_steps":10,"context_tokens":8600,"step_tps":12.5,"ttft_ms":1200}}
 SM-task-end.txt                {"type":"task","data":{"in_progress":false,"context_tokens":1500,"step_tps":12.5,"ttft_ms":1200}}
 SM-error.txt                   {"type":"error","data":{"text":"something broke"}}
-SM-notify.txt                  {"type":"notify","data":{"text":"all good"}}
-SM-tool-confirm.txt            {"type":"tool_confirm","data":{"call_id":"t1"}}
+SM-notice.txt                  {"type":"notice","data":{"text":"all good"}}
+SM-tool-confirm-request.txt    {"type":"tool_confirm_request","data":{"call_id":"t1"}}
 SM-mcp-connecting.txt          {"type":"mcp","data":{"status":"connecting","server":"github"}}
 SM-mcp-auth-required.txt        {"type":"mcp","data":{"status":"auth_required","server":"github","url":"https://github.com/login/oauth/authorize?...redirect_uri={{redirect_uri}}&state={{state}}"}}
 SM-mcp-auth-running.txt        {"type":"mcp","data":{"status":"auth_running","server":"github"}}
 SM-mcp-connected.txt           {"type":"mcp","data":{"status":"connected","server":"github"}}
-SM-mcp-failed.txt              {"type":"mcp","data":{"status":"failed","server":"github","error":"connection timeout"}}
+SM-mcp-failed.txt              {"type":"mcp","data":{"status":"failed","server":"github","text":"connection timeout"}}
 SM-mcp-done.txt                {"type":"mcp","data":{"status":"done"}}
 SM-session-ready.txt           {"type":"session","data":{"state":"ready"}}
 SM-session-closed.txt          {"type":"session","data":{"state":"closed"}}
@@ -808,13 +808,13 @@ frame, echoing the same `command_id`:
 
 ```
 CO{"command_id":"<command-id>","result":<command result>}                  ← success
-CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","message":"..."}}  ← failure
+CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","text":"..."}}  ← failure
 ```
 
 - `result` is structured JSON defined per command (may be `null` for
   fire-and-forget commands like `cancel`).
-- On failure, `result` is a **uniform error object**: `{"code":"<machine-readable>","message":"<human-readable>"}`.
-  Machine clients key off `is_error`/`code`; the `message` is for display. The
+- On failure, `result` is a **uniform error object**: `{"code":"<machine-readable>","text":"<human-readable>"}`.
+  Machine clients key off `is_error`/`code`; the `text` is for display. The
   codes are a closed vocabulary — every one, and what a caller should make of
   it, is [the error-code table](../docs/commands.md#error-codes).
 - The `command_id` is required. A CI without one, or with JSON the agent cannot
@@ -831,7 +831,7 @@ self-evident in the UI (e.g. `cancel`, `theme_set`) render nothing — the
 state change itself is the confirmation. (`save`/`fork` render their path,
 `mcp_authorize`/`mcp_decline` render a status line.)
 
-**Important:** Command results travel exclusively via CO. SM `error`/`notify`
+**Important:** Command results travel exclusively via CO. SM `error`/`notice`
 messages are reserved for non-command events (task errors, MCP status, etc.).
 
 ### Async task commands (`continue`, `summarize`)
@@ -866,17 +866,17 @@ stdout: CO{"command_id":"1","result":{"path":"/tmp/x.alaya"}}
 
 ```
 stdin:  CI{"command_id":"2","name":"model_set","args":"99"}
-stdout: CO{"command_id":"2","is_error":true,"result":{"code":"REQUEST_MODEL_UNKNOWN","message":"model_set: model not found: 99"}}
+stdout: CO{"command_id":"2","is_error":true,"result":{"code":"REQUEST_MODEL_UNKNOWN","text":"model_set: model not found: 99"}}
 ```
 
 ### Tool Confirmation
 
-When the agent sends `SM-tool-confirm.txt`, the adapter **must** respond
+When the agent sends `SM-tool-confirm-request.txt`, the adapter **must** respond
 with a `tool_confirm` or `tool_decline` CI frame:
 
 | SM Received | Adapter Action | CI Response |
 |-------------|----------------|-------------|
-| `{"type":"tool_confirm","data":{"call_id":"t1"}}` | Show prompt to user | `{"command_id":"...","name":"tool_confirm","args":"t1"}` or `{"command_id":"...","name":"tool_decline","args":"t1"}` |
+| `{"type":"tool_confirm_request","data":{"call_id":"t1"}}` | Show prompt to user | `{"command_id":"...","name":"tool_confirm","args":"t1"}` or `{"command_id":"...","name":"tool_decline","args":"t1"}` |
 
 ### MCP Initialization & OAuth
 
@@ -924,7 +924,7 @@ and sends `model_load` when its editor session ends:
 
 The agent re-reads the file, validates every block, re-resolves the active model
 and reinitializes the provider. Blocks that fail validation are skipped and the
-command fails with `code:"CONFIG_MODEL_INVALID"` and the errors in `message`; the
+command fails with `code:"CONFIG_MODEL_INVALID"` and the errors in `text`; the
 valid ones are applied regardless, so the user can fix the file and send
 `model_load` again.
 
@@ -947,7 +947,7 @@ client speaking this protocol sends the full name.
 | `model_set` | `<id>` | `{"active_id":...,"active_name":...}` |
 | `model_load` | — | `{"models":[...]}` |
 | `reasoning_level_set` | `<0\|1\|2>` | `{"level":...}` |
-| `video_config` | `<fps> <res>` | `{"fps":...,"res":...}` — sets the session **default** for videos ingested after it; each video keeps the settings it was ingested with |
+| `video_config_set` | `<fps> <res>` | `{"fps":...,"res":...}` — sets the session **default** for videos ingested after it; each video keeps the settings it was ingested with |
 | `mcp_authorize` | `<server> <code> <redirect_uri> [iss]` | `{"server":...}` |
 | `mcp_decline` | `<server>` | `{"server":...}` |
 | `mcp_skip` | — | `null` |

@@ -311,7 +311,7 @@ func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
 	return Sequence(
 		// Phase 1: Notify user and try to open browser
 		func() Msg {
-			return displayNotifyMsg{
+			return displayNoticeMsg{
 				message: fmt.Sprintf("Authorizing %s. If your browser doesn't open, open this URL:\n%s",
 					serverName, filledURL),
 			}

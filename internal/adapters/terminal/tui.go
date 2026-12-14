@@ -75,9 +75,9 @@ type displayErrorMsg struct {
 	message string
 }
 
-// displayNotifyMsg carries a notification message to be written to the display
+// displayNoticeMsg carries a notification message to be written to the display
 // output via Terminal.Update.
-type displayNotifyMsg struct {
+type displayNoticeMsg struct {
 	message string
 }
 
@@ -523,8 +523,8 @@ func (m Terminal) Update(msg Msg) (Model, Cmd) {
 		m.out.WriteError(msg.message)
 		return m, nil
 
-	case displayNotifyMsg:
-		m.out.WriteNotify(msg.message)
+	case displayNoticeMsg:
+		m.out.WriteNotice(msg.message)
 		return m, nil
 
 	case EditorFinishedMsg:

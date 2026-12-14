@@ -56,7 +56,7 @@ func TestHandleMCPNoticeReportsALostAlarmAsANotification(t *testing.T) {
 	})
 
 	frame := frameOf(out)
-	if !strings.Contains(frame, `"notify"`) {
+	if !strings.Contains(frame, `"notice"`) {
 		t.Errorf("frame = %q, want a notification frame", frame)
 	}
 	if strings.Contains(frame, `"error"`) {

@@ -105,7 +105,7 @@ func TestCommandOut_ErrorRenders(t *testing.T) {
 	payload, _ := json.Marshal(protocol.CmdResultMsg{
 		CommandID: "x1",
 		IsError:   true,
-		Result:    json.RawMessage(`{"code":"REQUEST_MODEL_UNKNOWN","message":"model_set: model not found: 99"}`),
+		Result:    json.RawMessage(`{"code":"REQUEST_MODEL_UNKNOWN","text":"model_set: model not found: 99"}`),
 	})
 	o.Write(frameBytes(wire.TagCommandOut, string(payload)))
 
@@ -321,7 +321,7 @@ func containsHelper(s, substr string) bool {
 func mcpSMFrame(status, server, url, errMsg string) []byte {
 	env := protocol.SystemMsgEnvelope{
 		Type: "mcp",
-		Data: json.RawMessage(fmt.Sprintf(`{"status":%q,"server":%q,"url":%q,"error":%q}`,
+		Data: json.RawMessage(fmt.Sprintf(`{"status":%q,"server":%q,"url":%q,"text":%q}`,
 			status, server, url, errMsg)),
 	}
 	v, err := json.Marshal(env)

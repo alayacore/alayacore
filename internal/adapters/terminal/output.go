@@ -129,9 +129,9 @@ func (to *outputWriter) WriteError(msg string) {
 	to.dirty.Store(true)
 }
 
-// WriteNotify writes a notification message to the display.
+// WriteNotice writes a notification message to the display.
 // Styling is stored raw — it's applied during render by the window renderer.
-func (to *outputWriter) WriteNotify(msg string) {
+func (to *outputWriter) WriteNotice(msg string) {
 	id := to.generateWindowID()
 	to.windowBuffer.AppendOrUpdate(TagWindowSN, id, msg)
 	to.dirty.Store(true)
@@ -505,8 +505,8 @@ func (to *outputWriter) applySystemMsg(msg protocol.SystemMsg) {
 	switch m := msg.(type) {
 	case protocol.ErrorMsg:
 		to.handleSystemError(m.Text)
-	case protocol.NotifyMsg:
-		to.handleSystemNotify(m.Text)
+	case protocol.NoticeMsg:
+		to.handleSystemNotice(m.Text)
 	case protocol.TaskMsg:
 		to.handleSystemTask(m)
 	case protocol.ModelMsg:
@@ -558,7 +558,7 @@ func (to *outputWriter) handleSystemError(text string) {
 	to.windowBuffer.AppendOrUpdate(TagWindowSE, id, text)
 }
 
-func (to *outputWriter) handleSystemNotify(text string) {
+func (to *outputWriter) handleSystemNotice(text string) {
 	id := to.generateWindowID()
 	to.windowBuffer.AppendOrUpdate(TagWindowSN, id, text)
 }
@@ -577,9 +577,9 @@ func (to *outputWriter) handleCommandOut(value string) {
 	}
 	if msg.IsError {
 		var errObj protocol.CmdError
-		if json.Unmarshal(msg.Result, &errObj) == nil && errObj.Message != "" {
+		if json.Unmarshal(msg.Result, &errObj) == nil && errObj.Text != "" {
 			id := to.generateWindowID()
-			to.windowBuffer.AppendOrUpdate(TagWindowSE, id, errObj.Message)
+			to.windowBuffer.AppendOrUpdate(TagWindowSE, id, errObj.Text)
 		}
 		to.dirty.Store(true)
 		return
@@ -679,7 +679,7 @@ func (to *outputWriter) handleSystemSession(state string) {
 	}
 }
 
-// handleSystemToolConfirm processes a tool_confirm system message.
+// handleSystemToolConfirm processes a tool_confirm_request system message.
 // Stores the pending state so the Terminal can open its confirm overlay.
 func (to *outputWriter) handleSystemToolConfirm(callID string) {
 	if callID == "" {

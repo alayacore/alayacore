@@ -119,7 +119,7 @@ func TestTerseOutput_ReasoningAndNoiseSuppressed(t *testing.T) {
 	o.Write(frameBytes(wire.TagUserX, wiretest.UserMedia("", "image", "data:image/png;base64,xxx")))
 	// Notification goes to stderr, not stdout.
 	payload, _ := json.Marshal(protocol.SystemMsgEnvelope{
-		Type: string(protocol.MsgTypeNotify),
+		Type: string(protocol.MsgTypeNotice),
 		Data: json.RawMessage(`{"text":"MCP servers initialized: 2 servers"}`),
 	})
 	o.Write(frameBytes(wire.TagSystemMsg, string(payload)))
@@ -170,7 +170,7 @@ func TestTerseOutput_ErrorGoesToStderrAndDiscardsAnswer(t *testing.T) {
 func TestTerseOutput_CommandError_GoesToStderrAndSetsExitCode(t *testing.T) {
 	o, out, errBuf := newTestOutput()
 
-	o.Write(cmdResultMsg("co-err", protocol.CmdError{Code: "REQUEST_UNKNOWN_COMMAND", Message: "unknown command: foo"}, true))
+	o.Write(cmdResultMsg("co-err", protocol.CmdError{Code: "REQUEST_UNKNOWN_COMMAND", Text: "unknown command: foo"}, true))
 
 	if out.String() != "" {
 		t.Errorf("stdout = %q, want empty", out.String())
@@ -271,7 +271,7 @@ func TestTerseOutput_ToolConfirmIgnored(t *testing.T) {
 	o, out, errBuf := newTestOutput()
 
 	payload, _ := json.Marshal(protocol.SystemMsgEnvelope{
-		Type: string(protocol.MsgTypeToolConfirm),
+		Type: string(protocol.MsgTypeToolConfirmRequest),
 		Data: json.RawMessage(`{"id":"call_1"}`),
 	})
 	o.Write(frameBytes(wire.TagSystemMsg, string(payload)))
@@ -380,7 +380,7 @@ func sessionMsg(state string) []byte {
 func mcpMsg(status, server, url, errText string) []byte {
 	payload, _ := json.Marshal(protocol.SystemMsgEnvelope{
 		Type: string(protocol.MsgTypeMCP),
-		Data: json.RawMessage(fmt.Sprintf(`{"status":%q,"server":%q,"url":%q,"error":%q}`,
+		Data: json.RawMessage(fmt.Sprintf(`{"status":%q,"server":%q,"url":%q,"text":%q}`,
 			status, server, url, errText)),
 	})
 	return frameBytes(wire.TagSystemMsg, string(payload))

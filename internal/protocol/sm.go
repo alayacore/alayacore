@@ -113,8 +113,8 @@ func (VideoConfigMsg) SystemMsgType() string { return string(MsgTypeVideoConfig)
 type MCPMsg struct {
 	Status string `json:"status"`
 	Server string `json:"server,omitempty"`
-	URL    string `json:"url,omitempty"`   // set for "auth_required"
-	Error  string `json:"error,omitempty"` // set for "failed"
+	URL    string `json:"url,omitempty"`  // set for "auth_required"
+	Text   string `json:"text,omitempty"` // the failure line, set for "failed"
 }
 
 func (MCPMsg) SystemMsgType() string { return string(MsgTypeMCP) }
@@ -169,7 +169,7 @@ func (SteeringMsg) SystemMsgType() string { return string(MsgTypeSteering) }
 // that the newer one exists. What moved at each generation, and whether
 // converting a session file takes more than editing that line, is
 // docs/architecture.md's "Wire version history".
-const MessageVersion = 20
+const MessageVersion = 21
 
 // MessageVersionMsg carries the adapter protocol version and the alayacore
 // application version (type "version"). It is the first TagSystemMsg frame of a
@@ -199,8 +199,8 @@ func DecodeSystemMsg(env SystemMsgEnvelope) (SystemMsg, error) {
 	switch SystemMsgType(env.Type) {
 	case MsgTypeError:
 		return decodeSystemPayload[ErrorMsg](env.Data)
-	case MsgTypeNotify:
-		return decodeSystemPayload[NotifyMsg](env.Data)
+	case MsgTypeNotice:
+		return decodeSystemPayload[NoticeMsg](env.Data)
 	case MsgTypeTask:
 		return decodeSystemPayload[TaskMsg](env.Data)
 	case MsgTypeModel:
@@ -215,7 +215,7 @@ func DecodeSystemMsg(env SystemMsgEnvelope) (SystemMsg, error) {
 		return decodeSystemPayload[ReasoningLevelMsg](env.Data)
 	case MsgTypeVideoConfig:
 		return decodeSystemPayload[VideoConfigMsg](env.Data)
-	case MsgTypeToolConfirm:
+	case MsgTypeToolConfirmRequest:
 		return decodeSystemPayload[ToolConfirmMsg](env.Data)
 	case MsgTypeMCP:
 		return decodeSystemPayload[MCPMsg](env.Data)

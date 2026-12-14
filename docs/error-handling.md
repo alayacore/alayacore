@@ -239,7 +239,7 @@ persistent failure cannot loop forever. The wait is a `select` on the context,
 so `:cancel` interrupts a backoff immediately.
 
 **Visibility.** Each retry is announced **before** the wait through
-`StreamCallbacks.OnRetry`, which the session turns into an SM `notify` (not an
+`StreamCallbacks.OnRetry`, which the session turns into an SM `notice` (not an
 `error` — the task has not failed):
 
 ```
@@ -488,7 +488,7 @@ Automatic retry is tested in `internal/llm/retry_test.go`,
 | `TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed` | An error after the step's terminal event is its epilogue, not its verdict: the step lands, its tool call still runs and pairs, and the task goes on instead of leaving a complete answer behind a failure |
 | `TestAgentDoesNotResumeAStepThatCompleted` | The same rule where the epilogue would be resumed: no `Continue` after a finished answer, no second request, no notice |
 | `TestAgentRetriesStreamBreakUntilTheBudgetIsSpent` | A stream that keeps dying with the record empty spends the budget and reports the provider's error unchanged |
-| `TestRunTaskResumesACutStream` | The session half: a cut step mid-task is resumed without the user — `Continue` is appended at the boundary, numbered and echoed under the ID the adapter holds, the resume is announced as a notify, and the task ends with no error |
+| `TestRunTaskResumesACutStream` | The session half: a cut step mid-task is resumed without the user — `Continue` is appended at the boundary, numbered and echoed under the ID the adapter holds, the resume is announced as a notice, and the task ends with no error |
 | `TestAgentRetriesExhausted` | A provider that keeps answering 429 stops after `1+maxRetries` calls and surfaces the `*APIError` |
 | `TestAgentDoesNotRetryPermanentError` | A 401 is not retried |
 | `TestAgentRetriesUnregisteredServerError` | A 550 is re-sent like the 500 it stands for: 2 calls, 1 notice, the task recovers, and the notice says `provider returned a server error (status 550)` |

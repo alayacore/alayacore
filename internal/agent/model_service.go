@@ -9,7 +9,7 @@ package agent
 // comment in the struct.
 //
 // The two settings a running task must see change (:reasoning_level_set,
-// :video_config) are held atomically too — see the fields below.
+// :video_config_set) are held atomically too — see the fields below.
 
 import (
 	"fmt"
@@ -59,7 +59,7 @@ type modelService struct {
 	// Settings read by a task while it runs.
 	//
 	// These two are written while a task may be running
-	// (:reasoning_level_set, :video_config): the task keeps going, and the change
+	// (:reasoning_level_set, :video_config_set): the task keeps going, and the change
 	// has to be visible to it from its next request on.
 	//
 	// reasoningLevel is shared, not copied: this is the one instance, and the
@@ -310,7 +310,7 @@ type videoConfig struct {
 // rewrites a message already in the record. Nothing is pushed to the provider —
 // there is no global video state to push (see llm.VideoPart).
 //
-// Callable from run() while a task runs (:video_config can arrive mid-task): the task
+// Callable from run() while a task runs (:video_config_set can arrive mid-task): the task
 // goroutine stamps the video it is producing with whichever snapshot it loads,
 // and the next video stamped gets this one.
 func (ms *modelService) SetVideoConfig(fps int, resolution int) {

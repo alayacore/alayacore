@@ -156,7 +156,7 @@ var Defs = []Definition{
 	def(CommandNameModelLoad, "Reload model config"),
 	def(CommandNameSave, "Save session", Optional(Rest("filename"))),
 	def(CommandNameFork, "Fork session up to a history ID", Token("history_id"), Rest("filename")),
-	def(CommandNameVideoConfig, "Set video FPS and resolution", Token("fps"), Token("res")).
+	def(CommandNameVideoConfigSet, "Set video FPS and resolution", Token("fps"), Token("res")).
 		withHint("(fps: positive integer, res: 0=default, 1=max)"),
 	def(CommandNameQuit, "End the session"),
 }

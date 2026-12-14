@@ -38,7 +38,7 @@ const (
 	CommandNameToolConfirm       = "tool_confirm"
 	CommandNameToolDecline       = "tool_decline"
 	CommandNameFork              = "fork"
-	CommandNameVideoConfig       = "video_config"
+	CommandNameVideoConfigSet    = "video_config_set"
 	// The MCP auth trio: authorize one server with the code its browser login
 	// produced, decline it, or skip MCP initialization altogether. "skip" and
 	// not "cancel": :cancel already means stopping the running task, and this

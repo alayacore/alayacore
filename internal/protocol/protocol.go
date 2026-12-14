@@ -23,20 +23,20 @@ import (
 type SystemMsgType string
 
 const (
-	MsgTypeError          SystemMsgType = "error"
-	MsgTypeNotify         SystemMsgType = "notify"
-	MsgTypeTask           SystemMsgType = "task"
-	MsgTypeModel          SystemMsgType = "model"
-	MsgTypeModelList      SystemMsgType = "model_list"
-	MsgTypeTheme          SystemMsgType = "theme"
-	MsgTypeThemeList      SystemMsgType = "theme_list"
-	MsgTypeReasoningLevel SystemMsgType = "reasoning_level"
-	MsgTypeVideoConfig    SystemMsgType = "video_config"
-	MsgTypeToolConfirm    SystemMsgType = "tool_confirm"
-	MsgTypeMCP            SystemMsgType = "mcp"
-	MsgTypeSession        SystemMsgType = "session"
-	MsgTypeVersion        SystemMsgType = "version"
-	MsgTypeSteering       SystemMsgType = "steering"
+	MsgTypeError              SystemMsgType = "error"
+	MsgTypeNotice             SystemMsgType = "notice"
+	MsgTypeTask               SystemMsgType = "task"
+	MsgTypeModel              SystemMsgType = "model"
+	MsgTypeModelList          SystemMsgType = "model_list"
+	MsgTypeTheme              SystemMsgType = "theme"
+	MsgTypeThemeList          SystemMsgType = "theme_list"
+	MsgTypeReasoningLevel     SystemMsgType = "reasoning_level"
+	MsgTypeVideoConfig        SystemMsgType = "video_config"
+	MsgTypeToolConfirmRequest SystemMsgType = "tool_confirm_request"
+	MsgTypeMCP                SystemMsgType = "mcp"
+	MsgTypeSession            SystemMsgType = "session"
+	MsgTypeVersion            SystemMsgType = "version"
+	MsgTypeSteering           SystemMsgType = "steering"
 )
 
 // Session states — the "state" field of a "session" system message. These are
@@ -305,11 +305,12 @@ type CmdResultMsg struct {
 }
 
 // CmdError is the uniform error object carried in CmdResultMsg.Result when
-// IsError is true. Code is machine-readable, Message is human-readable for
-// display.
+// IsError is true. Code is machine-readable, Text is the human-readable line for
+// display — text, the name every other human-readable string on the wire uses
+// (error, notice and steering SM payloads, a tool result's content item).
 type CmdError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code string `json:"code"`
+	Text string `json:"text"`
 }
 
 // Command error codes — the "code" field of a CmdError. They are wire values: a
@@ -388,21 +389,22 @@ type ErrorMsg struct {
 
 func (ErrorMsg) SystemMsgType() string { return string(MsgTypeError) }
 
-// NotifyMsg is a system notification (type "notify").
-type NotifyMsg struct {
+// NoticeMsg is a system notice (type "notice").
+type NoticeMsg struct {
 	Text string `json:"text"`
 }
 
-func (NotifyMsg) SystemMsgType() string { return string(MsgTypeNotify) }
+func (NoticeMsg) SystemMsgType() string { return string(MsgTypeNotice) }
 
-// ToolConfirmMsg is sent when a tool call needs user confirmation
-// (type "tool_confirm"). It is a one-way notification: the user's
-// decision is returned via the :tool_confirm / :tool_decline commands
-// (CI frames), not via an SM response.
+// ToolConfirmMsg is sent when a tool call needs user confirmation (type
+// "tool_confirm_request"). It is a one-way request: the user's decision is
+// returned via the :tool_confirm / :tool_decline commands (CI frames), not via
+// an SM response. The request and the answer are different speech acts, so they
+// do not share a wire string: the SM asks, the command answers.
 //
 // CallID is the tool_call_id being confirmed (the same value AF carries).
 type ToolConfirmMsg struct {
 	CallID string `json:"call_id"`
 }
 
-func (ToolConfirmMsg) SystemMsgType() string { return string(MsgTypeToolConfirm) }
+func (ToolConfirmMsg) SystemMsgType() string { return string(MsgTypeToolConfirmRequest) }

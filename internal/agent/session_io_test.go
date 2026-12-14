@@ -267,7 +267,7 @@ func TestWriteCmdResult_CmdErr(t *testing.T) {
 	if !strings.Contains(joined, `"code":"REQUEST_MODEL_UNKNOWN"`) {
 		t.Errorf("missing error code in CO: %s", joined)
 	}
-	if !strings.Contains(joined, `"message":"model_set: model not found: 99"`) {
+	if !strings.Contains(joined, `"text":"model_set: model not found: 99"`) {
 		t.Errorf("missing error message in CO: %s", joined)
 	}
 }
@@ -805,7 +805,7 @@ func newSettingsSession() *Session {
 
 // The four commands a running task may not be told to wait for.
 //
-// :reasoning_level_set and :video_config change a default that the task's next
+// :reasoning_level_set and :video_config_set change a default that the task's next
 // request, or the next video it stamps, picks up — a well-defined thing to ask
 // mid-task, and the same "from now on" the commands were documented to have.
 // :mcp_authorize and :mcp_decline hand an answer to the goroutine waiting for it,
@@ -837,9 +837,9 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 		s := newSettingsSession()
 		s.activeTask = &taskHandle{}
 
-		joined := runCI(t, s, commands.CommandNameVideoConfig, "5 1")
+		joined := runCI(t, s, commands.CommandNameVideoConfigSet, "5 1")
 		if strings.Contains(joined, `"code":"STATE_BUSY"`) {
-			t.Fatalf(":video_config was refused while a task runs: %s", joined)
+			t.Fatalf(":video_config_set was refused while a task runs: %s", joined)
 		}
 		if v := s.modelService.VideoConfig(); v.FPS != 5 || v.Res != 1 {
 			t.Errorf("video default = %d/%d, want 5/1 — the command takes effect at once", v.FPS, v.Res)
@@ -876,16 +876,16 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 }
 
 // A command that declares arguments keeps its exact count: a third token on
-// :video_config used to be ignored, which turns a typo into a setting.
+// :video_config_set used to be ignored, which turns a typo into a setting.
 func TestVideoConfigRejectsExtraTokens(t *testing.T) {
 	s := newSettingsSession()
 
-	if joined := runCI(t, s, commands.CommandNameVideoConfig, "5 1 junk"); !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
+	if joined := runCI(t, s, commands.CommandNameVideoConfigSet, "5 1 junk"); !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
 		t.Errorf("a third token should be REFUSED, got: %s", joined)
 	}
 
 	// The declared shape still works.
-	if joined := runCI(t, s, commands.CommandNameVideoConfig, "5 1"); !strings.Contains(joined, `"fps":5`) {
+	if joined := runCI(t, s, commands.CommandNameVideoConfigSet, "5 1"); !strings.Contains(joined, `"fps":5`) {
 		t.Errorf("the declared shape should apply the setting, got: %s", joined)
 	}
 }
@@ -911,7 +911,7 @@ func TestPaddedArgumentTailReachesTheHandlerAsTheDeclaredValue(t *testing.T) {
 
 	// Two tokens, separated by a tab this time.
 	s = newSettingsSession()
-	if joined := runCI(t, s, commands.CommandNameVideoConfig, " 5\t1 "); !strings.Contains(joined, `"fps":5`) {
+	if joined := runCI(t, s, commands.CommandNameVideoConfigSet, " 5\t1 "); !strings.Contains(joined, `"fps":5`) {
 		t.Errorf("padded fps/res should be read and applied, got: %s", joined)
 	}
 }

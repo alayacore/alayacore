@@ -104,7 +104,7 @@ func TestMigrateV13SessionLoadsAsCurrent(t *testing.T) {
 	}
 	// A migrated video has no fps/res (the v13 file never recorded one), so it
 	// serializes with the provider default and cannot follow a later
-	// :video_config — see the sessionmigrate package doc.
+	// :video_config_set — see the sessionmigrate package doc.
 	if v, ok := data.Contents[6].(*llm.VideoPart); !ok || v.URI == "" || v.FPS != 0 || v.Res != 0 {
 		t.Errorf("part 6 = %#v, want a VideoPart with unset fps/res", data.Contents[6])
 	}
@@ -183,7 +183,7 @@ func TestVideoSettingsSnapshotPerPart(t *testing.T) {
 	}
 
 	// Changing the default does not touch a part already stamped: this is the
-	// property that stops :video_config from rewriting earlier messages.
+	// property that stops :video_config_set from rewriting earlier messages.
 	s.modelService.SetVideoConfig(2, 0)
 	_, body, err := contentPartJSON(explicit, "")
 	if err != nil {

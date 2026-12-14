@@ -86,12 +86,12 @@ depth is the one worth memorising.
 When at least one `--skill` container was configured, the run answers for it.
 Each line is a system (SM) frame on the frame stream — the TUI shows it among the
 system lines at the top of the transcript, `--plainio` prints it, and a
-`--rawio`/`--terseio` client can read it off the `notify`/`error` type:
+`--rawio`/`--terseio` client can read it off the `notice`/`error` type:
 
 ```
-skill container /home/me/.alayacore/skills does not exist          notify
-skill container /home/me/project/skills loaded no skills           notify
-skills: 0 skills loaded from 2 containers                          notify
+skill container /home/me/.alayacore/skills does not exist          notice
+skill container /home/me/project/skills loaded no skills           notice
+skills: 0 skills loaded from 2 containers                          notice
 skill container /home/me/project/skills/pdf/SKILL.md: open …: not a directory   error
 /home/me/project/skills/pdf/SKILL.md: line 4: duplicate key "description": the first value stands   error
 failed to load skill pdf from /home/me/project/skills: line 7 is neither a "key: value" entry, a comment nor a blank; a "---" line must close the block before it   error

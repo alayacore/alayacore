@@ -27,7 +27,7 @@ func (s *Session) SwitchModel(modelConfig *modelConfig) error {
 	// it happens — the alternative is a user watching an answer arrive from a
 	// model they believe they already left.
 	if s.activeTask != nil {
-		s.writeNotifyf("model switched to %q; the task in flight finishes on the previous model, and the next prompt uses this one", modelConfig.Name)
+		s.writeNoticef("model switched to %q; the task in flight finishes on the previous model, and the next prompt uses this one", modelConfig.Name)
 	}
 	return nil
 }

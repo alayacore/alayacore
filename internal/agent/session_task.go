@@ -380,7 +380,7 @@ func (s *Session) applyVideoDefault(part llm.ContentPart) {
 	switch v := part.(type) {
 	case *llm.VideoPart:
 		if v.FPS == 0 && s.modelService != nil {
-			// One load for the pair: :video_config can land while a task runs,
+			// One load for the pair: :video_config_set can land while a task runs,
 			// so the task goroutine can be stamping a video while run() swaps the
 			// default, and two reads could pair the new fps with the old res.
 			d := s.modelService.VideoConfig()
@@ -608,7 +608,7 @@ func (s *Session) handleStepStats(stats llm.StepStats) error {
 // error: the task has not failed. Only when every attempt is exhausted does the
 // ordinary error path (writeError / the final failed step) report a failure.
 func (s *Session) handleRetry(n llm.RetryNotice) error {
-	s.writeNotifyf("%s — retrying in %s (retry %d/%d)",
+	s.writeNoticef("%s — retrying in %s (retry %d/%d)",
 		n.Reason, n.Wait.Round(time.Second), n.Retry, n.MaxRetries)
 	return nil
 }
@@ -730,7 +730,7 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 		// can end without text. One corrective retry, not a loop, and the failed
 		// attempt's response is not carried — see docs/context-tracking.md →
 		// "When the model writes no summary text".
-		s.writeNotify("Summarization produced no text; retrying once")
+		s.writeNotice("Summarization produced no text; retrying once")
 		retryPart := &llm.TextPart{Text: summarizeRetryPrompt}
 		retryPart.SetHistoryID(s.histIncAndGet())
 		retryPart.SetRole(llm.RoleUser)
@@ -784,7 +784,7 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 	// time here, in the goroutine that owns them, before they are handed to
 	// run() (see stampParts). Without it a reloaded summary would carry no time.
 	s.stampParts(result)
-	s.writeNotify("Summarized conversation")
+	s.writeNotice("Summarized conversation")
 	return result, nil
 }
 
@@ -866,7 +866,7 @@ func (s *Session) summarizeBackup(contents []llm.ContentPart, contextTokens int6
 	if err := s.saveContentToFileWithContext(backupPath, contents, contextTokens); err != nil {
 		s.writeErrorf("Failed to create pre-summarize backup: %v", err)
 	} else {
-		s.writeNotifyf("Pre-summarize backup saved to %s", backupPath)
+		s.writeNoticef("Pre-summarize backup saved to %s", backupPath)
 	}
 }
 
@@ -883,14 +883,14 @@ func (s *Session) summarizeBackup(contents []llm.ContentPart, contextTokens int6
 func (s *Session) doAutoSummarize(ctx context.Context, contents []llm.ContentPart) ([]llm.ContentPart, error) {
 	limit := s.contextLimit()
 	usage := float64(s.ContextTokens) * 100 / float64(limit)
-	s.writeNotifyf("Context usage at %d/%d tokens (%.0f%%). Auto-summarizing...",
+	s.writeNoticef("Context usage at %d/%d tokens (%.0f%%). Auto-summarizing...",
 		s.ContextTokens, limit, usage)
 
 	// Task-start: no step of this task has run, so s.ContextTokens is ours to
 	// read (run() wrote it before this goroutine started, and will not write it
 	// again until this task sends its first event).
 	s.summarizeBackup(contents, s.ContextTokens)
-	s.writeNotify("Summarizing conversation...")
+	s.writeNotice("Summarizing conversation...")
 
 	result, err := s.summarizeContents(ctx, contents)
 	if err != nil {
@@ -923,7 +923,7 @@ func (s *Session) doAutoSummarize(ctx context.Context, contents []llm.ContentPar
 // On failure it returns the error, which ends the task: the caller must not
 // continue on the uncompressed history (see onBeforeSend for why).
 func (s *Session) compactForContinuation(ctx context.Context, contents []llm.ContentPart, contextTokens int64) ([]llm.ContentPart, error) {
-	s.writeNotify("Context limit reached. Summarizing to continue...")
+	s.writeNotice("Context limit reached. Summarizing to continue...")
 	s.summarizeBackup(contents, contextTokens)
 
 	result, err := s.summarizeContents(ctx, contents)
@@ -1099,7 +1099,7 @@ func (s *Session) runTaskSummarize(ctx context.Context) {
 
 	// Task-start: as in doAutoSummarize, s.ContextTokens is ours to read here.
 	s.summarizeBackup(contents, s.ContextTokens)
-	s.writeNotify("Summarizing conversation...")
+	s.writeNotice("Summarizing conversation...")
 
 	contents, err := s.summarizeContents(ctx, contents)
 	if err != nil {

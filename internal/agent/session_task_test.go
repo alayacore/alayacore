@@ -425,12 +425,12 @@ func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 			}
 		case wire.TagSystemMsg:
 			env, err := protocol.ParseSystemMsg(value)
-			if err == nil && env.Type == string(protocol.MsgTypeNotify) {
-				order = append(order, "notify")
+			if err == nil && env.Type == string(protocol.MsgTypeNotice) {
+				order = append(order, "notice")
 			}
 		}
 	}
-	if got := strings.Join(order, ", "); got != "settled call_1, notify" {
+	if got := strings.Join(order, ", "); got != "settled call_1, notice" {
 		t.Fatalf("frames = %q, want the settlement before the notice, once each", got)
 	}
 	// The settlement frame answers the window the AF start opened, and it answers
@@ -545,7 +545,7 @@ func TestRunTaskResumesACutStream(t *testing.T) {
 
 	// Announced before the wait, because words the user did not type have to be
 	// explained where they appear; and no failure, because the task landed.
-	notices := smTexts(t, out.String(), string(protocol.MsgTypeNotify))
+	notices := smTexts(t, out.String(), string(protocol.MsgTypeNotice))
 	var announced bool
 	for _, n := range notices {
 		if strings.HasPrefix(n, "provider stream was cut off — retrying in ") {

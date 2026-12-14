@@ -135,7 +135,7 @@ func (m *mcpService) HandleEvent(evt *mcp.InitEvent) *mcpEventResult {
 			SystemMsg: &protocol.MCPMsg{
 				Status: string(evt.Type),
 				Server: evt.Server,
-				Error:  evt.Error,
+				Text:   evt.Error,
 			},
 		}
 
@@ -196,7 +196,7 @@ func (s *Session) handleMCPNotice(n mcp.Notice) {
 		s.writeErrorf("MCP: %s: %s", n.Server, n.Text)
 		return
 	}
-	s.writeNotifyf("MCP: %s: %s", n.Server, n.Text)
+	s.writeNoticef("MCP: %s: %s", n.Server, n.Text)
 }
 
 // mcpToolCostShare is the share of the model's context window that MCP tool
@@ -261,7 +261,7 @@ func (s *Session) reportMCPToolCost(costs []mcp.ServerCost) {
 		return
 	}
 
-	s.writeNotifyf("MCP tools take roughly %d%% of this model's context (%s), and are "+
+	s.writeNoticef("MCP tools take roughly %d%% of this model's context (%s), and are "+
 		"resent on every request. The largest contributor is %q with %d tools, roughly "+
 		"%d%%. Token counts are estimated from the size of the definitions; each model "+
 		"tokenizes them differently. Drop servers you do not need in mcp.conf.",
