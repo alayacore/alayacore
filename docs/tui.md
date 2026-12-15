@@ -597,7 +597,7 @@ word is the segment. The prompt's `Ctrl+W` is the same key on the same field, so
 it deletes the same way; what this picker adds is the path box's *segment* rule —
 a URL has no blanks, so there the word is the whole URL.
 
-The path input is a bare input like every other overlay filter — no prompt prefix (the old `F`/`U` markers were removed). The current mode is discoverable from the help bar (`ctrl+a url` / `ctrl+a switch to local`). File list rows render flush left, no `> ` marker. Every row takes the terminal's own foreground — a list is content rather than the chrome around it — and a selection marks the part that names the item, bold and underlined: a model row's name, a help row's key. The columns beside it keep their own color, since a context limit says the same thing whichever row is selected, and no selection adds a third color to the box.
+The path input is a bare input like every other overlay filter — no prompt prefix (the old `F`/`U` markers were removed). The current mode is discoverable from the help bar (`ctrl+a url` / `ctrl+a switch to local`). File list rows render flush left, no `> ` marker. Every row takes the terminal's own foreground — a list is content rather than the chrome around it — and no selection adds a third color to the box. A model row is underlined whole, index through provider column and the padding between, with its name in bold as well: the underline says which row the keyboard is on (a mark that stopped at the name would leave the context limit and the protocol looking like a second row) and the weight says what in it is being selected. A help row marks the key alone, bold and underlined, and leaves its description in the row's own color.
 
 ### Attachment Types
 

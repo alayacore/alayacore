@@ -816,8 +816,9 @@ func renderCuts(line string, style Style, styles *Styles, at ...int) string {
 
 // renderSpan is renderCuts with one span of the row emphasized: bytes [from, to)
 // take emph and the rest base, and the markers keep the dim register. It is how a
-// selected list row marks what it names — a model's name, a help row's key — without
-// restyling the columns beside it (a selector's numbers are not what was selected).
+// selected list row marks what it names: a help row's key stands out from its
+// description this way, and a model row passes an underlined base so the whole row
+// carries the mark while the name span alone takes the weight.
 func renderSpan(line string, base, emph Style, from, to int, styles *Styles, at ...int) string {
 	from = max(0, min(from, len(line)))
 	to = max(from, min(to, len(line)))

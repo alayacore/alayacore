@@ -394,14 +394,16 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	}
 
 	// Rows are the terminal's own foreground — a list is content, not the chrome around
-	// it — and the selected one marks its NAME with weight and an underline, never a
-	// third color and never the numbers beside it: the context limit and the provider
-	// say the same thing whichever row is selected.
+	// it — and no selection adds a third color. The selected row is underlined from the
+	// index to the end of the provider column, padding included, so every row's mark is
+	// the same length and a column that stopped short of it would read as a second row;
+	// the name takes the weight as well, so the mark says which row and the weight says
+	// what in it is being selected.
 	base := ms.Styles.Body
 	if !isSelected {
 		return renderCuts(line, base, ms.Styles, cuts...)
 	}
-	return renderSpan(line, base, base.Bold(true).Underline(true), nameFrom, nameTo, ms.Styles, cuts...)
+	return renderSpan(line, base.Underline(true), base.Bold(true).Underline(true), nameFrom, nameTo, ms.Styles, cuts...)
 }
 
 // formatContextLimit is the selector's column: the window in the same units the

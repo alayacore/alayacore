@@ -1,9 +1,9 @@
 package terminal
 
-// What a selected row in an overlay list looks like. Weight and an underline, on the
-// part that names the item — a model's name, a help row's key — and nothing on the
-// columns beside it: a context limit reads the same whichever row is selected, and a
-// third color for a row was a register the box does not have.
+// What a selected row in an overlay list looks like. An underline says which row the
+// keyboard is on and a weight says what in that row is being selected, and no
+// selection adds a third color to the box: a model row is underlined whole with its
+// name bold, a help row marks its key alone.
 
 import (
 	"os"
@@ -31,11 +31,11 @@ func sgrAt(rendered string, at int) string {
 	return ""
 }
 
-func TestSelectedModelRowMarksItsNameOnly(t *testing.T) {
+func TestSelectedModelRowUnderlinesTheRowAndBoldsTheName(t *testing.T) {
 	styles := DefaultStyles()
 	ms := NewModelSelector(styles).LoadModels([]protocol.ModelInfo{
-		{ID: 1, Name: "claude-sonnet-4", ProtocolType: "anthropic-messages", ContextLimit: 200000},
-		{ID: 2, Name: "gpt-4o", ProtocolType: "openai-chat-completions", ContextLimit: 128000},
+		{ID: 1, Name: "claude-sonnet-4", ProtocolType: protocol.ProtocolAnthropicMessages, ContextLimit: 200000},
+		{ID: 2, Name: "gpt-4o", ProtocolType: protocol.ProtocolOpenAIChatCompletions, ContextLimit: 128000},
 	}, 1).Open().WithSize(52, 8)
 	ms.SelectionArmed = true
 
@@ -52,10 +52,20 @@ func TestSelectedModelRowMarksItsNameOnly(t *testing.T) {
 		t.Errorf("the selected row's name is not underlined, SGR %q", selected)
 	}
 
-	// The columns beside the name are not part of the mark.
-	ctx := strings.Index(body, "195.3K")
-	if sgr := sgrAt(body, ctx); strings.Contains(sgr, ";4") {
-		t.Errorf("the selected row's context column is underlined too, SGR %q: %q", sgr, stripANSI(body))
+	// The whole row is underlined, the columns included: a mark that stopped at
+	// the name would leave the context limit and the protocol looking like a row
+	// of their own. The weight stays on the name.
+	for _, col := range []string{"195.3K", "Anthropic Messages"} {
+		at := strings.Index(body, col)
+		if at < 0 {
+			t.Fatalf("%s is not in the view: %q", col, stripANSI(body))
+		}
+		if sgr := sgrAt(body, at); !strings.Contains(sgr, ";4") {
+			t.Errorf("the selected row's %s is not underlined, SGR %q: %q", col, sgr, stripANSI(body))
+		}
+		if sgr := sgrAt(body, at); strings.Contains(sgr, ";1") {
+			t.Errorf("the selected row's %s is bold, SGR %q: only the name takes the weight", col, sgr)
+		}
 	}
 
 	// An unselected row carries no attributes at all.
