@@ -2,9 +2,52 @@ package auth
 
 import (
 	"os"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
+
+// TestTokenFileKeysAreKebabCase: the cache file's keys are names this project
+// invents, so they are spelled the way docs/vocabulary.md says every such name
+// is. Checked on what save writes rather than on the struct, because the file is
+// what a later build reads.
+func TestTokenFileKeysAreKebabCase(t *testing.T) {
+	store := NewFileTokenStore(t.TempDir())
+	if err := store.SaveToken("srv", &Token{
+		AccessToken:      "a",
+		TokenType:        "Bearer",
+		RefreshToken:     "r",
+		ExpiresAt:        time.Now().Add(time.Hour),
+		Scopes:           []string{"s"},
+		TokenEndpoint:    "https://example.test/token",
+		ClientID:         "c",
+		ClientAuthMethod: "client_secret_basic",
+		Issuer:           "https://example.test",
+	}); err != nil {
+		t.Fatalf("SaveToken() error = %v", err)
+	}
+
+	data, err := os.ReadFile(store.tokenFilePath("srv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kebab := regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
+	keys := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		key, _, ok := strings.Cut(line, ":")
+		if !ok {
+			t.Fatalf("line without a key: %q", line)
+		}
+		keys++
+		if !kebab.MatchString(key) {
+			t.Errorf("token file key %q is not kebab-case", key)
+		}
+	}
+	if keys == 0 {
+		t.Fatal("no keys found in the token file — the check went quiet")
+	}
+}
 
 func TestFileTokenStore_SaveAndLoad(t *testing.T) {
 	dir := t.TempDir()

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -74,6 +75,27 @@ func TestUnparsableFatalKeysSkipTheModel(t *testing.T) {
 				t.Errorf("the skip is not explained: %s", joined)
 			}
 		})
+	}
+}
+
+// TestFatalParseKeysNameModelConfigKeys: fatalParseKeys is a second list of
+// config keys — the ones whose unparsable value rejects the whole block — and a
+// key this build does not read (a rename that missed the map, a typo) can never
+// occur, so the fatal case it meant to cover would quietly be the other one:
+// the field keeps its zero value, and an input-modalities restriction the user
+// wrote disappears. Every entry must name a key model.conf actually carries.
+func TestFatalParseKeysNameModelConfigKeys(t *testing.T) {
+	known := map[string]bool{}
+	for _, name := range tagNames(reflect.TypeOf(modelConfig{}), "config") {
+		known[name] = true
+	}
+	if len(fatalParseKeys) == 0 {
+		t.Fatal("fatalParseKeys is empty — the check would pass over nothing")
+	}
+	for key := range fatalParseKeys {
+		if !known[key] {
+			t.Errorf("fatalParseKeys names %q, which is not a key of model.conf — the fatal case it names cannot occur", key)
+		}
 	}
 }
 

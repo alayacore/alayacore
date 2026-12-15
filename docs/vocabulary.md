@@ -26,6 +26,30 @@ qualified. That is the rule the table encodes.
 | **frame** | `wire.WriteFrame`, `Tag*` | The transport unit: a tag byte, a body, a newline. | `message` for the unit (a `system message` names one frame's payload) |
 | **tag** | `wire.TagUserX` | The two letters that open a frame. | — |
 
+### Spelling: every name we choose is kebab-case
+
+A name this project invents is lower-case kebab-case (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`):
+a config key, a field of a frame or command payload, an SM type, a command name,
+a status, an error code, a tool name, a tool argument. One spelling, wherever it
+is read — `model.conf`'s `protocol-type` and the `model-list` frame that mirrors
+it are the same word, so a file and a wire cannot disagree about what a key is
+called.
+
+A name that is not ours keeps the spelling its owner gave it, and that is not an
+exception to the rule — the rule is about the names **we** choose:
+
+| Not ours | Where it shows |
+|---|---|
+| a provider's wire field | `max_tokens`, `reasoning_content`, `tool_call_id`, `is_error` on an Anthropic `tool_result`, `call_id` on the Responses API |
+| an MCP, JSON-RPC or OAuth name | `protocolVersion`, `authorization_endpoint`, `authorization_code`, `{{redirect_uri}}` |
+| what a user or server supplies | `env` keys, `args`, the JSON inside `reasoning-0/1/2`, a server's own tool names |
+| a shell variable | `ALAYACORE_SHELL` — a shell name cannot hold a hyphen |
+
+`TestNamesWeChooseAreKebabCase` (`internal/agent/naming_test.go`) is the
+mechanical half: it reflects over the struct tags and reads the value lists the
+producers keep, so a name that leaves this rule fails `go test` and not a
+reader's patience.
+
 ### A short form belongs to an adapter
 
 `:q` and `:r` are words a user may type, not wire values. `commands.shortForms`

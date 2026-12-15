@@ -189,6 +189,20 @@ retired_sm='"type":"notify"|"type":"tool_confirm"'
 hits=$(grep -rnE "$retired_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/' | grep -v '^docs/architecture.md:')
 report "$hits" 'a retired SM type literal from protocol v21 — say notice or tool-confirm-request'
 
+# ── 7c. v22 retirements: the names this generation respelled ───────────────
+# v22 moved every name this project invents to kebab-case — the config keys, the
+# fields of the frames and command payloads, the value vocabularies, the tool
+# names and their arguments (docs/architecture.md, "Wire version history"). The
+# old snake_case spelling is a name this build does not read: a key spelled
+# `protocol_type` is an unknown key, a field spelled `call_id` is one no decoder
+# here has. Matched as a quoted Go literal only, and outside tests — the names
+# appear legitimately in prose (architecture.md is the record of the rename), in
+# misc/, and in the doc tables the Go tests compare to the declarations.
+retired_v22='"(protocol_type|base_url|api_key|model_id|context_limit|reasoning_field|serial_tool_calls|input_modalities|active_model|active_theme|message_version|context_tokens|created_at|updated_at|reasoning_[012]|active_id|active_name|core_version|in_progress|current_step|max_steps|command_id|step_tps|ttft_ms|history_id|model_list|theme_list|video_config|tool_confirm_request|auth_required|auth_running|keep_steering|read_file|write_file|edit_file|execute_command|search_content|start_line|num_lines|max_lines|ignore_case|old_string|new_string|file_type|model_set|model_load|theme_set|reasoning_level_set|video_config_set|mcp_authorize|mcp_decline|mcp_skip|tool_confirm|tool_decline)"'
+hits=$(grep -rnE "$retired_v22" --include=*.go . 2>/dev/null |
+	grep -v '^\./misc/' | grep -v '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
+report "$hits" 'a v22-retired snake_case spelling in a Go literal — the kebab-case name is the one this build reads'
+
 # ── 6. One spelling for English, everywhere ───────────────────────────────
 # The British form of each pair; the American one is the tree's. Two deliberate
 # absences. "cancelled" is an MCP spec method name (internal/mcp/types.go

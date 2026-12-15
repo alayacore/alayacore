@@ -58,3 +58,17 @@ func TestDefaultToolsUnknown(t *testing.T) {
 		t.Errorf("expected error to mention 'unknown built-in tool', got: %v", err)
 	}
 }
+
+// TestRegistryNameIsTheToolName: a registration's Name is what --builtin-tools
+// and --tool-confirm match, and the constructor's Definition.Name is what the
+// model calls. They are one word in two places, and a rename that reached one
+// and not the other would leave a filter that silently selects nothing — the
+// two spellings the vocabulary exists to prevent. Checked for every entry so a
+// tool added later is covered without anyone remembering this test.
+func TestRegistryNameIsTheToolName(t *testing.T) {
+	for _, reg := range BuiltinTools {
+		if got := reg.New().Definition.Name; got != reg.Name {
+			t.Errorf("BuiltinTools entry %q builds a tool named %q — the filter name and the tool the model calls must be one word", reg.Name, got)
+		}
+	}
+}

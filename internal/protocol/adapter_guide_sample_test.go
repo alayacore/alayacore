@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -173,6 +175,113 @@ func TestVersionSampleMatchesTheConstant(t *testing.T) {
 	if payload.MessageVersion != protocol.MessageVersion {
 		t.Errorf("%s says message-version %d, but this build speaks %d — the guide is what an adapter implements from, so update the sample with the constant",
 			versionSamplePath, payload.MessageVersion, protocol.MessageVersion)
+	}
+}
+
+// The guide names the version in two prose samples as well — the frame that
+// opens every session and the "Complete wire values" block beside the sample
+// table. Both sat at 21 through the bump to 22, because a number in prose is
+// what nothing reads: the sample file was pinned and these two were copies of
+// it. Every `"message-version":N` the guide writes must be the constant.
+func TestGuideProseNamesTheCurrentVersion(t *testing.T) {
+	const guidePath = "../../adapter-guide/README.md"
+	raw, err := os.ReadFile(guidePath)
+	if err != nil {
+		t.Fatalf("read %s: %v", guidePath, err)
+	}
+
+	re := regexp.MustCompile(`"message-version":(\d+)`)
+	found := re.FindAllStringSubmatch(string(raw), -1)
+	if len(found) == 0 {
+		t.Fatalf("%s has no \"message-version\":N sample — the check cannot run, so the guide moved", guidePath)
+	}
+	for _, m := range found {
+		if m[1] != strconv.Itoa(protocol.MessageVersion) {
+			t.Errorf("%s says \"message-version\":%s, but this build speaks %d — a sample an adapter copies must name the current number",
+				guidePath, m[1], protocol.MessageVersion)
+		}
+	}
+}
+
+// "Complete wire values" is the guide's block of every system message written
+// out in full: one line per sample file, `<file>  <frame body>`, which an adapter
+// author copies a frame from. It is a third copy of the samples — the .txt files
+// are the record, the schema table names them, and this block repeats them word
+// for word — and nothing read it: check-docs.sh blanks fenced blocks, so a
+// version left at 21 in this block survived the bump to 22 that the sample file
+// caught.
+//
+// The check is exact. Each line must carry its sample file's value byte for
+// byte, and the set of lines must be the set of SM-*.txt files — a sample the
+// block omits is one a reader never sees, a line naming no file is a frame that
+// does not exist. Alignment spaces are trimmed, so the columns may move freely.
+func TestGuideCompleteWireValuesMatchTheSamples(t *testing.T) {
+	const guidePath = "../../adapter-guide/README.md"
+	raw, err := os.ReadFile(guidePath)
+	if err != nil {
+		t.Fatalf("read %s: %v", guidePath, err)
+	}
+
+	const marker = "Complete wire values:"
+	guide := string(raw)
+	at := strings.Index(guide, marker)
+	if at < 0 {
+		t.Fatalf("%s has no %q block — the check cannot run, so the guide moved", guidePath, marker)
+	}
+	rest := guide[at+len(marker):]
+	open := strings.Index(rest, "```")
+	if open < 0 {
+		t.Fatalf("%s: %q is not followed by a fenced block", guidePath, marker)
+	}
+	rest = rest[open+3:]
+	if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+		rest = rest[nl+1:] // the info string of the opening fence
+	}
+	end := strings.Index(rest, "```")
+	if end < 0 {
+		t.Fatalf("%s: the %q fence is not closed", guidePath, marker)
+	}
+
+	seen := make(map[string]bool)
+	for _, line := range strings.Split(strings.TrimSpace(rest[:end]), "\n") {
+		name, body, ok := strings.Cut(line, " ")
+		if !ok || !strings.HasSuffix(name, ".txt") {
+			t.Fatalf("%s: a line of the %q block is not `<sample file> <frame>`: %q", guidePath, marker, line)
+		}
+		body = strings.TrimSpace(body)
+		seen[name] = true
+
+		samplePath := filepath.Join("../../adapter-guide/wire-samples", name)
+		sample, err := os.ReadFile(samplePath)
+		if err != nil {
+			t.Errorf("%s names %s, which is not a sample file: %v", marker, name, err)
+			continue
+		}
+		tag, value, err := wire.Decode(sample)
+		if err != nil {
+			t.Errorf("decode %s: %v", samplePath, err)
+			continue
+		}
+		if tag != wire.TagSystemMsg {
+			t.Errorf("%s is a %q frame, not an SM frame — the block lists system messages only", name, tag)
+			continue
+		}
+		if value != body {
+			t.Errorf("%s: the guide's block and the sample file disagree:\n  block: %s\n  file : %s", name, body, value)
+		}
+	}
+
+	files, err := filepath.Glob("../../adapter-guide/wire-samples/SM-*.txt")
+	if err != nil {
+		t.Fatalf("glob samples: %v", err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no SM-*.txt samples found — the path is wrong, not the samples")
+	}
+	for _, path := range files {
+		if name := filepath.Base(path); !seen[name] {
+			t.Errorf("%s is a sample but the %q block does not list it", name, marker)
+		}
 	}
 }
 
