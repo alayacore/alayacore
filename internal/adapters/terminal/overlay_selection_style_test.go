@@ -14,6 +14,25 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
+// styledOffset maps a byte offset in the rendered row's plain text to the offset
+// in the styled one, counting over the escape sequences between the two.
+func styledOffset(rendered string, plainAt int) int {
+	i, seen := 0, 0
+	for i < len(rendered) && seen < plainAt {
+		if rendered[i] == 0x1b && i+1 < len(rendered) && rendered[i+1] == '[' {
+			end := strings.IndexByte(rendered[i:], 'm')
+			if end < 0 {
+				return i
+			}
+			i += end + 1
+			continue
+		}
+		i++
+		seen++
+	}
+	return i
+}
+
 // sgrAt returns the SGR sequence in effect at the given byte offset of rendered.
 func sgrAt(rendered string, at int) string {
 	if strings.HasPrefix(rendered[at:], "\x1b[") {
@@ -52,9 +71,9 @@ func TestSelectedModelRowUnderlinesTheRowAndBoldsTheName(t *testing.T) {
 		t.Errorf("the selected row's name is not underlined, SGR %q", selected)
 	}
 
-	// The whole row is underlined, the columns included: a mark that stopped at
-	// the name would leave the context limit and the protocol looking like a row
-	// of their own. The weight stays on the name.
+	// Every field of the row is underlined: the index, the name, the context
+	// limit and the protocol. A mark that stopped at the name would leave the
+	// other three looking like a row of their own.
 	for _, col := range []string{"195.3K", "Anthropic Messages"} {
 		at := strings.Index(body, col)
 		if at < 0 {
@@ -66,6 +85,17 @@ func TestSelectedModelRowUnderlinesTheRowAndBoldsTheName(t *testing.T) {
 		if sgr := sgrAt(body, at); strings.Contains(sgr, ";1") {
 			t.Errorf("the selected row's %s is bold, SGR %q: only the name takes the weight", col, sgr)
 		}
+	}
+
+	// The padding that aligns the columns is not text and is not marked: a mark
+	// over the blanks would be ruling a line under what the row does not say.
+	plain := stripANSI(body)
+	padAt := strings.Index(plain, "claude-sonnet-4") + len("claude-sonnet-4")
+	if padAt >= len(plain) || plain[padAt] != ' ' {
+		t.Fatalf("expected padding after the name in the plain row: %q", plain)
+	}
+	if sgr := sgrAt(body, styledOffset(body, padAt)); strings.Contains(sgr, ";4") {
+		t.Errorf("the padding after the name is underlined, SGR %q: %q", sgr, plain)
 	}
 
 	// An unselected row carries no attributes at all.

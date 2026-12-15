@@ -814,26 +814,31 @@ func renderCuts(line string, style Style, styles *Styles, at ...int) string {
 	return renderSpan(line, style, style, 0, 0, styles, at...)
 }
 
-// renderSpan is renderCuts with one span of the row emphasized: bytes [from, to)
+// renderSpan is renderSpans with one span of the row emphasized: bytes [from, to)
 // take emph and the rest base, and the markers keep the dim register. It is how a
-// selected list row marks what it names: a help row's key stands out from its
-// description this way, and a model row passes an underlined base so the whole row
-// carries the mark while the name span alone takes the weight.
+// selected list row marks what it names when what it names is one run — a help
+// row's key stands out from its description this way.
 func renderSpan(line string, base, emph Style, from, to int, styles *Styles, at ...int) string {
-	from = max(0, min(from, len(line)))
-	to = max(from, min(to, len(line)))
-	marks := make(map[int]bool, len(at))
-	for _, i := range at {
-		if i >= 0 && i+len(cutMarker) <= len(line) {
-			marks[i] = true
-		}
-	}
-	styleAt := func(i int) Style {
-		if i >= from && i < to {
-			return emph
-		}
-		return base
-	}
+	return renderSpans(line, base, []styledSpan{{from: from, to: to, style: emph}}, styles, at...)
+}
+
+// styledSpan is a half-open range of bytes that takes a style of its own.
+type styledSpan struct {
+	from, to int
+	style    Style
+}
+
+// renderSpans is renderCuts with runs of the row styled apart from the rest:
+// bytes inside a run take that run's style, everything between runs takes base,
+// and the markers keep the dim register.
+//
+// The runs are the text, not the cells: a selector's columns are padded to a
+// width so the rows line up, and a mark that covered the padding would rule a
+// line through the blank space between two fields — underlining what the row does
+// not say. A byte in two runs takes the first.
+func renderSpans(line string, base Style, spans []styledSpan, styles *Styles, at ...int) string {
+	marks := markOffsets(line, at)
+	runs := clampSpans(line, spans)
 	var b strings.Builder
 	for pos := 0; pos < len(line); {
 		if marks[pos] {
@@ -841,19 +846,62 @@ func renderSpan(line string, base, emph Style, from, to int, styles *Styles, at 
 			pos += len(cutMarker)
 			continue
 		}
-		next := len(line)
-		for _, p := range [...]int{from, to} {
+		next := nextBreak(line, pos, runs, marks)
+		b.WriteString(spanStyleAt(runs, base, pos).Render(line[pos:next]))
+		pos = next
+	}
+	return b.String()
+}
+
+// nextBreak is where the run of one style ends: the next run boundary or marker
+// ahead of pos, or the end of the line.
+func nextBreak(line string, pos int, runs []styledSpan, marks map[int]bool) int {
+	next := len(line)
+	for _, r := range runs {
+		for _, p := range [2]int{r.from, r.to} {
 			if p > pos && p < next {
 				next = p
 			}
 		}
-		for m := range marks {
-			if m > pos && m < next {
-				next = m
-			}
-		}
-		b.WriteString(styleAt(pos).Render(line[pos:next]))
-		pos = next
 	}
-	return b.String()
+	for m := range marks {
+		if m > pos && m < next {
+			next = m
+		}
+	}
+	return next
+}
+
+// spanStyleAt is the style at one byte: the first run holding it, else base.
+func spanStyleAt(runs []styledSpan, base Style, i int) Style {
+	for _, r := range runs {
+		if i >= r.from && i < r.to {
+			return r.style
+		}
+	}
+	return base
+}
+
+// markOffsets keeps the cuts that fall inside the row, as byte offsets.
+func markOffsets(line string, at []int) map[int]bool {
+	marks := make(map[int]bool, len(at))
+	for _, i := range at {
+		if i >= 0 && i+len(cutMarker) <= len(line) {
+			marks[i] = true
+		}
+	}
+	return marks
+}
+
+// clampSpans drops the runs that hold nothing and trims the rest to the row.
+func clampSpans(line string, spans []styledSpan) []styledSpan {
+	runs := make([]styledSpan, 0, len(spans))
+	for _, s := range spans {
+		from := max(0, min(s.from, len(line)))
+		to := max(from, min(s.to, len(line)))
+		if to > from {
+			runs = append(runs, styledSpan{from: from, to: to, style: s.style})
+		}
+	}
+	return runs
 }

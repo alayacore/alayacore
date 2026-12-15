@@ -369,6 +369,19 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 
 	padding := max(0, nameMaxWidth-Width(name))
 	namePadded := name + strings.Repeat(" ", padding)
+	base := ms.Styles.Body
+	// The runs a selected row is marked on: its text, one run per field, so the
+	// padding that aligns the columns stays plain — a mark over the blanks would
+	// be ruling a line under what the row does not say. An unselected row marks
+	// nothing, and collects none of this.
+	var runs []styledSpan
+	mark := func(from, to int, style Style) {
+		if isSelected {
+			runs = append(runs, styledSpan{from: from, to: to, style: style})
+		}
+	}
+	mark(0, len(leftRaw), base.Underline(true))
+
 	line := leftRaw + "  "
 	nameFrom := len(line)
 	nameTo := nameFrom + len(name)
@@ -377,12 +390,17 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 		// prefix is ASCII, and the marker is the last byte-run of its own column.
 		cuts = append(cuts, len(line)+len(name)-len(cutMarker))
 	}
+	// The name takes the weight as well, so the underline says which row and the
+	// weight says what in it is being selected.
+	mark(nameFrom, nameTo, base.Bold(true).Underline(true))
 	line += namePadded
 	if ctxColWidth > 0 {
 		line += " "
 		if ctxCut {
 			cuts = append(cuts, len(line)+len(ctxRaw)-len(cutMarker))
 		}
+		// Right-aligned in its column: the leading cells are padding, not text.
+		mark(len(line)+len(ctxRaw)-len(ctx), len(line)+len(ctxRaw), base.Underline(true))
 		line += ctxRaw
 	}
 	if provColWidth > 0 {
@@ -390,20 +408,15 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 		if provCut {
 			cuts = append(cuts, len(line)+len(provider)-len(cutMarker))
 		}
+		// Left-aligned: the trailing cells are padding.
+		mark(len(line), len(line)+len(provider), base.Underline(true))
 		line += provRaw
 	}
 
-	// Rows are the terminal's own foreground — a list is content, not the chrome around
-	// it — and no selection adds a third color. The selected row is underlined from the
-	// index to the end of the provider column, padding included, so every row's mark is
-	// the same length and a column that stopped short of it would read as a second row;
-	// the name takes the weight as well, so the mark says which row and the weight says
-	// what in it is being selected.
-	base := ms.Styles.Body
 	if !isSelected {
 		return renderCuts(line, base, ms.Styles, cuts...)
 	}
-	return renderSpan(line, base.Underline(true), base.Bold(true).Underline(true), nameFrom, nameTo, ms.Styles, cuts...)
+	return renderSpans(line, base, runs, ms.Styles, cuts...)
 }
 
 // formatContextLimit is the selector's column: the window in the same units the
