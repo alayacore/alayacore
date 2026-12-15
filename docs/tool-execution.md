@@ -20,9 +20,11 @@ Nothing](#writes-exclude-all-access-and-order-nothing)).
 
 Whether a call can start while later calls are still streaming is the provider's
 doing, not the mode's: Anthropic closes a tool block mid-message, so there the
-overlap includes the stream; OpenAI delivers every closure together after its
-stream ends, so there the overlap is only between tools (see
-[providers.md](providers.md#complete-event-order)).
+overlap includes the stream; the two OpenAI protocols deliver every closure
+together after the stream ends, so there the overlap is only between tools; and
+Gemini sends a function call whole, so each call closes as its part arrives —
+several in one response overlap one another
+(see [providers.md](providers.md#complete-event-order)).
 
 ## One Lifecycle, Two Drivers
 
@@ -60,8 +62,9 @@ All results are collected and then attached by tool call ID, in the order the ca
 
 Completed calls are queued instead of launched — nothing runs, so nothing can
 have a side effect. The queue is built in the order the provider declared the
-calls (OpenAI sorts by `tool_calls[].index`, Anthropic by block index), which is
-the order the model made them and not necessarily the order their argument
+calls (Chat Completions sorts by `tool_calls[].index`, Anthropic by block index,
+Responses by `output_index`, Gemini by the order its parts carried them), which
+is the order the model made them and not necessarily the order their argument
 fragments arrived in.
 
 Once the stream has ended, the driver runs the queue front to back, each call
@@ -265,8 +268,9 @@ concurrent collector does.
 ## What the Model Sees When a Tool Fails
 
 A tool result reaches the model as text plus an error flag: `is_error` in the
-`UF` payload, Anthropic's native `tool_result.is_error`, and — for OpenAI, whose
-`tool` message has no such field — an inline `Error: ` at the start of the
+`UF` payload, Anthropic's native `tool_result.is_error`, Gemini's `error` key
+inside the `functionResponse` object, and — on the two OpenAI protocols, whose
+tool-result shapes have no such field — an inline `Error: ` at the start of the
 content. The flag says *that* something failed and never *why*, so the reason
 has to be in the text. One
 question decides where a tool puts it: does the tool produce output of its own?

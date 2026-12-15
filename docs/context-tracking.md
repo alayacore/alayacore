@@ -46,7 +46,7 @@ wholesale (per-step deltas are self-corrected by that final replacement).
 - **Guard against zero reports.** Some OpenAI-compatible providers (e.g. GLM-5.1) may omit the `usage` field from SSE chunks entirely — they simply never send a chunk containing `"usage": {"prompt_tokens": N, ...}`. Go's `json.Unmarshal` leaves absent fields at their zero values, so the parsed `Usage` struct arrives as all zeros. Without the guard, this would reset `ContextTokens` to 0, breaking auto-summarization and the status bar display. The `if newContext > 0` check preserves the last known good value.
 - **Only the last step's value matters.** For multi-step tool call loops, each step re-sends the full history (plus new messages). The last step has the most complete count.
 - **Cross-goroutine communication.** The task goroutine sends usage via typed events on `taskEventCh`; the `run()` goroutine owns the authoritative `ContextTokens` and updates it via `handleTaskEvent`. The task-start check (`shouldAutoSummarize`) reads that copy, which is safe because the `taskEventCh` drain in `handleTaskDone` commits all pending events before the next task starts. The **mid-task** check does not read it: `processPrompt` keeps a task-local copy fed by the same step callbacks and never touches `s.ContextTokens`, which `run()` is concurrently rewriting. Both feed the one predicate `exceedsAutoSummarizeThreshold`.
-- **Cache tokens are additive.** Anthropic reports `InputTokens` as the non-cached portion; `CacheReadTokens` and `CacheCreationTokens` are separate. The sum gives the true context size.
+- **Cache tokens are additive.** Anthropic reports `InputTokens` as the non-cached portion; `CacheReadTokens` and `CacheCreationTokens` are separate. The sum gives the true context size. Responses and Gemini report a total that already includes the cached count, so each provider subtracts it before storing (see "Provider Differences") — the four buckets stay disjoint either way, which is what makes the sum one total rather than a double count.
 
 ## Multi-Step Tool Calls
 
@@ -72,6 +72,14 @@ Reports usage across multiple SSE events (`message_start`, `message_delta`, `mes
 Reports usage in a **single SSE chunk** with `prompt_tokens` (full context, cache already included) and `completion_tokens`. No separate cache fields.
 
 **This is a single point of failure.** If the provider never sends a chunk containing `"usage"`, the parsed `Usage` struct stays at all zeros. Some providers (e.g. GLM-5.1) intermittently omit the usage chunk. The `newContext > 0` guard in `handleTaskEvent` prevents resetting `ContextTokens` to 0.
+
+### Responses Protocol
+
+The usage for the whole step arrives once, on `response.completed`: `input_tokens` includes `input_tokens_details.cached_tokens`, and `output_tokens` includes `output_tokens_details.reasoning_tokens`. Both totals are inclusive where the domain's buckets are disjoint, so the provider splits them — cached subtracted out of input and reported as `CacheReadTokens`, reasoning left inside `OutputTokens`.
+
+### Gemini Protocol
+
+`usageMetadata` rides every chunk and is cumulative, so the provider keeps the last one. `promptTokenCount` includes `cachedContentTokenCount`, and `candidatesTokenCount` leaves `thoughtsTokenCount` out — so the cached count is subtracted and the thought count added. `OutputTokens` therefore counts thinking on this protocol too, as it does on the other three.
 
 ## Model Switching and Token Count Changes
 

@@ -14,7 +14,7 @@ package providers
 //    API refuses a thinking block replayed without its signature, so the state is
 //    history, not decoration. A part recorded before that state existed replays
 //    its text alone.
-//    Unlike the OpenAI provider, nothing here is configurable: this wire has one
+//    Unlike Chat Completions, nothing here is configurable: this wire has one
 //    shape (gotcha 7 in openai.go covers the OpenAI-side naming).
 //
 // 3. AUDIO/VIDEO DEGRADATION: The Messages API defines content blocks for image
@@ -23,7 +23,7 @@ package providers
 //    serialized as text by anthropicUnsupportedMediaBlock. This is a workaround
 //    to delete, not a policy to maintain: the moment the API gains the blocks,
 //    the two cases move back onto anthropicMediaBlock and nothing else changes.
-//    Contrast with the OpenAI provider, where media is *promoted* to a
+//    Contrast with Chat Completions, where media is *promoted* to a
 //    follow-up user message instead (see openai.go gotcha 6) — that protocol has
 //    native audio/video blocks, it just cannot put them on a tool message.
 

@@ -4,7 +4,7 @@ How AlayaCore detects and propagates errors from LLM API providers during stream
 
 ## Overview
 
-Both OpenAI and Anthropic APIs use finish reasons (or stop reasons) to indicate why a streaming response ended. AlayaCore monitors these reasons to detect errors and prevent silent failures — cases where incomplete responses could be processed as if complete, the agent loop stops without explanation, or users see "context: 0" with no error message.
+Every provider reports why a streaming response ended — a finish reason, a stop reason, or (on Responses, Gemini) a terminal event carrying one. AlayaCore monitors these to detect errors and prevent silent failures — cases where incomplete responses could be processed as if complete, the agent loop stops without explanation, or users see "context: 0" with no error message.
 
 ## OpenAI Provider
 
@@ -70,6 +70,43 @@ if stopReason != "" && stopReason != "end_turn" && stopReason != "max_tokens" &&
 	return fmt.Errorf("stream finished with unexpected stop reason: %s", stopReason)
 }
 ```
+
+## Responses Provider
+
+The ending arrives as one of three terminal events, and a stream that ends without
+any of them is a cut stream — an error, not an empty answer.
+
+| Terminal | Meaning | Handling |
+|---|---|---|
+| `response.completed` | Finished (`status: completed`) | Normal completion (`tool_use` when the output carried function calls) |
+| `response.incomplete` → `max_output_tokens` | Hit the output cap | **Error** — `ErrResponseTruncated` (the provider reports `max_tokens`) |
+| `response.incomplete` → `content_filter` | Content blocked | **Error** — `"content blocked by safety filter"` |
+| `response.incomplete` → anything else | Unknown reason | **Error** — `"responses: response incomplete: ..."` |
+| `response.failed` | Server-reported failure | **Error** — `"responses: <error.message>"` |
+| `error` event | Mid-stream failure | **Error** — `"API error: <message>"` |
+| no terminal event | The body stopped | **Error** — `"responses stream ended before a terminal event"` |
+
+`internal/llm/providers/responses.go` → `handleTerminal`, `handleErrorEvent`,
+`parseStream`.
+
+## Gemini Provider
+
+The ending is a `finishReason` on the candidate's last chunk, plus a
+`promptFeedback.blockReason` for a prompt the API refused before generating —
+which comes back as a 200 with no candidates and is an error, never an empty
+answer.
+
+| Finish reason | Meaning | Handling |
+|---|---|---|
+| `STOP` | Finished | Normal completion (`tool_use` when the response carried function calls) |
+| `MAX_TOKENS` | Hit the output cap | **Error** — `ErrResponseTruncated` (the provider reports `max_tokens`) |
+| `CONTINUATION` | Output cap reached, continuation offered | **Error** — `ErrResponseTruncated`; this client does not follow the continuation token |
+| `SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII`, `MALFORMED_FUNCTION_CALL`, … any other value | Stopped for a reason that is not an answer | **Error** — `"gemini: response ended with finish reason <reason>"` |
+| `promptFeedback.blockReason` | The prompt itself was blocked | **Error** — `"prompt blocked by safety filter: <reason>"` |
+| no finish reason at all | The body stopped | **Error** — `"gemini stream ended before a finish reason"` |
+
+`internal/llm/providers/gemini.go` → `geminiStopReason`, `handleChunk`,
+`parseStream`.
 
 ## Error Propagation
 

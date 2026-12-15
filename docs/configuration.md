@@ -72,7 +72,7 @@ reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 | `api_key` | Yes | API key for authentication |
 | `model_id` | Yes | The model identifier the endpoint resolves — the value the API's own `model` field carries. (The block's `name` is the label you read; this is the identifier.) |
 | `context_limit` | No | Maximum context window in tokens. `0` means unlimited. Used for context display and auto-summarization. |
-| `max_tokens` | No | Maximum output tokens per response. `0` means use the default (131072), which is calibrated for a **1M context** — an eighth of it. **A model whose window is 262144 or less must set this**: at the default the prompt would be left half the window or less, and since a request is accepted only while `prompt + max_tokens` fits `context_limit` (where the provider checks it), that caps the `--auto-summarize` threshold with it. Sent as `max_tokens` for Anthropic, `max_completion_tokens` for OpenAI. Set it to the model's own output cap (see [context-tracking.md](context-tracking.md)). |
+| `max_tokens` | No | Maximum output tokens per response. `0` means use the default (131072), which is calibrated for a **1M context** — an eighth of it. **A model whose window is 262144 or less must set this**: at the default the prompt would be left half the window or less, and since a request is accepted only while `prompt + max_tokens` fits `context_limit` (where the provider checks it), that caps the `--auto-summarize` threshold with it. Sent as `max_tokens` for Anthropic, `max_completion_tokens` for Chat Completions, `max_output_tokens` for Responses, and `generationConfig.maxOutputTokens` for Gemini. Set it to the model's own output cap (see [context-tracking.md](context-tracking.md)). |
 | `reasoning_0` | No | Raw provider-level JSON merged into the request body when reasoning level is **0** (off). Top-level keys must match the provider's wire format. Omitted (or empty) → no reasoning-related fields are sent for that level. |
 | `reasoning_1` | No | Same as `reasoning_0` but for reasoning level **1** (normal). |
 | `reasoning_2` | No | Same as `reasoning_0` but for reasoning level **2** (max). |
@@ -100,7 +100,8 @@ have silently switched modes.
 
 The request field keeps Chat Completions' own name, which is positive, so the
 request body says the opposite word from the config line. That inversion happens
-exactly once, in the OpenAI provider, and nowhere else.
+once per OpenAI protocol — in `openai.go` and in `responses.go`, and nowhere
+else.
 
 The request field is sent on **every** request that carries tools — never
 omitted. What default a given endpoint would have applied is not something
@@ -160,7 +161,7 @@ Which of those to declare:
 
 | Declared as | Meaning |
 |---|---|
-| the line is **omitted** | Not declared. The protocol decides, which is what every model.conf written before this option means: an OpenAI-format endpoint takes image, audio and video, an Anthropic one takes image and document (see [providers.md](providers.md#multimodal-support-comparison)). |
+| the line is **omitted** | Not declared. The protocol decides, which is what every model.conf written before this option means: Chat Completions takes image, audio and video; Responses takes image, document and audio; Anthropic takes image and document; Gemini takes all four media kinds (see [providers.md](providers.md#multimodal-support-comparison)). |
 | `[]` | Declared, and empty: no media. Every media part degrades to a note. |
 | `["text"]` | The same model as `[]`, spelled out. `text` never has to be listed; listing it costs nothing and says what you mean. |
 
@@ -333,7 +334,7 @@ If two or more models share the same `name`, the first occurrence is kept and su
 
 If a field value has the wrong type (e.g. `context_limit: abc`), an error is printed but the model is still loaded with the zero value for that field. **`input_modalities` and `reasoning_0/1/2` are the exception**: their zero value is not "unset" but a mode — "not declared, so the protocol decides" and "no reasoning fields for this level" — so a value that cannot be parsed rejects the whole block with `could not be parsed, so the model cannot be used — skipped`. Loading it with the zero value would silently undo what the user wrote: a missing modality restriction, or a level that goes quiet instead of failing.
 
-`reasoning_field` and the contents of `reasoning_0/1/2` are **not** checked against the server. They name wire-format keys, and a name is only right or wrong relative to what a given deployment emits — alayacore has no way to know, and guessing would override a deliberate declaration. A mismatch therefore loads fine and reads as empty reasoning: the `REASONING` window never appears, text streams normally, nothing logs. When reasoning seems broken on an OpenAI-protocol model, compare this field against what the endpoint actually returns.
+`reasoning_field` and the contents of `reasoning_0/1/2` are **not** checked against the server. They name wire-format keys, and a name is only right or wrong relative to what a given deployment emits — alayacore has no way to know, and guessing would override a deliberate declaration. A mismatch therefore loads fine and reads as empty reasoning: the `REASONING` window never appears, text streams normally, nothing logs. When reasoning seems broken on a Chat Completions model, compare this field against what the endpoint actually returns.
 
 Comments (`#`) are **line-level**: a comment line may appear anywhere inside a model block — including the first line — and the rest of the block is still parsed. A block containing only comments or blank lines is skipped entirely.
 

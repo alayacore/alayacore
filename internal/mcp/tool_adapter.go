@@ -129,9 +129,11 @@ func injectedToolName(serverName, verb string) string {
 }
 
 const (
-	// maxToolNameLen is the cap on a tool name: OpenAI and Anthropic both
-	// document 64 characters of [a-zA-Z0-9_-] for a function name, and an
-	// endpoint that is compatible with either is not more generous. A name over
+	// maxToolNameLen is the cap on a tool name: the OpenAI protocols and
+	// Anthropic both document 64 characters of [a-zA-Z0-9_-] for a function
+	// name, and an endpoint compatible with either is not more generous (Gemini
+	// and the Responses API allow 128, so 64 is the tightest of the four). A
+	// name over
 	// it does not disable that one tool — the provider rejects the request the
 	// tool array is part of, so nothing the session sends gets through from then
 	// on. The total is nobody's to see: the user picks the server name, the

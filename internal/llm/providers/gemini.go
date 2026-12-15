@@ -680,8 +680,11 @@ func geminiState(signature string) *llm.ProtocolState {
 // geminiStopReason maps the candidate's finish reason onto the stop reason
 // llm.Agent reads, or reports the ones that are failures.
 func geminiStopReason(state *geminiStreamState) (string, error) {
+	// Called only once a finish reason has arrived — parseStream errors on a
+	// stream that ends without one — so every case here names a value the API
+	// actually sent.
 	switch state.stopReason {
-	case "", "STOP":
+	case "STOP":
 		if state.toolCalled {
 			return stopReasonToolUse, nil
 		}

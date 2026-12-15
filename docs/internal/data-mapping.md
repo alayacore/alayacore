@@ -1,6 +1,9 @@
 # Provider Wire Format → Domain Type Mapping
 
-How OpenAI and Anthropic API wire formats map to the domain types in `llm/types.go`.
+How the four wire formats map to the domain types in `llm/types.go`. The tables below are
+Chat Completions and Anthropic, the two the domain was shaped after; Responses and Gemini map
+through the same types and each has a section in [providers.md](../../docs/providers.md) for what
+its wire does differently.
 
 ## Domain Layer Overview
 
@@ -123,7 +126,7 @@ apiMsg.ToolCalls = ...        // only ToolInputParts go here
 // promoted onto a follow-up user message (see docs/providers.md → "Tool results").
 ```
 
-And on receive, both providers use the same pattern: accumulate content by `index` across streaming chunks, then assemble into a single `[]ContentPart` at step completion. OpenAI accumulates three parallel fields (reasoning, text, tool arguments) by index; Anthropic accumulates content blocks by index — structurally the same approach.
+And on receive, the providers use the same pattern: accumulate content across streaming chunks, then assemble into a single `[]ContentPart` at step completion. OpenAI accumulates three parallel fields (reasoning, text, tool arguments) by index; Anthropic accumulates content blocks by index; Responses takes an item's identity from `output_index`; Gemini has no index to take and opens a block on a change of kind — structurally the same approach.
 
 **Conclusion:** The domain layer was clearly inspired by Anthropic's content block array model. It's the more general and extensible design — but the extent is bounded, on purpose: a new content type means a new part type with its `isContentPart` marker in `llm/types.go`, its kind admitted on the right plane in `internal/protocol/kinds.go`, and a new case in each provider's switch. The sealed interface and the plane table task "somewhere you might have to add a case" into a fixed, findable set — a missing one fails the build or a test. OpenAI's flat-field model is the odd one out requiring non-trivial split/merge logic.
 

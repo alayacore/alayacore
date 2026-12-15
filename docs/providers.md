@@ -65,7 +65,9 @@ Key points:
 
 ## Multimodal support comparison
 
-The two providers have complementary multimodal capabilities — neither covers all scenarios.
+The two tables below compare the Chat Completions and Anthropic wires, which have complementary
+multimodal capabilities — neither covers all scenarios. Responses and Gemini take media as their
+own sections describe ("Responses API", "Gemini (generateContent)").
 
 The tables below are the **protocol's** limit. A model may take less than its protocol can
 carry — a text-only model on an OpenAI-format endpoint is the common case — and says so in
@@ -258,7 +260,7 @@ The two protocols end a stream differently, and the difference is load-bearing f
 
 **OpenAI** has no terminal event, but it has two terminal *signals*: the `finish_reason` field on the last chunk, and the `[DONE]` sentinel that closes the stream. Neither used to be required — `parseStream` rebuilt the step from its accumulators whenever the body ended, so a proxy timeout or upstream close completed a task with whatever `finish_reason` had arrived, which for a cut stream is none at all, and `llm.Agent` treats only `max_tokens`/`length` as truncation. Measured before the change: a stream with no `[DONE]` returned `err = nil` and persisted its reasoning and text as a concluded answer, so a retry believed the assistant had finished thinking.
 
-`parseStream` now requires **either** signal and errors on a body carrying neither, which puts both providers under one rule: a premature end is an error, and the streamed content still reaches history through the failed-step path (see [step-messages.md](step-messages.md)), kept *and* known to be partial.
+`parseStream` now requires **either** signal and errors on a body carrying neither, which puts all four protocols under one rule: a premature end is an error, and the streamed content still reaches history through the failed-step path (see [step-messages.md](step-messages.md)), kept *and* known to be partial.
 
 **Where the error is raised matters as much as raising it.** It replaces the step's *conclusion* only — the per-block complete events are still emitted first, because a block whose arguments arrived in full did complete individually regardless of how the message ended. Reporting the error before them (the first version of this rule) made a cut stream drop the tool call entirely: never executed, never recorded, while the adapter had already drawn it from its deltas. Measured, that version gave `tool ran=0 history=[]` where the terminated stream gave `tool ran=1 history=[call result]` — the same "display holds what history lacks" shape as the ordering bug above, reached from the opposite direction.
 

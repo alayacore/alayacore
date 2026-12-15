@@ -363,7 +363,7 @@ type stepOutcome struct {
 func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, callbacks StreamCallbacks) (stepOutcome, error) {
 	// The model's own declaration is applied once per request, here rather than
 	// in each provider: it is a fact about the model, not about the wire, and
-	// both providers would otherwise need the same walk. It only narrows — the
+	// every provider would otherwise need the same walk. It only narrows — the
 	// provider's own media gate still runs and still has the last word.
 	contents = FitInputModalities(contents, a.config.InputModalities)
 

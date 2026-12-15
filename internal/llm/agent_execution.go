@@ -94,11 +94,12 @@ type queuedCall struct {
 // a client can enforce; the ordering is what the model observes as a consequence,
 // so that is what the client enforces.
 //
-// The queue arrives in the model's own call order, because both providers declare
-// it rather than let transport decide: OpenAI sorts tool closures by
-// `tool_calls[].index`, Anthropic delivers them by block index (see
-// docs/providers.md → "Complete-event order"). The driver imposes no order of its
-// own — it runs the queue as built.
+// The queue arrives in the model's own call order, because every provider
+// declares it rather than let transport decide: Chat Completions sorts tool
+// closures by `tool_calls[].index`, Anthropic delivers them by block index,
+// Responses closes them one item at a time, and Gemini opens them in the order
+// its parts carried them (see docs/providers.md → "Complete-event order"). The
+// driver imposes no order of its own — it runs the queue as built.
 //
 // Starting only after the stream ends buys two properties the parallel driver
 // cannot have: a stream that fails before then runs nothing at all, and a

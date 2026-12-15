@@ -4,8 +4,9 @@ import "strings"
 
 // GroupByRole groups consecutive ContentParts with the same role into chunks.
 // Returns a slice of chunks, each chunk having a uniform role.
-// This is a shared helper used by both Anthropic and OpenAI providers
-// to convert the flat ContentPart list into per-role API messages.
+// This is a shared helper used by the providers to convert the flat
+// ContentPart list into per-role API messages (Anthropic and OpenAI; the other
+// two group by their own rules).
 func GroupByRole(contents []ContentPart) [][]ContentPart {
 	if len(contents) == 0 {
 		return nil

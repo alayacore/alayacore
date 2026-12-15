@@ -1,14 +1,14 @@
 // Package providers implements LLM provider clients.
 //
-// This file contains the shared provider infrastructure used by
-// both Anthropic and OpenAI providers. It handles:
+// This file contains the shared provider infrastructure used by every provider
+// here. It handles:
 //   - Common configuration (BaseConfig)
 //   - Shared provider fields (baseProvider)
 //   - HTTP request construction and response handling
 //
-// Provider-specific wire formats (message conversion, event parsing,
-// tool formatting, and SSE scanning) live in anthropic.go and openai.go
-// respectively.
+// Provider-specific wire formats (message conversion, event parsing, tool
+// formatting, and SSE scanning) live one to a file: anthropic.go, openai.go,
+// responses.go and gemini.go.
 package providers
 
 import (
