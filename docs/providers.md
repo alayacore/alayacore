@@ -368,11 +368,15 @@ its own item, and a tool result carries content items rather than a string.
   always present.
 - **The reasoning item is the state.** With the server not storing, the only way
   the model's own thinking comes back is the reasoning item it was issued (`id`
-  plus `encrypted_content`), replayed *unmodified* — which is what
+  plus `encrypted_content`), sent back on the next request — which is what
   `include: ["reasoning.encrypted_content"]` asks for. The item rides the part as
   its protocol state (see [data-mapping.md](internal/data-mapping.md) → "Protocol
   state"); a reasoning part without one is not sendable, because this wire has no
-  input item that carries reasoning text, and is left out of the request. The
+  input item that carries reasoning text, and is left out of the request. Its
+  display channels (`summary`, `content`) are the text the part already holds, so
+  the state drops them and the record stores the thinking once; an item with no
+  complete replay payload (no `id`, no `encrypted_content`) is kept as issued,
+  because there the text is all it has to send. The
   reasoning text the record shows arrives on one of two channels, and the first to
   speak for an item owns it: the summary (`reasoning_summary_text` deltas) is what
   a **request has to ask for** — `reasoning: {"summary": "auto"}` — and the raw

@@ -159,7 +159,7 @@ And on receive, the providers use the same pattern: accumulate content across st
 ## Protocol state
 
 One field on a part is not content: `ContentPartMeta.State` / `protocol.ContentMeta.State`.
-A protocol hands it out with a model part and expects it back unchanged on the next
+A protocol hands it out with a model part and expects it back on the next
 request — an Anthropic thinking block's `signature`, a Gemini part's
 `thoughtSignature`, a Responses reasoning item. Two of the three refuse the request
 without it (a Gemini function call missing its signature is a 400, and since every
@@ -169,14 +169,14 @@ which is why it is history and not decoration.
 ```go
 type ProtocolState struct {
 	Protocol string          `json:"protocol"` // a protocol type — protocol.ProtocolTypes
-	Data     json.RawMessage `json:"data"`     // that protocol's own encoding, byte for byte
+	Data     json.RawMessage `json:"data"`     // that protocol's own encoding; what is stored is sent back byte for byte
 }
 ```
 
 | Protocol | Rides on | `Data` | Without it |
 |---|---|---|---|
 | `anthropic-messages` | a reasoning part (a `thinking` block's signature; a `redacted_thinking` block's whole body) | `{"kind":"signature"\|"redacted","value":"…"}` | the API refuses a thinking block with no signature; a redacted block is not replayed at all |
-| `openai-responses` | a reasoning part (the reasoning item the API returned, `id` and `encrypted_content` with it) | the item, byte for byte | no error: the wire has no input item carrying reasoning text, so the part is left out of the request |
+| `openai-responses` | a reasoning part (the reasoning item the API returned, `id` and `encrypted_content` with it) | the item with its display channels dropped — `content` removed, `summary` emptied, everything else as issued; the item untouched when it has no complete replay payload | no error: the wire has no input item carrying reasoning text, so the part is left out of the request |
 | `google-generate-content` | whichever part the API attached it to — usually a `functionCall`, and any part of a model response may carry one | the signature as a JSON string | the API refuses a function-calling step whose first `functionCall` has none (400); the provider sends its documented placeholder instead |
 
 The field is deliberately protocol-shaped rather than signature-shaped because
@@ -194,6 +194,13 @@ Rules, all of them checked at a boundary rather than trusted:
   no use for a signature. The `id` argument to `contentPartJSON` is what tells the
   two media apart, and it holds both rules at once: a live history id never reaches
   a file, a signature never reaches a frame.
+- **State never repeats the part's text.** State is what the wire needs back and the
+  part does not already hold. A signature and a `thoughtSignature` are opaque
+  payloads; a Responses reasoning item arrives with the thinking in it twice over —
+  `summary` and `content` are the same text the part carries — so the provider keeps
+  only the fields the item replays with (`id`, `encrypted_content`, and the rest of
+  the item as issued) and drops the display channels. The part stays the one place
+  the text is stored.
 - **A block whose only content is its state is recorded.** `parts()` drops an empty
   text or reasoning block, and keeps it when it carries state: a signature-only part
   is what a model with reasoning summaries turned off produces.

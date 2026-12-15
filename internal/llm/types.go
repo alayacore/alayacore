@@ -49,10 +49,10 @@ type ContentPart interface {
 }
 
 // ProtocolState is the transport state a protocol requires us to replay
-// verbatim with the part it arrived on: an Anthropic thinking signature (or a
-// redacted thinking block's data), a Gemini thoughtSignature, a Responses
-// reasoning item. The domain never interprets Data — only the provider named by
-// Protocol reads it, and only when that name is its own.
+// with the part it arrived on: an Anthropic thinking signature (or a redacted
+// thinking block's data), a Gemini thoughtSignature, a Responses reasoning
+// item. The domain never interprets Data — only the provider named by Protocol
+// reads it, and only when that name is its own.
 //
 // It exists because two of the three protocols reject the request without it:
 // a Gemini function call sent back without its signature fails with a 400, and
@@ -65,8 +65,11 @@ type ProtocolState struct {
 	// protocol_type and the factory's dispatch use, so a provider's name and
 	// the tag on its state cannot drift apart.
 	Protocol string `json:"protocol"`
-	// Data is that protocol's own encoding, replayed byte for byte. Each
-	// protocol documents its shape in docs/internal/data-mapping.md.
+	// Data is that protocol's own encoding: what the protocol needs back, and
+	// not a copy of what the part already holds (a Responses reasoning item's
+	// display text is dropped; a signature is opaque to begin with). What is
+	// stored here is what goes back, byte for byte. Each protocol documents its
+	// shape in docs/internal/data-mapping.md.
 	Data json.RawMessage `json:"data"`
 }
 
@@ -79,8 +82,9 @@ type ProtocolState struct {
 // request to a provider — serialization is a pure function of the record.
 //
 // State is the one exception to that rule, and only in appearance: it is
-// replayed verbatim because that is what the protocol asked for, and the bytes
-// it carries are the ones the protocol handed us.
+// replayed because that is what the protocol asked for, and what it carries is
+// the protocol's own payload — not the part's text, which stays the record's
+// single copy of it.
 type ContentPartMeta struct {
 	HistoryID uint64         `json:"-"`
 	Role      MessageRole    `json:"-"`

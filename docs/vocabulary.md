@@ -17,7 +17,7 @@ qualified. That is the rule the table encodes.
 | **prompt** | `prompt` | The user's words. In the TUI, the text in the prompt box. | `query`, `message` |
 | **command** | `command`, `:name` | A session command: `:save`, `:continue`. Never prompt text. | — |
 | **content part** | `llm.ContentPart`, `Contents` | One item of conversation history. | — |
-| **protocol state** | `llm.ProtocolState`, `ContentMeta.State` | What a protocol handed out with a model part and expects back unchanged: an Anthropic thinking signature, a Gemini `thoughtSignature`, a Responses reasoning item. One per part, tagged with the protocol that wrote it; file-only, never on a frame. | `signature` for the concept (it is one protocol's word for its own payload), `blob`, `opaque` |
+| **protocol state** | `llm.ProtocolState`, `ContentMeta.State` | What a protocol handed out with a model part and expects back on replay: an Anthropic thinking signature, a Gemini `thoughtSignature`, a Responses reasoning item (its display text dropped — the part already holds it). One per part, tagged with the protocol that wrote it; file-only, never on a frame. | `signature` for the concept (it is one protocol's word for its own payload), `blob`, `opaque` |
 
 ## The wire
 

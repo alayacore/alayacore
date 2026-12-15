@@ -34,6 +34,19 @@ func responsesBody(payloads ...string) func(io.Writer) {
 
 const responsesCompleted = `{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":100,"output_tokens":20,"input_tokens_details":{"cached_tokens":40},"output_tokens_details":{"reasoning_tokens":0}}}}`
 
+// jsonEqual reports whether two JSON texts encode the same value.
+func jsonEqual(t *testing.T, got []byte, want string) bool {
+	t.Helper()
+	var g, w any
+	if err := json.Unmarshal(got, &g); err != nil {
+		return false
+	}
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatalf("unmarshal the expected JSON: %v", err)
+	}
+	return reflect.DeepEqual(g, w)
+}
+
 // stepUsage runs one step and returns the usage its terminal event reported.
 func stepUsage(t *testing.T, provider llm.Provider) llm.Usage {
 	t.Helper()
@@ -151,10 +164,17 @@ func TestResponsesRequestIsStateless(t *testing.T) {
 	}
 }
 
-// The reasoning item is the state: replayed verbatim from the record, because
-// the API asks for it unmodified.
-func TestResponsesReasoningItemIsKeptAndReplayedVerbatim(t *testing.T) {
-	const item = `{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"think"}],"encrypted_content":"gAAAA"}`
+// The reasoning item is the state, and the state keeps what the wire needs
+// back: the item's identity and encrypted payload, plus whatever else the item
+// carried. Its display channels — `summary` and `content` — are what the part
+// already holds as its text, so the state drops them: the record stores the
+// thinking once, and the next request replays the item, not a second copy of
+// the text.
+func TestResponsesReasoningStateKeepsTheReplayItem(t *testing.T) {
+	const (
+		item   = `{"id":"rs_1","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"raw thinking"}],"summary":[{"type":"summary_text","text":"think"}],"encrypted_content":"gAAAA"}`
+		replay = `{"encrypted_content":"gAAAA","id":"rs_1","status":"completed","summary":[],"type":"reasoning"}`
+	)
 	record := responsesStream(t, responsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`,
 		`{"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"think"}`,
@@ -181,11 +201,14 @@ func TestResponsesReasoningItemIsKeptAndReplayedVerbatim(t *testing.T) {
 	if st == nil || st.Protocol != protocol.ProtocolOpenAIResponses {
 		t.Fatalf("state = %+v, want the reasoning item", st)
 	}
-	if string(st.Data) != item {
-		t.Errorf("state data = %s, want the item verbatim %s", st.Data, item)
+	if !jsonEqual(t, st.Data, replay) {
+		t.Errorf("state data = %s, want the replay item %s", st.Data, replay)
+	}
+	if strings.Contains(string(st.Data), "think") {
+		t.Errorf("state still carries the display text: %s", st.Data)
 	}
 
-	// The next request carries it back unchanged.
+	// The next request carries the replay item, not the display copy.
 	history := make([]llm.ContentPart, 0, len(record)+1)
 	history = append(history, record...)
 	history = append(history, &llm.TextPart{Text: "thanks", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}})
@@ -193,7 +216,7 @@ func TestResponsesReasoningItemIsKeptAndReplayedVerbatim(t *testing.T) {
 	input, _ := request["input"].([]any)
 	found := false
 	var want any
-	if err := json.Unmarshal([]byte(item), &want); err != nil {
+	if err := json.Unmarshal([]byte(replay), &want); err != nil {
 		t.Fatalf("unmarshal the expected item: %v", err)
 	}
 	for _, raw := range input {
@@ -211,7 +234,10 @@ func TestResponsesReasoningItemIsKeptAndReplayedVerbatim(t *testing.T) {
 // state is absent (another protocol's reasoning, or none), there is nothing to
 // send and nothing to keep.
 func TestResponsesReasoningWithoutSummaryKeepsItsState(t *testing.T) {
-	const item = `{"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"gAAAA"}`
+	const (
+		item   = `{"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"gAAAA"}`
+		replay = `{"encrypted_content":"gAAAA","id":"rs_1","summary":[],"type":"reasoning"}`
+	)
 	record := responsesStream(t, responsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`,
 		`{"type":"response.output_item.done","output_index":0,"item":`+item+`}`,
@@ -233,8 +259,55 @@ func TestResponsesReasoningWithoutSummaryKeepsItsState(t *testing.T) {
 	if reasoning.Text != "" {
 		t.Errorf("text = %q, want empty", reasoning.Text)
 	}
-	if st := reasoning.GetState(); st == nil || string(st.Data) != item {
-		t.Errorf("state = %+v, want the item", st)
+	if st := reasoning.GetState(); st == nil || !jsonEqual(t, st.Data, replay) {
+		t.Errorf("state = %+v, want %s", st, replay)
+	}
+}
+
+// The replay payload is what decides whether the display text can go: an item
+// that carries no id or no encrypted_content has nothing else to send, so its
+// text is not a copy of something the part holds — it is all the item has — and
+// the item is kept as issued. A summary key the item did not carry is not
+// invented, either.
+func TestResponsesReasoningStateKeepsAnIncompleteItemAsIssued(t *testing.T) {
+	const (
+		noEncrypted = `{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"think"}]}`
+		noID        = `{"type":"reasoning","summary":[{"type":"summary_text","text":"think"}],"encrypted_content":"gAAAA"}`
+		noSummary   = `{"id":"rs_1","type":"reasoning","encrypted_content":"gAAAA"}`
+	)
+	cases := []struct {
+		name string
+		item string
+		want string
+	}{
+		{"no encrypted_content", noEncrypted, noEncrypted},
+		{"no id", noID, noID},
+		{"no summary key", noSummary, `{"encrypted_content":"gAAAA","id":"rs_1","type":"reasoning"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			record := responsesStream(t, responsesBody(
+				`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`,
+				`{"type":"response.output_item.done","output_index":0,"item":`+tc.item+`}`,
+				`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
+				`{"type":"response.output_text.delta","item_id":"msg_1","output_index":1,"content_index":0,"delta":"answer"}`,
+				`{"type":"response.output_item.done","output_index":1,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}}`,
+				responsesCompleted,
+			))
+			var reasoning *llm.ReasoningPart
+			for _, p := range record {
+				if r, ok := p.(*llm.ReasoningPart); ok {
+					reasoning = r
+				}
+			}
+			if reasoning == nil {
+				t.Fatalf("the reasoning item was dropped: %v", record)
+			}
+			st := reasoning.GetState()
+			if st == nil || !jsonEqual(t, st.Data, tc.want) {
+				t.Errorf("state = %+v, want %s", st, tc.want)
+			}
+		})
 	}
 }
 

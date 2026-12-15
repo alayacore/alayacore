@@ -10,10 +10,12 @@ package providers
 //
 // 2. THE REASONING ITEM IS THE STATE: store:false costs the server's memory of
 //    what the model thought. It comes back only as the reasoning item it was
-//    issued — id plus encrypted_content — replayed verbatim on the next request.
-//    That item rides the record as the part's protocol state; a reasoning part
-//    without one is not sendable at all (the wire has no "reasoning text" input
-//    item) and is left out.
+//    issued — id plus encrypted_content — sent back on the next request. That
+//    item rides the record as the part's protocol state; its display channels
+//    (summary, content) are what the part already holds as its text and are not
+//    stored a second time (responsesItemState). A reasoning part without the
+//    state is not sendable at all (the wire has no "reasoning text" input item)
+//    and is left out.
 //
 // 3. A TOOL CALL HAS TWO IDS: `id` names the item, `call_id` pairs the call with
 //    its output. Only `call_id` is the correlation — the same rule Chat
@@ -26,6 +28,7 @@ package providers
 //    nothing is promoted onto a follow-up message the way Chat Completions needs.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -106,8 +109,9 @@ const (
 
 // responsesSSEItem is the item inside output_item.added / output_item.done. Only
 // the identity is read here: the arguments arrive as deltas and the reasoning
-// item's body is kept as raw JSON (it is replayed verbatim, so re-encoding it
-// through a struct would be a second opinion about its bytes).
+// item's body is kept as raw JSON, because the state it becomes is the item's
+// fields — trimmed of display text (responsesItemState), not re-encoded through
+// a struct that would know more about the item than this wire does.
 type responsesSSEItem struct {
 	Type   string `json:"type"` // message | reasoning | function_call
 	ID     string `json:"id"`
@@ -421,13 +425,63 @@ func responsesMediaType(uri string) string {
 	return "remote"
 }
 
+// responsesItemState wraps a reasoning item as the part's protocol state.
+//
+// The state is what the API needs back — the item's id and its encrypted
+// payload, plus the rest of the item as it was issued. Its display channels are
+// not part of that: `summary` and `content` carry the same thinking the part
+// already holds as its text, so keeping the item whole would put a second copy
+// of it in the session file and on every later request. See responsesReplayItem
+// for when the item is kept as issued instead.
+func responsesItemState(item json.RawMessage) *llm.ProtocolState {
+	if len(item) == 0 || !json.Valid(item) {
+		return nil
+	}
+	return &llm.ProtocolState{Protocol: protocol.ProtocolOpenAIResponses, Data: responsesReplayItem(item)}
+}
+
+// responsesReplayItem returns the reasoning item as the state keeps it.
+//
+// With a complete replay payload on the item (an id and a non-empty
+// encrypted_content), the display channels are dropped — `content` removed,
+// `summary` emptied — and every other field is kept as issued, unknown ones
+// included: what the API accepted on the item is what goes back, minus the text
+// the part already carries.
+//
+// Without that payload the text is all the item has to replay — an item with no
+// encrypted content is not something this client can strip without emptying it
+// of the only thing it holds — so the item is kept byte for byte.
+func responsesReplayItem(item json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(item, &fields); err != nil {
+		return item
+	}
+	var id, encrypted string
+	if err := json.Unmarshal(fields["id"], &id); err != nil || id == "" {
+		return item
+	}
+	if err := json.Unmarshal(fields["encrypted_content"], &encrypted); err != nil || encrypted == "" {
+		return item
+	}
+	delete(fields, "content")
+	if _, ok := fields["summary"]; ok {
+		fields["summary"] = json.RawMessage("[]")
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(fields); err != nil {
+		return item
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n")
+}
+
 // responsesReasoningItem returns the reasoning item a part replays as, or nil.
 //
-// The state IS the item: it was stored verbatim from output_item.done, so
-// replaying it verbatim is what the API asked for ("the completed reasoning item
-// ... unmodified"). A part whose state is absent, or was written by another
-// protocol, has nothing to send — there is no input item that carries reasoning
-// text alone.
+// What the state holds is what goes back, byte for byte: the item was trimmed
+// once, when it arrived (responsesItemState), and nothing here decides what to
+// send. A part whose state is absent, or was written by another protocol, has
+// nothing to send — there is no input item that carries reasoning text alone.
 func responsesReasoningItem(part llm.ContentPart) json.RawMessage {
 	st := part.GetState()
 	if st == nil || st.Protocol != protocol.ProtocolOpenAIResponses {
@@ -657,9 +711,10 @@ func (p *ResponsesProvider) handleItemDone(data string, yield func(llm.StreamEve
 	case responsesItemMessage:
 		return yield(llm.TextCompleteEvent{Key: block.key, Position: block.position}, nil)
 	case responsesItemReasoning:
-		// The item is the state — replayed verbatim, so it is kept verbatim —
-		// and it can carry no summary text at all. The state still belongs in
-		// the record, which needs a block to hang on: an empty delta opens one.
+		// The item is the state — kept as what it replays as, trimmed of the
+		// text the part already holds (responsesItemState) — and it can arrive
+		// carrying no text at all. The state still belongs in the record, which
+		// needs a block to hang on: an empty delta opens one.
 		if !block.emitted {
 			block.emitted = true
 			if !yield(llm.ReasoningDeltaEvent{Key: block.key, Position: block.position}, nil) {
@@ -676,16 +731,6 @@ func (p *ResponsesProvider) handleItemDone(data string, yield func(llm.StreamEve
 		return yield(llm.ToolInputCompleteEvent{ID: block.callID, Key: block.key, Position: block.position}, nil)
 	}
 	return true
-}
-
-// responsesItemState wraps a reasoning item as the part's protocol state: the
-// item's own JSON, byte for byte. The API asks for it back unmodified, so the
-// bytes are what is stored.
-func responsesItemState(item json.RawMessage) *llm.ProtocolState {
-	if len(item) == 0 || !json.Valid(item) {
-		return nil
-	}
-	return &llm.ProtocolState{Protocol: protocol.ProtocolOpenAIResponses, Data: item}
 }
 
 func (p *ResponsesProvider) handleTerminal(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
