@@ -93,6 +93,17 @@ const (
 	responsesItemFunctionCall = "function_call"
 )
 
+// The two reasoning channels this wire has. The summary is what the API produces
+// when the request asks for one (`reasoning: {"summary": "auto"|"concise"|"detailed"}`)
+// and is the one a user reads; the raw reasoning text is what some endpoints send
+// instead. Both carry the same thinking, so the first channel to speak for an item
+// owns it and the other is ignored for that item — reading both would draw it
+// twice.
+const (
+	responsesReasoningSummary = "summary"
+	responsesReasoningText    = "text"
+)
+
 // responsesSSEItem is the item inside output_item.added / output_item.done. Only
 // the identity is read here: the arguments arrive as deltas and the reasoning
 // item's body is kept as raw JSON (it is replayed verbatim, so re-encoding it
@@ -442,6 +453,9 @@ type responsesBlock struct {
 	// assembler. A reasoning item can arrive with no summary text at all, and
 	// its state still has to reach the record.
 	emitted bool
+	// channel is the reasoning channel this block is being read from, fixed by
+	// the first one that speaks for it (see responsesReasoningSummary).
+	channel string
 }
 
 type responsesStreamState struct {
@@ -520,7 +534,9 @@ func (p *ResponsesProvider) handleEvent(data string, yield func(llm.StreamEvent,
 	case "response.output_text.delta":
 		return p.handleTextDelta(data, yield, state)
 	case "response.reasoning_summary_text.delta":
-		return p.handleReasoningDelta(data, yield, state)
+		return p.handleReasoningDelta(data, yield, state, responsesReasoningSummary)
+	case "response.reasoning_text.delta":
+		return p.handleReasoningDelta(data, yield, state, responsesReasoningText)
 	case "response.function_call_arguments.delta":
 		return p.handleToolArgsDelta(data, yield, state)
 	case "response.completed", "response.incomplete", "response.failed":
@@ -529,9 +545,8 @@ func (p *ResponsesProvider) handleEvent(data string, yield func(llm.StreamEvent,
 		return p.handleErrorEvent(data, yield)
 	}
 	// Everything else — response.created, content_part.added, the *.done events
-	// of a content part, the reasoning-text channel this provider does not read
-	// (the summary is what the record keeps), the obfuscation paddings — carries
-	// nothing this layer needs.
+	// of a content part, the obfuscation paddings — carries nothing this layer
+	// needs.
 	return true
 }
 
@@ -593,16 +608,23 @@ func (p *ResponsesProvider) handleTextDelta(data string, yield func(llm.StreamEv
 	return yield(llm.TextDeltaEvent{Delta: event.Delta, Key: block.key, Position: block.position}, nil)
 }
 
-// handleReasoningDelta reads the summary channel, which is the reasoning text a
-// user is shown and the one the record keeps. The raw reasoning-text channel is
-// left alone: both carry the same thinking, and reading both would draw it twice.
-func (p *ResponsesProvider) handleReasoningDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+// handleReasoningDelta reads one of the two reasoning channels. The summary is
+// the one a request has to ask for; the raw text is what some endpoints send
+// instead. Whichever speaks first for an item owns it: the other is dropped for
+// that item rather than concatenated, because both describe the same thinking.
+func (p *ResponsesProvider) handleReasoningDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState, channel string) bool {
 	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
 	if !ok {
 		return false
 	}
 	block := state.blockAt(event.OutputIndex)
 	if block == nil || block.kind != responsesItemReasoning {
+		return true
+	}
+	if block.channel == "" {
+		block.channel = channel
+	}
+	if block.channel != channel {
 		return true
 	}
 	block.emitted = true

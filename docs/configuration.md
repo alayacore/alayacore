@@ -199,8 +199,25 @@ changes. Common shapes:
 | Anthropic | `{"thinking":{"type":"enabled"},"output_config":{"effort":"high"}}` | `{"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}` |
 | OpenAI / DeepSeek | `{"thinking":{"type":"enabled"},"reasoning_effort":"high"}` | `{"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}` |
 | OpenAI Responses | `{"reasoning":{"effort":"high","summary":"auto"}}` | `{"reasoning":{"effort":"xhigh","summary":"auto"}}` |
-| Gemini | `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high","includeThoughts":true}}}` | `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high","includeThoughts":true}}}` |
+| Gemini 3 and 4 | `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high","includeThoughts":true}}}` | `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"xhigh","includeThoughts":true}}}` |
+| Gemini 2.5 | `{"generationConfig":{"thinkingConfig":{"thinkingBudget":8192,"includeThoughts":true}}}` | `{"generationConfig":{"thinkingConfig":{"thinkingBudget":24576,"includeThoughts":true}}}` |
 | Any OpenAI-compatible | the keys documented by that provider | the keys documented by that provider |
+
+**What makes the thinking visible is a field of its own on two of these.**
+`includeThoughts: true` on Gemini (a response carries the signature either way,
+but the thought *text* — the `REASONING` window — comes back only when it is
+asked for), and `summary` on Responses (no reasoning text at all unless the
+request asks for a summary). An effort or a level alone is silent on both. On
+Chat Completions and Anthropic the endpoint decides: DeepSeek returns
+`reasoning_content` unasked and Anthropic turns thinking on with `thinking`.
+
+**Gemini's two knobs belong to different models.** `thinkingLevel` is Gemini 3
+and 4 (`minimal`, `low`, `medium`, `high`, `xhigh`); `thinkingBudget` is Gemini
+2.5 (a token count, `0` off, `-1` dynamic). The API answers a level on a 2.5
+model with an error, and Gemini 4 cannot be turned off at all — the nearest to
+off is `minimal`, which only Gemini 3 Flash and Flash-Lite treat as such. Omit
+`reasoning_0` entirely and the server applies its own default (Gemini 4 Neon and
+Hydrogen default to `high`).
 
 **Objects merge, scalars replace.** A key that is an object on both sides is
 merged into the body's object rather than replacing it — which is what makes the

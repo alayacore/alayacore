@@ -371,9 +371,17 @@ its own item, and a tool result carries content items rather than a string.
   its protocol state (see [data-mapping.md](internal/data-mapping.md) → "Protocol
   state"); a reasoning part without one is not sendable, because this wire has no
   input item that carries reasoning text, and is left out of the request. The
-  reasoning text the record shows comes from the `reasoning_summary_text` deltas;
-  the raw `reasoning_text` channel is deliberately not read as well (it is the
-  same thinking, and reading both would draw it twice).
+  reasoning text the record shows arrives on one of two channels, and the first to
+  speak for an item owns it: the summary (`reasoning_summary_text` deltas) is what
+  a **request has to ask for** — `reasoning: {"summary": "auto"}` — and the raw
+  reasoning text (`reasoning_text` deltas) is what some endpoints send instead.
+  Reading both would draw the same thinking twice, so one item is drawn once.
+  This is the one place where a thinking window can be silent on this protocol
+  and loud on the other two: DeepSeek's Chat Completions endpoint returns
+  `reasoning_content` unasked, and Anthropic turns thinking on with `thinking` in
+  `reasoning_N`, while a Responses request that sets only an effort gets no
+  summary text at all. If the `REASONING` window never appears on a Responses
+  model, check that `reasoning_N` carries `summary`.
 - **A tool call has two ids.** `id` names the item; `call_id` is the correlation,
   and it is what the `function_call_output` answers. Same rule as Chat
   Completions' `tool_call_id`.

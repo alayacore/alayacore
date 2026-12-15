@@ -534,3 +534,66 @@ func TestResponsesMaxOutputTokens(t *testing.T) {
 		t.Errorf("max_output_tokens = %v, want 4096", request["max_output_tokens"])
 	}
 }
+
+// The wire has two reasoning channels and a request has to ask for the summary
+// one. An endpoint that streams the raw text instead — the summary channel never
+// speaks for that item — is still read, and an item that carries both is drawn
+// once: whichever channel speaks first owns it.
+func TestResponsesReadsEitherReasoningChannelOnce(t *testing.T) {
+	const item = `{"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"gAAAA"}`
+	open := `{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`
+	done := `{"type":"response.output_item.done","output_index":0,"item":` + item + `}`
+	// The step also answers, so it is a step rather than a reasoning-only reply
+	// llm.Agent refuses as unanswered.
+	answer := []string{
+		`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
+		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":1,"content_index":0,"delta":"answer"}`,
+		`{"type":"response.output_item.done","output_index":1,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}}`,
+	}
+
+	cases := []struct {
+		name  string
+		body  []string
+		want  string
+		notes string
+	}{
+		{
+			name: "raw reasoning text only",
+			body: []string{
+				open,
+				`{"type":"response.reasoning_text.delta","item_id":"rs_1","output_index":0,"content_index":0,"delta":"raw thinking"}`,
+				done,
+				answer[0], answer[1], answer[2],
+				responsesCompleted,
+			},
+			want: "raw thinking",
+		},
+		{
+			name: "both channels: the first to speak wins",
+			body: []string{
+				open,
+				`{"type":"response.reasoning_text.delta","item_id":"rs_1","output_index":0,"content_index":0,"delta":"raw thinking"}`,
+				`{"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"summary thinking"}`,
+				done,
+				answer[0], answer[1], answer[2],
+				responsesCompleted,
+			},
+			want: "raw thinking",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			record := responsesStream(t, responsesBody(tc.body...))
+			var text string
+			for _, p := range record {
+				if r, ok := p.(*llm.ReasoningPart); ok {
+					text = r.Text
+				}
+			}
+			if text != tc.want {
+				t.Errorf("reasoning text = %q, want %q (drawn once, from one channel)", text, tc.want)
+			}
+		})
+	}
+}
