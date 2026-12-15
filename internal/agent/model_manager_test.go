@@ -64,18 +64,18 @@ func TestParseModelConfig(t *testing.T) {
 		{
 			name: "single model",
 			input: `name: "OpenAI-compatible"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com/v1"
 api_key: "test-key"
-model_name: "your-128k-model"
+model_id: "your-128k-model"
 context_limit: 131072`,
 			expected: []modelConfig{
 				{
 					Name:         "OpenAI-compatible",
-					ProtocolType: "openai",
+					ProtocolType: "openai-chat-completions",
 					BaseURL:      "https://api.example.com/v1",
 					APIKey:       "test-key",
-					ModelName:    "your-128k-model",
+					ModelID:      "your-128k-model",
 					ContextLimit: 131072,
 				},
 			},
@@ -83,30 +83,30 @@ context_limit: 131072`,
 		{
 			name: "multiple models",
 			input: `name: "OpenAI GPT-4o"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.openai.com/v1"
 api_key: "key1"
-model_name: "gpt-4o"
+model_id: "gpt-4o"
 ---
 name: "Ollama (127.0.0.1) / GPT OSS 20B"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "http://127.0.0.1:11434"
 api_key: "key2"
-model_name: "gpt-oss:20b"`,
+model_id: "gpt-oss:20b"`,
 			expected: []modelConfig{
 				{
 					Name:         "OpenAI GPT-4o",
-					ProtocolType: "openai",
+					ProtocolType: "openai-chat-completions",
 					BaseURL:      "https://api.openai.com/v1",
 					APIKey:       "key1",
-					ModelName:    "gpt-4o",
+					ModelID:      "gpt-4o",
 				},
 				{
 					Name:         "Ollama (127.0.0.1) / GPT OSS 20B",
-					ProtocolType: "anthropic",
+					ProtocolType: "anthropic-messages",
 					BaseURL:      "http://127.0.0.1:11434",
 					APIKey:       "key2",
-					ModelName:    "gpt-oss:20b",
+					ModelID:      "gpt-oss:20b",
 				},
 			},
 		},
@@ -114,35 +114,35 @@ model_name: "gpt-oss:20b"`,
 			name: "with comments and empty lines",
 			input: `# This is a comment
 name: "Test Model"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 
 base_url: "https://api.example.com"
 api_key: "secret"
-model_name: "test"`,
+model_id: "test"`,
 			expected: []modelConfig{
 				{
 					Name:         "Test Model",
-					ProtocolType: "openai",
+					ProtocolType: "openai-chat-completions",
 					BaseURL:      "https://api.example.com",
 					APIKey:       "secret",
-					ModelName:    "test",
+					ModelID:      "test",
 				},
 			},
 		},
 		{
 			name: "single quotes",
 			input: `name: 'Test Model'
-protocol_type: 'anthropic'
+protocol_type: 'anthropic-messages'
 base_url: 'https://api.example.com'
 api_key: 'secret'
-model_name: 'claude'`,
+model_id: 'claude'`,
 			expected: []modelConfig{
 				{
 					Name:         "Test Model",
-					ProtocolType: "anthropic",
+					ProtocolType: "anthropic-messages",
 					BaseURL:      "https://api.example.com",
 					APIKey:       "secret",
-					ModelName:    "claude",
+					ModelID:      "claude",
 				},
 			},
 		},
@@ -182,8 +182,8 @@ model_name: 'claude'`,
 				if model.APIKey != tt.expected[i].APIKey {
 					t.Errorf("model %d: expected APIKey=%q, got %q", i, tt.expected[i].APIKey, model.APIKey)
 				}
-				if model.ModelName != tt.expected[i].ModelName {
-					t.Errorf("model %d: expected ModelName=%q, got %q", i, tt.expected[i].ModelName, model.ModelName)
+				if model.ModelID != tt.expected[i].ModelID {
+					t.Errorf("model %d: expected ModelID=%q, got %q", i, tt.expected[i].ModelID, model.ModelID)
 				}
 				if model.ContextLimit != tt.expected[i].ContextLimit {
 					t.Errorf("model %d: expected ContextLimit=%d, got %d", i, tt.expected[i].ContextLimit, model.ContextLimit)
@@ -202,31 +202,31 @@ func TestParseModelBlock(t *testing.T) {
 		{
 			name: "complete model block",
 			input: `name: "Test Model"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
 api_key: "secret-key"
-model_name: "gpt-4"
+model_id: "gpt-4"
 context_limit: 64000`,
 			expected: modelConfig{
 				Name:         "Test Model",
-				ProtocolType: "openai",
+				ProtocolType: "openai-chat-completions",
 				BaseURL:      "https://api.example.com",
 				APIKey:       "secret-key",
-				ModelName:    "gpt-4",
+				ModelID:      "gpt-4",
 				ContextLimit: 64000,
 			},
 		},
 		{
 			name: "partial model block",
 			input: `name: "Minimal Model"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
-model_name: "mini"`,
+model_id: "mini"`,
 			expected: modelConfig{
 				Name:         "Minimal Model",
-				ProtocolType: "openai",
+				ProtocolType: "openai-chat-completions",
 				BaseURL:      "https://api.example.com",
-				ModelName:    "mini",
+				ModelID:      "mini",
 			},
 		},
 		{
@@ -257,8 +257,8 @@ model_name: "mini"`,
 			if result.APIKey != tt.expected.APIKey {
 				t.Errorf("expected APIKey=%q, got %q", tt.expected.APIKey, result.APIKey)
 			}
-			if result.ModelName != tt.expected.ModelName {
-				t.Errorf("expected ModelName=%q, got %q", tt.expected.ModelName, result.ModelName)
+			if result.ModelID != tt.expected.ModelID {
+				t.Errorf("expected ModelID=%q, got %q", tt.expected.ModelID, result.ModelID)
 			}
 			if result.ContextLimit != tt.expected.ContextLimit {
 				t.Errorf("expected ContextLimit=%d, got %d", tt.expected.ContextLimit, result.ContextLimit)
@@ -272,16 +272,16 @@ func TestModelManagerReloadResetsIDs(t *testing.T) {
 	configPath := filepath.Join(tmpDir, "model.conf")
 
 	config1 := `name: "Model A"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
 api_key: "key1"
-model_name: "model-a"
+model_id: "model-a"
 ---
 name: "Model B"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "https://api.example.com"
 api_key: "key2"
-model_name: "model-b"
+model_id: "model-b"
 `
 	if err := os.WriteFile(configPath, []byte(config1), 0600); err != nil {
 		t.Fatalf("failed to write config file: %v", err)
@@ -303,10 +303,10 @@ model_name: "model-b"
 
 	newID := mm.AddModel(modelConfig{
 		Name:         "Model C",
-		ProtocolType: "openai",
+		ProtocolType: "openai-chat-completions",
 		BaseURL:      "https://api.example.com",
 		APIKey:       "key3",
-		ModelName:    "model-c",
+		ModelID:      "model-c",
 	})
 	if newID != 3 {
 		t.Errorf("expected new model ID to be 3, got %d", newID)
@@ -348,19 +348,19 @@ func TestAllRejectedFlagAcrossLoads(t *testing.T) {
 	}
 
 	validA := `name: "Model A"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
 api_key: "key1"
-model_name: "model-a"
+model_id: "model-a"
 `
 	// Missing every required field: parseable block, rejected model.
 	broken := `name: "Broken"
 `
 	validC := `name: "Model C"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "https://api.example.com"
 api_key: "key3"
-model_name: "model-c"
+model_id: "model-c"
 `
 
 	mm := newModelManager(configPath)

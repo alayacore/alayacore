@@ -17,10 +17,10 @@ import (
 type modelConfig struct {
 	ID           int             `json:"id" config:"-"`                                        // Runtime ID (generated, not persisted)
 	Name         string          `json:"name" config:"name"`                                   // Display name
-	ProtocolType string          `json:"protocol_type" config:"protocol_type"`                 // "openai" or "anthropic"
+	ProtocolType string          `json:"protocol_type" config:"protocol_type"`                 // Wire protocol — see protocol.ProtocolTypes
 	BaseURL      string          `json:"base_url" config:"base_url"`                           // API server URL
 	APIKey       string          `json:"api_key" config:"api_key"`                             // API key
-	ModelName    string          `json:"model_name" config:"model_name"`                       // Model identifier
+	ModelID      string          `json:"model_id" config:"model_id"`                           // The model identifier the endpoint resolves
 	ContextLimit int             `json:"context_limit" config:"context_limit,omitempty"`       // Maximum context length (0 means unlimited)
 	MaxTokens    int             `json:"max_tokens" config:"max_tokens,omitempty"`             // Maximum output tokens (0 means use provider default)
 	Reasoning0   json.RawMessage `json:"reasoning_0,omitempty" config:"reasoning_0,omitempty"` // Raw provider-level JSON merged into request body for reasoning level 0 (empty = no fields added)
@@ -114,7 +114,7 @@ func toModelInfos(models []modelConfig) []protocol.ModelInfo {
 			ProtocolType:   m.ProtocolType,
 			BaseURL:        m.BaseURL,
 			APIKey:         m.APIKey,
-			ModelName:      m.ModelName,
+			ModelID:        m.ModelID,
 			ContextLimit:   int64(m.ContextLimit),
 			MaxTokens:      m.MaxTokens,
 			Reasoning0:     m.Reasoning0,
@@ -136,7 +136,7 @@ func toModelInfos(models []modelConfig) []protocol.ModelInfo {
 
 // parseModelList parses key-value block format into a slice of modelConfig.
 // file is the source file name used in error messages (e.g. "model.conf").
-// Returns models with a non-empty Name or ModelName, and any parse errors.
+// Returns models with a non-empty Name or ModelID, and any parse errors.
 // Does NOT validate model fields — callers should validate after this.
 func parseModelList(content string, file string) ([]modelConfig, []string) {
 	blocks := config.ParseKeyValueBlocks(content)
@@ -174,8 +174,14 @@ func parseModelBlock(block string, blockIdx int, file string) ([]modelConfig, []
 		}
 	}
 
-	if m.Name == "" && m.ModelName == "" {
+	if m.Name == "" && m.ModelID == "" {
 		return nil, errs
 	}
+	// One spelling downstream: the factory dispatches on this value, the session
+	// file tags protocol state with it, and the wire carries it to an adapter —
+	// so a user's capitalization is normalized here rather than remembered in
+	// three places. A value this build does not speak survives as written, which
+	// is what lets validateModel name what the user typed.
+	m.ProtocolType = strings.ToLower(strings.TrimSpace(m.ProtocolType))
 	return []modelConfig{m}, errs
 }

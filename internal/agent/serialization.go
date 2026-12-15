@@ -58,6 +58,49 @@ func parseWireTime(s string) time.Time {
 }
 
 // ============================================================================
+// Protocol state
+// ============================================================================
+
+// protocolStateToWire mirrors the domain's protocol state into the wire shape.
+// The two are the same JSON by construction; this is the boundary the protocol
+// package's copy exists for.
+func protocolStateToWire(s *llm.ProtocolState) *protocol.PartState {
+	if s == nil {
+		return nil
+	}
+	return &protocol.PartState{Protocol: s.Protocol, Data: s.Data}
+}
+
+// partStateFromWire reads a frame's protocol state onto the part it belongs to.
+//
+// Three shapes are refused rather than carried, and all three are refusals at
+// the boundary because what survives this point is history: a protocol this
+// build does not speak (a tag nothing can act on), a state with no payload, and
+// a state on a part no protocol hands state out for. The last is the one a
+// hand-edited file can reach — state is the model's, so a user part or a tool
+// result carrying one has no reader and no meaning.
+func partStateFromWire(st *protocol.PartState, part llm.ContentPart) (*llm.ProtocolState, error) {
+	if st == nil {
+		return nil, nil
+	}
+	if !protocol.KnownProtocolType(st.Protocol) {
+		return nil, fmt.Errorf("protocol state names unknown protocol %q", st.Protocol)
+	}
+	if len(st.Data) == 0 {
+		return nil, fmt.Errorf("protocol state for %q carries no data", st.Protocol)
+	}
+	if part.GetRole() != llm.RoleAssistant {
+		return nil, fmt.Errorf("protocol state %q cannot be carried by %s content", st.Protocol, part.GetRole())
+	}
+	switch part.(type) {
+	case *llm.TextPart, *llm.ReasoningPart, *llm.ToolInputPart:
+	default:
+		return nil, fmt.Errorf("protocol state %q cannot be carried by a %T", st.Protocol, part)
+	}
+	return &llm.ProtocolState{Protocol: st.Protocol, Data: st.Data}, nil
+}
+
+// ============================================================================
 // Frame bodies
 // ============================================================================
 
@@ -105,8 +148,16 @@ func marshalToolOutputBody(meta protocol.ContentMeta, callID string, parts []llm
 
 // contentPartJSON serializes a ContentPart as a frame tag and JSON body. id is
 // the history id for a wire frame, or "" for the session file.
+//
+// The id argument is also what tells the two media apart, and each carries the
+// half of the metadata that belongs to it: a live history id never reaches a
+// file (loading re-issues those), and protocol state never reaches a frame (an
+// adapter draws content and has no use for a signature).
 func contentPartJSON(part llm.ContentPart, id string) (tag string, body string, err error) {
 	meta := protocol.ContentMeta{ID: id, Time: rfc3339(part.GetTime())}
+	if id == "" {
+		meta.State = protocolStateToWire(part.GetState())
+	}
 
 	switch v := part.(type) {
 	case *llm.TextPart:
@@ -163,10 +214,16 @@ func contentPartFromJSON(tag string, body []byte) (llm.ContentPart, error) {
 		if fd.Name == "" {
 			return nil, nil
 		}
-		return &llm.ToolInputPart{
+		part := &llm.ToolInputPart{
 			ID: fd.CallID, Name: fd.Name, Input: fd.Input,
 			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, Time: parseWireTime(fd.Time)},
-		}, nil
+		}
+		state, err := partStateFromWire(fd.State, part)
+		if err != nil {
+			return nil, err
+		}
+		part.SetState(state)
+		return part, nil
 	case wire.TagUserF:
 		var tr protocol.ToolOutputData
 		if err := json.Unmarshal(body, &tr); err != nil {
@@ -175,6 +232,9 @@ func contentPartFromJSON(tag string, body []byte) (llm.ContentPart, error) {
 		parts, err := partsFromContentItems(tr.Output)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse tool result content: %w", err)
+		}
+		if tr.State != nil {
+			return nil, fmt.Errorf("protocol state %q cannot be carried by a tool result", tr.State.Protocol)
 		}
 		return &llm.ToolOutputPart{
 			ID: tr.CallID, Output: parts, IsError: tr.IsError,
@@ -220,6 +280,11 @@ func contentPartFromContentFrame(tag string, body []byte) (llm.ContentPart, erro
 	}
 	part.SetRole(role)
 	part.SetTime(parseWireTime(d.Time))
+	state, err := partStateFromWire(d.State, part)
+	if err != nil {
+		return nil, err
+	}
+	part.SetState(state)
 	return part, nil
 }
 

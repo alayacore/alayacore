@@ -24,10 +24,10 @@ func TestResolveActiveModelSyncsContextLimit(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "model.conf")
 	config := `name: "Big Model"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
 api_key: "key1"
-model_name: "big-model"
+model_id: "big-model"
 context_limit: 1000000
 `
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
@@ -54,10 +54,10 @@ func TestNewSessionStartupBroadcastCarriesContextLimit(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "model.conf")
 	config := `name: "Big Model"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
 api_key: "key1"
-model_name: "big-model"
+model_id: "big-model"
 context_limit: 1000000
 `
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
@@ -111,10 +111,10 @@ func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 	ms.SetReasoningLevel(config.ReasoningLevelMax)
 
 	provider, err := ms.createProviderFromConfig(&modelConfig{
-		ProtocolType: "anthropic",
+		ProtocolType: "anthropic-messages",
 		APIKey:       "test-key",
 		BaseURL:      server.URL,
-		ModelName:    "test-model",
+		ModelID:      "test-model",
 		Reasoning1:   json.RawMessage(`{"output_config":{"effort":"high"}}`),
 		Reasoning2:   json.RawMessage(`{"output_config":{"effort":"max"}}`),
 	})

@@ -45,19 +45,13 @@ type modelManager struct {
 // the --auto-summarize threshold nowhere above 50%, where this leaves it at 75%
 // (docs/context-tracking.md).
 const defaultModelConfig = `name: "Ollama (127.0.0.1) / MiniCPM-V 4.6"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "http://127.0.0.1:11434"
 api_key: "no-key-by-default"
-model_name: "minicpm-v4.6"
+model_id: "minicpm-v4.6"
 context_limit: 262144
 max_tokens: 65536
 `
-
-// knownProtocolTypes are the protocol types accepted by the provider factory.
-var knownProtocolTypes = map[string]bool{
-	"openai":    true,
-	"anthropic": true,
-}
 
 // NoModelsErrorMessage returns a formatted error message for when no usable models
 // are available. If models were found but all rejected, the message reflects that.
@@ -105,10 +99,10 @@ func (mm *modelManager) getLoadErrors() []string {
 // File format:
 //
 //	name: "Model Name"
-//	protocol_type: "openai"
+//	protocol_type: "openai-chat-completions"
 //	base_url: "https://api.example.com/v1"
 //	api_key: "your-api-key"
-//	model_name: "gpt-4o"
+//	model_id: "gpt-4o"
 //	---
 //	name: "Another Model"
 //	...
@@ -234,8 +228,9 @@ func validateModel(m modelConfig) []string {
 
 	if m.ProtocolType == "" {
 		errs = append(errs, fmt.Sprintf("model %q: missing required field protocol_type — skipped", m.Name))
-	} else if !knownProtocolTypes[strings.ToLower(m.ProtocolType)] {
-		errs = append(errs, fmt.Sprintf("model %q: unknown protocol_type %q (expected \"openai\" or \"anthropic\") — skipped", m.Name, m.ProtocolType))
+	} else if !protocol.KnownProtocolType(m.ProtocolType) {
+		errs = append(errs, fmt.Sprintf("model %q: unknown protocol_type %q (expected one of %s) — skipped",
+			m.Name, m.ProtocolType, strings.Join(protocol.ProtocolTypes, ", ")))
 	}
 
 	if m.BaseURL == "" {
@@ -244,8 +239,8 @@ func validateModel(m modelConfig) []string {
 		errs = append(errs, fmt.Sprintf("model %q: invalid base_url %q: %s — skipped", m.Name, m.BaseURL, problem))
 	}
 
-	if m.ModelName == "" {
-		errs = append(errs, fmt.Sprintf("model %q: missing required field model_name — skipped", m.Name))
+	if m.ModelID == "" {
+		errs = append(errs, fmt.Sprintf("model %q: missing required field model_id — skipped", m.Name))
 	}
 
 	// The vocabulary is protocol.PlaneKinds's, not a copy: a kind added to the

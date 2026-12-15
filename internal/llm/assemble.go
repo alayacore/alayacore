@@ -68,6 +68,10 @@ type assembledBlock struct {
 	// tool ran with and the input history stores cannot differ; nil for
 	// non-tool blocks and for a tool the stream never finished.
 	part *ToolInputPart
+	// state is the protocol state that arrived for this block, if any. It is
+	// what keeps a block with no body — a signature-only part — in the record,
+	// and it is the only thing here the domain does not interpret.
+	state *ProtocolState
 }
 
 func newStreamAssembler(nextID func() uint64) *streamAssembler {
@@ -158,6 +162,31 @@ func (a *streamAssembler) close(position int, key string) bool {
 	return true
 }
 
+// state records the protocol state that arrived for a block. It never opens a
+// block: a block's kind is the block's, so a part that carries state and no
+// text opens its block with an empty delta first. Reporting state for a key the
+// stream never opened is refused, like a boundary for one.
+//
+// Unlike close it does not wait for anything: the state arrived with the block's
+// content, and a stream cut after it arrived still delivered it. A later state
+// for the same block replaces the earlier one, which is how a protocol that
+// sends its signature in fragments (Anthropic's signature_delta) and one that
+// sends it once (Gemini, Responses) are the same case here.
+func (a *streamAssembler) state(position int, key string, st *ProtocolState) bool {
+	b, ok := a.byKey[key]
+	if !ok || st == nil {
+		return false
+	}
+	a.declare(b, position)
+	b.state = st
+	// A tool call's part is frozen when its arguments complete, which may be
+	// before or after the state arrived; both orders record it.
+	if b.part != nil {
+		b.part.SetState(st)
+	}
+	return true
+}
+
 // body returns what has arrived for a block so far, which is what a boundary
 // handler needs: the text to hand to an adapter, the arguments to execute.
 func (a *streamAssembler) body(key string) string {
@@ -204,6 +233,7 @@ func (a *streamAssembler) beginToolCall(key string, input json.RawMessage) (*Too
 		ContentPartMeta: ContentPartMeta{
 			HistoryID: b.histID,
 			Role:      RoleAssistant,
+			State:     b.state,
 		},
 	}
 	return b.part, true
@@ -302,8 +332,11 @@ func attachToolResults(record, results []ContentPart, dropUnanswered bool) ([]Co
 // A tool block contributes only if it got a part — its arguments were complete
 // and execution started. A call the stream never finished is not recorded,
 // because an assistant tool_use must never appear without the tool_result that
-// answers it. Empty text and reasoning blocks are skipped likewise: a slot the
-// provider opened but never filled adds nothing to the conversation.
+// answers it. An empty text or reasoning block is skipped likewise — a slot the
+// provider opened but never filled adds nothing to the conversation — unless it
+// carries protocol state, which is a thing the protocol handed us and expects
+// back: a signature-only part is a slot the provider filled with something the
+// conversation cannot be replayed without.
 // empty reports whether this attempt recorded nothing at all: no block was ever
 // opened or closed. It is the question the retry loop must ask, and it is not
 // "did an event arrive": a provider may declare the boundaries of blocks it never
@@ -338,18 +371,19 @@ func (a *streamAssembler) parts() []ContentPart {
 			out = append(out, b.part)
 			return
 		case reasoningBlockKind:
-			if b.body.Len() == 0 {
+			if b.body.Len() == 0 && b.state == nil {
 				return
 			}
 			part = &ReasoningPart{Text: b.body.String()}
 		case textBlockKind:
-			if b.body.Len() == 0 {
+			if b.body.Len() == 0 && b.state == nil {
 				return
 			}
 			part = &TextPart{Text: b.body.String()}
 		}
 		part.SetRole(RoleAssistant)
 		part.SetHistoryID(b.histID)
+		part.SetState(b.state)
 		out = append(out, part)
 	}
 	blocks := append([]*assembledBlock(nil), a.touched...)

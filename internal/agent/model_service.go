@@ -381,7 +381,7 @@ func (ms *modelService) createProviderFromConfig(modelCfg *modelConfig) (llm.Pro
 		Type:             modelCfg.ProtocolType,
 		APIKey:           modelCfg.APIKey,
 		BaseURL:          modelCfg.BaseURL,
-		Model:            modelCfg.ModelName,
+		Model:            modelCfg.ModelID,
 		HTTPClient:       client,
 		MaxTokens:        modelCfg.MaxTokens,
 		ReasoningLevel:   &ms.reasoningLevel,

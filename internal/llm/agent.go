@@ -708,6 +708,14 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			}
 			runner.add(streamCtx, tc, genHistoryID(callbacks))
 
+		case BlockStateEvent:
+			// State is recorded and not displayed: an adapter draws content, and
+			// a signature is not content. Nothing here is guarded by a callback,
+			// for the same reason the delta methods are not — whether anyone is
+			// watching must not decide whether the record keeps what the protocol
+			// needs replayed.
+			assembler.state(e.Position, e.Key, e.State)
+
 		case StepCompleteEvent:
 			stepUsage = e.Usage
 			// The record is built here from what streamed, exactly as the

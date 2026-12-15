@@ -10,10 +10,10 @@ On first run, AlayaCore auto-creates a default model config at `~/.alayacore/mod
 
 ```
 name: "Ollama (127.0.0.1) / MiniCPM-V 4.6"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "http://127.0.0.1:11434"
 api_key: "no-key-by-default"
-model_name: "minicpm-v4.6"
+model_id: "minicpm-v4.6"
 context_limit: 262144
 max_tokens: 65536
 ```

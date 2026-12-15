@@ -41,7 +41,7 @@ func TestFullIntegration(t *testing.T) {
 
 	// 1. Create provider
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "anthropic",
+		Type:    "anthropic-messages",
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -179,7 +179,7 @@ func TestAgentMultiTurnWithTools(t *testing.T) {
 	defer server.Close()
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "anthropic",
+		Type:    "anthropic-messages",
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -282,7 +282,7 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 	defer server.Close()
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "anthropic",
+		Type:    "anthropic-messages",
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -393,7 +393,7 @@ func TestOpenAIMultiTurnWithTools(t *testing.T) {
 	defer server.Close()
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "openai",
+		Type:    "openai-chat-completions",
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -489,7 +489,7 @@ func TestOpenAISequentialQueriesWithTools(t *testing.T) {
 	defer server.Close()
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "openai",
+		Type:    "openai-chat-completions",
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})

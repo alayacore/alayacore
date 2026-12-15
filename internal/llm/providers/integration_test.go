@@ -59,7 +59,7 @@ func TestAnthropicRealAPI(t *testing.T) {
 	}
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "anthropic",
+		Type:    "anthropic-messages",
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
@@ -113,7 +113,7 @@ func TestOpenAICompatibleRealAPI(t *testing.T) {
 	}
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "openai",
+		Type:    "openai-chat-completions",
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
@@ -162,7 +162,7 @@ func TestAnthropicRealToolCall(t *testing.T) {
 	}
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "anthropic",
+		Type:    "anthropic-messages",
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
@@ -235,7 +235,7 @@ func TestOpenAIRealAPI(t *testing.T) {
 	}
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "openai",
+		Type:    "openai-chat-completions",
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
@@ -284,7 +284,7 @@ func TestAgentToolLoopRealAPI(t *testing.T) {
 	}
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "anthropic",
+		Type:    "anthropic-messages",
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
@@ -383,7 +383,7 @@ func TestAgentMultiToolLoopRealAPI(t *testing.T) {
 	}
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "anthropic",
+		Type:    "anthropic-messages",
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
@@ -464,7 +464,7 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 	}
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "anthropic",
+		Type:    "anthropic-messages",
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,
@@ -570,7 +570,7 @@ func TestOpenAICompatSequentialQueriesWithTools(t *testing.T) {
 	}
 
 	provider, err := factory.NewProvider(factory.ProviderConfig{
-		Type:    "openai",
+		Type:    "openai-chat-completions",
 		APIKey:  apiKey,
 		BaseURL: baseURL,
 		Model:   model,

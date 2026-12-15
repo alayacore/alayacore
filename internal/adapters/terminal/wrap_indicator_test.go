@@ -689,7 +689,7 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 				ms.filteredModels = []searchableModel{{ModelInfo: protocol.ModelInfo{
 					Name:         name,
 					ContextLimit: 12345678,
-					ProtocolType: "anthropic",
+					ProtocolType: "anthropic-messages",
 				}}}
 				rows += ms.renderModelRow(0, 2, 8, 4, 5)
 			}

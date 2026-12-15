@@ -28,8 +28,8 @@ type enterHarness struct {
 func TestOverlayEnterNeedsUserEngagement(t *testing.T) {
 	styles := DefaultStyles()
 	models := []protocol.ModelInfo{
-		{ID: 1, Name: "Alpha", ProtocolType: "openai"},
-		{ID: 2, Name: "Beta", ProtocolType: "openai"},
+		{ID: 1, Name: "Alpha", ProtocolType: "openai-chat-completions"},
+		{ID: 2, Name: "Beta", ProtocolType: "openai-chat-completions"},
 	}
 	themes := []ThemeEntry{{Name: "alpha"}, {Name: "beta"}}
 

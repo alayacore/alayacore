@@ -26,10 +26,10 @@ func TestToModelInfosWireCompatible(t *testing.T) {
 	m := modelConfig{
 		ID:              3,
 		Name:            "Test",
-		ProtocolType:    "openai",
+		ProtocolType:    "openai-chat-completions",
 		BaseURL:         "http://x",
 		APIKey:          "k",
-		ModelName:       "model-a",
+		ModelID:         "model-a",
 		ContextLimit:    200000,
 		MaxTokens:       0, // zero value must still appear in the wire bytes
 		SerialToolCalls: true,
@@ -72,10 +72,10 @@ func TestToModelInfosWireCompatible(t *testing.T) {
 func TestToModelInfosReasoningFieldsPropagated(t *testing.T) {
 	m := modelConfig{
 		Name:         "Test",
-		ProtocolType: "anthropic",
+		ProtocolType: "anthropic-messages",
 		BaseURL:      "http://x",
 		APIKey:       "k",
-		ModelName:    "model-a",
+		ModelID:      "model-a",
 		Reasoning0:   json.RawMessage(`{"thinking":{"type":"disabled"}}`),
 		Reasoning1:   json.RawMessage(`{"thinking":{"type":"enabled"},"output_config":{"effort":"high"}}`),
 		Reasoning2:   json.RawMessage(`{"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}`),
@@ -171,10 +171,10 @@ func TestParseModelList_Empty(t *testing.T) {
 
 func TestParseModelList_Single(t *testing.T) {
 	content := `name: "test-model"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "http://localhost:11434"
 api_key: "nokey"
-model_name: "test"
+model_id: "test"
 context_limit: 64000
 `
 	models, errs := parseModelList(content, "model.conf")
@@ -188,14 +188,14 @@ context_limit: 64000
 	if m.Name != "test-model" {
 		t.Errorf("Name = %q, want %q", m.Name, "test-model")
 	}
-	if m.ProtocolType != "anthropic" {
-		t.Errorf("ProtocolType = %q, want %q", m.ProtocolType, "anthropic")
+	if m.ProtocolType != "anthropic-messages" {
+		t.Errorf("ProtocolType = %q, want %q", m.ProtocolType, "anthropic-messages")
 	}
 	if m.BaseURL != "http://localhost:11434" {
 		t.Errorf("BaseURL = %q, want %q", m.BaseURL, "http://localhost:11434")
 	}
-	if m.ModelName != "test" {
-		t.Errorf("ModelName = %q, want %q", m.ModelName, "test")
+	if m.ModelID != "test" {
+		t.Errorf("ModelID = %q, want %q", m.ModelID, "test")
 	}
 	if m.ContextLimit != 64000 {
 		t.Errorf("ContextLimit = %d, want %d", m.ContextLimit, 64000)
@@ -208,10 +208,10 @@ context_limit: 64000
 // consumes. This is the entry point for the data-driven thinking config.
 func TestParseModelList_ReasoningConfigs(t *testing.T) {
 	content := `name: "test"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "http://x"
 api_key: "k"
-model_name: "m"
+model_id: "m"
 reasoning_0: {"thinking":{"type":"disabled"}}
 reasoning_1: {"thinking":{"type":"enabled"},"output_config":{"effort":"high"}}
 reasoning_2: {"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}
@@ -264,10 +264,10 @@ reasoning_2: {"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}
 // reasoning_N must keep working with the server's defaults.
 func TestParseModelList_ReasoningMissingFields(t *testing.T) {
 	content := `name: "test"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://x"
 api_key: "k"
-model_name: "m"
+model_id: "m"
 `
 	models, errs := parseModelList(content, "model.conf")
 	if len(errs) != 0 {
@@ -292,16 +292,16 @@ model_name: "m"
 
 func TestParseModelList_Multiple(t *testing.T) {
 	content := `name: "model-a"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://a"
 api_key: "k"
-model_name: "m-a"
+model_id: "m-a"
 ---
 name: "model-b"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "http://b"
 api_key: "k"
-model_name: "m-b"
+model_id: "m-b"
 `
 	models, errs := parseModelList(content, "model.conf")
 	if len(errs) != 0 {
@@ -320,19 +320,19 @@ model_name: "m-b"
 
 func TestParseModelList_SkipsEmptyBlocks(t *testing.T) {
 	content := `name: "first"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://a"
 api_key: "k"
-model_name: "f"
+model_id: "f"
 ---
 
 
 ---
 name: "second"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://b"
 api_key: "k"
-model_name: "s"
+model_id: "s"
 `
 	models, errs := parseModelList(content, "model.conf")
 	if len(errs) != 0 {
@@ -345,18 +345,18 @@ model_name: "s"
 
 func TestParseModelList_SkipsCommentedBlocks(t *testing.T) {
 	// Lines starting with # have no colon → silently ignored as unknown keys.
-	// The block is skipped because Name and ModelName are empty.
+	// The block is skipped because Name and ModelID are empty.
 	content := `name: "active"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://a"
 api_key: "k"
-model_name: "active"
+model_id: "active"
 ---
 #name: "commented-out"
-#protocol_type: "openai"
+#protocol_type: "openai-chat-completions"
 #base_url: "http://b"
 #api_key: "k"
-#model_name: "commented"
+#model_id: "commented"
 `
 	models, _ := parseModelList(content, "model.conf")
 	if len(models) != 1 {
@@ -369,13 +369,13 @@ model_name: "active"
 
 func TestParseModelList_SkipsNamelessBlocks(t *testing.T) {
 	content := `name: "valid"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://a"
 api_key: "k"
-model_name: "valid"
+model_id: "valid"
 ---
-# This block has no name or model_name — should be skipped
-protocol_type: "anthropic"
+# This block has no name or model_id — should be skipped
+protocol_type: "anthropic-messages"
 base_url: "http://b"
 api_key: "k"
 `
@@ -395,10 +395,10 @@ api_key: "k"
 // default key.
 func TestParseModelList_ReasoningField(t *testing.T) {
 	content := `name: "vllm"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://127.0.0.1:8000/v1"
 api_key: "k"
-model_name: "deepseek-r1"
+model_id: "deepseek-r1"
 reasoning_field: "reasoning"
 `
 	parsed, errs := parseModelList(content, "model.conf")
@@ -423,7 +423,7 @@ reasoning_field: "reasoning"
 	}
 
 	// Omitted in model.conf → empty, which the provider maps to the default.
-	noField, errs := parseModelList("name: x\nprotocol_type: openai\n", "model.conf")
+	noField, errs := parseModelList("name: x\nprotocol_type: openai-chat-completions\n", "model.conf")
 	if len(errs) != 0 {
 		t.Fatalf("expected 0 errors, got %v", errs)
 	}
@@ -470,8 +470,8 @@ func TestToModelInfosSerialToolCallsAlwaysOnTheWire(t *testing.T) {
 		{"configured false", false},
 	} {
 		m := modelConfig{
-			Name: "m", ProtocolType: "openai", BaseURL: "http://x",
-			APIKey: "k", ModelName: "model-a", SerialToolCalls: tc.set,
+			Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "http://x",
+			APIKey: "k", ModelID: "model-a", SerialToolCalls: tc.set,
 		}
 		wireJSON, err := json.Marshal(toModelInfos([]modelConfig{m}))
 		if err != nil {
@@ -553,7 +553,7 @@ func jsonFieldNames(typ reflect.Type) map[string]bool {
 // never given. (The come-back half of this loop — a consumer posting the edited
 // array back — went away with :model_sync; model.conf is now the only writer.)
 func TestModelListBroadcastCarriesTheModeFromTheFile(t *testing.T) {
-	const head = "name: \"m\"\nprotocol_type: openai\nbase_url: http://x\napi_key: k\nmodel_name: model-a\n"
+	const head = "name: \"m\"\nprotocol_type: openai-chat-completions\nbase_url: http://x\napi_key: k\nmodel_id: model-a\n"
 
 	for _, tc := range []struct {
 		name string
@@ -604,7 +604,7 @@ func TestModelListBroadcastCarriesTheModeFromTheFile(t *testing.T) {
 // written says the same thing as the line being absent — both are the behavior
 // alayacore has always had.
 func TestParseModelList_SerialToolCallsSpellings(t *testing.T) {
-	const head = "name: \"m\"\nprotocol_type: openai\nbase_url: http://x\napi_key: k\nmodel_name: model-a\n"
+	const head = "name: \"m\"\nprotocol_type: openai-chat-completions\nbase_url: http://x\napi_key: k\nmodel_id: model-a\n"
 	for _, tc := range []struct{ text, want string }{
 		{"true", "serial"}, {"false", "parallel"},
 		{"yes", "serial"}, {"no", "parallel"},
@@ -640,7 +640,7 @@ func TestParseModelList_SerialToolCallsSpellings(t *testing.T) {
 // be the place that points at the real name — an unknown-key error with no hint
 // here reads as "this option does not exist".
 func TestParseModelList_PositiveSpellingIsRejectedAndNamed(t *testing.T) {
-	const text = "name: \"m\"\nprotocol_type: openai\nbase_url: http://x\napi_key: k\nmodel_name: model-a\nparallel_tool_calls: false\n"
+	const text = "name: \"m\"\nprotocol_type: openai-chat-completions\nbase_url: http://x\napi_key: k\nmodel_id: model-a\nparallel_tool_calls: false\n"
 	_, errs := parseModelList(text, "model.conf")
 	if len(errs) != 1 {
 		t.Fatalf("got %d errors (%v), want the wrong name rejected with 1", len(errs), errs)

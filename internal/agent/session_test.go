@@ -516,10 +516,10 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	testModel := modelConfig{
 		ID:           1,
 		Name:         "Test Model",
-		ProtocolType: "openai",
+		ProtocolType: "openai-chat-completions",
 		BaseURL:      "https://api.test.com/v1",
 		APIKey:       "test-key",
-		ModelName:    "test-model",
+		ModelID:      "test-model",
 	}
 	session.modelService.manager.models = append(session.modelService.manager.models, testModel)
 
@@ -979,6 +979,13 @@ func TestLoadSessionVersionMismatch(t *testing.T) {
 			}
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("expected %v, got %v", tt.wantErr, err)
+			}
+			// The reader of this error is the one who can act on it: a generation
+			// behind is upgraded by editing one frontmatter line, and the message
+			// has to say which — docs/architecture.md's version history is
+			// pointed at from the same sentence, so both move together.
+			if !strings.Contains(err.Error(), "message_version") {
+				t.Errorf("error does not say what to edit: %v", err)
 			}
 		})
 	}

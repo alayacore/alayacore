@@ -10,10 +10,11 @@ All providers eat different wire formats and emit the same domain types:
 // llm/types.go — the domain types
 
 // ContentPart is implemented by all content block types.
-// Each implementation embeds ContentPartMeta for HistoryID, Role and Time, and
-// declares the isContentPart marker. The interface is sealed: only the part
-// types below can be content parts, so "a kind nobody handles" is a compile
-// error where the value is used, not a silent drop in a type switch.
+// Each implementation embeds ContentPartMeta for HistoryID, Role, Time and the
+// protocol state, and declares the isContentPart marker. The interface is
+// sealed: only the part types below can be content parts, so "a kind nobody
+// handles" is a compile error where the value is used, not a silent drop in a
+// type switch.
 type ContentPart interface {
 	isContentPart()
 	GetHistoryID() uint64
@@ -22,6 +23,8 @@ type ContentPart interface {
 	SetRole(MessageRole)
 	GetTime() time.Time
 	SetTime(time.Time)
+	GetState() *ProtocolState
+	SetState(*ProtocolState)
 }
 
 // Implementations:
@@ -149,6 +152,51 @@ And on receive, both providers use the same pattern: accumulate content by `inde
 > **Note on media inside OpenAI tool results (promotion):** `role:"tool"` accepts only a string, so an `ImagePart`/`AudioPart`/`VideoPart` nested in a `ToolOutputPart` cannot be serialized on its own message. `openaiConvertToolOutputs()` therefore *promotes* it: all tool messages are emitted first, then a single `user` message carries the media as native content blocks (built by the same `openaiMediaBlock()` used for regular messages). The tool message itself keeps a text label that points forward — `"[Image (image/png)] — attached to the next message"` — so the model correlates the label with the attachment instead of concluding the media is unavailable.
 >
 > Promotion covers image, video, and audio-as-data-URI. Document/PDF and audio-behind-a-remote URL have no Chat Completions block at all, so they remain flattened to a text note stating the content was not delivered, and spawn no promoted message. `openaiMediaBlock()` reports which case applies via its boolean return.
+
+## Protocol state
+
+One field on a part is not content: `ContentPartMeta.State` / `protocol.ContentMeta.State`.
+A protocol hands it out with a model part and expects it back unchanged on the next
+request — an Anthropic thinking block's `signature`, a Gemini part's
+`thoughtSignature`, a Responses reasoning item. Two of the three refuse the request
+without it (a Gemini function call missing its signature is a 400, and since every
+later task re-sends the history, that ends the session rather than one request),
+which is why it is history and not decoration.
+
+```go
+type ProtocolState struct {
+	Protocol string          `json:"protocol"` // a protocol type — protocol.ProtocolTypes
+	Data     json.RawMessage `json:"data"`     // that protocol's own encoding, byte for byte
+}
+```
+
+| Protocol | Rides on | `Data` | Without it |
+|---|---|---|---|
+| `anthropic-messages` | a reasoning part (a `thinking` block's signature; a `redacted_thinking` block's whole body) | `{"kind":"signature"\|"redacted","value":"…"}` | the API refuses a thinking block with no signature; a redacted block is not replayed at all |
+
+The field is deliberately protocol-shaped rather than signature-shaped because two
+protocols this tree does not speak yet need the same thing — a Gemini part's
+`thoughtSignature` (mandatory for function calling, a 400 without it) and a
+Responses reasoning item (`id` + `encrypted_content`, replayed verbatim). Each
+gets its own `Protocol` tag and its own `Data` shape when its provider lands, and
+nothing else in this section changes.
+
+Rules, all of them checked at a boundary rather than trusted:
+
+- **Only model-produced parts carry state** — `TextPart`, `ReasoningPart` and
+  `ToolInputPart`. A user part or a tool result with one is a file load error.
+- **One protocol per part.** A part is produced by one model response, so it belongs
+  to one protocol's state; a provider reads only its own and ignores the rest, which
+  is what makes switching models or protocols mid-session work.
+- **The file only.** A frame is display, so no frame carries state — an adapter has
+  no use for a signature. The `id` argument to `contentPartJSON` is what tells the
+  two media apart, and it holds both rules at once: a live history id never reaches
+  a file, a signature never reaches a frame.
+- **A block whose only content is its state is recorded.** `parts()` drops an empty
+  text or reasoning block, and keeps it when it carries state: a signature-only part
+  is what a model with reasoning summaries turned off produces.
+- **State never affects layout.** It does not reorder a block, renumber a history id,
+  or change what a frame shows.
 
 ## Receiving (Wire → Domain)
 

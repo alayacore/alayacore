@@ -33,8 +33,8 @@ func TestFilterBoxesKillTheLine(t *testing.T) {
 
 	styles := DefaultStyles()
 	models := []protocol.ModelInfo{
-		{ID: 1, Name: "Model A", ProtocolType: "openai", ModelName: "model-a"},
-		{ID: 2, Name: "Model B", ProtocolType: "openai", ModelName: "model-b"},
+		{ID: 1, Name: "Model A", ProtocolType: "openai-chat-completions", ModelID: "model-a"},
+		{ID: 2, Name: "Model B", ProtocolType: "openai-chat-completions", ModelID: "model-b"},
 	}
 
 	cases := []struct {

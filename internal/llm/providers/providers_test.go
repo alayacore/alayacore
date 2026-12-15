@@ -16,6 +16,7 @@ import (
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
+	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 // newMockSSEServer creates an httptest.Server that responds with SSE events.
@@ -669,9 +670,11 @@ func TestAnthropicReasoningStreaming(t *testing.T) {
 }
 
 func TestAnthropicThinkingOmittedMode(t *testing.T) {
-	// Test the "display: omitted" mode where the thinking block has no
-	// thinking_delta events — just a signature_delta then immediately stop.
-	// Text streaming begins right after the thinking block closes.
+	// The "display: omitted" mode: the thinking block has no thinking_delta
+	// events and arrives as a signature_delta then immediately stop, with text
+	// streaming right after it. The signature is the block's whole record — a
+	// thinking block replayed without it is refused by the API, so it is a
+	// reasoning part with no text rather than no part at all.
 
 	server := newMockSSEServer(t, func(w io.Writer) {
 		// Thinking block: no thinking_delta, just stop
@@ -704,24 +707,29 @@ func TestAnthropicThinkingOmittedMode(t *testing.T) {
 	var (
 		reasoningParts int
 		textParts      int
+		state          *llm.ProtocolState
 	)
 	// The task's record, assembled by llm.Agent from this provider's stream.
 	for _, part := range stepRecord(t, provider) {
 		switch part.(type) {
 		case *llm.ReasoningPart:
 			reasoningParts++
+			state = part.GetState()
 		case *llm.TextPart:
 			textParts++
 		}
 	}
 
-	// In omitted mode the server sends no thinking content, and a block that
-	// never streamed is not recorded as an empty reasoning part.
-	if reasoningParts != 0 {
-		t.Errorf("Expected no reasoning part, got %d", reasoningParts)
+	// In omitted mode the server sends no thinking text, and the block is
+	// recorded for the one thing it carries: its signature.
+	if reasoningParts != 1 {
+		t.Fatalf("Expected 1 reasoning part, got %d", reasoningParts)
 	}
 	if textParts != 1 {
 		t.Errorf("Expected 1 text part, got %d", textParts)
+	}
+	if state == nil || state.Protocol != protocol.ProtocolAnthropicMessages {
+		t.Errorf("Expected the anthropic protocol state on the reasoning part, got %+v", state)
 	}
 }
 

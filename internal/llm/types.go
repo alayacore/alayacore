@@ -44,6 +44,30 @@ type ContentPart interface {
 	SetRole(MessageRole)
 	GetTime() time.Time
 	SetTime(time.Time)
+	GetState() *ProtocolState
+	SetState(*ProtocolState)
+}
+
+// ProtocolState is the transport state a protocol requires us to replay
+// verbatim with the part it arrived on: an Anthropic thinking signature (or a
+// redacted thinking block's data), a Gemini thoughtSignature, a Responses
+// reasoning item. The domain never interprets Data — only the provider named by
+// Protocol reads it, and only when that name is its own.
+//
+// It exists because two of the three protocols reject the request without it:
+// a Gemini function call sent back without its signature fails with a 400, and
+// the same history is re-sent by every later task, so a missing signature would
+// end the session rather than one request. A part is produced by one
+// model response, so it carries at most one protocol's state, and a part that
+// arrived from a user or a tool carries none.
+type ProtocolState struct {
+	// Protocol is a protocol type — the same vocabulary model.conf's
+	// protocol_type and the factory's dispatch use, so a provider's name and
+	// the tag on its state cannot drift apart.
+	Protocol string `json:"protocol"`
+	// Data is that protocol's own encoding, replayed byte for byte. Each
+	// protocol documents its shape in docs/internal/data-mapping.md.
+	Data json.RawMessage `json:"data"`
 }
 
 // ContentPartMeta holds the metadata common to all ContentPart types.
@@ -53,18 +77,25 @@ type ContentPart interface {
 // Time is when the part entered the conversation record (stamped by the
 // session, persisted, and replayed). It is never consulted when serializing a
 // request to a provider — serialization is a pure function of the record.
+//
+// State is the one exception to that rule, and only in appearance: it is
+// replayed verbatim because that is what the protocol asked for, and the bytes
+// it carries are the ones the protocol handed us.
 type ContentPartMeta struct {
-	HistoryID uint64      `json:"-"`
-	Role      MessageRole `json:"-"`
-	Time      time.Time   `json:"-"`
+	HistoryID uint64         `json:"-"`
+	Role      MessageRole    `json:"-"`
+	Time      time.Time      `json:"-"`
+	State     *ProtocolState `json:"-"`
 }
 
-func (m *ContentPartMeta) GetHistoryID() uint64   { return m.HistoryID }
-func (m *ContentPartMeta) SetHistoryID(id uint64) { m.HistoryID = id }
-func (m *ContentPartMeta) GetRole() MessageRole   { return m.Role }
-func (m *ContentPartMeta) SetRole(r MessageRole)  { m.Role = r }
-func (m *ContentPartMeta) GetTime() time.Time     { return m.Time }
-func (m *ContentPartMeta) SetTime(t time.Time)    { m.Time = t }
+func (m *ContentPartMeta) GetHistoryID() uint64      { return m.HistoryID }
+func (m *ContentPartMeta) SetHistoryID(id uint64)    { m.HistoryID = id }
+func (m *ContentPartMeta) GetRole() MessageRole      { return m.Role }
+func (m *ContentPartMeta) SetRole(r MessageRole)     { m.Role = r }
+func (m *ContentPartMeta) GetTime() time.Time        { return m.Time }
+func (m *ContentPartMeta) SetTime(t time.Time)       { m.Time = t }
+func (m *ContentPartMeta) GetState() *ProtocolState  { return m.State }
+func (m *ContentPartMeta) SetState(s *ProtocolState) { m.State = s }
 
 // TextPart represents text content
 type TextPart struct {
@@ -340,6 +371,25 @@ type StepCompleteEvent struct {
 }
 
 func (StepCompleteEvent) isStreamEvent() {}
+
+// BlockStateEvent carries the protocol state a provider received for one block.
+//
+// It is not content: nothing here reaches an adapter, and it carries no body.
+// It travels with the block it belongs to and is recorded there, because the
+// state came with that part of the stream — the rule that a step's record is
+// built from what streamed applies to the signature as much as to the text.
+//
+// It never opens a block. A block's kind is the block's, not the state's: a
+// part that carries a signature and no text opens its block with one empty
+// delta and then reports the state, and a state naming a block the stream never
+// opened is refused, exactly as a boundary naming one is.
+type BlockStateEvent struct {
+	Key      string
+	Position int
+	State    *ProtocolState
+}
+
+func (BlockStateEvent) isStreamEvent() {}
 
 // Provider defines the interface for LLM providers
 type Provider interface {

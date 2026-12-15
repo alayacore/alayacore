@@ -5,15 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
+	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 // ProviderConfig configures a provider
 type ProviderConfig struct {
-	Type       string // "anthropic", "openai"
+	Type       string // a protocol type — see protocol.ProtocolTypes
 	APIKey     string
 	BaseURL    string
 	Model      string
@@ -57,12 +57,12 @@ func NewProvider(config ProviderConfig) (llm.Provider, error) {
 		SerialToolCalls:  config.SerialToolCalls,
 	}
 
-	switch strings.ToLower(config.Type) {
-	case "anthropic":
+	switch config.Type {
+	case protocol.ProtocolAnthropicMessages:
 		return providers.NewAnthropic(cfg)
-	case "openai":
+	case protocol.ProtocolOpenAIChatCompletions:
 		return providers.NewOpenAI(cfg)
 	default:
-		return nil, fmt.Errorf("provider: unknown provider type: %s", config.Type)
+		return nil, fmt.Errorf("provider: unknown protocol type %q", config.Type)
 	}
 }

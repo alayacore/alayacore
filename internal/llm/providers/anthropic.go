@@ -6,10 +6,14 @@ package providers
 // 1. DUAL SYSTEM PROMPT: --system flag appends extra system prompt rather than
 //    replacing default. Both prompts become separate system messages.
 //
-// 2. THINKING BLOCKS ARE SENT AS THEY ARE: a reasoning part becomes a `thinking`
+// 2. THINKING BLOCKS CARRY THEIR SIGNATURE: a reasoning part becomes a `thinking`
 //    block, first in the message as this API requires, and nothing else does. An
-//    assistant message with no reasoning carries no block, and no `signature`
-//    accompanies one — see docs/internal/signature-removal.md.
+//    assistant message with no reasoning carries no block. The signature the API
+//    issued for a block rides that block back as part of the part's protocol
+//    state (llm.ProtocolState), as does a redacted_thinking block's data — the
+//    API refuses a thinking block replayed without its signature, so the state is
+//    history, not decoration. A part recorded before that state existed replays
+//    its text alone.
 //    Unlike the OpenAI provider, nothing here is configurable: this wire has one
 //    shape (gotcha 7 in openai.go covers the OpenAI-side naming).
 //
@@ -32,6 +36,7 @@ import (
 	"sort"
 
 	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/sse"
 )
 
@@ -44,13 +49,22 @@ const (
 	anthropicBlockTypeImage      = "image"
 	anthropicBlockTypeDocument   = "document"
 	anthropicBlockTypeThinking   = "thinking"
+	anthropicBlockTypeRedacted   = "redacted_thinking"
 	anthropicBlockTypeToolResult = "tool_result"
 	anthropicBlockTypeToolCall   = "tool_use"
 
 	// Anthropic SSE delta types
 	anthropicDeltaTypeText      = "text_delta"
 	anthropicDeltaTypeThinking  = "thinking_delta"
+	anthropicDeltaTypeSignature = "signature_delta"
 	anthropicDeltaTypeInputJSON = "input_json_delta"
+
+	// The two shapes the provider's own state takes inside
+	// llm.ProtocolState.Data: a thinking block's signature, and a
+	// redacted_thinking block's opaque data. One struct, because the API hands
+	// out one of the two per thinking block and the replay is a field swap.
+	anthropicStateSignature = "signature"
+	anthropicStateRedacted  = "redacted"
 )
 
 // anthropicRequest was removed when thinking configuration moved out
@@ -87,6 +101,12 @@ type anthropicContentBlock struct {
 	// is empty still emits `"thinking": ""`, while every non-thinking block omits
 	// the field entirely.
 	Thinking *string `json:"thinking,omitempty"`
+	// For thinking: the signature the API issued for that block, replayed as
+	// received. Without it the API refuses a thinking block, so the part carries
+	// it (llm.ProtocolState) rather than this layer inventing one.
+	Signature string `json:"signature,omitempty"`
+	// For redacted_thinking: the encrypted block itself, also replayed verbatim.
+	Data string `json:"data,omitempty"`
 
 	// For image
 	Source *anthropicImageSource `json:"source,omitempty"`
@@ -130,6 +150,9 @@ type anthropicSSEContentBlock struct {
 	Type string `json:"type"`
 	ID   string `json:"id,omitempty"`
 	Name string `json:"name,omitempty"`
+	// Data arrives here for a redacted_thinking block, complete: that block has
+	// no deltas, so its start event is the whole of what the API sends.
+	Data string `json:"data,omitempty"`
 }
 
 // anthropicSSEContentBlockStart is the payload for "content_block_start" events.
@@ -144,6 +167,9 @@ type anthropicSSEDelta struct {
 	Text        string `json:"text,omitempty"`
 	Thinking    string `json:"thinking,omitempty"`
 	PartialJSON string `json:"partial_json,omitempty"`
+	// Signature rides a signature_delta, which is the only event carrying it and
+	// arrives after the block's thinking text.
+	Signature string `json:"signature,omitempty"`
 }
 
 // anthropicSSEContentBlockDelta is the payload for "content_block_delta" events.
@@ -349,6 +375,11 @@ type blockAccumulator struct {
 	blockType string // "text" | "thinking" | "tool_use"
 	id        string // tool_use id (empty for text/thinking)
 	name      string // tool_use name (empty for text/thinking)
+	// emitted records that a delta has already opened this block's stream. A
+	// block whose only content is its signature — a thinking block the model
+	// answered with nothing, or a redacted one — has no delta of its own, and
+	// the assembler refuses state for a block it never opened.
+	emitted bool
 }
 
 // anthropicStreamState tracks accumulation state during streaming
@@ -444,7 +475,7 @@ func (s *anthropicStreamState) deliverCloses(flushAll bool, yield func(llm.Strea
 			event = llm.ToolInputCompleteEvent{ID: c.id, Key: key, Position: i + 1}
 		case anthropicBlockTypeText:
 			event = llm.TextCompleteEvent{Key: key, Position: i + 1}
-		case anthropicBlockTypeThinking:
+		case anthropicBlockTypeThinking, anthropicBlockTypeRedacted:
 			event = llm.ReasoningCompleteEvent{Key: key, Position: i + 1}
 		default:
 			s.closureEmitted[i] = true
@@ -495,6 +526,38 @@ func (s *anthropicStreamState) setStopReason(reason string) {
 // may hold several thinking or text blocks, so a per-kind string would collide;
 // the declared index is what keeps them apart.
 func anthropicBlockKey(index int) string { return fmt.Sprintf("block:%d", index) }
+
+// anthropicBlockStateData is the shape this provider stores in
+// llm.ProtocolState.Data: which kind of thinking block the state belongs to,
+// and its opaque payload.
+type anthropicBlockStateData struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+// anthropicBlockState wraps a signature or a redacted block's data as the
+// protocol state of the thinking block it arrived on.
+func anthropicBlockState(kind, value string) *llm.ProtocolState {
+	data, _ := json.Marshal(anthropicBlockStateData{Kind: kind, Value: value})
+	return &llm.ProtocolState{Protocol: protocol.ProtocolAnthropicMessages, Data: data}
+}
+
+// anthropicBlockStateOf reads back what anthropicBlockState wrote. A part whose
+// state is absent, was written by another protocol, or does not decode is a part
+// with no state of ours: replaying the text alone is what this provider did
+// before the state existed, and it is the only thing it can do with a state it
+// cannot read.
+func anthropicBlockStateOf(part llm.ContentPart) (kind, value string, ok bool) {
+	st := part.GetState()
+	if st == nil || st.Protocol != protocol.ProtocolAnthropicMessages {
+		return "", "", false
+	}
+	var d anthropicBlockStateData
+	if err := json.Unmarshal(st.Data, &d); err != nil || d.Value == "" {
+		return "", "", false
+	}
+	return d.Kind, d.Value, true
+}
 
 // ============================================================================
 // Event Handlers
@@ -568,12 +631,30 @@ func (p *AnthropicProvider) handleContentBlockStart(data string, yield func(llm.
 		return false
 	}
 	state.createBlock(event.Index, event.ContentBlock.Type, event.ContentBlock.ID, event.ContentBlock.Name)
-	if event.ContentBlock.Type == anthropicBlockTypeToolCall {
+	switch event.ContentBlock.Type {
+	case anthropicBlockTypeToolCall:
 		if !yield(llm.ToolInputStartEvent{
 			ID:       event.ContentBlock.ID,
 			Name:     event.ContentBlock.Name,
 			Key:      anthropicBlockKey(event.Index),
 			Position: event.Index + 1,
+		}, nil) {
+			return false
+		}
+	case anthropicBlockTypeRedacted:
+		// The whole block arrives here and it has no text at all, so the empty
+		// delta is what opens its block and the state is the block.
+		key, position := anthropicBlockKey(event.Index), event.Index+1
+		if !yield(llm.ReasoningDeltaEvent{Key: key, Position: position}, nil) {
+			return false
+		}
+		if state.blocks[event.Index] != nil {
+			state.blocks[event.Index].emitted = true
+		}
+		if !yield(llm.BlockStateEvent{
+			Key:      key,
+			Position: position,
+			State:    anthropicBlockState(anthropicStateRedacted, event.ContentBlock.Data),
 		}, nil) {
 			return false
 		}
@@ -598,8 +679,28 @@ func (p *AnthropicProvider) handleContentDelta(index int, delta anthropicSSEDelt
 			return false
 		}
 	case anthropicDeltaTypeThinking:
+		block.emitted = true
 		if !yield(llm.ReasoningDeltaEvent{Delta: delta.Thinking, Key: anthropicBlockKey(index), Position: index + 1}, nil) {
 			return false
+		}
+	case anthropicDeltaTypeSignature:
+		// The signature is the block's protocol state, not its content: it is
+		// recorded on the part and reaches no adapter. A thinking block that
+		// streamed no text (or was redacted) has no block yet to attach it to.
+		if delta.Signature != "" {
+			if !block.emitted {
+				block.emitted = true
+				if !yield(llm.ReasoningDeltaEvent{Key: anthropicBlockKey(index), Position: index + 1}, nil) {
+					return false
+				}
+			}
+			if !yield(llm.BlockStateEvent{
+				Key:      anthropicBlockKey(index),
+				Position: index + 1,
+				State:    anthropicBlockState(anthropicStateSignature, delta.Signature),
+			}, nil) {
+				return false
+			}
 		}
 	case anthropicDeltaTypeInputJSON:
 		if !yield(llm.ToolInputDeltaEvent{ID: block.id, Delta: delta.PartialJSON, Key: anthropicBlockKey(index), Position: index + 1}, nil) {
@@ -811,11 +912,7 @@ func anthropicPartToBlock(part llm.ContentPart) *anthropicContentBlock {
 		}
 		return anthropicMediaBlock(anthropicBlockTypeDocument, v.URI)
 	case *llm.ReasoningPart:
-		text := v.Text
-		return &anthropicContentBlock{
-			Type:     anthropicBlockTypeThinking,
-			Thinking: &text,
-		}
+		return anthropicReasoningBlock(v)
 	case *llm.ToolInputPart:
 		return &anthropicContentBlock{
 			Type:  anthropicBlockTypeToolCall,
@@ -849,6 +946,30 @@ func anthropicPartToBlock(part llm.ContentPart) *anthropicContentBlock {
 		return block
 	}
 	return nil
+}
+
+// anthropicReasoningBlock is what a reasoning part replays as: a thinking block
+// carrying the text, plus the state the API issued for it — a signature on that
+// block, or a redacted_thinking block whose whole body is the data it arrived
+// with. A thinking block replayed without its signature is refused by the API,
+// so the state is part of the block, not decoration.
+func anthropicReasoningBlock(part *llm.ReasoningPart) *anthropicContentBlock {
+	text := part.Text
+	block := &anthropicContentBlock{
+		Type:     anthropicBlockTypeThinking,
+		Thinking: &text,
+	}
+	kind, value, ok := anthropicBlockStateOf(part)
+	if !ok {
+		return block
+	}
+	switch kind {
+	case anthropicStateSignature:
+		block.Signature = value
+	case anthropicStateRedacted:
+		return &anthropicContentBlock{Type: anthropicBlockTypeRedacted, Data: value}
+	}
+	return block
 }
 
 // anthropicMediaBlock builds an anthropicContentBlock for the media types this

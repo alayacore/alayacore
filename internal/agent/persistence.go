@@ -127,7 +127,12 @@ func parseSessionMeta(frontmatter string) (sessionMeta, error) {
 	// docs/architecture.md's "Wire version history" says what each generation
 	// moved.
 	if meta.MessageVersion != protocol.MessageVersion {
-		return meta, fmt.Errorf("%w: got %d, expected %d",
+		// The message says what to do, because the reader of it is the one who can
+		// do it: the version is a number in a plain-text file whose body, for a
+		// generation that only renamed wire vocabulary, needs nothing else. Which
+		// generations those are, and which need a real conversion first, is
+		// docs/architecture.md's "Wire version history".
+		return meta, fmt.Errorf("%w: got %d, expected %d — a file from an older generation is upgraded by editing its message_version line (docs/architecture.md, \"Wire version history\", says what each generation moved)",
 			errSessionVersionMismatch, meta.MessageVersion, protocol.MessageVersion)
 	}
 

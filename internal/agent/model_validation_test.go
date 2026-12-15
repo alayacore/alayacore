@@ -13,7 +13,7 @@ func TestParseModelConfig_InvalidProtocolType(t *testing.T) {
 protocol_type: "foobar"
 base_url: "https://api.example.com"
 api_key: "key"
-model_name: "model"`
+model_id: "model"`
 
 	models, msgs := parseModelConfig(input, "model.conf")
 	if len(models) != 0 {
@@ -42,32 +42,32 @@ func TestParseModelConfig_MissingRequiredFields(t *testing.T) {
 			name: "missing protocol_type",
 			input: `name: "No Proto"
 base_url: "https://api.example.com"
-model_name: "model"`,
+model_id: "model"`,
 			wantError:  "missing required field protocol_type",
 			wantModels: 0,
 		},
 		{
 			name: "missing base_url",
 			input: `name: "No URL"
-protocol_type: "openai"
-model_name: "model"`,
+protocol_type: "openai-chat-completions"
+model_id: "model"`,
 			wantError:  "missing required field base_url",
 			wantModels: 0,
 		},
 		{
-			name: "missing model_name",
+			name: "missing model_id",
 			input: `name: "No Model"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"`,
-			wantError:  "missing required field model_name",
+			wantError:  "missing required field model_id",
 			wantModels: 0,
 		},
 		{
 			name: "all required present",
 			input: `name: "Complete"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
-model_name: "model"`,
+model_id: "model"`,
 			dontWantErr: "missing required field",
 			wantModels:  1,
 		},
@@ -104,10 +104,10 @@ model_name: "model"`,
 
 func TestParseModelConfig_InvalidBaseURL(t *testing.T) {
 	input := `name: "Bad URL"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: ":://bad"
 api_key: "key"
-model_name: "model"`
+model_id: "model"`
 
 	models, msgs := parseModelConfig(input, "model.conf")
 	if len(models) != 0 {
@@ -165,10 +165,10 @@ func TestParseModelConfig_BaseURLMustBeARequestTarget(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			input := fmt.Sprintf(`name: "M"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: %q
 api_key: "k"
-model_name: "m"`, tt.baseURL)
+model_id: "m"`, tt.baseURL)
 
 			models, msgs := parseModelConfig(input, "model.conf")
 			if len(models) != 0 {
@@ -191,10 +191,10 @@ func TestParseModelConfig_BaseURLAcceptsRealEndpoints(t *testing.T) {
 		"HTTP://example.com",
 	} {
 		input := fmt.Sprintf(`name: "M"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: %q
 api_key: "k"
-model_name: "m"`, baseURL)
+model_id: "m"`, baseURL)
 
 		models, msgs := parseModelConfig(input, "model.conf")
 		if len(models) != 1 {
@@ -205,9 +205,9 @@ model_name: "m"`, baseURL)
 
 func TestParseModelConfig_ParseErrors(t *testing.T) {
 	input := `name: "Bad Int"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
-model_name: "model"
+model_id: "model"
 context_limit: abc`
 
 	_, msgs := parseModelConfig(input, "model.conf")
@@ -226,12 +226,12 @@ func TestParseModelConfig_MixedValidAndInvalid(t *testing.T) {
 	input := `name: "Bad"
 protocol_type: "foobar"
 base_url: "https://api.example.com"
-model_name: "model"
+model_id: "model"
 ---
 name: "Good"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
-model_name: "gpt-4"
+model_id: "gpt-4"
 `
 	models, msgs := parseModelConfig(input, "model.conf")
 	if len(models) != 1 {
@@ -255,7 +255,7 @@ func TestModelManagerGetLoadErrors(t *testing.T) {
 	badConfig := `name: "Bad Model"
 protocol_type: "unknown_type"
 base_url: ":://invalid"
-model_name: ""
+model_id: ""
 `
 	if err := os.WriteFile(configPath, []byte(badConfig), 0600); err != nil {
 		t.Fatalf("failed to write config: %v", err)
@@ -276,7 +276,7 @@ model_name: ""
 		if strings.Contains(m, "invalid base_url") {
 			foundURL = true
 		}
-		if strings.Contains(m, "missing required field model_name") {
+		if strings.Contains(m, "missing required field model_id") {
 			foundModelName = true
 		}
 	}
@@ -287,7 +287,7 @@ model_name: ""
 		t.Errorf("missing base_url error in: %v", msgs)
 	}
 	if !foundModelName {
-		t.Errorf("missing model_name error in: %v", msgs)
+		t.Errorf("missing model_id error in: %v", msgs)
 	}
 
 	// Broken model should not be in the list
@@ -301,10 +301,10 @@ func TestModelManagerNoErrorsOnValidConfig(t *testing.T) {
 	configPath := filepath.Join(tmpDir, "model.conf")
 
 	goodConfig := `name: "Good Model"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
 api_key: "key"
-model_name: "gpt-4"
+model_id: "gpt-4"
 `
 	if err := os.WriteFile(configPath, []byte(goodConfig), 0600); err != nil {
 		t.Fatalf("failed to write config: %v", err)

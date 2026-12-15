@@ -34,8 +34,8 @@ func sgrAt(rendered string, at int) string {
 func TestSelectedModelRowMarksItsNameOnly(t *testing.T) {
 	styles := DefaultStyles()
 	ms := NewModelSelector(styles).LoadModels([]protocol.ModelInfo{
-		{ID: 1, Name: "claude-sonnet-4", ProtocolType: "anthropic", ContextLimit: 200000},
-		{ID: 2, Name: "gpt-4o", ProtocolType: "openai", ContextLimit: 128000},
+		{ID: 1, Name: "claude-sonnet-4", ProtocolType: "anthropic-messages", ContextLimit: 200000},
+		{ID: 2, Name: "gpt-4o", ProtocolType: "openai-chat-completions", ContextLimit: 128000},
 	}, 1).Open().WithSize(52, 8)
 	ms.SelectionArmed = true
 
@@ -84,8 +84,8 @@ func TestListOverlaysMarkOnlyAnArmedRow(t *testing.T) {
 			name: "model selector", first: "Alpha",
 			view: func(armed bool) string {
 				ms := NewModelSelector(styles).LoadModels([]protocol.ModelInfo{
-					{ID: 1, Name: "Alpha", ProtocolType: "openai"},
-					{ID: 2, Name: "Beta", ProtocolType: "openai"},
+					{ID: 1, Name: "Alpha", ProtocolType: "openai-chat-completions"},
+					{ID: 2, Name: "Beta", ProtocolType: "openai-chat-completions"},
 				}, 1).Open()
 				ms.SelectionArmed = armed
 				return ms.View().Content

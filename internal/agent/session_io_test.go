@@ -355,7 +355,7 @@ func TestHandleModelLoad_ValidationErrorFails(t *testing.T) {
 	badConfig := `name: "Bad Model"
 protocol_type: "unknown_type"
 base_url: ":://invalid"
-model_name: ""
+model_id: ""
 `
 	if err := os.WriteFile(configPath, []byte(badConfig), 0600); err != nil {
 		t.Fatalf("failed to write config: %v", err)

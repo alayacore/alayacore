@@ -51,10 +51,10 @@ This file defines one or more LLM models that AlayaCore can use. It is auto-crea
 
 ```
 name: "Display Name"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com/v1"
 api_key: "your-api-key"
-model_name: "model-identifier"
+model_id: "model-identifier"
 context_limit: 262144
 max_tokens: 65536
 reasoning_0: {"thinking":{"type":"disabled"}}
@@ -67,10 +67,10 @@ reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | Yes | Display name shown in the model selector |
-| `protocol_type` | Yes | `openai` or `anthropic` — determines the API format |
+| `protocol_type` | Yes | The wire protocol: `openai-chat-completions` or `anthropic-messages`. It names the API shape, not the vendor — a DeepSeek or Ollama endpoint serves one of these two. |
 | `base_url` | Yes | API server base URL. Must be absolute and `http://` or `https://` — a bare host (`localhost:11434`) is rejected at load time rather than failing on the first request |
 | `api_key` | Yes | API key for authentication |
-| `model_name` | Yes | Model identifier sent to the API |
+| `model_id` | Yes | The model identifier the endpoint resolves — the value the API's own `model` field carries. (The block's `name` is the label you read; this is the identifier.) |
 | `context_limit` | No | Maximum context window in tokens. `0` means unlimited. Used for context display and auto-summarization. |
 | `max_tokens` | No | Maximum output tokens per response. `0` means use the default (131072), which is calibrated for a **1M context** — an eighth of it. **A model whose window is 262144 or less must set this**: at the default the prompt would be left half the window or less, and since a request is accepted only while `prompt + max_tokens` fits `context_limit` (where the provider checks it), that caps the `--auto-summarize` threshold with it. Sent as `max_tokens` for Anthropic, `max_completion_tokens` for OpenAI. Set it to the model's own output cap (see [context-tracking.md](context-tracking.md)). |
 | `reasoning_0` | No | Raw provider-level JSON merged into the request body when reasoning level is **0** (off). Top-level keys must match the provider's wire format. Omitted (or empty) → no reasoning-related fields are sent for that level. |
@@ -109,7 +109,7 @@ same request from here — so relying on it would let a server-side setting nobo
 can read decide which mode this client is in. Stating it makes the request say
 what the client is doing.
 
-The field exists only in OpenAI Chat Completions. `protocol_type: "anthropic"`
+The field exists only in OpenAI Chat Completions. `protocol_type: "anthropic-messages"`
 endpoints have no equivalent, and nothing is invented onto that wire — but the
 **execution order still applies**, since that part lives in the agent rather than
 in the protocol. Setting `serial_tool_calls: true` on an Anthropic model is
@@ -227,7 +227,7 @@ ships reasoning invented a key for it:
 
 ```yaml
 name: "Local LLM / vLLM"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://127.0.0.1:8000/v1"
 reasoning_field: "reasoning"
 ```
@@ -249,7 +249,7 @@ Notes:
 - **Non-string values are ignored.** OpenRouter's `reasoning_details` is an
   array of typed blocks; reading those needs type-aware parsing, not a name, so
   pointing this field at it yields no reasoning rather than garbage.
-- No `protocol_type: anthropic` equivalent is needed: thinking arrives as a
+- No equivalent is needed on `anthropic-messages`: thinking arrives as a
   `{"type":"thinking"}` block inside `content[]`, which is standard for that API.
 
 ### Multiple Models
@@ -258,20 +258,20 @@ Separate models with `---`. The first model becomes active on startup (unless `r
 
 ```
 name: "DeepSeek Flash"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.deepseek.com"
 api_key: "sk-..."
-model_name: "deepseek-flash"
+model_id: "deepseek-flash"
 context_limit: 1048576
 # No max_tokens, and this is the window that does not need one: the built-in
 # 131072 is exactly an eighth of it, which is what it is calibrated for. A window
 # of 262144 or less has to name its own.
 ---
 name: "Qwen3.8-27B"
-protocol_type: "anthropic"
+protocol_type: "anthropic-messages"
 base_url: "http://127.0.0.1:11434"
 api_key: "no-key-by-default"
-model_name: "qwen3.8:27b"
+model_id: "qwen3.8:27b"
 context_limit: 262144
 # This one does name it: at the 131072 default the prompt would be left half of
 # the window or less, and where a provider checks the sum that is also the
@@ -283,7 +283,8 @@ max_tokens: 65536
 
 Models are validated at load time (startup and after `:model_load`). A model is **rejected** if:
 
-- `protocol_type` is missing or not `"openai"` / `"anthropic"`
+- `protocol_type` is missing or is not one this build speaks (`openai-chat-completions`,
+  `anthropic-messages`)
 - `base_url` is missing, or is not an absolute `http://`/`https://` URL with a host.
   The scheme is the part that gets left out, and it cannot be guessed: a bare host
   and port is read as a scheme of its own, so `base_url: "localhost:11434"` is a
@@ -298,7 +299,7 @@ Models are validated at load time (startup and after `:model_load`). A model is 
   failure used to arrive much later, from inside a task, as
   `unsupported protocol scheme ""` — an error naming neither the file nor the line
   to fix
-- `model_name` is missing
+- `model_id` is missing
 
 Rejected models are skipped — they won't appear in the model selector. Errors are printed at startup and shown after `:model_load` as a command failure (`CO` with `is_error:true`, code `CONFIG_MODEL_INVALID`). Other valid models in the same file are unaffected.
 

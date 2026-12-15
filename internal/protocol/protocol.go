@@ -147,7 +147,7 @@ type ModelInfo struct {
 	ProtocolType   string          `json:"protocol_type"`
 	BaseURL        string          `json:"base_url"`
 	APIKey         string          `json:"api_key"`
-	ModelName      string          `json:"model_name"`
+	ModelID        string          `json:"model_id"`
 	ContextLimit   int64           `json:"context_limit"`
 	MaxTokens      int             `json:"max_tokens"`
 	Reasoning0     json.RawMessage `json:"reasoning_0,omitempty"`
@@ -188,9 +188,61 @@ const (
 //     docs/architecture.md, "History IDs are not in the file").
 //   - Time is the message time (RFC3339). It rides the authoritative frames and
 //     the session file; deltas (ephemeral) and input do not carry it.
+//   - State is the protocol state the part must be replayed with (a signature, an
+//     encrypted reasoning item). It rides the session file only. A frame is
+//     display, and an adapter has no use for a signature — so the rule that keeps
+//     a live history id out of a file keeps protocol state out of a frame, and
+//     the two are one argument: whichever medium this is, it carries the half of
+//     the metadata that belongs to it.
 type ContentMeta struct {
-	ID   string `json:"id,omitempty"`
-	Time string `json:"time,omitempty"`
+	ID    string     `json:"id,omitempty"`
+	Time  string     `json:"time,omitempty"`
+	State *PartState `json:"state,omitempty"`
+}
+
+// PartState mirrors llm.ProtocolState across the adapter/agent boundary and into
+// the session file; the domain type is the one this decodes into, and the two
+// are the same JSON by construction (agent.serialization converts, and the key
+// parity is pinned by a test). It is named for where it hangs rather than what it
+// is, as ModelInfo is: the protocol package does not import the domain, so it
+// carries the shape while the domain carries the meaning.
+type PartState struct {
+	Protocol string          `json:"protocol"`
+	Data     json.RawMessage `json:"data"`
+}
+
+// Protocol types — the model.conf `protocol_type` vocabulary, and the tag
+// ProtocolState.Protocol carries. One set of names because four things have to
+// agree: the factory dispatches on them, the model config validates against
+// them, the state in a session file is tagged with the one that wrote it, and an
+// adapter renders them.
+//
+// Each names a wire protocol, not a vendor: openai-chat-completions is also what
+// DeepSeek, Qwen and Ollama serve, and anthropic-messages is what DeepSeek's
+// /anthropic endpoint serves. A protocol this build implements is listed here;
+// one it does not must not be (a config that named an unimplemented protocol
+// would pass validation and then fail in the factory).
+const (
+	ProtocolOpenAIChatCompletions = "openai-chat-completions"
+	ProtocolAnthropicMessages     = "anthropic-messages"
+)
+
+// ProtocolTypes is every protocol type this build speaks, in declaration order.
+// A caller that needs the set — validation, an error message naming the
+// alternatives — ranges over this rather than restating the names.
+var ProtocolTypes = []string{
+	ProtocolOpenAIChatCompletions,
+	ProtocolAnthropicMessages,
+}
+
+// KnownProtocolType reports whether s names a protocol this build speaks.
+func KnownProtocolType(s string) bool {
+	for _, p := range ProtocolTypes {
+		if p == s {
+			return true
+		}
+	}
+	return false
 }
 
 // ContentItem is one piece of content: the body of a UX or AX frame, and each

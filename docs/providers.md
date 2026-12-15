@@ -521,7 +521,7 @@ vLLM. Declare it explicitly:
 
 ```yaml
 name: "172.16.9.6:9999 / Local LLM (OpenAI)"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "http://172.16.9.6:9999/v1"
 reasoning_field: "reasoning"
 ```
@@ -558,4 +558,4 @@ before suspecting `:reasoning_level_set` itself. See `TestOpenAIReasoningField`.
 The reasoning the record holds goes out; nothing is invented for a message that has none.
 
 - **OpenAI provider** (`openaiConvertContents`): the reasoning text, under the key above (a message with no reasoning carries no key).
-- **Anthropic provider** (`anthropicConvertContents`): a `thinking` block, first in the message, as that API requires (a message with no reasoning carries no block, and no `signature` accompanies one — see [signature-removal.md](internal/signature-removal.md)).
+- **Anthropic provider** (`anthropicConvertContents`): a `thinking` block, first in the message, as that API requires (a message with no reasoning carries no block). The signature the API issued for that block goes back on it — the block's protocol state, replayed as received — because the API refuses a thinking block replayed without one (see [data-mapping.md](internal/data-mapping.md) → "Protocol state").

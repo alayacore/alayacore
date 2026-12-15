@@ -121,8 +121,8 @@ func TestModelSelectorCtrlCClearsSearch(t *testing.T) {
 	ms := NewModelSelector(styles)
 
 	models := []protocol.ModelInfo{
-		{Name: "OpenAI GPT-4", ProtocolType: "openai", ModelName: "gpt-4"},
-		{Name: "Zhipu / GLM-5", ProtocolType: "anthropic", ModelName: "glm-5"},
+		{Name: "OpenAI GPT-4", ProtocolType: "openai-chat-completions", ModelID: "gpt-4"},
+		{Name: "Zhipu / GLM-5", ProtocolType: "anthropic-messages", ModelID: "glm-5"},
 	}
 	ms = ms.LoadModels(models, 0)
 	ms = ms.Open()
@@ -163,8 +163,8 @@ func TestModelSelectorSetModelsUpdatesFilteredModels(t *testing.T) {
 	ms := NewModelSelector(styles)
 
 	models := []protocol.ModelInfo{
-		{Name: "OpenAI GPT-4", ProtocolType: "openai", ModelName: "gpt-4"},
-		{Name: "Zhipu / GLM-5", ProtocolType: "anthropic", ModelName: "glm-5"},
+		{Name: "OpenAI GPT-4", ProtocolType: "openai-chat-completions", ModelID: "gpt-4"},
+		{Name: "Zhipu / GLM-5", ProtocolType: "anthropic-messages", ModelID: "glm-5"},
 	}
 	ms = ms.LoadModels(models, 0)
 	ms = ms.Open()
@@ -189,9 +189,9 @@ func TestModelSelectorSetModelsUpdatesFilteredModels(t *testing.T) {
 	// Now set new models (simulating reload after editing config file)
 	// The search value is still "gpt", so without the fix, filteredModels wouldn't update
 	newModels := []protocol.ModelInfo{
-		{Name: "OpenAI GPT-4o", ProtocolType: "openai", ModelName: "gpt-4o"},
-		{Name: "OpenAI GPT-4", ProtocolType: "openai", ModelName: "gpt-4"},
-		{Name: "Claude 3.5", ProtocolType: "anthropic", ModelName: "claude-3.5"},
+		{Name: "OpenAI GPT-4o", ProtocolType: "openai-chat-completions", ModelID: "gpt-4o"},
+		{Name: "OpenAI GPT-4", ProtocolType: "openai-chat-completions", ModelID: "gpt-4"},
+		{Name: "Claude 3.5", ProtocolType: "anthropic-messages", ModelID: "claude-3.5"},
 	}
 	ms = ms.LoadModels(newModels, 0)
 
@@ -213,8 +213,8 @@ func TestModelSelectorLoadModelsPreservesSelection(t *testing.T) {
 	ms := NewModelSelector(styles)
 
 	models := []protocol.ModelInfo{
-		{ID: 1, Name: "Model A", ProtocolType: "openai", ModelName: "model-a"},
-		{ID: 2, Name: "Model B", ProtocolType: "anthropic", ModelName: "model-b"},
+		{ID: 1, Name: "Model A", ProtocolType: "openai-chat-completions", ModelID: "model-a"},
+		{ID: 2, Name: "Model B", ProtocolType: "anthropic-messages", ModelID: "model-b"},
 	}
 	ms = ms.LoadModels(models, 1) // Model A is active
 	ms = ms.Open()
@@ -232,9 +232,9 @@ func TestModelSelectorLoadModelsPreservesSelection(t *testing.T) {
 	// Reload models (simulating Ctrl+R — user-triggered reload)
 	// The selection should be preserved when selector is open and models already existed
 	newModels := []protocol.ModelInfo{
-		{ID: 1, Name: "Model A", ProtocolType: "openai", ModelName: "model-a"},
-		{ID: 2, Name: "Model B", ProtocolType: "anthropic", ModelName: "model-b"},
-		{ID: 3, Name: "Model C", ProtocolType: "anthropic", ModelName: "model-c"},
+		{ID: 1, Name: "Model A", ProtocolType: "openai-chat-completions", ModelID: "model-a"},
+		{ID: 2, Name: "Model B", ProtocolType: "anthropic-messages", ModelID: "model-b"},
+		{ID: 3, Name: "Model C", ProtocolType: "anthropic-messages", ModelID: "model-c"},
 	}
 	ms = ms.LoadModels(newModels, 1) // Model A is still active
 

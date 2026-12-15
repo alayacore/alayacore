@@ -22,7 +22,7 @@ func columnFixture() []protocol.ModelInfo {
 		models = append(models, protocol.ModelInfo{
 			ID:           i,
 			Name:         fmt.Sprintf("claude-%d", i),
-			ProtocolType: "anthropic",
+			ProtocolType: "anthropic-messages",
 			ContextLimit: 200000,
 		})
 	}
@@ -32,7 +32,7 @@ func columnFixture() []protocol.ModelInfo {
 		models = append(models, protocol.ModelInfo{
 			ID:           i,
 			Name:         fmt.Sprintf("gpt-%d", i),
-			ProtocolType: "openai",
+			ProtocolType: "openai-chat-completions",
 			ContextLimit: 400000,
 		})
 	}
@@ -65,10 +65,13 @@ func TestModelSelectorColumnsDoNotReflow(t *testing.T) {
 	base := NewModelSelector(styles).WithSize(80, 50).Open().LoadModels(models, 1)
 	nameW, ctxW, provW := base.columns()
 
-	// The provider column is sized for the widest provider in the whole
-	// config ("Anthropic"), not for whichever rows are on screen.
-	if want := Width("Anthropic"); provW != want {
-		t.Fatalf("provider column width = %d, want %d (widest provider over all models)", provW, want)
+	// The provider column is sized for the longest label any protocol this build
+	// speaks would need, so it is the same whatever the list holds.
+	if want := protocolColumnWidth(); provW != want {
+		t.Fatalf("provider column width = %d, want %d (longest supported protocol name)", provW, want)
+	}
+	if provW < Width(protocolLabel(protocol.ProtocolOpenAIChatCompletions)) {
+		t.Fatalf("provider column width %d cuts %q", provW, protocolLabel(protocol.ProtocolOpenAIChatCompletions))
 	}
 	// A row that is present in every state, and is on screen in the last
 	// window. Its rendered text must not move when the window changes.
@@ -165,6 +168,24 @@ func TestHelpOverlayTruncatedKeyFillsBox(t *testing.T) {
 			if strings.HasSuffix(plain, "…") && Width(plain) != w {
 				t.Errorf("W=%d: ellipsis followed by a stray cell: %q", w, plain)
 			}
+		}
+	}
+}
+
+// The provider column names the protocol in full — every word of it, with the
+// vendor spelled the way the vendor spells itself. A short form ("Anthropic" for
+// anthropic-messages) is a name no other file in this tree uses, and it leaves
+// the reader to guess which of the protocol's two halves this row is.
+func TestProtocolLabelNamesEveryWord(t *testing.T) {
+	cases := map[string]string{
+		protocol.ProtocolOpenAIChatCompletions: "OpenAI Chat Completions",
+		protocol.ProtocolAnthropicMessages:     "Anthropic Messages",
+		"":                                     "",
+		"some-future-protocol":                 "Some Future Protocol",
+	}
+	for protocolType, want := range cases {
+		if got := protocolLabel(protocolType); got != want {
+			t.Errorf("protocolLabel(%q) = %q, want %q", protocolType, got, want)
 		}
 	}
 }

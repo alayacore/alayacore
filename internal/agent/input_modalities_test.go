@@ -12,10 +12,10 @@ import (
 // modelHead is a block that passes validateModel, so a test can vary one line
 // and attribute what happens to that line.
 const modelHead = `name: "m"
-protocol_type: "openai"
+protocol_type: "openai-chat-completions"
 base_url: "https://api.example.com"
 api_key: "k"
-model_name: "m"
+model_id: "m"
 `
 
 // TestInputModalitiesVocabulary pins the accepted values to the input planes'
@@ -23,7 +23,7 @@ model_name: "m"
 // validates against is the table this loop walks.
 func TestInputModalitiesVocabulary(t *testing.T) {
 	for _, kind := range protocol.PlaneKinds(protocol.PlaneUser) {
-		m := modelConfig{Name: "m", ProtocolType: "openai", BaseURL: "https://x", ModelName: "m", InputModalities: []string{kind}}
+		m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", ModelID: "m", InputModalities: []string{kind}}
 		if errs := validateModel(m); len(errs) > 0 {
 			t.Errorf("a kind the input plane admits was rejected (%q): %v", kind, errs)
 		}
@@ -32,7 +32,7 @@ func TestInputModalitiesVocabulary(t *testing.T) {
 	// reasoning is an assistant-side kind: declaring it as an input must fail,
 	// which is what makes this check wider than "is it in the vocabulary".
 	for _, bad := range []string{"reasoning", "vision", "pdf", "file", "IMAGE"} {
-		m := modelConfig{Name: "m", ProtocolType: "openai", BaseURL: "https://x", ModelName: "m", InputModalities: []string{bad}}
+		m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", ModelID: "m", InputModalities: []string{bad}}
 		errs := validateModel(m)
 		if len(errs) != 1 {
 			t.Fatalf("%q must be rejected, got %v", bad, errs)
@@ -47,7 +47,7 @@ func TestInputModalitiesVocabulary(t *testing.T) {
 // It is not a warning case: the model takes no media, and the empty list is how
 // that is written.
 func TestInputModalitiesEmptyIsADeclaration(t *testing.T) {
-	m := modelConfig{Name: "m", ProtocolType: "openai", BaseURL: "https://x", ModelName: "m", InputModalities: []string{}}
+	m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", ModelID: "m", InputModalities: []string{}}
 	if errs := validateModel(m); len(errs) > 0 {
 		t.Fatalf("an empty declaration must be accepted: %v", errs)
 	}
@@ -100,7 +100,7 @@ func TestUnparsableOtherKeyKeepsTheModel(t *testing.T) {
 // keep them apart, or a consumer reading the wire cannot tell a model that
 // refuses media from one that never said.
 func TestInputModalitiesAbsentAndEmptyStayApart(t *testing.T) {
-	const head = "name: m\nprotocol_type: openai\nbase_url: https://x\napi_key: k\nmodel_name: m\n"
+	const head = "name: m\nprotocol_type: openai-chat-completions\nbase_url: https://x\napi_key: k\nmodel_id: m\n"
 
 	for _, tc := range []struct {
 		name       string
@@ -140,10 +140,10 @@ func TestInputModalitiesAbsentAndEmptyStayApart(t *testing.T) {
 // file and the wire, order included.
 func TestInputModalitiesRoundTripValues(t *testing.T) {
 	const content = `name: m
-protocol_type: openai
+protocol_type: openai-chat-completions
 base_url: https://x
 api_key: k
-model_name: m
+model_id: m
 input_modalities: ["text", "image", "video"]
 `
 	want := []string{"text", "image", "video"}

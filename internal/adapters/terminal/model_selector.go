@@ -295,7 +295,6 @@ func (ms ModelSelector) maxIDWidth() int {
 func (ms ModelSelector) measureColumns(innerWidth, idWidth int) (nameMaxWidth, ctxColWidth, provColWidth int) {
 	longestName := 0
 	naturalCtx := 0
-	naturalProv := 0
 	for _, m := range ms.models {
 		if w := Width(m.Name); w > longestName {
 			longestName = w
@@ -303,12 +302,9 @@ func (ms ModelSelector) measureColumns(innerWidth, idWidth int) (nameMaxWidth, c
 		if w := Width(formatContextLimit(m.ContextLimit)); w > naturalCtx {
 			naturalCtx = w
 		}
-		if w := Width(capitalize(m.ProtocolType)); w > naturalProv {
-			naturalProv = w
-		}
 	}
 	naturalCtx = max(1, naturalCtx)
-	naturalProv = max(1, naturalProv)
+	naturalProv := max(1, protocolColumnWidth())
 
 	// row is what is left of the line after the index column and its gap.
 	row := max(1, innerWidth-(2+idWidth))
@@ -358,7 +354,7 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	}
 	ctxRaw := fmt.Sprintf("%*s", ctxColWidth, ctx)
 
-	provider := capitalize(m.ProtocolType)
+	provider := protocolLabel(m.ProtocolType)
 	provCut := false
 	if provColWidth > 0 {
 		provider, provCut = truncateWithSuffix(provider, provColWidth)
@@ -431,18 +427,45 @@ func formatContextLimit(n int64) string {
 
 func buildSearchStr(m *searchableModel) string {
 	ctx := formatContextLimit(m.ContextLimit)
-	provider := capitalize(m.ProtocolType)
+	provider := protocolLabel(m.ProtocolType)
 	return strings.ToLower(fmt.Sprintf("%d %s %s %s", m.ID, m.Name, ctx, provider))
 }
 
-func capitalize(s string) string {
-	if s == "" {
+// protocolLabel is the provider column: the protocol a model speaks, spelled as
+// the protocol spells itself — every word of the name, since a shortened one
+// ("Anthropic" for anthropic-messages) is a name no other file in this tree
+// uses. A value this build does not know (a newer core's protocol) is shown as
+// it arrived rather than blanked.
+func protocolLabel(protocolType string) string {
+	if protocolType == "" {
 		return ""
 	}
-	if s == "openai" {
-		return "OpenAI"
+	words := strings.Split(protocolType, "-")
+	for i, w := range words {
+		switch {
+		case w == "":
+		case w == "openai":
+			words[i] = "OpenAI"
+		default:
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	return strings.Join(words, " ")
+}
+
+// protocolColumnWidth is the provider column's natural width: the longest label
+// among the protocols this build speaks, so the column is a property of the
+// binary rather than of the config in front of it. Sizing it from the models on
+// hand would cut a name for want of a row that is not in this file, and would
+// move the column every time the user added one.
+func protocolColumnWidth() int {
+	w := 0
+	for _, protocolType := range protocol.ProtocolTypes {
+		if lw := Width(protocolLabel(protocolType)); lw > w {
+			w = lw
+		}
+	}
+	return w
 }
 
 func (ms ModelSelector) View() View {
