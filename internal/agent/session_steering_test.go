@@ -27,6 +27,9 @@ package agent
 //     then fails keeps the history instead of being replaced by the words.
 //   - TestSteeringQueuedDuringFailingRequestIsDropped — the words that never
 //     reached a step are the ones a failed task drops.
+//   - TestPostFailureSteeringSurvivesTheDrain  — and only those: a prompt typed
+//     after the failure is queued while the failed task unwinds, and becomes the
+//     next task instead of going with the one that dropped it.
 //   - TestSteeringNotTakenBySummarizeCall     — a summarize call (an internal
 //     helper of a task) must not drain the queue.
 //   - TestSteeringSpliceIsOnceOnly            — a spliced batch is numbered and
@@ -867,6 +870,92 @@ func TestSteeringQueuedDuringFailingRequestIsDropped(t *testing.T) {
 	}
 	if !strings.Contains(output.String(), "steering dropped") {
 		t.Errorf("the discard was silent: %q", output.String())
+	}
+}
+
+// The other half of the failure rule, and the shape a drain that ran at the
+// wrong moment would take. The words the failing task held are dropped; a prompt
+// typed *after* that drop is the user's next request, queued while the failed
+// task is still unwinding (its result has not been handled, so activeTask is
+// still set), and it must become the next task rather than go with the one that
+// dropped it. Same rule as TestPostCancelSteeringSurvivesDeferredDiscard, on the
+// failure side.
+//
+// The guard is for a future edit rather than for today's code: the failure drain
+// *is* processPrompt's deferred func, so nothing else can take these words.
+// Moving that drain out of the defer — to give the drop notice another position
+// relative to the error frame, say — is what reopens the window, and this is the
+// test that says the window is load-bearing.
+func TestPostFailureSteeringSurvivesTheDrain(t *testing.T) {
+	output := &syncOutput{}
+	requestInFlight := make(chan struct{})
+
+	provider := &steeringProvider{steps: []steeringStep{
+		{text: "Step 1.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "never reached", preWait: requestInFlight, failErr: errors.New("provider stream failed: 400")},
+		// The third call is the task the post-failure prompt starts.
+		{text: "the answer to the prompt typed after the failure"},
+	}}
+	tool := llm.Tool{
+		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+		},
+	}
+	s := steeringSession(t, output, provider, []llm.Tool{tool}, nil)
+
+	// The task starts through the real entry point: beginTask is what sets
+	// activeTask (and clears steeringDrained with it), and activeTask is what
+	// makes the two prompts below arrive as steering instead of each starting a
+	// task of its own.
+	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "do it"}})
+
+	// Step 2's request is in flight, so its boundary has passed: these words
+	// stay in the queue and belong to the task that is about to fail.
+	waitFor(t, func() bool { return provider.callCount() == 2 }, "the second request to be in flight")
+	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: steeringText}})
+	close(requestInFlight)
+
+	// Announced: the deferred discard has run and the queue is empty, so what
+	// the user types from here on is theirs to keep.
+	waitFor(t, func() bool { return strings.Contains(output.String(), "steering dropped") },
+		"the failed task's own steering to be dropped")
+
+	// The user, seeing the failure, types what they actually want next — in the
+	// window before the task's result is handled, which is where a keyboard is
+	// fastest and where an over-eager drain would take it.
+	const postFailure = "and use Z"
+	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: postFailure}})
+
+	driveRun(t, s)
+
+	if n := provider.callCount(); n != 3 {
+		t.Fatalf("provider calls = %d, want 3 (the failed task's two, then the prompt typed after it)", n)
+	}
+	for i := 0; i < provider.callCount(); i++ {
+		if indexOfSteering(provider.request(i)) >= 0 {
+			t.Fatalf("the failed task's own words reached call %d: %s", i, summary(provider.request(i)))
+		}
+	}
+	req := provider.request(2)
+	if last, ok := req[len(req)-1].(*llm.TextPart); !ok || last.Text != postFailure {
+		t.Fatalf("the prompt typed after the failure must be the trailing user message of its task: %s", summary(req))
+	}
+	if n := countText(s.Contents, postFailure); n != 1 {
+		t.Errorf("the prompt typed after the failure is in Contents %d times, want 1: %s", n, summary(s.Contents))
+	}
+	if n := countText(s.Contents, steeringText); n != 0 {
+		t.Errorf("the failed task's own words survived into Contents: %s", summary(s.Contents))
+	}
+	got := output.String()
+	if n := strings.Count(got, "steering dropped"); n != 1 {
+		t.Errorf("steering dropped reported %d times, want 1 (the failed task's words only): %q", n, got)
+	}
+	if !strings.Contains(got, `"reason":"failed"`) {
+		t.Errorf("the drop does not name the failure as its reason: %q", got)
+	}
+	if !strings.Contains(got, `"phase":"delivered"`) {
+		t.Errorf("the prompt typed after the failure was not reported delivered: %q", got)
 	}
 }
 
