@@ -53,7 +53,7 @@ func TestSelectedModelRowMarksItsNameOnly(t *testing.T) {
 	}
 
 	// The columns beside the name are not part of the mark.
-	ctx := strings.Index(body, "200KB")
+	ctx := strings.Index(body, "195.3K")
 	if sgr := sgrAt(body, ctx); strings.Contains(sgr, ";4") {
 		t.Errorf("the selected row's context column is underlined too, SGR %q: %q", sgr, stripANSI(body))
 	}

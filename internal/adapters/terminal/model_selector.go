@@ -404,25 +404,14 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	return renderSpan(line, base, base.Bold(true).Underline(true), nameFrom, nameTo, ms.Styles, cuts...)
 }
 
+// formatContextLimit is the selector's column: the window in the same units the
+// status bar prints, plus the one value a window can have that a token count
+// cannot — 0 is the config saying unlimited.
 func formatContextLimit(n int64) string {
 	if n <= 0 {
 		return "∞"
 	}
-	if n >= 1_000_000 {
-		v := float64(n) / 1_000_000
-		if v == float64(int64(v)) {
-			return fmt.Sprintf("%.0fMB", v)
-		}
-		return fmt.Sprintf("%.1fMB", v)
-	}
-	if n >= 1_000 {
-		v := float64(n) / 1_000
-		if v == float64(int64(v)) {
-			return fmt.Sprintf("%.0fKB", v)
-		}
-		return fmt.Sprintf("%.1fKB", v)
-	}
-	return fmt.Sprintf("%d", n)
+	return formatTokenCount(n)
 }
 
 func buildSearchStr(m *searchableModel) string {

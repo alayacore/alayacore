@@ -416,20 +416,29 @@ func countText(n int) string {
 	return fmt.Sprintf("%dx", n)
 }
 
-// formatTokenCount returns a compact human-readable representation of a
-// token count (e.g. 1500 → "1.5K", 1000000 → "1M").
+// One "K" is 1024 tokens, as it is bytes everywhere else this tree prints a
+// size: a context window is a power of two in the model's own terms (256K is
+// 262144, not 256000), and reading it back as one is what lets the number in the
+// status bar and the column in the model list be the same number.
+const (
+	tokenK = 1024
+	tokenM = 1024 * 1024
+)
+
+// formatTokenCount returns a compact human-readable representation of a token
+// count (e.g. 1500 → "1.5K", 1048576 → "1M").
 func formatTokenCount(n int64) string {
-	if n < 1_000 {
+	if n < tokenK {
 		return fmt.Sprintf("%d", n)
 	}
-	if n < 1_000_000 {
-		v := float64(n) / 1_000
+	if n < tokenM {
+		v := float64(n) / tokenK
 		if v == math.Floor(v) {
 			return fmt.Sprintf("%.0fK", v)
 		}
 		return fmt.Sprintf("%.1fK", v)
 	}
-	v := float64(n) / 1_000_000
+	v := float64(n) / tokenM
 	if v == math.Floor(v) {
 		return fmt.Sprintf("%.0fM", v)
 	}
