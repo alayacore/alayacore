@@ -173,13 +173,12 @@ type ProtocolState struct {
 | Protocol | Rides on | `Data` | Without it |
 |---|---|---|---|
 | `anthropic-messages` | a reasoning part (a `thinking` block's signature; a `redacted_thinking` block's whole body) | `{"kind":"signature"\|"redacted","value":"…"}` | the API refuses a thinking block with no signature; a redacted block is not replayed at all |
+| `openai-responses` | a reasoning part (the reasoning item the API returned, `id` and `encrypted_content` with it) | the item, byte for byte | no error: the wire has no input item carrying reasoning text, so the part is left out of the request |
 
-The field is deliberately protocol-shaped rather than signature-shaped because two
-protocols this tree does not speak yet need the same thing — a Gemini part's
-`thoughtSignature` (mandatory for function calling, a 400 without it) and a
-Responses reasoning item (`id` + `encrypted_content`, replayed verbatim). Each
-gets its own `Protocol` tag and its own `Data` shape when its provider lands, and
-nothing else in this section changes.
+The field is deliberately protocol-shaped rather than signature-shaped because
+each protocol's is a different thing: a Gemini part's `thoughtSignature` — a
+string, mandatory for function calling — will be the third `Protocol` tag when
+that provider lands, and nothing else in this section changes.
 
 Rules, all of them checked at a boundary rather than trusted:
 

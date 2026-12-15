@@ -4,7 +4,25 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/llm/providers"
+	"github.com/alayacore/alayacore/internal/protocol"
 )
+
+// Every protocol the tree says it speaks is one the factory dispatches on. The
+// list in internal/protocol is what the model config validates against and what a
+// stored protocol state is checked against, so a name with no case behind it here
+// is a model that passes validation and then fails at its first request.
+func TestFactoryDispatchesEveryKnownProtocol(t *testing.T) {
+	for _, protocolType := range protocol.ProtocolTypes {
+		provider, err := NewProvider(ProviderConfig{Type: protocolType, APIKey: "k", Model: "m"})
+		if err != nil {
+			t.Errorf("%s: %v", protocolType, err)
+			continue
+		}
+		if provider == nil {
+			t.Errorf("%s: no provider returned", protocolType)
+		}
+	}
+}
 
 func TestFactoryAnthropicProvider(t *testing.T) {
 	// Test that Anthropic provider is created correctly

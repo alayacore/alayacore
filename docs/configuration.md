@@ -67,7 +67,7 @@ reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | Yes | Display name shown in the model selector |
-| `protocol_type` | Yes | The wire protocol: `openai-chat-completions` or `anthropic-messages`. It names the API shape, not the vendor — a DeepSeek or Ollama endpoint serves one of these two. |
+| `protocol_type` | Yes | The wire protocol: `openai-chat-completions`, `openai-responses` or `anthropic-messages`. It names the API shape, not the vendor — a DeepSeek or Ollama endpoint serves one of the OpenAI shapes or the Anthropic one. |
 | `base_url` | Yes | API server base URL. Must be absolute and `http://` or `https://` — a bare host (`localhost:11434`) is rejected at load time rather than failing on the first request |
 | `api_key` | Yes | API key for authentication |
 | `model_id` | Yes | The model identifier the endpoint resolves — the value the API's own `model` field carries. (The block's `name` is the label you read; this is the identifier.) |
@@ -284,7 +284,7 @@ max_tokens: 65536
 Models are validated at load time (startup and after `:model_load`). A model is **rejected** if:
 
 - `protocol_type` is missing or is not one this build speaks (`openai-chat-completions`,
-  `anthropic-messages`)
+  `openai-responses`, `anthropic-messages`)
 - `base_url` is missing, or is not an absolute `http://`/`https://` URL with a host.
   The scheme is the part that gets left out, and it cannot be guessed: a bare host
   and port is read as a scheme of its own, so `base_url: "localhost:11434"` is a

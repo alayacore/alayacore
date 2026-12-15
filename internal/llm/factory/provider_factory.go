@@ -62,6 +62,8 @@ func NewProvider(config ProviderConfig) (llm.Provider, error) {
 		return providers.NewAnthropic(cfg)
 	case protocol.ProtocolOpenAIChatCompletions:
 		return providers.NewOpenAI(cfg)
+	case protocol.ProtocolOpenAIResponses:
+		return providers.NewResponses(cfg)
 	default:
 		return nil, fmt.Errorf("provider: unknown protocol type %q", config.Type)
 	}

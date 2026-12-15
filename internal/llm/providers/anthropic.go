@@ -760,7 +760,7 @@ func (p *AnthropicProvider) handleStopReason(stopReason string, yield func(llm.S
 		return false
 	}
 	valid := stopReason == "end_turn" || stopReason == "max_tokens" ||
-		stopReason == "stop_sequence" || stopReason == "tool_use" || stopReason == "pause_turn"
+		stopReason == "stop_sequence" || stopReason == stopReasonToolUse || stopReason == "pause_turn"
 	if !valid {
 		yield(nil, fmt.Errorf("stream finished with unexpected stop reason: %s", stopReason))
 		return false

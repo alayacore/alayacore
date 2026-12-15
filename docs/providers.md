@@ -317,11 +317,12 @@ Anthropic is unaffected: its `system` field takes an array of text blocks, so th
 travel as two blocks there, and the interface keeps both parameters for that reason. The joining is the
 OpenAI protocol's, not the domain layer's.
 
-## `parallel_tool_calls` / `serial_tool_calls`: always sent, on one protocol only
+## `parallel_tool_calls` / `serial_tool_calls`: always sent, on the OpenAI protocols only
 
-`model.conf`'s `serial_tool_calls` reaches the request body of a Chat
-Completions endpoint as `parallel_tool_calls`, and it is sent on **every request
-that carries tools** — there is no configuration that leaves it out. A default is
+`model.conf`'s `serial_tool_calls` reaches the request body of an OpenAI-protocol
+endpoint — Chat Completions and Responses alike — as `parallel_tool_calls`, and
+it is sent on **every request that carries tools** — there is no configuration
+that leaves it out. A default is
 not a sufficient answer here: whatever default a deployment holds is invisible
 from the client — an omitted field and an explicit `true` arrive as the same
 request — so leaving it out would let a server-side setting nobody can read decide
@@ -330,9 +331,9 @@ the mode.
 The two names run in opposite directions, which is a trap worth stating plainly:
 `serial_tool_calls: true` is the same request as `"parallel_tool_calls": false`.
 The config is spelled negatively so that omitting it keeps the behavior alayacore
-has always had (an omitted key is `false` in this format); the request keeps
-Chat Completions' own positive name. `providers/openai.go` holds the one
-`!`, and no other layer may have one.
+has always had (an omitted key is `false` in this format); the request keeps the
+API's own positive name. `providers/openai.go` and `providers/responses.go` hold
+the one `!` each, and no other layer may have one.
 
 Sending it is safe on this protocol because unknown top-level fields are recorded
 here as passing unnoticed — see the note under "Common shapes" below, the same
@@ -350,6 +351,51 @@ the field is assigned **after** `mergeReasoningConfig`, so a `parallel_tool_call
 hand-written into `reasoning_0/1/2` is overwritten. The rule is that a setting
 alayacore models as a config field is authoritative over the raw-JSON escape
 hatch; `max_completion_tokens` already behaves the same way.
+
+## Responses API
+
+`protocol_type: "openai-responses"` speaks `POST /v1/responses`. It is a second
+OpenAI wire, not a mode of the first: the input is an item list, a tool call is
+its own item, and a tool result carries content items rather than a string.
+
+- **Stateless by construction.** `store: false` is sent on every request, and
+  neither `previous_response_id` nor a conversation id is ever used — the
+  conversation is this client's, rebuilt from the record each step, exactly as it
+  is on the other two protocols. The API's default is to store, so the field is
+  always present.
+- **The reasoning item is the state.** With the server not storing, the only way
+  the model's own thinking comes back is the reasoning item it was issued (`id`
+  plus `encrypted_content`), replayed *unmodified* — which is what
+  `include: ["reasoning.encrypted_content"]` asks for. The item rides the part as
+  its protocol state (see [data-mapping.md](internal/data-mapping.md) → "Protocol
+  state"); a reasoning part without one is not sendable, because this wire has no
+  input item that carries reasoning text, and is left out of the request. The
+  reasoning text the record shows comes from the `reasoning_summary_text` deltas;
+  the raw `reasoning_text` channel is deliberately not read as well (it is the
+  same thinking, and reading both would draw it twice).
+- **A tool call has two ids.** `id` names the item; `call_id` is the correlation,
+  and it is what the `function_call_output` answers. Same rule as Chat
+  Completions' `tool_call_id`.
+- **Media.** Image (`input_image`), file (`input_file`, base64 as `file_data` or a
+  URL as `file_url`) and audio (`input_audio`, a base64 data URL only — a remote
+  audio URL is not fetched) have native items. Video has none: it is a reference
+  to an uploaded file or a client-side frame read, so it is degraded to a note
+  that says nothing was delivered, as Anthropic degrades audio and video. A tool
+  result's media rides the `function_call_output`'s own content array — nothing
+  is promoted onto a follow-up message the way Chat Completions needs.
+- **Termination is an event.** The stream ends with `response.completed`,
+  `response.incomplete` or `response.failed`, and a body that stops without one is
+  a cut stream (see "Stream termination"). `incomplete` with
+  `max_output_tokens` is the truncation the other two protocols spell
+  `max_tokens`; `content_filter` is an error; `response.failed` and an `error`
+  event carry the server's message.
+- **Usage** is inclusive where the domain's buckets are disjoint:
+  `input_tokens` counts the cached tokens and `output_tokens` the reasoning ones,
+  so the cached count is subtracted out before it is stored — the same rule
+  Gemini will need (see [context-tracking.md](context-tracking.md)).
+- **`strict` is stated, not left out.** Omitted, the API picks strict when the
+  schema happens to be compatible and non-strict otherwise, so the same
+  `model.conf` would go out two different ways depending on a schema's shape.
 
 ## Reasoning mode and reasoning fields
 
@@ -503,6 +549,10 @@ This agent sends `tools` on every request except one: `--builtin-tools=` with no
 **The field an endpoint has been observed to require is `content`**, not the reasoning key: an assistant message carrying neither `content` nor `tool_calls` is rejected with `Invalid assistant message: content or tool_calls must be set`. That is the shape a stream cut mid-reasoning leaves in history, so it decides whether a resumed task can be sent at all; `openaiConvertContents` answers it with `"content": ""`, pinned by `TestOpenAIReasoningOnlyAssistantMessageCarriesEmptyContent`.
 
 ### Which key carries reasoning (`reasoning_field`)
+
+This is Chat Completions' knob: the reasoning text of a Responses stream arrives
+as `reasoning_summary_text` events and its state as the item, so nothing here
+applies to `openai-responses` or `anthropic-messages`.
 
 No key for reasoning exists in OpenAI's `ChatCompletionStreamResponseDelta`
 schema (only `content`, `role`, `tool_calls`, `function_call`) — every server

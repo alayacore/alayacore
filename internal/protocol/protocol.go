@@ -224,6 +224,7 @@ type PartState struct {
 // would pass validation and then fail in the factory).
 const (
 	ProtocolOpenAIChatCompletions = "openai-chat-completions"
+	ProtocolOpenAIResponses       = "openai-responses"
 	ProtocolAnthropicMessages     = "anthropic-messages"
 )
 
@@ -232,6 +233,7 @@ const (
 // alternatives — ranges over this rather than restating the names.
 var ProtocolTypes = []string{
 	ProtocolOpenAIChatCompletions,
+	ProtocolOpenAIResponses,
 	ProtocolAnthropicMessages,
 }
 

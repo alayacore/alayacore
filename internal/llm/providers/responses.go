@@ -1,0 +1,743 @@
+package providers
+
+// Responses Provider Gotchas:
+//
+// 1. STATELESS BY CONSTRUCTION: store:false is sent on every request and the
+//    conversation lives here, not on the server — previous_response_id and the
+//    conversations API are never used. That is the whole premise of this agent,
+//    and it is also what makes a stored response an input: the history is rebuilt
+//    from the record each step, so a server-side copy would be a second one.
+//
+// 2. THE REASONING ITEM IS THE STATE: store:false costs the server's memory of
+//    what the model thought. It comes back only as the reasoning item it was
+//    issued — id plus encrypted_content — replayed verbatim on the next request.
+//    That item rides the record as the part's protocol state; a reasoning part
+//    without one is not sendable at all (the wire has no "reasoning text" input
+//    item) and is left out.
+//
+// 3. A TOOL CALL HAS TWO IDS: `id` names the item, `call_id` pairs the call with
+//    its output. Only `call_id` is the correlation — the same rule Chat
+//    Completions states with `tool_call_id`.
+//
+// 4. MEDIA: image, file and audio have native content items; video does not (it
+//    is a reference to an uploaded file or a client-side frame read) and is
+//    degraded, as Anthropic degrades audio and video. A tool result carries its
+//    media natively — `function_call_output.output` takes content items — so
+//    nothing is promoted onto a follow-up message the way Chat Completions needs.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"iter"
+	"strings"
+
+	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/protocol"
+	"github.com/alayacore/alayacore/internal/sse"
+)
+
+// ============================================================================
+// Wire types
+// ============================================================================
+
+// responsesContentItem is one content part of an input message or of a tool
+// result's output. One struct for the four kinds: Type selects which field is
+// meaningful, as a content item does everywhere else in this tree.
+type responsesContentItem struct {
+	Type     string `json:"type"` // input_text | input_image | input_file | input_audio
+	Text     string `json:"text,omitempty"`
+	ImageURL string `json:"image_url,omitempty"`
+	Filename string `json:"filename,omitempty"`
+	FileData string `json:"file_data,omitempty"`
+	FileURL  string `json:"file_url,omitempty"`
+	AudioURL string `json:"audio_url,omitempty"`
+}
+
+type responsesMessage struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"` // string for an assistant message, []responsesContentItem otherwise
+	Type    string `json:"type,omitempty"`
+}
+
+type responsesFunctionCall struct {
+	Type      string `json:"type"` // function_call
+	CallID    string `json:"call_id"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+type responsesFunctionCallOutput struct {
+	Type   string `json:"type"` // function_call_output
+	CallID string `json:"call_id"`
+	Output any    `json:"output"` // string, or []responsesContentItem
+}
+
+type responsesTool struct {
+	Type        string          `json:"type"` // function
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+	// Strict is stated rather than left out: omitted, the API picks strict when
+	// the schema happens to be compatible and non-strict otherwise, so the same
+	// model.conf would be sent two different ways depending on a schema's shape.
+	Strict bool `json:"strict"`
+}
+
+// The item kinds this provider records. A Response output list may hold others
+// (a built-in tool call); those have no part type here and are left out.
+const (
+	responsesItemMessage      = "message"
+	responsesItemReasoning    = "reasoning"
+	responsesItemFunctionCall = "function_call"
+)
+
+// stopReasonToolUse is what a step that asked for tool calls reports, in the one
+// spelling llm.Agent reads.
+const stopReasonToolUse = "tool_use"
+
+// responsesSSEItem is the item inside output_item.added / output_item.done. Only
+// the identity is read here: the arguments arrive as deltas and the reasoning
+// item's body is kept as raw JSON (it is replayed verbatim, so re-encoding it
+// through a struct would be a second opinion about its bytes).
+type responsesSSEItem struct {
+	Type   string `json:"type"` // message | reasoning | function_call
+	ID     string `json:"id"`
+	CallID string `json:"call_id"`
+	Name   string `json:"name"`
+}
+
+type responsesSSEOutputItem struct {
+	OutputIndex int             `json:"output_index"`
+	Item        json.RawMessage `json:"item"`
+}
+
+type responsesSSEDelta struct {
+	Type        string `json:"type"`
+	ItemID      string `json:"item_id"`
+	OutputIndex int    `json:"output_index"`
+	Delta       string `json:"delta"`
+}
+
+// responsesSSETerminal is the payload of response.completed / response.incomplete
+// / response.failed.
+type responsesSSETerminal struct {
+	Type     string `json:"type"`
+	Response struct {
+		Status            string `json:"status"`
+		IncompleteDetails *struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
+		Error *struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+		Usage responsesUsage `json:"usage"`
+	} `json:"response"`
+}
+
+// responsesUsage is the usage the Responses API reports. Both totals include
+// their details — `input_tokens` counts the cached tokens and `output_tokens`
+// counts the reasoning tokens — while llm.Usage's buckets are disjoint, so the
+// cached count is subtracted out before it is stored (docs/context-tracking.md).
+type responsesUsage struct {
+	InputTokens        int64 `json:"input_tokens"`
+	OutputTokens       int64 `json:"output_tokens"`
+	InputTokensDetails struct {
+		CachedTokens int64 `json:"cached_tokens"`
+	} `json:"input_tokens_details"`
+	OutputTokensDetails struct {
+		ReasoningTokens int64 `json:"reasoning_tokens"`
+	} `json:"output_tokens_details"`
+}
+
+type responsesSSEError struct {
+	Type    string `json:"type"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// ============================================================================
+// Responses Provider
+// ============================================================================
+
+type ResponsesProvider struct {
+	baseProvider
+}
+
+// NewResponses creates a Responses provider from a BaseConfig.
+func NewResponses(cfg BaseConfig) (*ResponsesProvider, error) {
+	if cfg.BaseURL == "" {
+		cfg.BaseURL = "https://api.openai.com/v1"
+	}
+	p := &ResponsesProvider{}
+	p.setBaseConfig(cfg, "gpt-4o")
+	if p.apiKey == "" {
+		return nil, fmt.Errorf("API key is required")
+	}
+	return p, nil
+}
+
+// StreamMessages streams one step from the Responses API.
+func (p *ResponsesProvider) StreamMessages(
+	ctx context.Context,
+	contents []llm.ContentPart,
+	tools []llm.ToolDefinition,
+	systemPrompt string,
+	extraSystemPrompt string,
+) (iter.Seq2[llm.StreamEvent, error], error) {
+	// The same send-time net the other providers run: images that cannot be
+	// decoded become a text note rather than a rejected request (media_fit.go).
+	contents = llm.FitImagesForSend(contents)
+
+	body := p.mergeReasoningConfig(map[string]any{
+		"model":  p.model,
+		"input":  responsesConvertContents(contents),
+		"stream": true,
+		// The conversation is this client's. Storing a copy server-side would be
+		// a second history to keep in step — and the default is to store.
+		"store": false,
+		// Without it the reasoning item comes back with no encrypted content,
+		// and a stateless replay has nothing to send: the model's own thinking
+		// is the one thing the record cannot recompute.
+		"include": []string{"reasoning.encrypted_content"},
+	})
+	if system := joinSystemPrompts(systemPrompt, extraSystemPrompt); system != "" {
+		body["instructions"] = system
+	}
+	if p.maxTokens > 0 {
+		body["max_output_tokens"] = p.maxTokens
+	}
+	if len(tools) > 0 {
+		apiTools := make([]responsesTool, 0, len(tools))
+		for _, tool := range tools {
+			apiTools = append(apiTools, responsesTool{
+				Type:        "function",
+				Name:        tool.Name,
+				Description: tool.Description,
+				Parameters:  tool.Schema,
+			})
+		}
+		body["tools"] = apiTools
+		// Same field and same inversion as Chat Completions: the config spells
+		// the option negatively so its absent form is the old behavior, and this
+		// wire names it positively. Sent whenever tools are, never omitted.
+		body["parallel_tool_calls"] = !p.serialToolCalls
+	}
+
+	req, err := p.buildRequest(ctx, "/responses", body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.apiKey)
+
+	bodyReader, err := p.doRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	return p.parseStream(bodyReader), nil
+}
+
+// SetReasoningConfigs stores per-level provider wire-format JSON merged into the
+// request body at the level BaseConfig.ReasoningLevel currently holds.
+func (p *ResponsesProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
+	p.reasoningConfigs = nil
+	if len(configs) == 0 {
+		return
+	}
+	p.reasoningConfigs = make(map[int]json.RawMessage, len(configs))
+	for k, v := range configs {
+		if len(v) > 0 {
+			p.reasoningConfigs[k] = v
+		}
+	}
+}
+
+// ============================================================================
+// Domain → wire
+// ============================================================================
+
+// responsesConvertContents turns the record into the input item list.
+//
+// A run of user parts becomes one message carrying its content items, a run of
+// tool results becomes one function_call_output each, and an assistant run
+// becomes, in order, whatever each part is: a reasoning item (only when the part
+// carries the state the API issued — the wire has no input item for reasoning
+// text, so a part without one cannot be sent and is left out), a message for the
+// text, a function_call for a tool call.
+func responsesConvertContents(contents []llm.ContentPart) []any {
+	items := make([]any, 0, len(contents))
+	var userContent []responsesContentItem
+
+	flushUser := func() {
+		if len(userContent) == 0 {
+			return
+		}
+		items = append(items, responsesMessage{Role: "user", Content: userContent})
+		userContent = nil
+	}
+
+	for _, part := range contents {
+		if part.GetRole() == llm.RoleUser {
+			if c, ok := responsesUserContent(part); ok {
+				userContent = append(userContent, c)
+			}
+			continue
+		}
+		flushUser()
+		switch v := part.(type) {
+		case *llm.TextPart:
+			items = append(items, responsesMessage{Role: "assistant", Content: v.Text})
+		case *llm.ReasoningPart:
+			if item := responsesReasoningItem(part); item != nil {
+				items = append(items, item)
+			}
+		case *llm.ToolInputPart:
+			items = append(items, responsesFunctionCall{
+				Type:      responsesItemFunctionCall,
+				CallID:    v.ID,
+				Name:      v.Name,
+				Arguments: string(v.Input),
+			})
+		case *llm.ToolOutputPart:
+			items = append(items, responsesFunctionCallOutput{
+				Type:   "function_call_output",
+				CallID: v.ID,
+				Output: responsesToolOutput(v),
+			})
+		}
+	}
+	flushUser()
+	return items
+}
+
+// responsesUserContent maps one user part to its content item. A kind the API
+// has no item for (video) and a URI it cannot reach degrade to a text note that
+// says so — the same rule the other providers follow, because the alternative is
+// a request that fails whole and keeps failing, the part being history.
+func responsesUserContent(part llm.ContentPart) (responsesContentItem, bool) {
+	switch v := part.(type) {
+	case *llm.TextPart:
+		return responsesContentItem{Type: "input_text", Text: v.Text}, true
+	case *llm.ImagePart:
+		if !llm.FetchableMediaURI(v.URI) {
+			return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API fetches only a data: or http(s) URI")}, true
+		}
+		return responsesContentItem{Type: "input_image", ImageURL: v.URI}, true
+	case *llm.DocumentPart:
+		return responsesDocumentItem(part, v.URI), true
+	case *llm.AudioPart:
+		if _, _, ok := llm.ParseDataURI(v.URI); !ok {
+			// input_audio takes a base64 data URL or an uploaded file id; a remote
+			// URL is not fetched for audio.
+			return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API takes audio as an inline base64 data URL only")}, true
+		}
+		return responsesContentItem{Type: "input_audio", AudioURL: v.URI}, true
+	case *llm.VideoPart:
+		return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API has no inline video item (video is a file reference or a client-side frame read)")}, true
+	}
+	return responsesContentItem{}, false
+}
+
+// responsesDocumentItem maps a document: inline base64 as `file_data`, a remote
+// URL as `file_url`, and nothing else — the same fetchability gate as every
+// other media block.
+func responsesDocumentItem(part llm.ContentPart, uri string) responsesContentItem {
+	if _, b64, ok := llm.ParseDataURI(uri); ok {
+		return responsesContentItem{Type: "input_file", FileData: b64}
+	}
+	if llm.FetchableMediaURI(uri) {
+		return responsesContentItem{Type: "input_file", FileURL: uri}
+	}
+	return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API fetches only a data: or http(s) URI")}
+}
+
+// responsesToolOutput is a function call's output: the tool's text, or — when the
+// result carries media — an array of content items, which is what this wire
+// takes where Chat Completions takes a string alone.
+func responsesToolOutput(v *llm.ToolOutputPart) any {
+	items := make([]responsesContentItem, 0, len(v.Output))
+	hasMedia := false
+	var text strings.Builder
+	for _, p := range v.Output {
+		c, ok := responsesUserContent(p)
+		if !ok {
+			continue
+		}
+		if c.Type != "input_text" {
+			hasMedia = true
+		}
+		text.WriteString(c.Text)
+		items = append(items, c)
+	}
+	if !hasMedia {
+		out := text.String()
+		if v.IsError {
+			// This wire has no is_error on a tool result either; the failure is
+			// marked in the text, as Chat Completions marks it (see openai.go).
+			out = "Error: " + out
+		}
+		return out
+	}
+	return items
+}
+
+// responsesNotDeliveredNote is what a media part says when it cannot go out as a
+// content item: what the media is, why it cannot, and that nothing was
+// perceived. The last clause is the substance — a bare label reads to a model as
+// "a file came back", and it will describe what it never received.
+func responsesNotDeliveredNote(part llm.ContentPart, reason string) string {
+	return "[" + responsesMediaLabel(part) + "] — " + reason +
+		", so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it."
+}
+
+func responsesMediaLabel(part llm.ContentPart) string {
+	switch v := part.(type) {
+	case *llm.ImagePart:
+		return "Image (" + responsesMediaType(v.URI) + ")"
+	case *llm.DocumentPart:
+		return "Document (" + responsesMediaType(v.URI) + ")"
+	case *llm.AudioPart:
+		return "Audio (" + responsesMediaType(v.URI) + ")"
+	case *llm.VideoPart:
+		return "Video (" + responsesMediaType(v.URI) + ")"
+	}
+	return "Media"
+}
+
+func responsesMediaType(uri string) string {
+	if mediaType, _, ok := llm.ParseDataURI(uri); ok {
+		return mediaType
+	}
+	return "remote"
+}
+
+// responsesReasoningItem returns the reasoning item a part replays as, or nil.
+//
+// The state IS the item: it was stored verbatim from output_item.done, so
+// replaying it verbatim is what the API asked for ("the completed reasoning item
+// ... unmodified"). A part whose state is absent, or was written by another
+// protocol, has nothing to send — there is no input item that carries reasoning
+// text alone.
+func responsesReasoningItem(part llm.ContentPart) json.RawMessage {
+	st := part.GetState()
+	if st == nil || st.Protocol != protocol.ProtocolOpenAIResponses {
+		return nil
+	}
+	if len(st.Data) == 0 || !json.Valid(st.Data) {
+		return nil
+	}
+	return st.Data
+}
+
+// ============================================================================
+// SSE Stream Parsing
+// ============================================================================
+
+// responsesBlock is one output item being streamed.
+type responsesBlock struct {
+	kind     string // message | reasoning | function_call
+	key      string
+	position int
+	callID   string
+	// emitted records that a content delta has already opened this block in the
+	// assembler. A reasoning item can arrive with no summary text at all, and
+	// its state still has to reach the record.
+	emitted bool
+}
+
+type responsesStreamState struct {
+	usage      llm.Usage
+	stopReason string
+	terminal   bool
+	toolCalled bool
+	blocks     map[int]*responsesBlock
+}
+
+func (s *responsesStreamState) blockAt(index int) *responsesBlock {
+	if s.blocks == nil {
+		s.blocks = map[int]*responsesBlock{}
+	}
+	b, ok := s.blocks[index]
+	if !ok {
+		return nil
+	}
+	return b
+}
+
+func responsesItemKey(index int) string {
+	return fmt.Sprintf("item:%d", index)
+}
+
+// parseStream returns an iterator that yields events from the Responses stream.
+func (p *ResponsesProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
+	return func(yield func(llm.StreamEvent, error) bool) {
+		defer func() {
+			if closer, ok := reader.(io.Closer); ok {
+				_ = closer.Close()
+			}
+		}()
+
+		state := &responsesStreamState{}
+		events := sse.NewReader(reader, maxEventBytes)
+		for events.Next() {
+			if !p.handleEvent(events.Event().Data, yield, state) {
+				return
+			}
+		}
+		if err := sseErr(events.Err()); err != nil {
+			yield(nil, err)
+			return
+		}
+
+		// A Responses stream ends with an event that says so — response.completed,
+		// response.incomplete, response.failed — and a body that stops without one
+		// is a stream that was cut. Reporting it as an error is what lets the
+		// failed-step path keep what was delivered as partial instead of recording
+		// a cut-off answer as a concluded one (docs/providers.md → "Stream
+		// termination").
+		if !state.terminal {
+			yield(nil, fmt.Errorf("responses stream ended before a terminal event"))
+		}
+	}
+}
+
+// handleEvent dispatches one SSE event. The event's own type is read from the
+// payload, which every Responses event carries; the SSE "event:" line says the
+// same thing and is not required.
+func (p *ResponsesProvider) handleEvent(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+	var env struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal([]byte(data), &env); err != nil {
+		yield(nil, fmt.Errorf("responses: malformed event: %w", err))
+		return false
+	}
+
+	switch env.Type {
+	case "response.output_item.added":
+		return p.handleItemAdded(data, yield, state)
+	case "response.output_item.done":
+		return p.handleItemDone(data, yield, state)
+	case "response.output_text.delta":
+		return p.handleTextDelta(data, yield, state)
+	case "response.reasoning_summary_text.delta":
+		return p.handleReasoningDelta(data, yield, state)
+	case "response.function_call_arguments.delta":
+		return p.handleToolArgsDelta(data, yield, state)
+	case "response.completed", "response.incomplete", "response.failed":
+		return p.handleTerminal(data, yield, state)
+	case "error":
+		return p.handleErrorEvent(data, yield)
+	}
+	// Everything else — response.created, content_part.added, the *.done events
+	// of a content part, the reasoning-text channel this provider does not read
+	// (the summary is what the record keeps), the obfuscation paddings — carries
+	// nothing this layer needs.
+	return true
+}
+
+func (p *ResponsesProvider) handleItemAdded(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+	event, ok := unmarshalSSE[responsesSSEOutputItem](data, yield)
+	if !ok {
+		return false
+	}
+	var item responsesSSEItem
+	if err := json.Unmarshal(event.Item, &item); err != nil {
+		yield(nil, fmt.Errorf("responses: malformed item: %w", err))
+		return false
+	}
+	block := &responsesBlock{
+		key:      responsesItemKey(event.OutputIndex),
+		position: event.OutputIndex + 1,
+	}
+	switch item.Type {
+	case responsesItemMessage:
+		block.kind = responsesItemMessage
+	case responsesItemReasoning:
+		block.kind = responsesItemReasoning
+	case responsesItemFunctionCall:
+		block.kind = responsesItemFunctionCall
+		block.callID = item.CallID
+		state.toolCalled = true
+		if state.blocks == nil {
+			state.blocks = map[int]*responsesBlock{}
+		}
+		state.blocks[event.OutputIndex] = block
+		return yield(llm.ToolInputStartEvent{
+			ID:       item.CallID,
+			Name:     item.Name,
+			Key:      block.key,
+			Position: block.position,
+		}, nil)
+	default:
+		// A built-in item (web search, code interpreter) has no part type here;
+		// recording nothing beats inventing one.
+		return true
+	}
+	if state.blocks == nil {
+		state.blocks = map[int]*responsesBlock{}
+	}
+	state.blocks[event.OutputIndex] = block
+	return true
+}
+
+func (p *ResponsesProvider) handleTextDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
+	if !ok {
+		return false
+	}
+	block := state.blockAt(event.OutputIndex)
+	if block == nil || block.kind != responsesItemMessage {
+		return true
+	}
+	block.emitted = true
+	return yield(llm.TextDeltaEvent{Delta: event.Delta, Key: block.key, Position: block.position}, nil)
+}
+
+// handleReasoningDelta reads the summary channel, which is the reasoning text a
+// user is shown and the one the record keeps. The raw reasoning-text channel is
+// left alone: both carry the same thinking, and reading both would draw it twice.
+func (p *ResponsesProvider) handleReasoningDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
+	if !ok {
+		return false
+	}
+	block := state.blockAt(event.OutputIndex)
+	if block == nil || block.kind != responsesItemReasoning {
+		return true
+	}
+	block.emitted = true
+	return yield(llm.ReasoningDeltaEvent{Delta: event.Delta, Key: block.key, Position: block.position}, nil)
+}
+
+func (p *ResponsesProvider) handleToolArgsDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
+	if !ok {
+		return false
+	}
+	block := state.blockAt(event.OutputIndex)
+	if block == nil || block.kind != responsesItemFunctionCall {
+		return true
+	}
+	block.emitted = true
+	return yield(llm.ToolInputDeltaEvent{ID: block.callID, Delta: event.Delta, Key: block.key, Position: block.position}, nil)
+}
+
+func (p *ResponsesProvider) handleItemDone(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+	event, ok := unmarshalSSE[responsesSSEOutputItem](data, yield)
+	if !ok {
+		return false
+	}
+	block := state.blockAt(event.OutputIndex)
+	if block == nil {
+		return true
+	}
+	switch block.kind {
+	case responsesItemMessage:
+		return yield(llm.TextCompleteEvent{Key: block.key, Position: block.position}, nil)
+	case responsesItemReasoning:
+		// The item is the state — replayed verbatim, so it is kept verbatim —
+		// and it can carry no summary text at all. The state still belongs in
+		// the record, which needs a block to hang on: an empty delta opens one.
+		if !block.emitted {
+			block.emitted = true
+			if !yield(llm.ReasoningDeltaEvent{Key: block.key, Position: block.position}, nil) {
+				return false
+			}
+		}
+		if st := responsesItemState(event.Item); st != nil {
+			if !yield(llm.BlockStateEvent{Key: block.key, Position: block.position, State: st}, nil) {
+				return false
+			}
+		}
+		return yield(llm.ReasoningCompleteEvent{Key: block.key, Position: block.position}, nil)
+	case responsesItemFunctionCall:
+		return yield(llm.ToolInputCompleteEvent{ID: block.callID, Key: block.key, Position: block.position}, nil)
+	}
+	return true
+}
+
+// responsesItemState wraps a reasoning item as the part's protocol state: the
+// item's own JSON, byte for byte. The API asks for it back unmodified, so the
+// bytes are what is stored.
+func responsesItemState(item json.RawMessage) *llm.ProtocolState {
+	if len(item) == 0 || !json.Valid(item) {
+		return nil
+	}
+	return &llm.ProtocolState{Protocol: protocol.ProtocolOpenAIResponses, Data: item}
+}
+
+func (p *ResponsesProvider) handleTerminal(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+	event, ok := unmarshalSSE[responsesSSETerminal](data, yield)
+	if !ok {
+		return false
+	}
+	state.terminal = true
+	state.usage = responsesUsageOf(event.Response.Usage)
+
+	switch event.Type {
+	case "response.failed":
+		message := "responses: response failed"
+		if e := event.Response.Error; e != nil && e.Message != "" {
+			message = "responses: " + e.Message
+		}
+		yield(nil, fmt.Errorf("%s", message))
+		return false
+	case "response.incomplete":
+		reason := ""
+		if d := event.Response.IncompleteDetails; d != nil {
+			reason = d.Reason
+		}
+		switch reason {
+		case "max_output_tokens":
+			// The output cap was reached: the same fact the other two protocols
+			// report as a stop reason, and llm.Agent treats it as a truncation
+			// rather than an answer.
+			state.stopReason = "max_tokens"
+		case "content_filter":
+			yield(nil, fmt.Errorf("content blocked by safety filter"))
+			return false
+		default:
+			yield(nil, fmt.Errorf("responses: response incomplete: %s", reason))
+			return false
+		}
+	}
+	if state.stopReason == "" {
+		state.stopReason = "stop"
+		if state.toolCalled {
+			state.stopReason = stopReasonToolUse
+		}
+	}
+	return yield(llm.StepCompleteEvent{Usage: state.usage, StopReason: state.stopReason}, nil)
+}
+
+func (p *ResponsesProvider) handleErrorEvent(data string, yield func(llm.StreamEvent, error) bool) bool {
+	var event responsesSSEError
+	if err := json.Unmarshal([]byte(data), &event); err != nil {
+		yield(nil, fmt.Errorf("responses: API error"))
+		return false
+	}
+	message := event.Message
+	if message == "" {
+		message = event.Code
+	}
+	yield(nil, fmt.Errorf("API error: %s", message))
+	return false
+}
+
+// responsesUsageOf maps the wire usage onto the domain's disjoint buckets.
+func responsesUsageOf(u responsesUsage) llm.Usage {
+	cached := u.InputTokensDetails.CachedTokens
+	input := u.InputTokens - cached
+	if input < 0 {
+		input = 0
+	}
+	return llm.Usage{
+		InputTokens:     input,
+		OutputTokens:    u.OutputTokens,
+		CacheReadTokens: cached,
+	}
+}
