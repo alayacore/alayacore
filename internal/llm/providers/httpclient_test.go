@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/debug"
 )
@@ -279,3 +280,60 @@ func TestNewHTTPClientPinsHTTP1(t *testing.T) {
 		})
 	}
 }
+
+// A streamed response is passed through as it arrives — that is the whole point
+// of the debug log for a streaming answer — and the response's content type is
+// what decides it. It used to be the *request's* `stream` field, which only the
+// OpenAI-shaped protocols carry: Gemini streams by endpoint
+// (`:streamGenerateContent`) and has no such field, so every Gemini answer was
+// buffered whole and logged, and delivered, as one lump.
+func TestDebugTransportStreamsByResponseContentType(t *testing.T) {
+	pr, pw := io.Pipe()
+	var log strings.Builder
+	tr := &DebugTransport{
+		Writer: &log,
+		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Proto:      "HTTP/1.1",
+				Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+				Body:       pr,
+			}, nil
+		}),
+	}
+
+	// A request with no `stream` field at all — Gemini's shape.
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"https://example.test/v1beta/models/m:streamGenerateContent", strings.NewReader(`{"contents":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := tr.RoundTrip(req) //nolint:bodyclose // a custom RoundTripper's response; the defer below closes it
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	done := make(chan string, 1)
+	go func() {
+		buf := make([]byte, 64)
+		n, _ := resp.Body.Read(buf)
+		done <- string(buf[:n])
+	}()
+	_, _ = io.WriteString(pw, "data: {\"candidates\":[]}\n\n")
+
+	select {
+	case first := <-done:
+		if !strings.Contains(first, "candidates") {
+			t.Errorf("first read = %q, want the first chunk", first)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first read blocked: the stream was buffered instead of passed through")
+	}
+	_ = pw.Close()
+}
+
+// roundTripFunc is a RoundTripper from a function.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -129,7 +129,6 @@ func (dr *debugReader) Read(p []byte) (n int, err error) {
 func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	w := t.Writer
 	var requestBody []byte
-	var isStreaming bool
 
 	if req.Body != nil {
 		requestBody, _ = io.ReadAll(req.Body) // debug logging, best effort
@@ -137,12 +136,6 @@ func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 		var formattedBody any
 		if err := json.Unmarshal(requestBody, &formattedBody); err == nil {
-			if reqBody, ok := formattedBody.(map[string]any); ok {
-				if stream, ok := reqBody["stream"].(bool); ok && stream {
-					isStreaming = true
-				}
-			}
-
 			formattedBody, _ = json.MarshalIndent(formattedBody, "", "  ") // debug logging
 			fmt.Fprintf(w, ">>> Request\n")
 			fmt.Fprintf(w, "%s %s %s\n", req.Method, req.URL.Path, req.URL.RawQuery)
@@ -179,8 +172,15 @@ func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		fmt.Fprintf(w, "  %s: %v\n", k, v)
 	}
 
+	// A streamed response is copied as it arrives, so the caller still sees the
+	// chunks when they arrive. The response's own content type decides that, and
+	// nothing else: reading the whole body first and handing it back as one reader
+	// turns every stream into a single deliverable chunk — which is what a check
+	// on the *request*'s `stream` field used to do to Gemini, whose streaming is
+	// the endpoint's (`:streamGenerateContent`) and whose body carries no such
+	// field. Every debug log of a Gemini answer was therefore one lump.
 	contentType := resp.Header.Get("Content-Type")
-	if isStreaming && strings.Contains(contentType, "text/event-stream") {
+	if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
 		fmt.Fprintf(w, "Body:\n")
 		resp.Body = struct {
 			io.Reader
