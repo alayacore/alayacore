@@ -89,6 +89,10 @@ func (s SessionState) String() string {
 // MessageVersion is the adapter protocol version this file was written by
 // (protocol.MessageVersion says what the number means); parseSessionMeta accepts
 // nothing but that one number.
+//
+// A video's fps/res is not session metadata: it travels on the content item that
+// carries the video (protocol.ContentItem), stamped when the video entered the
+// record.
 type sessionMeta struct {
 	CreatedAt      time.Time `config:"created_at"`
 	UpdatedAt      time.Time `config:"updated_at"`
@@ -96,8 +100,6 @@ type sessionMeta struct {
 	MessageVersion int       `config:"message_version,omitempty"`
 	ReasoningLevel int       `config:"reasoning_level"`
 	ContextTokens  int64     `config:"context_tokens,omitempty"`
-	VideoFPS       int       `config:"video_fps"`
-	VideoRes       int       `config:"video_res"`
 }
 
 // taskResultCh carries the final content list from the task goroutine to run().

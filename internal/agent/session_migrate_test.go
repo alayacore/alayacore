@@ -193,3 +193,49 @@ func TestVideoSettingsSnapshotPerPart(t *testing.T) {
 		t.Errorf("serialized body %s lost the part's own fps after the default changed", body)
 	}
 }
+
+// TestVideoSettingsLiveOnThePartNotTheFrontmatter: the frontmatter is session
+// metadata — a video's fps/res rides on the content item that carries it, so a
+// saved file needs no key beside it, and a loaded video keeps the settings it was
+// saved with.
+func TestVideoSettingsLiveOnThePartNotTheFrontmatter(t *testing.T) {
+	s := newSaveSession()
+	s.modelService = &modelService{}
+	s.modelService.SetVideoConfig(5, 1)
+
+	contents := []llm.ContentPart{
+		&llm.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 5, Res: 1,
+			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	}
+	path := filepath.Join(t.TempDir(), "video.alaya")
+	if err := s.saveContentToFile(path, contents); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	front, _, err := parseFrontmatter(string(raw))
+	if err != nil {
+		t.Fatalf("frontmatter: %v", err)
+	}
+	if strings.Contains(front, "video_fps") || strings.Contains(front, "video_res") {
+		t.Errorf("frontmatter carries a video default (the video's own item does):\n%s", front)
+	}
+
+	loaded, err := loadSession(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(loaded.Contents) != 1 {
+		t.Fatalf("loaded %d parts, want 1", len(loaded.Contents))
+	}
+	v, ok := loaded.Contents[0].(*llm.VideoPart)
+	if !ok {
+		t.Fatalf("part = %#v, want a VideoPart", loaded.Contents[0])
+	}
+	if v.FPS != 5 || v.Res != 1 {
+		t.Errorf("loaded video fps/res = %d/%d, want 5/1", v.FPS, v.Res)
+	}
+}
