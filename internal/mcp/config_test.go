@@ -367,6 +367,59 @@ url: "https://f.example.com/mcp"
 	}
 }
 
+func TestLoadConfigs_RefusesServerNameToolNameCannotStartWith(t *testing.T) {
+	// The prefix opens every tool name the server gets, and Gemini requires a
+	// tool name to begin with a letter or "_" — a name beginning with a digit
+	// or "-" is refused there, and the refusal covers the whole request the
+	// tool array is part of. OpenAI and Anthropic would accept these, and the
+	// check is the tightest of the four rather than the union: which endpoint a
+	// model talks to is not something a server name can know.
+	content := `---
+server: 3d
+url: "https://a.example.com/mcp"
+---
+server: -db
+url: "https://b.example.com/mcp"
+---
+server: _db
+url: "https://c.example.com/mcp"
+---
+server: db
+url: "https://d.example.com/mcp"
+---
+`
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mcp.conf")
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	configs, errs := LoadConfigs(&config.Settings{MCPConfigPath: path})
+	if len(configs) != 2 || configs[0].Name != "_db" || configs[1].Name != "db" {
+		t.Fatalf("expected _db and db to load, got %v (errors: %v)", configs, errs)
+	}
+
+	for _, want := range []struct{ block, name, why string }{
+		{"mcp.conf block 1", "3d", "'3'"},
+		{"mcp.conf block 2", "-db", "'-'"},
+	} {
+		found := false
+		for _, w := range errs {
+			if strings.Contains(w, want.block) && strings.Contains(w, "skipping server") &&
+				strings.Contains(w, want.name) && strings.Contains(w, want.why) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("expected %s to refuse %q over %s, got: %v", want.block, want.name, want.why, errs)
+		}
+	}
+	if len(errs) != 2 {
+		t.Errorf("expected exactly the two refusals, got %v", errs)
+	}
+}
+
 func TestLoadConfigs_KeepsServerNamesThatOnlyNeedRewriting(t *testing.T) {
 	// Separators become "_", which loses no identity: the name still reads as
 	// the one that was written, so these load.

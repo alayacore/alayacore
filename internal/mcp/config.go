@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/alayacore/alayacore/internal/config"
 )
@@ -137,8 +138,19 @@ func parseServerBlock(block string, blockIdx int, file string) (ServerConfig, []
 		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: a tool name cannot hold %s — keep letters, digits, %q, %q, or the separators space . / : which become %q", file, blockIdx+1, fileCfg.Server, quoteRunes(bad), "_", "-", "_"))
 		return ServerConfig{}, errs, false
 	}
-	if sanitizeName(fileCfg.Server) == "" {
+	prefix := sanitizeName(fileCfg.Server)
+	if prefix == "" {
 		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: its name holds nothing but separators", file, blockIdx+1, fileCfg.Server))
+		return ServerConfig{}, errs, false
+	}
+	// The prefix opens every tool name the server gets, so its first character
+	// is the first character of each — and Gemini's FunctionDeclaration.name has
+	// to begin with a letter or "_". A prefix that cannot ("3d", "-db") would
+	// reach the wire and take the whole request down with it: the tool array is
+	// one field, so the refusal is of every tool the session sends, not of the
+	// one name. Refused here, then, where the name can be rewritten.
+	if first, _ := utf8.DecodeRuneInString(prefix); !toolNameStartOK(first) {
+		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: its tool-name prefix %q begins with %q, and every tool name has to begin with a letter or %q — Gemini refuses any other start", file, blockIdx+1, fileCfg.Server, prefix, first, "_"))
 		return ServerConfig{}, errs, false
 	}
 	return fileCfg.ToServerConfig(), errs, true

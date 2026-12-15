@@ -271,6 +271,19 @@ func classifyNameRune(r rune) nameRune {
 	return nameRuneReject
 }
 
+// toolNameStartOK reports whether a tool name may begin with r.
+//
+// The character set inside a name is [a-zA-Z0-9_-] on all four providers, but
+// the first character is not symmetric across them: OpenAI and Anthropic allow
+// any of that set, while Gemini's FunctionDeclaration.name must begin with a
+// letter or "_". A name that begins otherwise is refused there, and the refusal
+// is of the whole request — the tool array is one field, so every tool the
+// session sends goes with it. What is allowed here is therefore the tightest of
+// the four, not the union.
+func toolNameStartOK(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '_'
+}
+
 // unusableNameRunes returns the characters of a configured server name that
 // neither a tool name can hold nor sanitizeName rewrites — the ones it would
 // drop. A name is accepted only when this is empty: the tool-name prefix is the

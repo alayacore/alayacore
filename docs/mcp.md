@@ -88,6 +88,12 @@ Server configurations are validated at load time. A server block is **rejected**
 - `server` name holds a character no tool name can hold (`数据库`, `db数据库`,
   `müller`) or is nothing but separators (`.:`) — see [Tool Naming](#tool-naming)
   for what a name may contain and why cutting one is refused
+- `server` name begins with a digit or `-` — the sanitized prefix opens every
+  tool name that server's tools get, and a tool name has to begin with a letter
+  or `_` (Gemini's `FunctionDeclaration.name` rule; the other three accept any
+  of `[a-zA-Z0-9_-]`, so the check is the tightest of the four). A name that
+  begins otherwise makes Gemini refuse the whole request the tool array is part
+  of — every tool the session sends, not just that server's
 - `server` name duplicates another block — the first occurrence is kept, subsequent duplicates are skipped
 - `proto-version` is missing or unsupported — see [Protocol Support](#protocol-support) for valid versions
 
@@ -187,7 +193,9 @@ which server answered, and `mller` is a server nobody configured. The error name
 the characters to remove and what a name may hold: letters, digits, `_`, `-`, and
 the separators space `.` `/` `:` which become `_`. Those are rewritten, not lost,
 so `my server` loads as `my_server`. A name made of nothing but separators
-(`.:`) is refused too, since it sanitizes to nothing at all.
+(`.:`) is refused too, since it sanitizes to nothing at all. So is a name whose
+prefix cannot open a tool name: the first character has to be a letter or `_`
+(Gemini's rule), which a name like `3d` or `-db` cannot give it.
 
 ### Length
 
