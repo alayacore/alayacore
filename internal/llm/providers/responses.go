@@ -93,10 +93,6 @@ const (
 	responsesItemFunctionCall = "function_call"
 )
 
-// stopReasonToolUse is what a step that asked for tool calls reports, in the one
-// spelling llm.Agent reads.
-const stopReasonToolUse = "tool_use"
-
 // responsesSSEItem is the item inside output_item.added / output_item.done. Only
 // the identity is read here: the arguments arrive as deltas and the reasoning
 // item's body is kept as raw JSON (it is replayed verbatim, so re-encoding it
@@ -275,7 +271,7 @@ func responsesConvertContents(contents []llm.ContentPart) []any {
 		if len(userContent) == 0 {
 			return
 		}
-		items = append(items, responsesMessage{Role: "user", Content: userContent})
+		items = append(items, responsesMessage{Role: wireRoleUser, Content: userContent})
 		userContent = nil
 	}
 
@@ -696,7 +692,7 @@ func (p *ResponsesProvider) handleTerminal(data string, yield func(llm.StreamEve
 			// The output cap was reached: the same fact the other two protocols
 			// report as a stop reason, and llm.Agent treats it as a truncation
 			// rather than an answer.
-			state.stopReason = "max_tokens"
+			state.stopReason = stopReasonMaxTokens
 		case "content_filter":
 			yield(nil, fmt.Errorf("content blocked by safety filter"))
 			return false
@@ -706,7 +702,7 @@ func (p *ResponsesProvider) handleTerminal(data string, yield func(llm.StreamEve
 		}
 	}
 	if state.stopReason == "" {
-		state.stopReason = "stop"
+		state.stopReason = stopReasonStop
 		if state.toolCalled {
 			state.stopReason = stopReasonToolUse
 		}

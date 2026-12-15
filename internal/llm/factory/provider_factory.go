@@ -60,6 +60,8 @@ func NewProvider(config ProviderConfig) (llm.Provider, error) {
 	switch config.Type {
 	case protocol.ProtocolAnthropicMessages:
 		return providers.NewAnthropic(cfg)
+	case protocol.ProtocolGoogleGenerateContent:
+		return providers.NewGemini(cfg)
 	case protocol.ProtocolOpenAIChatCompletions:
 		return providers.NewOpenAI(cfg)
 	case protocol.ProtocolOpenAIResponses:

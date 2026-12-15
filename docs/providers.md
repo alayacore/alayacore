@@ -339,8 +339,9 @@ Sending it is safe on this protocol because unknown top-level fields are recorde
 here as passing unnoticed — see the note under "Common shapes" below, the same
 property the `reasoning_*` escape hatch already relies on.
 
-Anthropic's Messages API defines no such field, so nothing is sent there: doing
-so would be alayacore inventing a parameter that protocol has no meaning for.
+Anthropic's Messages API and Gemini's generateContent define no such field, so
+nothing is sent there: doing so would be alayacore inventing a parameter that
+protocol has no meaning for.
 The setting still reaches an Anthropic model, because the half of it that matters
 most — running the calls one at a time in the order the model made them — lives
 in `llm.Agent`, not in the protocol. See
@@ -397,6 +398,70 @@ its own item, and a tool result carries content items rather than a string.
   schema happens to be compatible and non-strict otherwise, so the same
   `model.conf` would go out two different ways depending on a schema's shape.
 
+## Gemini (generateContent)
+
+`protocol_type: "google-generate-content"` speaks
+`POST {base_url}/v1beta/models/{model_id}:streamGenerateContent?alt=sse` with the
+key in `x-goog-api-key`. `base_url` is the host — the version and the model are
+the path this provider builds, which is why the field is an identifier and not a
+name.
+
+- **The signature goes back on the part it came on.** A model response may carry
+  a `thoughtSignature` on any part, and for function calling on the newest models
+  it is mandatory: the API refuses a step whose first `functionCall` has none
+  (400), and since every later task re-sends the history that would end the
+  session rather than one request. It is the part's protocol state — stored on the
+  part it arrived on and replayed there, never moved to another part and never
+  merged (the API says a merged signature breaks its positional context). A
+  `functionCall` with no signature of this protocol's — a session that ran on
+  another wire, a file from before the state existed — goes out with
+  `skip_thought_signature_validator`, the placeholder the API documents for
+  exactly that case. It is a sentinel the server recognizes ("skip validation"),
+  not a signature the client invents, and the record never stores it.
+- **The newest exchange is the one validated.** The API checks only the
+  function calls after the newest user message that carries ordinary content, so
+  a missing signature in older history is not an error. That is also why the
+  placeholder is a request-level degradation and not a rewrite of the record:
+  switching back to the original protocol replays its own state, and the only
+  thing permanently different is what the model answered while degraded.
+- **Calls and their results stay in two contents.** Parallel calls are replayed
+  as `FC1, FC2` and answered as `FR1, FR2` in one user content; sending
+  `FC1, FR1, FC2, FR2` is a 400. The record already holds a step's calls before
+  their results — `attachToolResults` appends them — so nothing is reordered
+  here, and the converter's job is to keep them apart from ordinary user content.
+- **Two roles.** `user` and `model`, nothing else: a tool result is a `user`
+  content carrying `functionResponse` parts, and it must be the content directly
+  after the model content that asked. `functionResponse.response` is an object, so
+  a tool's text is wrapped in one (`{"result": …}`) and a failure is an `error` key
+  rather than a flag. A call's `id` is optional on this wire; when the model sends
+  none the provider mints one and replays it on the call itself, so the response
+  answers the call it was given.
+- **No block index.** A chunk's `parts` array restarts at 0, so a part's index is
+  not an identity. Blocks are opened by a change of kind — thought text, text,
+  function call — which is the only boundary the protocol gives, and the stream
+  ends with a `finishReason` rather than a terminal event (see "Stream
+  termination").
+- **Thinking is nested config.** `thinkingConfig` lives inside `generationConfig`
+  beside `maxOutputTokens`, so the user's `reasoning_N` JSON merges into that
+  object rather than replacing it — the one place a shallow merge would silently
+  drop the output cap (see "Reasoning mode and reasoning fields"). A thought
+  part replays with `thought: true`, which is what tells the model it is not an
+  answer.
+- **Media is inline only.** A `data:` URI becomes an `inlineData` blob. Anything
+  else is a text note saying nothing was delivered: this API fetches media only
+  from the Files API or Cloud Storage, and this client uploads to neither — a
+  plain `https` URL is not fetched for it.
+- **Usage** is inclusive in the same way: `promptTokenCount` counts the cached
+  tokens and `candidatesTokenCount` leaves the thought tokens out, so the cached
+  count is subtracted and `thoughtsTokenCount` added, which is what puts the
+  numbers in the four disjoint buckets the domain adds up.
+- **`finishReason`** names the ending: `STOP` is an answer (or a tool call),
+  `MAX_TOKENS` and `CONTINUATION` are truncations, and everything else — `SAFETY`,
+  `MALFORMED_FUNCTION_CALL`, the blocklist and PII stops — is an error. A blocked
+  prompt arrives as a 200 with `promptFeedback.blockReason` and no candidates, and
+  is an error too: reporting it as an empty answer would make the agent retry a
+  prompt the API refused.
+
 ## Reasoning mode and reasoning fields
 
 When reasoning mode is set via `:reasoning_level_set <0|1|2>` (or at startup via `--reasoning-level <0|1|2>`), the provider looks up `reasoning_<level>` from the active model in `model.conf` and **merges that JSON verbatim into the request body**. Top-level keys in the JSON become top-level keys of the request.
@@ -420,6 +485,12 @@ uses the new one. It is a request parameter and nothing else: `messages`,
 `tools` and the system prompt do not change, so a level change does not
 invalidate a provider's cached prefix — the same prefix-stability the promotion
 below relies on.
+
+**On Gemini it does.** That prefix is serialized in a fixed order and the
+thinking level is the first thing in it, so switching levels mid-session
+invalidates 100% of the cached prefix for every later request in that session
+(see "Gemini (generateContent)" below). The knob is the same; what it costs is
+not.
 
 ### Common shapes
 

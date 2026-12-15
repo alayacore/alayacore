@@ -67,7 +67,7 @@ reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | Yes | Display name shown in the model selector |
-| `protocol_type` | Yes | The wire protocol: `openai-chat-completions`, `openai-responses` or `anthropic-messages`. It names the API shape, not the vendor — a DeepSeek or Ollama endpoint serves one of the OpenAI shapes or the Anthropic one. |
+| `protocol_type` | Yes | The wire protocol: `openai-chat-completions`, `openai-responses`, `anthropic-messages` or `google-generate-content`. It names the API shape, not the vendor — a DeepSeek or Ollama endpoint serves one of the OpenAI shapes or the Anthropic one. |
 | `base_url` | Yes | API server base URL. Must be absolute and `http://` or `https://` — a bare host (`localhost:11434`) is rejected at load time rather than failing on the first request |
 | `api_key` | Yes | API key for authentication |
 | `model_id` | Yes | The model identifier the endpoint resolves — the value the API's own `model` field carries. (The block's `name` is the label you read; this is the identifier.) |
@@ -76,9 +76,9 @@ reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 | `reasoning_0` | No | Raw provider-level JSON merged into the request body when reasoning level is **0** (off). Top-level keys must match the provider's wire format. Omitted (or empty) → no reasoning-related fields are sent for that level. |
 | `reasoning_1` | No | Same as `reasoning_0` but for reasoning level **1** (normal). |
 | `reasoning_2` | No | Same as `reasoning_0` but for reasoning level **2** (max). |
-| `reasoning_field` | No | **OpenAI-protocol only.** Which key this endpoint uses for reasoning text — read from responses and used again when replaying reasoning. Omitted (or empty) → `reasoning_content`. See below. |
-| `serial_tool_calls` | No | `false` (default) or `true`. When `true`, alayacore runs a step's tool calls one at a time in the order the model made them, and the Chat Completions request asks for the same. See below. |
-| `input_modalities` | No | JSON array of the input modalities this model accepts, from `text`, `image`, `video`, `audio`, `document` — e.g. `["text","image"]`. Omitted → the protocol decides (OpenAI-format: image/audio/video; Anthropic: image/document). `[]` → no media (the same as `["text"]`). See below. |
+| `reasoning_field` | No | **Chat Completions only.** Which key this endpoint uses for reasoning text — read from responses and used again when replaying reasoning. Omitted (or empty) → `reasoning_content`. See below. |
+| `serial_tool_calls` | No | `false` (default) or `true`. When `true`, alayacore runs a step's tool calls one at a time in the order the model made them, and the OpenAI-protocol request (Chat Completions or Responses) asks for the same. See below. |
+| `input_modalities` | No | JSON array of the input modalities this model accepts, from `text`, `image`, `video`, `audio`, `document` — e.g. `["text","image"]`. Omitted → the protocol decides (Chat Completions: image/audio/video; Responses: image/document/audio; Anthropic: image/document; Gemini: all four media kinds). `[]` → no media (the same as `["text"]`). See below. |
 
 ### Tool-calling mode (`serial_tool_calls`)
 
@@ -109,11 +109,11 @@ same request from here — so relying on it would let a server-side setting nobo
 can read decide which mode this client is in. Stating it makes the request say
 what the client is doing.
 
-The field exists only in OpenAI Chat Completions. `protocol_type: "anthropic-messages"`
-endpoints have no equivalent, and nothing is invented onto that wire — but the
-**execution order still applies**, since that part lives in the agent rather than
-in the protocol. Setting `serial_tool_calls: true` on an Anthropic model is
-therefore meaningful, not a no-op.
+The field exists only on the two OpenAI protocols. `anthropic-messages` and
+`google-generate-content` have no equivalent, and nothing is invented onto those
+wires — but the **execution order still applies**, since that part lives in the
+agent rather than in the protocol. Setting `serial_tool_calls: true` on an
+Anthropic or Gemini model is therefore meaningful, not a no-op.
 
 Ordering is by the index the model declared, not by the order argument fragments
 happened to arrive in. A model that asks for three things gets them run in the
@@ -198,7 +198,16 @@ changes. Common shapes:
 |-----------------|-----------------------|-----------------------|
 | Anthropic | `{"thinking":{"type":"enabled"},"output_config":{"effort":"high"}}` | `{"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}` |
 | OpenAI / DeepSeek | `{"thinking":{"type":"enabled"},"reasoning_effort":"high"}` | `{"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}` |
+| OpenAI Responses | `{"reasoning":{"effort":"high","summary":"auto"}}` | `{"reasoning":{"effort":"xhigh","summary":"auto"}}` |
+| Gemini | `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high","includeThoughts":true}}}` | `{"generationConfig":{"thinkingConfig":{"thinkingLevel":"high","includeThoughts":true}}}` |
 | Any OpenAI-compatible | the keys documented by that provider | the keys documented by that provider |
+
+**Objects merge, scalars replace.** A key that is an object on both sides is
+merged into the body's object rather than replacing it — which is what makes the
+Gemini row above safe: `generationConfig` is also where `max_tokens` goes, as
+`maxOutputTokens`, and a shallow merge would drop the cap the moment a thinking
+level was set. Everything else (a string, a number, an array) replaces the key
+outright.
 
 If all three `reasoning_*` fields are omitted, **no thinking-related
 fields appear in the request body** — the server falls back to its own
@@ -284,7 +293,7 @@ max_tokens: 65536
 Models are validated at load time (startup and after `:model_load`). A model is **rejected** if:
 
 - `protocol_type` is missing or is not one this build speaks (`openai-chat-completions`,
-  `openai-responses`, `anthropic-messages`)
+  `openai-responses`, `anthropic-messages`, `google-generate-content`)
 - `base_url` is missing, or is not an absolute `http://`/`https://` URL with a host.
   The scheme is the part that gets left out, and it cannot be guessed: a bare host
   and port is read as a scheme of its own, so `base_url: "localhost:11434"` is a

@@ -1,0 +1,714 @@
+package providers
+
+// Gemini (generateContent) Provider Gotchas:
+//
+// 1. THE SIGNATURE MUST GO BACK ON THE PART IT CAME ON. Gemini models return a
+//    `thoughtSignature` on a part and the API refuses a function-calling step
+//    without it on the first functionCall of that step (400, and every later
+//    request re-sends the history, so it would end the session). It is the part's
+//    protocol state: stored on the part it arrived on and replayed there, never
+//    moved to another part and never merged — the API says as much, and a
+//    signature moved onto a part that did not have one breaks its positional
+//    context. A function call with no signature of this protocol's (a session
+//    that ran on another wire, an older file) goes out with Gemini's own
+//    documented placeholder for exactly that case, `skip_thought_signature_validator`.
+//
+// 2. ONE RESPONSE, ALL OF ITS PARTS TOGETHER. Parallel function calls are
+//    replayed as `FC1, FC2` and answered as `FR1, FR2` in one user content;
+//    sending `FC1, FR1, FC2, FR2` is a 400. The record already holds a step's
+//    calls before their results, so the job here is to keep them in one content
+//    each rather than to reorder anything.
+//
+// 3. NO BLOCK INDEXES. A stream is chunks of `parts`, and a part's index inside a
+//    chunk is not an identity — the same answer streams across many chunks with
+//    index 0 each time. Blocks are therefore opened by a change of kind (thought
+//    text → text → function call), which is the only boundary the protocol gives.
+//
+// 4. THINKING IS CONFIG, AND IT IS NESTED. `thinkingConfig` lives inside
+//    `generationConfig` beside `maxOutputTokens`, so the user's reasoning_N JSON
+//    merges into that object rather than replacing it (baseProvider's merge is a
+//    deep one for objects, and only for objects).
+//
+// 5. ROLES ARE TWO. `user` and `model`, nothing else: a tool result is a `user`
+//    content carrying `functionResponse` parts, and it has to be the content
+//    directly after the model content that asked. `functionResponse.response` is
+//    an object, so a tool's text is wrapped (`{"result": …}`) and a failure is an
+//    `error` key rather than a flag.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"iter"
+	"net/url"
+
+	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/protocol"
+	"github.com/alayacore/alayacore/internal/sse"
+)
+
+// geminiSkipSignature is the placeholder the API documents for a function call
+// that was not generated with a signature — a trace carried over from another
+// model, or history from before this state was recorded. It is a sentinel the
+// server recognizes ("skip validation"), not a signature the client invents.
+const geminiSkipSignature = "skip_thought_signature_validator"
+
+// The content kinds this converter keeps apart. A tool result is a user content
+// on this wire, and it must stay a content of its own — a send whose parts mix a
+// functionResponse with ordinary text is not the shape the API asks for.
+const (
+	geminiKindUser      = "user"
+	geminiKindModel     = "model"
+	geminiKindTool      = "tool"
+	geminiKindText      = "text"
+	geminiKindReasoning = "reasoning"
+)
+
+// The keys a functionResponse's object carries: the tool's answer, or its
+// failure. This wire flags a failed tool call by naming the error inside the
+// response object rather than by a field of its own.
+const (
+	geminiResponseResultKey = "result"
+	geminiResponseErrorKey  = "error"
+)
+
+// ============================================================================
+// Wire types
+// ============================================================================
+
+type geminiContent struct {
+	Role  string `json:"role,omitempty"`
+	Parts []any  `json:"parts"`
+}
+
+// geminiPart is one part of a content. Type is implicit in which field is set,
+// as a ContentPart is everywhere else here.
+type geminiPart struct {
+	Text             string                  `json:"text,omitempty"`
+	Thought          bool                    `json:"thought,omitempty"`
+	ThoughtSignature string                  `json:"thoughtSignature,omitempty"`
+	FunctionCall     *geminiFunctionCall     `json:"functionCall,omitempty"`
+	FunctionResponse *geminiFunctionResponse `json:"functionResponse,omitempty"`
+	InlineData       *geminiBlob             `json:"inlineData,omitempty"`
+}
+
+type geminiFunctionCall struct {
+	Name string          `json:"name"`
+	ID   string          `json:"id,omitempty"`
+	Args json.RawMessage `json:"args,omitempty"`
+}
+
+type geminiFunctionResponse struct {
+	Name     string         `json:"name"`
+	ID       string         `json:"id,omitempty"`
+	Response map[string]any `json:"response"`
+}
+
+type geminiBlob struct {
+	MimeType string `json:"mimeType"`
+	Data     string `json:"data"`
+}
+
+type geminiTool struct {
+	FunctionDeclarations []geminiFunctionDeclaration `json:"functionDeclarations"`
+}
+
+type geminiFunctionDeclaration struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+}
+
+type geminiUsage struct {
+	PromptTokenCount        int64 `json:"promptTokenCount"`
+	CandidatesTokenCount    int64 `json:"candidatesTokenCount"`
+	ThoughtsTokenCount      int64 `json:"thoughtsTokenCount"`
+	CachedContentTokenCount int64 `json:"cachedContentTokenCount"`
+}
+
+type geminiChunkPart struct {
+	Text             string `json:"text"`
+	Thought          bool   `json:"thought"`
+	ThoughtSignature string `json:"thoughtSignature"`
+	FunctionCall     *struct {
+		Name string          `json:"name"`
+		ID   string          `json:"id"`
+		Args json.RawMessage `json:"args"`
+	} `json:"functionCall"`
+}
+
+type geminiCandidate struct {
+	Content struct {
+		Parts []geminiChunkPart `json:"parts"`
+		Role  string            `json:"role"`
+	} `json:"content"`
+	FinishReason string `json:"finishReason"`
+}
+
+type geminiChunk struct {
+	Candidates     []geminiCandidate `json:"candidates"`
+	PromptFeedback *struct {
+		BlockReason string `json:"blockReason"`
+	} `json:"promptFeedback"`
+	UsageMetadata *geminiUsage `json:"usageMetadata"`
+}
+
+// ============================================================================
+// Gemini Provider
+// ============================================================================
+
+type GeminiProvider struct {
+	baseProvider
+}
+
+// NewGemini creates a Gemini provider from a BaseConfig. base_url is the host
+// the API lives on; the version and the model are the path this provider builds.
+func NewGemini(cfg BaseConfig) (*GeminiProvider, error) {
+	if cfg.BaseURL == "" {
+		cfg.BaseURL = "https://generativelanguage.googleapis.com"
+	}
+	p := &GeminiProvider{}
+	p.setBaseConfig(cfg, "gemini-2.5-flash")
+	if p.apiKey == "" {
+		return nil, fmt.Errorf("API key is required")
+	}
+	return p, nil
+}
+
+// StreamMessages streams one step from the generateContent API.
+func (p *GeminiProvider) StreamMessages(
+	ctx context.Context,
+	contents []llm.ContentPart,
+	tools []llm.ToolDefinition,
+	systemPrompt string,
+	extraSystemPrompt string,
+) (iter.Seq2[llm.StreamEvent, error], error) {
+	contents = llm.FitImagesForSend(contents)
+
+	body := p.mergeReasoningConfig(map[string]any{
+		"contents": geminiConvertContents(contents),
+	})
+	if p.maxTokens > 0 {
+		// Merged rather than assigned: a reasoning_N block may already have put
+		// a generationConfig there (its thinkingConfig lives inside it), and the
+		// deep merge in mergeReasoningConfig is what keeps both.
+		cfg, _ := body["generationConfig"].(map[string]any)
+		if cfg == nil {
+			cfg = map[string]any{}
+		}
+		cfg["maxOutputTokens"] = p.maxTokens
+		body["generationConfig"] = cfg
+	}
+	if parts := geminiSystemParts(systemPrompt, extraSystemPrompt); len(parts) > 0 {
+		body["systemInstruction"] = geminiContent{Parts: parts}
+	}
+	if len(tools) > 0 {
+		decls := make([]geminiFunctionDeclaration, 0, len(tools))
+		for _, tool := range tools {
+			decls = append(decls, geminiFunctionDeclaration{
+				Name:        tool.Name,
+				Description: tool.Description,
+				Parameters:  tool.Schema,
+			})
+		}
+		body["tools"] = []geminiTool{{FunctionDeclarations: decls}}
+	}
+
+	suffix := "/v1beta/models/" + url.PathEscape(p.model) + ":streamGenerateContent?alt=sse"
+	req, err := p.buildRequest(ctx, suffix, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("x-goog-api-key", p.apiKey)
+
+	bodyReader, err := p.doRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	return p.parseStream(bodyReader), nil
+}
+
+// SetReasoningConfigs stores per-level provider wire-format JSON merged into the
+// request body at the level BaseConfig.ReasoningLevel currently holds.
+func (p *GeminiProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
+	p.reasoningConfigs = nil
+	if len(configs) == 0 {
+		return
+	}
+	p.reasoningConfigs = make(map[int]json.RawMessage, len(configs))
+	for k, v := range configs {
+		if len(v) > 0 {
+			p.reasoningConfigs[k] = v
+		}
+	}
+}
+
+// geminiSystemParts is the system instruction: one text part per prompt, the way
+// this protocol takes them (its system field is a Content, not a string).
+func geminiSystemParts(systemPrompt, extraSystemPrompt string) []any {
+	parts := make([]any, 0, 2)
+	for _, text := range []string{systemPrompt, extraSystemPrompt} {
+		if text != "" {
+			parts = append(parts, geminiPart{Text: text})
+		}
+	}
+	return parts
+}
+
+// ============================================================================
+// Domain → wire
+// ============================================================================
+
+// geminiConvertContents turns the record into this protocol's contents: one
+// content per run of a role, and a step's calls and their results kept in the
+// two contents the API expects them in.
+//
+// The record stores a step as its model parts followed by the results that
+// answer them, which is already the shape this protocol asks for; what the walk
+// below has to do is keep it that way. A tool result is a `user` content that
+// must follow its model content, so it never merges into a user message beside
+// it.
+func geminiConvertContents(contents []llm.ContentPart) []geminiContent {
+	callNames := make(map[string]string, len(contents))
+	for _, part := range contents {
+		if tc, ok := part.(*llm.ToolInputPart); ok {
+			callNames[tc.ID] = tc.Name
+		}
+	}
+
+	out := make([]geminiContent, 0, len(contents))
+	cur, kind := -1, ""
+	add := func(role, k string, part geminiPart) {
+		if cur < 0 || kind != k || out[cur].Role != role {
+			out = append(out, geminiContent{Role: role})
+			cur = len(out) - 1
+			kind = k
+		}
+		out[cur].Parts = append(out[cur].Parts, part)
+	}
+
+	for _, part := range contents {
+		switch v := part.(type) {
+		case *llm.TextPart:
+			if part.GetRole() == llm.RoleUser {
+				add(wireRoleUser, geminiKindUser, geminiPart{Text: v.Text, ThoughtSignature: geminiSignatureOf(part)})
+				continue
+			}
+			add(geminiKindModel, geminiKindModel, geminiPart{Text: v.Text, ThoughtSignature: geminiSignatureOf(part)})
+		case *llm.ReasoningPart:
+			// A thinking part replays as a thought part: the same text with
+			// `thought: true`, which is what tells the model it is not an answer.
+			add(geminiKindModel, geminiKindModel, geminiPart{
+				Text:             v.Text,
+				Thought:          true,
+				ThoughtSignature: geminiSignatureOf(part),
+			})
+		case *llm.ImagePart, *llm.DocumentPart, *llm.AudioPart, *llm.VideoPart:
+			role, k := wireRoleUser, geminiKindUser
+			if part.GetRole() != llm.RoleUser {
+				role, k = geminiKindModel, geminiKindModel
+			}
+			add(role, k, geminiMediaPart(part))
+		case *llm.ToolInputPart:
+			add(geminiKindModel, geminiKindModel, geminiCallPart(part, v))
+		case *llm.ToolOutputPart:
+			add(wireRoleUser, geminiKindTool, geminiResponsePart(v, callNames))
+		}
+	}
+	return out
+}
+
+// geminiSignatureOf is the signature this part carries, if it carries one of this
+// protocol's. The state is a JSON string — the signature as the API returned it.
+func geminiSignatureOf(part llm.ContentPart) string {
+	st := part.GetState()
+	if st == nil || st.Protocol != protocol.ProtocolGoogleGenerateContent {
+		return ""
+	}
+	var sig string
+	if err := json.Unmarshal(st.Data, &sig); err != nil {
+		return ""
+	}
+	return sig
+}
+
+// geminiCallPart is a tool call: the name, the call's id (the same one the
+// response answers with), the arguments as an object — never an empty or invalid
+// one, which the API rejects — and the signature the call was issued with. A
+// call with no signature of its own goes out with the documented placeholder,
+// because a step of the newest exchange without one is a 400.
+func geminiCallPart(part llm.ContentPart, tc *llm.ToolInputPart) geminiPart {
+	sig := geminiSignatureOf(part)
+	if sig == "" {
+		sig = geminiSkipSignature
+	}
+	args := tc.Input
+	if len(args) == 0 || !json.Valid(args) {
+		args = json.RawMessage(`{}`)
+	}
+	return geminiPart{
+		ThoughtSignature: sig,
+		FunctionCall: &geminiFunctionCall{
+			Name: tc.Name,
+			ID:   tc.ID,
+			Args: args,
+		},
+	}
+}
+
+// geminiResponsePart is a tool result. `response` is an object on this wire: the
+// tool's text is wrapped in one, and a failure is named rather than flagged.
+func geminiResponsePart(tr *llm.ToolOutputPart, callNames map[string]string) geminiPart {
+	name := callNames[tr.ID]
+	if name == "" {
+		name = tr.ID
+	}
+	key := geminiResponseResultKey
+	if tr.IsError {
+		key = geminiResponseErrorKey
+	}
+	return geminiPart{
+		FunctionResponse: &geminiFunctionResponse{
+			Name:     name,
+			ID:       tr.ID,
+			Response: map[string]any{key: geminiToolOutputText(tr)},
+		},
+	}
+}
+
+// geminiToolOutputText is a tool result's text. Media inside a result has no
+// block here — the API takes it through a display-name reference this client
+// does not build — so it degrades to a note inside the result that says nothing
+// was delivered.
+func geminiToolOutputText(tr *llm.ToolOutputPart) string {
+	var text string
+	for _, part := range tr.Output {
+		switch v := part.(type) {
+		case *llm.TextPart:
+			text += v.Text
+		case *llm.ImagePart:
+			text += geminiNotDeliveredNote(part)
+		case *llm.DocumentPart:
+			text += geminiNotDeliveredNote(part)
+		case *llm.AudioPart:
+			text += geminiNotDeliveredNote(part)
+		case *llm.VideoPart:
+			text += geminiNotDeliveredNote(part)
+		}
+	}
+	return text
+}
+
+// geminiMediaPart maps a media part to an inline blob, or to a text note saying
+// it was not delivered. A data: URI carries its own bytes; any other URI would
+// have to be a Files API or Cloud Storage reference, which this client does not
+// issue — a plain https URL is not fetched by the API for media.
+func geminiMediaPart(part llm.ContentPart) geminiPart {
+	uri := ""
+	switch v := part.(type) {
+	case *llm.ImagePart:
+		uri = v.URI
+	case *llm.DocumentPart:
+		uri = v.URI
+	case *llm.AudioPart:
+		uri = v.URI
+	case *llm.VideoPart:
+		uri = v.URI
+	}
+	if mediaType, b64, ok := llm.ParseDataURI(uri); ok {
+		return geminiPart{InlineData: &geminiBlob{MimeType: mediaType, Data: b64}}
+	}
+	return geminiPart{Text: geminiNotDeliveredNote(part)}
+}
+
+func geminiNotDeliveredNote(part llm.ContentPart) string {
+	label := "Media"
+	if mediaType, _, ok := llm.ParseDataURI(mediaURIOf(part)); ok {
+		label = mediaType
+	}
+	return "[" + label + "] — this API takes media inline, from a data: URI (a File API or Cloud Storage reference is " +
+		"not issued by this client), so the content was NOT delivered to you and you have not perceived it. " +
+		"Do not describe or quote it."
+}
+
+func mediaURIOf(part llm.ContentPart) string {
+	switch v := part.(type) {
+	case *llm.ImagePart:
+		return v.URI
+	case *llm.DocumentPart:
+		return v.URI
+	case *llm.AudioPart:
+		return v.URI
+	case *llm.VideoPart:
+		return v.URI
+	}
+	return ""
+}
+
+// ============================================================================
+// SSE Stream Parsing
+// ============================================================================
+
+// geminiBlock is the block currently being streamed. This protocol declares no
+// block index — a chunk's parts array restarts at 0 — so a block is opened by a
+// change of kind and closed when the next one begins (or the stream ends).
+type geminiBlock struct {
+	key      string
+	position int
+	kind     string // text | reasoning
+	opened   bool   // a delta has been delivered for it
+}
+
+type geminiStreamState struct {
+	usage      llm.Usage
+	stopReason string
+	finishSeen bool
+	toolCalled bool
+	blocks     int
+	cur        *geminiBlock
+}
+
+// parseStream returns an iterator that yields events from the Gemini stream.
+func (p *GeminiProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
+	return func(yield func(llm.StreamEvent, error) bool) {
+		defer func() {
+			if closer, ok := reader.(io.Closer); ok {
+				_ = closer.Close()
+			}
+		}()
+
+		state := &geminiStreamState{}
+		events := sse.NewReader(reader, maxEventBytes)
+		for events.Next() {
+			data := events.Event().Data
+			if data == "" {
+				continue
+			}
+			if !p.handleChunk(data, yield, state) {
+				return
+			}
+		}
+		if err := sseErr(events.Err()); err != nil {
+			yield(nil, err)
+			return
+		}
+
+		// Close whatever is still open, so the streamed answer reaches the record
+		// even when the body stopped early: the error below is what marks the
+		// step as partial, and the failed-step path keeps these blocks.
+		if !state.closeCurrent(yield) {
+			return
+		}
+
+		// This protocol's stream ends with a `finishReason` on the last candidate
+		// — there is no terminal event and no sentinel. A body that stops without
+		// one is a cut stream (docs/providers.md → "Stream termination").
+		if !state.finishSeen {
+			yield(nil, fmt.Errorf("gemini stream ended before a finish reason"))
+			return
+		}
+
+		stop, err := geminiStopReason(state)
+		if err != nil {
+			yield(nil, err)
+			return
+		}
+		yield(llm.StepCompleteEvent{Usage: state.usage, StopReason: stop}, nil)
+	}
+}
+
+// handleChunk reads one streaming chunk: its parts, its finish reason and its
+// usage.
+func (p *GeminiProvider) handleChunk(data string, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
+	var chunk geminiChunk
+	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+		yield(nil, fmt.Errorf("gemini: malformed chunk: %w", err))
+		return false
+	}
+	if fb := chunk.PromptFeedback; fb != nil && fb.BlockReason != "" {
+		// A blocked prompt comes back as a 200 with no candidates: reporting it
+		// as an empty answer would make the agent retry a prompt the API refused.
+		yield(nil, fmt.Errorf("prompt blocked by safety filter: %s", fb.BlockReason))
+		return false
+	}
+	if chunk.UsageMetadata != nil {
+		// Cumulative, not incremental: the last chunk's numbers are the totals.
+		state.usage = geminiUsageOf(*chunk.UsageMetadata)
+	}
+	if len(chunk.Candidates) == 0 {
+		return true
+	}
+	cand := chunk.Candidates[0]
+	for _, part := range cand.Content.Parts {
+		if !p.handlePart(part, yield, state) {
+			return false
+		}
+	}
+	if cand.FinishReason != "" {
+		state.finishSeen = true
+		state.stopReason = cand.FinishReason
+	}
+	return true
+}
+
+// handlePart folds one streamed part into the record.
+func (p *GeminiProvider) handlePart(part geminiChunkPart, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
+	if fc := part.FunctionCall; fc != nil {
+		return p.handleFunctionCall(part, fc, yield, state)
+	}
+	if part.Text == "" && part.ThoughtSignature == "" {
+		return true
+	}
+	kind := geminiKindText
+	if part.Thought {
+		kind = geminiKindReasoning
+	}
+	block, ok := state.openBlock(kind, yield)
+	if !ok {
+		return false
+	}
+	if part.Text != "" {
+		block.opened = true
+		if !block.emit(part.Text, yield) {
+			return false
+		}
+	}
+	if part.ThoughtSignature == "" {
+		return true
+	}
+	// A signature can arrive on a part of its own with no text at all. The
+	// block still has to exist for the state to hang on: an empty delta opens it.
+	if !block.opened {
+		block.opened = true
+		if !block.emit("", yield) {
+			return false
+		}
+	}
+	return yield(llm.BlockStateEvent{
+		Key:      block.key,
+		Position: block.position,
+		State:    geminiState(part.ThoughtSignature),
+	}, nil)
+}
+
+// openBlock is the block a part of this kind belongs to, opening a new one when
+// the kind changes. That change is the only boundary this protocol gives: a
+// chunk's parts restart at index 0, so nothing else says where one block ended.
+func (s *geminiStreamState) openBlock(kind string, yield func(llm.StreamEvent, error) bool) (*geminiBlock, bool) {
+	if s.cur != nil && s.cur.kind == kind {
+		return s.cur, true
+	}
+	if !s.closeCurrent(yield) {
+		return nil, false
+	}
+	s.blocks++
+	s.cur = &geminiBlock{
+		key:      fmt.Sprintf("part:%d", s.blocks),
+		position: s.blocks,
+		kind:     kind,
+	}
+	return s.cur, true
+}
+
+// emit delivers one delta of the block's kind.
+func (b *geminiBlock) emit(delta string, yield func(llm.StreamEvent, error) bool) bool {
+	if b.kind == geminiKindReasoning {
+		return yield(llm.ReasoningDeltaEvent{Delta: delta, Key: b.key, Position: b.position}, nil)
+	}
+	return yield(llm.TextDeltaEvent{Delta: delta, Key: b.key, Position: b.position}, nil)
+}
+
+// handleFunctionCall delivers a complete tool call. The arguments arrive whole on
+// this wire — no delta stream — so the call is three events in a row: named,
+// filled, complete.
+func (p *GeminiProvider) handleFunctionCall(part geminiChunkPart, fc *struct {
+	Name string          `json:"name"`
+	ID   string          `json:"id"`
+	Args json.RawMessage `json:"args"`
+}, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
+	if !state.closeCurrent(yield) {
+		return false
+	}
+	state.blocks++
+	key, position := fmt.Sprintf("part:%d", state.blocks), state.blocks
+	state.toolCalled = true
+	// A call with no id is the older behavior (the field is optional), and the
+	// record needs an identity to pair the result with: one is minted here and
+	// replayed on the call itself, so the response it draws answers the call it
+	// was given.
+	id := fc.ID
+	if id == "" {
+		id = fmt.Sprintf("call_%s_%d", p.model, state.blocks)
+	}
+	if !yield(llm.ToolInputStartEvent{ID: id, Name: fc.Name, Key: key, Position: position}, nil) {
+		return false
+	}
+	args := string(fc.Args)
+	if !yield(llm.ToolInputDeltaEvent{ID: id, Delta: args, Key: key, Position: position}, nil) {
+		return false
+	}
+	if part.ThoughtSignature != "" {
+		if !yield(llm.BlockStateEvent{Key: key, Position: position, State: geminiState(part.ThoughtSignature)}, nil) {
+			return false
+		}
+	}
+	return yield(llm.ToolInputCompleteEvent{ID: id, Key: key, Position: position}, nil)
+}
+
+// closeCurrent ends the block being streamed, if one is open.
+func (s *geminiStreamState) closeCurrent(yield func(llm.StreamEvent, error) bool) bool {
+	if s.cur == nil {
+		return true
+	}
+	block := s.cur
+	s.cur = nil
+	if block.kind == geminiKindReasoning {
+		return yield(llm.ReasoningCompleteEvent{Key: block.key, Position: block.position}, nil)
+	}
+	return yield(llm.TextCompleteEvent{Key: block.key, Position: block.position}, nil)
+}
+
+// geminiState wraps a signature as the part's protocol state: the string the API
+// returned, as a JSON string.
+func geminiState(signature string) *llm.ProtocolState {
+	data, _ := json.Marshal(signature)
+	return &llm.ProtocolState{Protocol: protocol.ProtocolGoogleGenerateContent, Data: data}
+}
+
+// geminiStopReason maps the candidate's finish reason onto the stop reason
+// llm.Agent reads, or reports the ones that are failures.
+func geminiStopReason(state *geminiStreamState) (string, error) {
+	switch state.stopReason {
+	case "", "STOP":
+		if state.toolCalled {
+			return stopReasonToolUse, nil
+		}
+		return stopReasonStop, nil
+	case "MAX_TOKENS":
+		return stopReasonMaxTokens, nil
+	case "CONTINUATION":
+		// The output cap was reached and the API offers a continuation token,
+		// which this client does not follow: the answer is truncated, and saying
+		// so is what keeps a half sentence from being recorded as concluded.
+		return stopReasonMaxTokens, nil
+	default:
+		return "", fmt.Errorf("gemini: response ended with finish reason %s", state.stopReason)
+	}
+}
+
+// geminiUsageOf maps the wire usage onto the domain's disjoint buckets:
+// `promptTokenCount` counts the cached tokens and `candidatesTokenCount` leaves
+// the thought tokens out, while the domain's four buckets add up to one total.
+func geminiUsageOf(u geminiUsage) llm.Usage {
+	input := u.PromptTokenCount - u.CachedContentTokenCount
+	if input < 0 {
+		input = 0
+	}
+	return llm.Usage{
+		InputTokens:     input,
+		OutputTokens:    u.CandidatesTokenCount + u.ThoughtsTokenCount,
+		CacheReadTokens: u.CachedContentTokenCount,
+	}
+}

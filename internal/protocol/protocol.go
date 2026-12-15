@@ -226,6 +226,7 @@ const (
 	ProtocolOpenAIChatCompletions = "openai-chat-completions"
 	ProtocolOpenAIResponses       = "openai-responses"
 	ProtocolAnthropicMessages     = "anthropic-messages"
+	ProtocolGoogleGenerateContent = "google-generate-content"
 )
 
 // ProtocolTypes is every protocol type this build speaks, in declaration order.
@@ -235,6 +236,7 @@ var ProtocolTypes = []string{
 	ProtocolOpenAIChatCompletions,
 	ProtocolOpenAIResponses,
 	ProtocolAnthropicMessages,
+	ProtocolGoogleGenerateContent,
 }
 
 // KnownProtocolType reports whether s names a protocol this build speaks.

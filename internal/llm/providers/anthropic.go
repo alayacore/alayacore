@@ -53,6 +53,9 @@ const (
 	anthropicBlockTypeToolResult = "tool_result"
 	anthropicBlockTypeToolCall   = "tool_use"
 
+	// anthropicEventTypeError is the SSE event name an error arrives under.
+	anthropicEventTypeError = "error"
+
 	// Anthropic SSE delta types
 	anthropicDeltaTypeText      = "text_delta"
 	anthropicDeltaTypeThinking  = "thinking_delta"
@@ -617,7 +620,7 @@ func (p *AnthropicProvider) handleEvent(eventType, data string, yield func(llm.S
 	case "ping":
 		// Ignore
 
-	case "error":
+	case anthropicEventTypeError:
 		return p.handleSSEError(data, yield)
 	}
 
@@ -759,7 +762,7 @@ func (p *AnthropicProvider) handleStopReason(stopReason string, yield func(llm.S
 		yield(nil, fmt.Errorf("model refused to respond: content policy violation"))
 		return false
 	}
-	valid := stopReason == "end_turn" || stopReason == "max_tokens" ||
+	valid := stopReason == "end_turn" || stopReason == stopReasonMaxTokens ||
 		stopReason == "stop_sequence" || stopReason == stopReasonToolUse || stopReason == "pause_turn"
 	if !valid {
 		yield(nil, fmt.Errorf("stream finished with unexpected stop reason: %s", stopReason))
@@ -868,7 +871,7 @@ func anthropicConvertContents(contents []llm.ContentPart) []anthropicMessage {
 
 		// In Anthropic API, tool results must be in a "user" role message
 		if role == llm.RoleTool {
-			apiMsg.Role = "user"
+			apiMsg.Role = wireRoleUser
 		}
 
 		for _, part := range chunk {
@@ -936,7 +939,7 @@ func anthropicPartToBlock(part llm.ContentPart) *anthropicContentBlock {
 				blocks = append(blocks, *b)
 			}
 		}
-		if len(blocks) == 1 && blocks[0].Type == "text" {
+		if len(blocks) == 1 && blocks[0].Type == anthropicBlockTypeText {
 			// Single text block: use string for backward compat with simpler wire format
 			block.Content = blocks[0].Text
 		} else {

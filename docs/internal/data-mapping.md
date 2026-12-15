@@ -174,11 +174,11 @@ type ProtocolState struct {
 |---|---|---|---|
 | `anthropic-messages` | a reasoning part (a `thinking` block's signature; a `redacted_thinking` block's whole body) | `{"kind":"signature"\|"redacted","value":"…"}` | the API refuses a thinking block with no signature; a redacted block is not replayed at all |
 | `openai-responses` | a reasoning part (the reasoning item the API returned, `id` and `encrypted_content` with it) | the item, byte for byte | no error: the wire has no input item carrying reasoning text, so the part is left out of the request |
+| `google-generate-content` | whichever part the API attached it to — usually a `functionCall`, and any part of a model response may carry one | the signature as a JSON string | the API refuses a function-calling step whose first `functionCall` has none (400); the provider sends its documented placeholder instead |
 
 The field is deliberately protocol-shaped rather than signature-shaped because
-each protocol's is a different thing: a Gemini part's `thoughtSignature` — a
-string, mandatory for function calling — will be the third `Protocol` tag when
-that provider lands, and nothing else in this section changes.
+each protocol's is a different thing: a signature string in one, a whole item in
+another, and a third protocol's will be a third `Protocol` tag.
 
 Rules, all of them checked at a boundary rather than trusted:
 

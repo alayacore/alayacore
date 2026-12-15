@@ -176,9 +176,45 @@ func (b *baseProvider) mergeReasoningConfig(body map[string]any) map[string]any 
 		if err := json.Unmarshal(v, &parsed); err != nil {
 			continue
 		}
+		// An object on both sides merges rather than replaces. A provider whose
+		// knob lives inside an object the body also fills — Gemini's
+		// generationConfig, where the thinking config shares the object with
+		// maxOutputTokens — would otherwise lose what the body put there, and
+		// the user's JSON describes one key, not the whole object. Scalars and
+		// arrays still replace: that is what overwriting means for them.
+		if merged, ok := mergeObjects(body[k], parsed); ok {
+			body[k] = merged
+			continue
+		}
 		body[k] = parsed
 	}
 	return body
+}
+
+// mergeObjects merges override into base when both are JSON objects, returning
+// the merged map and true. Anything else — either side not an object — reports
+// false, and the caller replaces the key.
+func mergeObjects(base, override any) (map[string]any, bool) {
+	b, ok := base.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	o, ok := override.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	merged := make(map[string]any, len(b)+len(o))
+	for k, v := range b {
+		merged[k] = v
+	}
+	for k, v := range o {
+		if nested, ok := mergeObjects(merged[k], v); ok {
+			merged[k] = nested
+			continue
+		}
+		merged[k] = v
+	}
+	return merged, true
 }
 
 // buildRequest creates an HTTP POST request with common headers.
