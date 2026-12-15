@@ -351,7 +351,10 @@ client-auth-method: "client_secret_basic"
 ```
 
 The format uses the same key-value syntax as `mcp.conf`, with JSON-encoded
-values for arrays and maps.
+values for arrays and maps — and the keys are spelled the same way, with
+hyphens. The file is a cache, not a record: one this build cannot parse (a key
+it no longer reads, a truncated write) is removed as it is reported, so the next
+start authorizes fresh instead of re-reading a file that can only fail.
 
 On start, tokens are loaded from disk. If the stored token is expired, it is
 refreshed automatically without user interaction. If there is no usable

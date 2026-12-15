@@ -92,6 +92,35 @@ func TestFileTokenStore_LoadNonExistent(t *testing.T) {
 	}
 }
 
+// TestFileTokenStore_UnparsableFileIsRemoved: the token file is a cache, so a
+// file this build cannot parse — an unknown key, an old spelling — is a token it
+// can never use. It is removed while the error is reported: leaving it would
+// re-read and re-reject the same file on every start, and the authorization flow
+// that follows is what recovers.
+func TestFileTokenStore_UnparsableFileIsRemoved(t *testing.T) {
+	dir := t.TempDir()
+	store := NewFileTokenStore(dir)
+
+	path := store.tokenFilePath("stale")
+	if err := os.WriteFile(path, []byte("access_token: \"old\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	token, err := store.LoadToken("stale")
+	if err == nil {
+		t.Fatal("LoadToken() = nil error for a file with a key this build does not read")
+	}
+	if token != nil {
+		t.Errorf("LoadToken() = %v, want nil beside the error", token)
+	}
+	if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+		t.Errorf("the unreadable cache is still on disk (stat err = %v); it must be removed, not re-read", statErr)
+	}
+	if again, err := store.LoadToken("stale"); err != nil || again != nil {
+		t.Errorf("after the removal LoadToken() = (%v, %v), want (nil, nil): the next start authorizes fresh", again, err)
+	}
+}
+
 func TestFileTokenStore_Delete(t *testing.T) {
 	dir := t.TempDir()
 	store := NewFileTokenStore(dir)

@@ -103,6 +103,16 @@ func (s *FileTokenStore) LoadToken(serverID string) (*Token, error) {
 		for _, e := range errs {
 			msgs = append(msgs, e.String())
 		}
+		// The file is a cache, not a record: a token this build cannot parse is
+		// one it can never use, and leaving the file would present the same
+		// failure on every start. Removing it is what makes the next start a
+		// fresh authorization rather than a re-read of the same broken file — and
+		// a key this build stopped reading (the hyphen rename) is exactly that
+		// case. The error is still returned: the caller logs it, and that log is
+		// the only place saying why the user is asked to authorize again.
+		if rmErr := os.Remove(path); rmErr != nil && !os.IsNotExist(rmErr) {
+			msgs = append(msgs, fmt.Sprintf("could not remove the file: %v", rmErr))
+		}
 		return nil, fmt.Errorf("parse token file %s: %s", path, strings.Join(msgs, "; "))
 	}
 
