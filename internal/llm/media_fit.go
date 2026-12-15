@@ -65,7 +65,7 @@ const maxImageEdge = 4096
 // maxDecodePixels bounds how many pixels this client will decode in order to
 // shrink an image. It guards against a decompression bomb — a small file whose
 // header declares enormous dimensions — not against ordinary large photos:
-// read_file caps a media file at 16 MB, and 16 MB of JPEG is far below this.
+// read-file caps a media file at 16 MB, and 16 MB of JPEG is far below this.
 //
 // The bound is on pixels, and a decode holds several bytes per pixel at once
 // (the decoder's own buffer plus the premultiplied copy), so the peak is a few
@@ -462,7 +462,7 @@ func unsendableImageNote(uri string) string {
 	return fmt.Sprintf(
 		"[Unreadable %s: %s, so the content was NOT delivered to you and you have not perceived it. "+
 			"Do not describe or quote it. To inspect it, convert it to JPEG or PNG at %d px or less "+
-			"(e.g. with an image tool via execute_command), then read or attach it again.]",
+			"(e.g. with an image tool via execute-command), then read or attach it again.]",
 		desc, reason, maxImageEdge,
 	)
 }

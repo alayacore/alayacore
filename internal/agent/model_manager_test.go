@@ -92,11 +92,11 @@ func TestParseModelConfig(t *testing.T) {
 		{
 			name: "single model",
 			input: `name: "OpenAI-compatible"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com/v1"
-api_key: "test-key"
-model_id: "your-128k-model"
-context_limit: 131072`,
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com/v1"
+api-key: "test-key"
+model-id: "your-128k-model"
+context-limit: 131072`,
 			expected: []modelConfig{
 				{
 					Name:         "OpenAI-compatible",
@@ -111,16 +111,16 @@ context_limit: 131072`,
 		{
 			name: "multiple models",
 			input: `name: "OpenAI GPT-4o"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.openai.com/v1"
-api_key: "key1"
-model_id: "gpt-4o"
+protocol-type: "openai-chat-completions"
+base-url: "https://api.openai.com/v1"
+api-key: "key1"
+model-id: "gpt-4o"
 ---
 name: "Ollama (127.0.0.1) / GPT OSS 20B"
-protocol_type: "anthropic-messages"
-base_url: "http://127.0.0.1:11434"
-api_key: "key2"
-model_id: "gpt-oss:20b"`,
+protocol-type: "anthropic-messages"
+base-url: "http://127.0.0.1:11434"
+api-key: "key2"
+model-id: "gpt-oss:20b"`,
 			expected: []modelConfig{
 				{
 					Name:         "OpenAI GPT-4o",
@@ -142,11 +142,11 @@ model_id: "gpt-oss:20b"`,
 			name: "with comments and empty lines",
 			input: `# This is a comment
 name: "Test Model"
-protocol_type: "openai-chat-completions"
+protocol-type: "openai-chat-completions"
 
-base_url: "https://api.example.com"
-api_key: "secret"
-model_id: "test"`,
+base-url: "https://api.example.com"
+api-key: "secret"
+model-id: "test"`,
 			expected: []modelConfig{
 				{
 					Name:         "Test Model",
@@ -160,10 +160,10 @@ model_id: "test"`,
 		{
 			name: "single quotes",
 			input: `name: 'Test Model'
-protocol_type: 'anthropic-messages'
-base_url: 'https://api.example.com'
-api_key: 'secret'
-model_id: 'claude'`,
+protocol-type: 'anthropic-messages'
+base-url: 'https://api.example.com'
+api-key: 'secret'
+model-id: 'claude'`,
 			expected: []modelConfig{
 				{
 					Name:         "Test Model",
@@ -230,11 +230,11 @@ func TestParseModelBlock(t *testing.T) {
 		{
 			name: "complete model block",
 			input: `name: "Test Model"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com"
-api_key: "secret-key"
-model_id: "gpt-4"
-context_limit: 64000`,
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+api-key: "secret-key"
+model-id: "gpt-4"
+context-limit: 64000`,
 			expected: modelConfig{
 				Name:         "Test Model",
 				ProtocolType: "openai-chat-completions",
@@ -247,9 +247,9 @@ context_limit: 64000`,
 		{
 			name: "partial model block",
 			input: `name: "Minimal Model"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com"
-model_id: "mini"`,
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+model-id: "mini"`,
 			expected: modelConfig{
 				Name:         "Minimal Model",
 				ProtocolType: "openai-chat-completions",
@@ -300,16 +300,16 @@ func TestModelManagerReloadResetsIDs(t *testing.T) {
 	configPath := filepath.Join(tmpDir, "model.conf")
 
 	config1 := `name: "Model A"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com"
-api_key: "key1"
-model_id: "model-a"
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+api-key: "key1"
+model-id: "model-a"
 ---
 name: "Model B"
-protocol_type: "anthropic-messages"
-base_url: "https://api.example.com"
-api_key: "key2"
-model_id: "model-b"
+protocol-type: "anthropic-messages"
+base-url: "https://api.example.com"
+api-key: "key2"
+model-id: "model-b"
 `
 	if err := os.WriteFile(configPath, []byte(config1), 0600); err != nil {
 		t.Fatalf("failed to write config file: %v", err)
@@ -376,19 +376,19 @@ func TestAllRejectedFlagAcrossLoads(t *testing.T) {
 	}
 
 	validA := `name: "Model A"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com"
-api_key: "key1"
-model_id: "model-a"
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+api-key: "key1"
+model-id: "model-a"
 `
 	// Missing every required field: parseable block, rejected model.
 	broken := `name: "Broken"
 `
 	validC := `name: "Model C"
-protocol_type: "anthropic-messages"
-base_url: "https://api.example.com"
-api_key: "key3"
-model_id: "model-c"
+protocol-type: "anthropic-messages"
+base-url: "https://api.example.com"
+api-key: "key3"
+model-id: "model-c"
 `
 
 	mm := newModelManager(configPath)

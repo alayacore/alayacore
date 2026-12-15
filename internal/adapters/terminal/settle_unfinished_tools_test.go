@@ -1,7 +1,7 @@
 package terminal
 
 // Tests for the task-completion safety net: when the task completion
-// frame arrives (in_progress true→false), tool windows that never
+// frame arrives (in-progress true→false), tool windows that never
 // received a UF result frame — left behind by abnormal paths (canceled
 // confirmation, malformed/dropped frames) — are settled to the error
 // state (✗) instead of spinning forever.
@@ -16,7 +16,7 @@ import (
 )
 
 // TestUpdateTaskCompletionEdge locks the edge detection that drives the
-// settlement: only the in_progress true→false transition reports the
+// settlement: only the in-progress true→false transition reports the
 // completion edge; start edges and no-op updates do not.
 func TestUpdateTaskCompletionEdge(t *testing.T) {
 	st := &sessionState{mu: &sync.Mutex{}}
@@ -47,32 +47,32 @@ func TestSettleUnfinishedTools(t *testing.T) {
 	// Executing tool with no output yet — the straggler case.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "pending",
-		Name:   "execute_command",
+		Name:   "execute-command",
 		Input:  json.RawMessage("sleep 60"),
 	}, 0)
 	// Executing tool with partial output — output must be preserved.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "partial",
-		Name:   "search_content",
+		Name:   "search-content",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutputDelta("partial", "50%", 0)
 	// Args-streaming window: the call started, its arguments never completed.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "streaming",
-		Name:   "write_file",
+		Name:   "write-file",
 	}, 0)
 	wb.HandleToolInputDelta("streaming", `{"path":"/tmp/`, 0)
 	// Finished tools and a text window — untouched.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "done",
-		Name:   "read_file",
+		Name:   "read-file",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutput("done", "content", false, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "failed",
-		Name:   "execute_command",
+		Name:   "execute-command",
 		Input:  json.RawMessage("boom"),
 	}, 0)
 	wb.HandleToolOutput("failed", "err", true, 0)
@@ -129,19 +129,19 @@ func TestSettleUnfinishedTools(t *testing.T) {
 }
 
 // TestTaskCompletionSettlesPendingTools is the end-to-end integration:
-// a task frame with in_progress:false settles a tool window left pending,
+// a task frame with in-progress:false settles a tool window left pending,
 // and the rendered header shows ✗ instead of a spinner.
 func TestTaskCompletionSettlesPendingTools(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	out.WindowBuffer().HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute_command",
+		Name:   "execute-command",
 		Input:  json.RawMessage("sleep 60"),
 	}, 0)
 
 	// Task runs, then completes — no UF frame ever arrives for t1.
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":1,"max_steps":1,"context_tokens":0}}`)
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":false,"current_step":0,"max_steps":1,"context_tokens":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":1,"context-tokens":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":false,"current-step":0,"max-steps":1,"context-tokens":0}}`)
 
 	rendered := stripANSI(out.WindowBuffer().GetAll(-1, false))
 	if !containsToolLabel(rendered, "TOOL CALL ✗") {
@@ -160,19 +160,19 @@ func TestTaskCompletionDoesNotDisturbSettledTools(t *testing.T) {
 	wb := out.WindowBuffer()
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "ok",
-		Name:   "read_file",
+		Name:   "read-file",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutput("ok", "content", false, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "bad",
-		Name:   "execute_command",
+		Name:   "execute-command",
 		Input:  json.RawMessage("boom"),
 	}, 0)
 	wb.HandleToolOutput("bad", "err", true, 0)
 
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":1,"max_steps":1,"context_tokens":0}}`)
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":false,"current_step":0,"max_steps":1,"context_tokens":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":1,"context-tokens":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":false,"current-step":0,"max-steps":1,"context-tokens":0}}`)
 
 	rendered := stripANSI(wb.GetAll(-1, false))
 	if !strings.Contains(rendered, "TOOL CALL ✓") {
@@ -208,7 +208,7 @@ func TestUnansweredToolSettlesFromItsFrame(t *testing.T) {
 
 	// The call started but its arguments never completed, so the window exists
 	// without a complete tool input.
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "call_1", Name: "edit_file"}, 7)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "call_1", Name: "edit-file"}, 7)
 	wb.HandleToolInputDelta("call_1", `{"path":"/tmp/x","old`, 7)
 	if !wb.InvalidateRunningToolSpinners() {
 		t.Fatal("a half-streamed call is animating; the tick refresh must see it")

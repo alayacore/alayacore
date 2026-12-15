@@ -150,7 +150,7 @@ func TestSecondPromptWhileHoldingIsRefused(t *testing.T) {
 
 	got := output.String()
 	if !strings.Contains(got, "MCP servers are still initializing") {
-		t.Errorf("the second prompt should be refused as STATE_MCP_NOT_READY, got: %q", got)
+		t.Errorf("the second prompt should be refused as state-mcp-not-ready, got: %q", got)
 	}
 	if !strings.Contains(got, "prompt deferred") {
 		t.Errorf("the first prompt should have been accepted, got: %q", got)
@@ -373,7 +373,7 @@ func TestInputEndFrame_EndsTheRun(t *testing.T) {
 
 // After CE the stream is still usable for commands — that is what makes it a
 // half-close rather than a closed pipe, and it is what an OAuth callback needs
-// (it submits its :mcp_authorize on the pipe that just ended).
+// (it submits its :mcp-authorize on the pipe that just ended).
 func TestInputEndFrame_CommandsStillFlow(t *testing.T) {
 	// A running task keeps the session in its loop, so the conversation is
 	// still going when the input ends.
@@ -386,11 +386,11 @@ func TestInputEndFrame_CommandsStillFlow(t *testing.T) {
 
 	path := t.TempDir() + "/after-ce.alaya"
 	if err := wire.WriteFrame(w, wire.TagCommandIn,
-		`{"command_id":"c1","name":"save","args":"`+path+`"}`); err != nil {
+		`{"command-id":"c1","name":"save","args":"`+path+`"}`); err != nil {
 		t.Fatalf("write CI after CE: %v", err)
 	}
 
-	waitForOutput(t, output, `"command_id":"c1"`)
+	waitForOutput(t, output, `"command-id":"c1"`)
 	if !strings.Contains(output.String(), "after-ce.alaya") {
 		t.Errorf("the command after CE was not answered with its result: %q", output.String())
 	}

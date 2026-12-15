@@ -268,17 +268,22 @@ url: "https://other.example.com/mcp"
 func TestLoadConfigs_ReportsSharedToolPrefix(t *testing.T) {
 	// Names that differ but sanitize to one prefix are distinct servers, so
 	// both are kept — but their tools share a namespace, and the later ones
-	// come out with a "_2" suffix that tells the model nothing. Naming the
-	// servers is the only place that can explain it.
+	// come out with a "-2" suffix that tells the model nothing. Naming the
+	// servers is the only place that can explain it. "_" is a character a tool
+	// name holds, so "my_db" is a prefix of its own and only the separators
+	// collide.
 	content := `---
 server: my/db
 url: "https://a.example.com/mcp"
 ---
-server: my_db
+server: my-db
 url: "https://b.example.com/mcp"
 ---
 server: my.db
 url: "https://c.example.com/mcp"
+---
+server: my_db
+url: "https://d.example.com/mcp"
 ---
 `
 	dir := t.TempDir()
@@ -288,12 +293,12 @@ url: "https://c.example.com/mcp"
 	}
 
 	configs, errs := LoadConfigs(&config.Settings{MCPConfigPath: path})
-	if len(configs) != 3 {
-		t.Fatalf("expected all 3 servers kept (they are distinct), got %d: %v", len(configs), configs)
+	if len(configs) != 4 {
+		t.Fatalf("expected all 4 servers kept (they are distinct), got %d: %v", len(configs), configs)
 	}
 
 	for _, want := range []struct{ block, name, prev string }{
-		{"mcp.conf block 2", "my_db", "my/db"},
+		{"mcp.conf block 2", "my-db", "my/db"},
 		{"mcp.conf block 3", "my.db", "my/db"},
 	} {
 		found := false
@@ -369,16 +374,20 @@ url: "https://f.example.com/mcp"
 
 func TestLoadConfigs_RefusesServerNameToolNameCannotStartWith(t *testing.T) {
 	// The prefix opens every tool name the server gets, and Gemini requires a
-	// tool name to begin with a letter or "_" — a name beginning with a digit
-	// or "-" is refused there, and the refusal covers the whole request the
-	// tool array is part of. OpenAI and Anthropic would accept these, and the
-	// check is the tightest of the four rather than the union: which endpoint a
-	// model talks to is not something a server name can know.
+	// tool name to begin with a letter or "_" — a prefix beginning with a digit
+	// is refused there, and the refusal covers the whole request the tool array
+	// is part of. OpenAI and Anthropic would accept it, and the check is the
+	// tightest of the four rather than the union: which endpoint a model talks
+	// to is not something a server name can know.
+	//
+	// A leading separator is a different matter: it is dropped like a trailing
+	// one, so `-other` loads under the prefix `other` and the prefix still opens
+	// with a letter.
 	content := `---
 server: 3d
 url: "https://a.example.com/mcp"
 ---
-server: -db
+server: -other
 url: "https://b.example.com/mcp"
 ---
 server: _db
@@ -395,28 +404,26 @@ url: "https://d.example.com/mcp"
 	}
 
 	configs, errs := LoadConfigs(&config.Settings{MCPConfigPath: path})
-	if len(configs) != 2 || configs[0].Name != "_db" || configs[1].Name != "db" {
-		t.Fatalf("expected _db and db to load, got %v (errors: %v)", configs, errs)
+	if len(configs) != 3 || configs[0].Name != "-other" || configs[1].Name != "_db" || configs[2].Name != "db" {
+		t.Fatalf("expected -other, _db and db to load, got %v (errors: %v)", configs, errs)
+	}
+	if got := sanitizeName(configs[0].Name); got != "other" {
+		t.Errorf("sanitizeName(%q) = %q, want %q", configs[0].Name, got, "other")
 	}
 
-	for _, want := range []struct{ block, name, why string }{
-		{"mcp.conf block 1", "3d", "'3'"},
-		{"mcp.conf block 2", "-db", "'-'"},
-	} {
-		found := false
-		for _, w := range errs {
-			if strings.Contains(w, want.block) && strings.Contains(w, "skipping server") &&
-				strings.Contains(w, want.name) && strings.Contains(w, want.why) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("expected %s to refuse %q over %s, got: %v", want.block, want.name, want.why, errs)
+	found := false
+	for _, w := range errs {
+		if strings.Contains(w, "mcp.conf block 1") && strings.Contains(w, "skipping server") &&
+			strings.Contains(w, "3d") && strings.Contains(w, "'3'") {
+			found = true
+			break
 		}
 	}
-	if len(errs) != 2 {
-		t.Errorf("expected exactly the two refusals, got %v", errs)
+	if !found {
+		t.Errorf("expected block 1 to refuse %q over %q, got: %v", "3d", "'3'", errs)
+	}
+	if len(errs) != 1 {
+		t.Errorf("expected exactly the one refusal, got %v", errs)
 	}
 }
 
@@ -444,11 +451,11 @@ url: "https://b.example.com/mcp"
 	if len(errs) != 0 {
 		t.Errorf("errors = %v, want none", errs)
 	}
-	if got := sanitizeName(configs[0].Name); got != "my_server" {
-		t.Errorf("sanitizeName(%q) = %q, want %q", configs[0].Name, got, "my_server")
+	if got := sanitizeName(configs[0].Name); got != "my-server" {
+		t.Errorf("sanitizeName(%q) = %q, want %q", configs[0].Name, got, "my-server")
 	}
-	if got := sanitizeName(configs[1].Name); got != "a_b_c_d" {
-		t.Errorf("sanitizeName(%q) = %q, want %q", configs[1].Name, got, "a_b_c_d")
+	if got := sanitizeName(configs[1].Name); got != "a-b-c-d" {
+		t.Errorf("sanitizeName(%q) = %q, want %q", configs[1].Name, got, "a-b-c-d")
 	}
 }
 

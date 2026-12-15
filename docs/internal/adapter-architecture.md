@@ -64,7 +64,7 @@ stdin/stdout, but they differ at every point a mode is defined by:
 | stdout | the transcript | the final answer only |
 | errors | stdout, exit code unaffected | stderr, exit code 1 |
 | task errors | reported, the session continues | discard the buffered answer and exit 1 |
-| tool confirmations | answerable (`:tool_confirm`) | rejected at startup (`--tool-confirm` conflict) |
+| tool confirmations | answerable (`:tool-confirm`) | rejected at startup (`--tool-confirm` conflict) |
 | MCP OAuth fallback | manual commands on a terminal, decline on a pipe | declined — there is nowhere to type a code |
 
 A shared implementation would make one mode's next decision also a decision about
@@ -108,24 +108,24 @@ for the full isolation rules.
 
 The session persists the active theme to `runtime.conf` and tells the terminal
 *which* theme is active as a `TagSystemMsg` of type `"theme"` — the name only. The
-palettes travel in `theme_list`, which the terminal caches on startup, so one frame
+palettes travel in `theme-list`, which the terminal caches on startup, so one frame
 names the entry and the cache supplies its colors. On startup the terminal draws
 the built-in default until the session's first `"theme"` frame arrives, and from
 then on that name, resolved against the cache, is the active theme.
 
 Theme broadcasting is skipped entirely for plainio, terseio and rawio (`NoTheme` —
-they have no visual rendering): no `theme`/`theme_list` messages are sent, theme
-errors are never emitted, and `:theme_set` is refused as unavailable.
+they have no visual rendering): no `theme`/`theme-list` messages are sent, theme
+errors are never emitted, and `:theme-set` is refused as unavailable.
 
 Theme changes flow through the session to keep a single source of truth:
 
-1. `:theme_set <name>` (typed by the user) or a theme selector confirmation both
+1. `:theme-set <name>` (typed by the user) or a theme selector confirmation both
    send the command to the session — a CI frame, whose result arrives as a CO
    frame.
 2. The session persists the name to `runtime.conf` and broadcasts
    `{"type":"theme","data":{"name":"..."}}`.
 3. The terminal's `syncThemeFromSession` resolves that name against the cached
-   `theme_list` and applies the palette, recording the name as the applied one so
+   `theme-list` and applies the palette, recording the name as the applied one so
    the same broadcast cannot re-apply it.
 
 Both paths converge: the selector's live preview applies a palette through a
@@ -155,7 +155,7 @@ main.go → config.Parse() → Settings
                 ↓
         ├── skills.NewManager(skillPaths)   → metadata + load errors + notices
         ├── tools.DefaultTools(cfg.BuiltinTools)  → filtered built-in tools
-        │   (all tools: read_file, write_file, edit_file, execute_command, search_content)
+        │   (all tools: read-file, write-file, edit-file, execute-command, search-content)
         │   (controlled by --builtin-tools flag; empty = no builtin tools)
         └── Build system prompt
                 ↓
@@ -191,14 +191,14 @@ User types prompt
 
 ```
 Agent.Stream() receives tool_call event
-  → OnToolInputStart callback → frame(AF, call_id + name) → UI shows tool name immediately
-    → OnToolInputDelta callback → frame(Af, call_id + delta) → UI shows truncated one-line preview
-    → OnToolInputComplete callback → frame(AF, call_id + input) → UI fills in full arguments
+  → OnToolInputStart callback → frame(AF, call-id + name) → UI shows tool name immediately
+    → OnToolInputDelta callback → frame(Af, call-id + delta) → UI shows truncated one-line preview
+    → OnToolInputComplete callback → frame(AF, call-id + input) → UI fills in full arguments
       → Agent executes tool: tool.ExecuteStreaming(ctx, input, onDelta) when available
-        → OnToolOutputDelta callback → frame(Uf, call_id + text) → UI shows live result preview snapshot
-        → OnToolOutput callback → frame(UF, call_id + output) → UI replaces preview with authoritative output
+        → OnToolOutputDelta callback → frame(Uf, call-id + text) → UI shows live result preview snapshot
+        → OnToolOutput callback → frame(UF, call-id + output) → UI replaces preview with authoritative output
           → Tool result added to messages
-            → Agent continues to next step (if under max_steps)
+            → Agent continues to next step (if under max-steps)
 ```
 
 ## Adapter Bootstrap

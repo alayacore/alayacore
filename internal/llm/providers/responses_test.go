@@ -338,17 +338,17 @@ func TestResponsesSkipsReasoningWithoutItsState(t *testing.T) {
 // correlation — and the output goes back as its own item.
 func TestResponsesToolCallUsesCallID(t *testing.T) {
 	readFile := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "read_file"},
+		Definition: llm.ToolDefinition{Name: "read-file"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
 			return []llm.ContentPart{&llm.TextPart{Text: "package main"}}, nil
 		},
 	}
 
 	record := responsesStream(t, responsesBody(
-		`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","arguments":""}}`,
+		`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read-file","arguments":""}}`,
 		`{"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":0,"delta":"{\"path\":"}`,
 		`{"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":0,"delta":"\"main.go\"}"}`,
-		`{"type":"response.output_item.done","output_index":0,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"read_file","arguments":"{\"path\":\"main.go\"}"}}`,
+		`{"type":"response.output_item.done","output_index":0,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"read-file","arguments":"{\"path\":\"main.go\"}"}}`,
 		responsesCompleted,
 	), readFile)
 
@@ -362,8 +362,8 @@ func TestResponsesToolCallUsesCallID(t *testing.T) {
 			result = v
 		}
 	}
-	if call == nil || call.ID != "call_1" || call.Name != "read_file" {
-		t.Fatalf("tool call = %+v, want call_1/read_file (record: %v)", call, record)
+	if call == nil || call.ID != "call_1" || call.Name != "read-file" {
+		t.Fatalf("tool call = %+v, want call_1/read-file (record: %v)", call, record)
 	}
 	if string(call.Input) != `{"path":"main.go"}` {
 		t.Errorf("arguments = %s, want the streamed JSON", call.Input)
@@ -379,7 +379,7 @@ func TestResponsesToolCallUsesCallID(t *testing.T) {
 	request := responsesRequest(t, providers.BaseConfig{}, history, nil)
 	encoded, _ := json.Marshal(request["input"])
 	for _, want := range []string{
-		`"type":"function_call"`, `"call_id":"call_1"`, `"name":"read_file"`,
+		`"type":"function_call"`, `"call_id":"call_1"`, `"name":"read-file"`,
 		`"type":"function_call_output"`, `"output":"package main"`,
 	} {
 		if !strings.Contains(string(encoded), want) {
@@ -569,25 +569,25 @@ func TestResponsesToolOutputCarriesMediaNatively(t *testing.T) {
 // inversion the Chat Completions provider applies.
 func TestResponsesToolsAndSerialMode(t *testing.T) {
 	tools := []llm.ToolDefinition{{
-		Name:        "read_file",
+		Name:        "read-file",
 		Description: "read a file",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}}
 
 	request := responsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
 	encodedTools, _ := json.Marshal(request["tools"])
-	if !strings.Contains(string(encodedTools), `"name":"read_file"`) ||
+	if !strings.Contains(string(encodedTools), `"name":"read-file"`) ||
 		!strings.Contains(string(encodedTools), `"strict":false`) ||
 		strings.Contains(string(encodedTools), `"function":{`) {
 		t.Errorf("tools = %s, want the flat function shape with strict stated", encodedTools)
 	}
 	if request["parallel_tool_calls"] != true {
-		t.Errorf("parallel_tool_calls = %v, want true when serial_tool_calls is unset", request["parallel_tool_calls"])
+		t.Errorf("parallel_tool_calls = %v, want true when serial-tool-calls is unset", request["parallel_tool_calls"])
 	}
 
 	serial := responsesRequest(t, providers.BaseConfig{SerialToolCalls: true}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
 	if serial["parallel_tool_calls"] != false {
-		t.Errorf("parallel_tool_calls = %v, want false when serial_tool_calls is set", serial["parallel_tool_calls"])
+		t.Errorf("parallel_tool_calls = %v, want false when serial-tool-calls is set", serial["parallel_tool_calls"])
 	}
 
 	// With no tools there is nothing to batch, and neither field travels.

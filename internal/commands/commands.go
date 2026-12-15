@@ -27,25 +27,25 @@ const (
 	CommandNameCancel    = "cancel"
 	CommandNameContinue  = "continue"
 	CommandNameSave      = "save"
-	CommandNameModelSet  = "model_set"
-	CommandNameModelLoad = "model_load"
+	CommandNameModelSet  = "model-set"
+	CommandNameModelLoad = "model-load"
 	// The setting's name plus the verb: the setters here are scope+verb
-	// (model_set, theme_set), and the scope is reasoning_level — the name it has
+	// (model-set, theme-set), and the scope is reasoning-level — the name it has
 	// in the frontmatter, on --reasoning-level, and in the SM that broadcasts it.
 	// A shorter thing to type is an adapter's choice; it does not reach the wire.
-	CommandNameReasoningLevelSet = "reasoning_level_set"
-	CommandNameThemeSet          = "theme_set"
-	CommandNameToolConfirm       = "tool_confirm"
-	CommandNameToolDecline       = "tool_decline"
+	CommandNameReasoningLevelSet = "reasoning-level-set"
+	CommandNameThemeSet          = "theme-set"
+	CommandNameToolConfirm       = "tool-confirm"
+	CommandNameToolDecline       = "tool-decline"
 	CommandNameFork              = "fork"
-	CommandNameVideoConfigSet    = "video_config_set"
+	CommandNameVideoConfigSet    = "video-config-set"
 	// The MCP auth trio: authorize one server with the code its browser login
 	// produced, decline it, or skip MCP initialization altogether. "skip" and
 	// not "cancel": :cancel already means stopping the running task, and this
 	// name says which of the two things is being given up.
-	CommandNameMCPAuthorize = "mcp_authorize"
-	CommandNameMCPDecline   = "mcp_decline"
-	CommandNameMCPSkip      = "mcp_skip"
+	CommandNameMCPAuthorize = "mcp-authorize"
+	CommandNameMCPDecline   = "mcp-decline"
+	CommandNameMCPSkip      = "mcp-skip"
 )
 
 // CancelArgKeepSteering is :cancel's one argument value: cancel the task but
@@ -53,9 +53,9 @@ const (
 //
 // It is a constant for the reason command names are: the same word is both the
 // argument shape the dispatcher enforces (the Arg in commands.Defs) and the
-// value the handler accepts, and two copies of one word is how `:tool_confirm`
-// once documented a `<call_id>` its handler read as `<id>`.
-const CancelArgKeepSteering = "keep_steering"
+// value the handler accepts, and two copies of one word is how `:tool-confirm`
+// once documented a `<call-id>` its handler read as `<id>`.
+const CancelArgKeepSteering = "keep-steering"
 
 // shortForms maps what a user may type to the command it means. It is an
 // adapter's table, resolved at the input boundary — where a typed line becomes
@@ -65,7 +65,7 @@ const CancelArgKeepSteering = "keep_steering"
 // lives here and every adapter resolves from it rather than keeping its own.
 //
 // A short form is worth having when a command is typed often and its name is
-// long (r for reasoning_level_set), or when a keystroke has no other way to say
+// long (r for reasoning-level-set), or when a keystroke has no other way to say
 // it (q for quit). A command with a keybinding does not earn one.
 var shortForms = map[string]string{
 	"q": CommandNameQuit,

@@ -122,7 +122,7 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 	srv := httptest.NewServer(server)
 	t.Cleanup(srv.Close)
 
-	text := fmt.Sprintf("%s\nbase_url: %q\n", confText, srv.URL)
+	text := fmt.Sprintf("%s\nbase-url: %q\n", confText, srv.URL)
 	models, errs := parseModelList(text, "model.conf")
 	if len(errs) != 0 {
 		t.Fatalf("model.conf parse errors: %v", errs)
@@ -159,15 +159,15 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 	return server.firstBody(t), tracer
 }
 
-// Configuring `serial_tool_calls: true` must reach both places the option means:
+// Configuring `serial-tool-calls: true` must reach both places the option means:
 // the request states it (in Chat Completions' own positive spelling, the single
 // inversion point), and the calls run one at a time in the order the model named
 // them — which is `alpha` first even though `beta` streamed first.
 func TestSerialToolCallsWiredFromConfigThroughToExecution(t *testing.T) {
-	body, tracer := runTurn(t, "name: \"m\"\nprotocol_type: \"openai-chat-completions\"\napi_key: \"k\"\nmodel_id: \"model-a\"\nserial_tool_calls: true")
+	body, tracer := runTurn(t, "name: \"m\"\nprotocol-type: \"openai-chat-completions\"\napi-key: \"k\"\nmodel-id: \"model-a\"\nserial-tool-calls: true")
 
 	if got := body["parallel_tool_calls"]; got != false {
-		t.Errorf(`request parallel_tool_calls = %#v, want false — serial_tool_calls parsed but never reached the provider`, got)
+		t.Errorf(`request parallel_tool_calls = %#v, want false — serial-tool-calls parsed but never reached the provider`, got)
 	}
 	if want := "enter:alpha exit:alpha enter:beta exit:beta"; tracer.trace() != want {
 		t.Errorf("execution trace:\n got %q\nwant %q", tracer.trace(), want)
@@ -181,7 +181,7 @@ func TestSerialToolCallsWiredFromConfigThroughToExecution(t *testing.T) {
 // has: the request says parallel out loud, and the calls still overlap. Without
 // this case the serial test above could pass because everything went serial.
 func TestParallelToolCallsStayParallelWhenNotConfigured(t *testing.T) {
-	body, tracer := runTurn(t, "name: \"m\"\nprotocol_type: \"openai-chat-completions\"\napi_key: \"k\"\nmodel_id: \"model-a\"")
+	body, tracer := runTurn(t, "name: \"m\"\nprotocol-type: \"openai-chat-completions\"\napi-key: \"k\"\nmodel-id: \"model-a\"")
 
 	if got := body["parallel_tool_calls"]; got != true {
 		t.Errorf(`request parallel_tool_calls = %#v, want true: an unset option means the historical behavior, stated explicitly rather than left to the server's default`, got)

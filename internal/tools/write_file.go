@@ -18,7 +18,7 @@ const defaultWriteMode = os.FileMode(0o644)
 // umask narrows it — the mode `mkdir -p` would have made.
 const defaultDirMode = os.FileMode(0o755)
 
-// WriteFileInput represents the input for the write_file tool
+// WriteFileInput represents the input for the write-file tool
 type WriteFileInput struct {
 	Path    string `json:"path" jsonschema:"required" jsonschema_desc:"File path to write"`
 	Content string `json:"content" jsonschema:"required" jsonschema_desc:"Content to write to the file"`
@@ -26,8 +26,8 @@ type WriteFileInput struct {
 
 func NewWriteFileTool() llm.Tool {
 	return llm.NewTool(
-		"write_file",
-		"Create a new file or replace the entire content of an existing file. Missing parent directories are created. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit_file instead.",
+		"write-file",
+		"Create a new file or replace the entire content of an existing file. Missing parent directories are created. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit-file instead.",
 	).
 		WithSchema(llm.MustGenerateSchema(WriteFileInput{})).
 		WithExecute(llm.TypedExecute(executeWriteFile)).
@@ -42,7 +42,7 @@ func NewWriteFileTool() llm.Tool {
 // never leave a half-written file where a complete one used to be, and a reader
 // outside this process cannot catch the file truncated. os.WriteFile truncated the
 // target up front, which meant a crash or a full disk destroyed the original — the
-// very risk edit_file guards against.
+// very risk edit-file guards against.
 //
 // That package also owns the rules this tool used to spell out here: an existing
 // file keeps its exact mode while a new one is narrowed by the umask, a writable
@@ -59,7 +59,7 @@ func executeWriteFile(_ context.Context, args WriteFileInput) ([]llm.ContentPart
 		return nil, fmt.Errorf("path is required")
 	}
 
-	// Serialize against other in-process file mutations (notably edit_file) so
+	// Serialize against other in-process file mutations (notably edit-file) so
 	// a concurrent write cannot interleave with an edit's read-rewrite-rename.
 	// See fileMutationMu.
 	fileMutationMu.Lock()

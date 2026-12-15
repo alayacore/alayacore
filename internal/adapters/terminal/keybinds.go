@@ -15,7 +15,7 @@ import (
 
 // mcpAuthTimeout bounds the Phase 3 wait for the OAuth callback, mirroring
 // the plainio adapter. On expiry the flow stops the callback server and
-// tells the user to continue manually with :mcp_authorize.
+// tells the user to continue manually with :mcp-authorize.
 const mcpAuthTimeout = 5 * time.Minute
 
 // ============================================================================
@@ -221,7 +221,7 @@ func (m Terminal) handleConfirmCancel(r *ConfirmResult, fromCmd bool) (Terminal,
 
 // handleConfirmCancelSteering finishes a cancel whose task had steering queued:
 // y drops the words with the task (a bare :cancel), n keeps them so they run as
-// the next prompt (:cancel keep_steering). Esc sends nothing at all — nothing
+// the next prompt (:cancel keep-steering). Esc sends nothing at all — nothing
 // had been sent yet — which is what keeps "cancel" reversible up to the moment
 // it is not. Focus comes back for all three, the withdrawn cancel included: the
 // dialog was the only thing holding it.
@@ -348,7 +348,7 @@ func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
 			case <-time.After(mcpAuthTimeout):
 				cleanup()
 				return displayErrorMsg{
-					message: fmt.Sprintf("MCP authorization for %q timed out — continue manually with :mcp_authorize %s <code> <redirect_uri>",
+					message: fmt.Sprintf("MCP authorization for %q timed out — continue manually with :mcp-authorize %s <code> <redirect_uri>",
 						serverName, serverName),
 				}
 			}
@@ -742,7 +742,7 @@ func localQuit(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
 }
 
 // localCancel opens the cancel confirmation, on the same rule: typed with an
-// argument (":cancel keep_steering") it is the user's own answer about the
+// argument (":cancel keep-steering") it is the user's own answer about the
 // queued steering, and that shape is the session's to check.
 func localCancel(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
 	if sub.Args != "" {

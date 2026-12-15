@@ -7,7 +7,7 @@ How AlayaCore tracks conversation context size across LLM API calls and provider
 `ContextTokens` in `Session` tracks the current conversation's total context size (input + output + cache) as reported by the LLM provider. It is used for:
 
 - Displaying context usage in the status bar (e.g. `2.1K/128K 1.7%`)
-- Triggering auto-summarization when context exceeds the configured percentage of `context_limit` (set via `--auto-summarize`, e.g. `--auto-summarize=65`)
+- Triggering auto-summarization when context exceeds the configured percentage of `context-limit` (set via `--auto-summarize`, e.g. `--auto-summarize=65`)
 
 ## Data Flow
 
@@ -42,7 +42,7 @@ completed so far. The authoritative final message state is still returned
 separately via `taskResultCh` on task completion, which replaces `Contents`
 wholesale (per-step deltas are self-corrected by that final replacement).
 
-- **Overwrite (`Store`), not accumulate (`Add`).** Each API call's `InputTokens` already represents the *entire conversation history* sent in that request. Accumulating would double-count. `OutputTokens` is included because the model's `context_limit` is a combined input+output window, and the latest output is part of the conversation that will be sent in the next request.
+- **Overwrite (`Store`), not accumulate (`Add`).** Each API call's `InputTokens` already represents the *entire conversation history* sent in that request. Accumulating would double-count. `OutputTokens` is included because the model's `context-limit` is a combined input+output window, and the latest output is part of the conversation that will be sent in the next request.
 - **Guard against zero reports.** Some OpenAI-compatible providers may omit the `usage` field from SSE chunks entirely — they simply never send a chunk containing `"usage": {"prompt_tokens": N, ...}`. Go's `json.Unmarshal` leaves absent fields at their zero values, so the parsed `Usage` struct arrives as all zeros. Without the guard, this would reset `ContextTokens` to 0, breaking auto-summarization and the status bar display. The `if newContext > 0` check preserves the last known good value.
 - **Only the last step's value matters.** For multi-step tool call loops, each step re-sends the full history (plus new messages). The last step has the most complete count.
 - **Cross-goroutine communication.** The task goroutine sends usage via typed events on `taskEventCh`; the `run()` goroutine owns the authoritative `ContextTokens` and updates it via `handleTaskEvent`. The task-start check (`shouldAutoSummarize`) reads that copy, which is safe because the `taskEventCh` drain in `handleTaskDone` commits all pending events before the next task starts. The **mid-task** check does not read it: `processPrompt` keeps a task-local copy fed by the same step callbacks and never touches `s.ContextTokens`, which `run()` is concurrently rewriting. Both feed the one predicate `exceedsAutoSummarizeThreshold`.
@@ -102,7 +102,7 @@ Note that `ContextTokens` now includes `OutputTokens`, so the values differ from
 ## Auto-Summarization (`--auto-summarize`)
 
 When `--auto-summarize=N` is set (N = 1–100), the conversation is summarized
-whenever the measured context reaches N% of `context_limit`. The check runs at
+whenever the measured context reaches N% of `context-limit`. The check runs at
 two points, both *before* a request is sent:
 
 1. **At the start of a task** — `runTaskNormal` (a prompt) and `runTaskContinue`
@@ -207,15 +207,15 @@ whitespace alone is not a summary.
   that request returns — so the compaction fires a little late, by about one
   tool result.
 - The threshold's ceiling is **not 100%**. Where the provider requires
-  `prompt + max_tokens <= context_limit` — rejecting an over-limit request
+  `prompt + max-tokens <= context-limit` — rejecting an over-limit request
   instead of truncating it, which is what fails the summarize request itself —
   the request can be sent only while the context stays under
-  `context_limit - max_tokens` — with the default model config
-  (`context_limit: 1048576`, no `max_tokens`, so the built-in 131072) that
+  `context-limit - max-tokens` — with the default model config
+  (`context-limit: 1048576`, no `max-tokens`, so the built-in 131072) that
   ceiling is 87.5%, so a threshold of 90 has no room for the overshoot above
   and every summarize fails with a 400 (`prompt + max_tokens exceeds the
-  context`). Keep the threshold below `(context_limit - max_tokens) / context_limit`.
-- A window of **262144 or less must name its own `max_tokens`**: the built-in
+  context`). Keep the threshold below `(context-limit - max-tokens) / context-limit`.
+- A window of **262144 or less must name its own `max-tokens`**: the built-in
   131072 is calibrated for a 1M context, and on a smaller window it takes half or
   more of the room the prompt needs, putting the ceiling above within reach of
   ordinary thresholds.
@@ -224,10 +224,10 @@ whitespace alone is not a summary.
   error). The request that would follow is the one the threshold exists to
   prevent. The room that is left may carry the task to its end anyway — that is
   what this rule costs — but the constraint the user set would otherwise be
-  broken in silence, and where the provider enforces `prompt + max_tokens` the
+  broken in silence, and where the provider enforces `prompt + max-tokens` the
   failure is attributed to the summarize rather than to the request it failed to
-  prevent. Recovery is the user's to choose: raise `context_limit`, lower
-  `max_tokens`, `:fork`, or start a new session.
+  prevent. Recovery is the user's to choose: raise `context-limit`, lower
+  `max-tokens`, `:fork`, or start a new session.
 - Every compaction writes a pre-summarize backup first, and the filename carries
   sub-second precision, so a task that compacts more than once never overwrites
   an earlier backup.
@@ -267,7 +267,7 @@ Both are sent by the same goroutine sequentially, and the FIFO channel guarantee
 
 - **Auto-summarize is disabled** — Run it manually when the status bar shows high context usage.
 - **Before switching tasks** — Summarize a completed task before starting a new one to keep context focused.
-- **Before `:model_set`** — Different models use different tokenizers. Summarizing first ensures the new model receives a concise, consistent input.
+- **Before `:model-set`** — Different models use different tokenizers. Summarizing first ensures the new model receives a concise, consistent input.
 
 ## Related
 
@@ -276,5 +276,5 @@ Both are sent by the same goroutine sequentially, and the FIFO channel guarantee
 - `runTaskSummarize()` / `summarizeContents()` (in `session_task.go`) — sends the summarize prompt via `processPrompt`, then replaces conversation history with the summary and resets `ContextTokens` to the summary's output token count via `setContextTokensEvent`
 - `setContextTokensEvent` — a dedicated task event that sets `ContextTokens` to the correct value after summarization, overriding the stale value from the preceding `stepFinishEvent`
 - `groupForAnthropic` — groups a tool result and a following user text into one user message (Anthropic wire rule; keeps a post-tool-result summarize prompt from splitting into two user messages)
-- `SwitchModel()` / `ensureAgentInitialized()` — publish the active model's `context_limit` together with the agent it belongs to, as one `modelRuntime` snapshot, on a model switch and on the lazy first build. A task takes that snapshot once at its start, so the threshold it compares against is the window of the model it is running on, even if a switch lands mid-task.
+- `SwitchModel()` / `ensureAgentInitialized()` — publish the active model's `context-limit` together with the agent it belongs to, as one `modelRuntime` snapshot, on a model switch and on the lazy first build. A task takes that snapshot once at its start, so the threshold it compares against is the window of the model it is running on, even if a switch lands mid-task.
 - `sessionMeta.ContextTokens` — persisted to session file frontmatter so the status bar shows the correct context usage immediately after loading a session

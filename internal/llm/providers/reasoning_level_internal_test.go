@@ -2,7 +2,7 @@ package providers
 
 // The reasoning level moves while a request is being built.
 //
-// :reasoning_level_set is an immediate command, so the session's run() goroutine
+// :reasoning-level-set is an immediate command, so the session's run() goroutine
 // stores the new level while the task goroutine is inside StreamMessages building
 // the next body. The two sides share one llm.ReasoningLevel — the session holds
 // it, the provider reads through the pointer it was constructed with — so the
@@ -115,6 +115,6 @@ func TestProviderWithoutASharedLevelOwnsOne(t *testing.T) {
 	}
 	body := p.mergeReasoningConfig(map[string]any{})
 	if _, ok := body["thinking"]; !ok {
-		t.Error("level 0's reasoning_0 config was not merged")
+		t.Error("level 0's reasoning-0 config was not merged")
 	}
 }

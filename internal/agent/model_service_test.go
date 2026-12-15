@@ -24,11 +24,11 @@ func TestResolveActiveModelSyncsContextLimit(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "model.conf")
 	config := `name: "Big Model"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com"
-api_key: "key1"
-model_id: "big-model"
-context_limit: 1000000
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+api-key: "key1"
+model-id: "big-model"
+context-limit: 1000000
 `
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
 		t.Fatalf("failed to write config: %v", err)
@@ -47,18 +47,18 @@ context_limit: 1000000
 
 // TestNewSessionStartupBroadcastCarriesContextLimit reproduces the reported
 // status bar bug end-to-end: the model system message broadcast at session
-// construction must include the active model's context_limit so the TUI can
-// render "tokens/limit (pct%)". Before the fix it broadcast context_limit 0
+// construction must include the active model's context-limit so the TUI can
+// render "tokens/limit (pct%)". Before the fix it broadcast context-limit 0
 // (SwitchModel had not run yet), leaving the status bar at "tokens" only.
 func TestNewSessionStartupBroadcastCarriesContextLimit(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "model.conf")
 	config := `name: "Big Model"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com"
-api_key: "key1"
-model_id: "big-model"
-context_limit: 1000000
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+api-key: "key1"
+model-id: "big-model"
+context-limit: 1000000
 `
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
 		t.Fatalf("failed to write config: %v", err)
@@ -78,8 +78,8 @@ context_limit: 1000000
 	}
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"context_limit":1000000`) {
-		t.Errorf("startup model broadcast must carry context_limit 1000000, got:\n%s", joined)
+	if !strings.Contains(joined, `"context-limit":1000000`) {
+		t.Errorf("startup model broadcast must carry context-limit 1000000, got:\n%s", joined)
 	}
 }
 
@@ -88,7 +88,7 @@ context_limit: 1000000
 // provider &ms.reasoningLevel.
 //
 // Drop that one line and nothing fails. The provider keeps a level of its own —
-// value 0, off — so :reasoning_level_set stops reaching the wire while the status
+// value 0, off — so :reasoning-level-set stops reaching the wire while the status
 // bar, the CO and the session file all keep reporting the level the user chose.
 // That is a silent setting, not a crash, which is exactly why it needs a test
 // rather than a comment.

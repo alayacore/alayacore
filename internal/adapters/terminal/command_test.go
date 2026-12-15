@@ -67,7 +67,7 @@ func TestWriteCommand_NoArgs(t *testing.T) {
 
 func TestWriteCommand_CommandWithoutColon(t *testing.T) {
 	var buf bytes.Buffer
-	tuiCommands.Write(&buf, "model_set 3")
+	tuiCommands.Write(&buf, "model-set 3")
 
 	tag, value, err := wiretest.NextFrame(&buf)
 	if err != nil {
@@ -80,7 +80,7 @@ func TestWriteCommand_CommandWithoutColon(t *testing.T) {
 	if err := json.Unmarshal([]byte(value), &msg); err != nil {
 		t.Fatalf("CI payload is not CmdMsg JSON: %v", err)
 	}
-	if msg.Name != "model_set" || msg.Args != "3" {
+	if msg.Name != "model-set" || msg.Args != "3" {
 		t.Errorf("unexpected cmd: name=%q args=%q", msg.Name, msg.Args)
 	}
 }
@@ -95,7 +95,7 @@ func TestCommandOut_ErrorRendersMessage(t *testing.T) {
 	payload, _ := json.Marshal(protocol.CmdResultMsg{
 		CommandID: "x1",
 		IsError:   true,
-		Result:    mustRaw(`{"code":"REQUEST_MODEL_UNKNOWN","text":"model_set: model not found: 99"}`),
+		Result:    mustRaw(`{"code":"request-model-unknown","text":"model-set: model not found: 99"}`),
 	})
 	if err := wire.WriteFrame(out, wire.TagCommandOut, string(payload)); err != nil {
 		t.Fatalf("WriteFrame failed: %v", err)
@@ -108,7 +108,7 @@ func TestCommandOut_ErrorRendersMessage(t *testing.T) {
 	if windows[0].RawTag() != TagWindowSE {
 		t.Errorf("expected SE (error) window, got %s", windows[0].RawTag())
 	}
-	if !strings.Contains(windows[0].RawContent(), "model_set: model not found: 99") {
+	if !strings.Contains(windows[0].RawContent(), "model-set: model not found: 99") {
 		t.Errorf("error window should contain the message, got %q", windows[0].RawContent())
 	}
 	// CO handling must mark the display dirty so the view refreshes promptly.

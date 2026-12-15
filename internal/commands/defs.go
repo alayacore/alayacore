@@ -6,7 +6,7 @@ import "strings"
 // sentence, and it has no default kind: declaring an argument means saying
 // whether it is one token or the rest of the line. That is what makes the shape
 // enforceable — a command cannot be added with an argument whose reading nobody
-// decided, which is how `:fork <history_id> <filename>` came to truncate
+// decided, which is how `:fork <history-id> <filename>` came to truncate
 // filenames at the first space while every document agreed with it.
 type Arg struct {
 	label    string
@@ -144,8 +144,8 @@ var Defs = []Definition{
 		Token("server"), Token("code"), Token("redirect_uri"), Optional(Token("iss"))),
 	def(CommandNameMCPDecline, "Decline the pending MCP authorization", Token("server")),
 	def(CommandNameMCPSkip, "Skip MCP initialization"),
-	def(CommandNameToolConfirm, "Confirm pending tool execution", Token("call_id")),
-	def(CommandNameToolDecline, "Decline pending tool execution", Token("call_id")),
+	def(CommandNameToolConfirm, "Confirm pending tool execution", Token("call-id")),
+	def(CommandNameToolDecline, "Decline pending tool execution", Token("call-id")),
 	def(CommandNameContinue, "Retry last prompt"),
 	def(CommandNameReasoningLevelSet, "Set reasoning level", Token("0|1|2")).
 		withHint("(0=off, 1=normal, 2=max)"),
@@ -155,7 +155,7 @@ var Defs = []Definition{
 	def(CommandNameModelSet, "Switch model by ID", Token("id")),
 	def(CommandNameModelLoad, "Reload model config"),
 	def(CommandNameSave, "Save session", Optional(Rest("filename"))),
-	def(CommandNameFork, "Fork session up to a history ID", Token("history_id"), Rest("filename")),
+	def(CommandNameFork, "Fork session up to a history ID", Token("history-id"), Rest("filename")),
 	def(CommandNameVideoConfigSet, "Set video FPS and resolution", Token("fps"), Token("res")).
 		withHint("(fps: positive integer, res: 0=default, 1=max)"),
 	def(CommandNameQuit, "End the session"),
@@ -171,9 +171,9 @@ func DefinitionOf(name string) (Definition, bool) {
 	return Definition{}, false
 }
 
-// UsageLine renders the one-line usage a command's REQUEST_INVALID_ARGS message
+// UsageLine renders the one-line usage a command's request-invalid-args message
 // carries. The handler does not spell it: the argument shape is Defs', and a
-// handler that repeated it drifted (":tool_confirm <id>" against a `<call_id>`
+// handler that repeated it drifted (":tool-confirm <id>" against a `<call-id>`
 // in the table).
 func UsageLine(name string) string {
 	def, ok := DefinitionOf(name)

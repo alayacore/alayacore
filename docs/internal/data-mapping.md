@@ -63,7 +63,7 @@ Compare the three representations for the same assistant message:
 []ContentPart{
 	&ReasoningPart{Text:"Let me think...", ContentPartMeta: {Role: "assistant"}},
 	&TextPart{Text:"The answer is 42", ContentPartMeta: {Role: "assistant"}},
-	&ToolInputPart{ID:"call_abc", Name:"read_file", Input: json.RawMessage(`{"path":"/tmp/foo"}`), ContentPartMeta: {Role: "assistant"}},
+	&ToolInputPart{ID:"call_abc", Name:"read-file", Input: json.RawMessage(`{"path":"/tmp/foo"}`), ContentPartMeta: {Role: "assistant"}},
 }
 ```
 
@@ -74,7 +74,7 @@ anthropicMessage{
 	Content: []anthropicContentBlock{
 		{Type:"thinking", Thinking: &"Let me think..."},
 		{Type:"text", Text: "The answer is 42"},
-		{Type:"tool_use", ID:"call_abc", Name:"read_file", Input: {"path":"/tmp/foo"}},
+		{Type:"tool_use", ID:"call_abc", Name:"read-file", Input: {"path":"/tmp/foo"}},
 	},
 }
 ```
@@ -86,7 +86,7 @@ openAIMessage{
 	ReasoningContent: &"Let me think...",
 	Content:          "The answer is 42",
 	ToolCalls: []openAIToolCall{
-		{ID:"call_abc", Function: {Name:"read_file", Arguments:"{\"path\":\"/tmp/foo\"}"}},
+		{ID:"call_abc", Function: {Name:"read-file", Arguments:"{\"path\":\"/tmp/foo\"}"}},
 	},
 }
 ```
@@ -135,7 +135,7 @@ And on receive, the providers use the same pattern: accumulate content across st
 | Domain Type | OpenAI Wire | Anthropic Wire |
 |---|---|---|
 | `TextPart` | `content` (top-level field) | `content[]` array: `{type:"text", text:"..."}` |
-| `ReasoningPart` | Top-level key named by model.conf `reasoning_field` (same key on send and receive) — `reasoning_content` (default) or `reasoning` (vLLM) | `content[]` array: `{type:"thinking", thinking:"..."}` |
+| `ReasoningPart` | Top-level key named by model.conf `reasoning-field` (same key on send and receive) — `reasoning_content` (default) or `reasoning` (vLLM) | `content[]` array: `{type:"thinking", thinking:"..."}` |
 | `ImagePart` | `content[]` array: `{type:"image_url", image_url:{url:"data:image/...;base64,..."}}` | `content[]` array: `{type:"image", source:{type:"base64", media_type:"image/jpeg", data:"..."}}` |
 | `AudioPart` | `content[]` array: `{type:"input_audio", input_audio:{data:"UklGRiQ...", format:"wav"}}` | ❌ No audio block exists → `{type:"text"}` placeholder (payload not echoed) |
 | `VideoPart` | `content[]` array: `{type:"video_url", video_url:{url:"data:video/...;base64,..."}, fps:2, media_resolution:"default"}` | ❌ No video block exists → `{type:"text"}` placeholder (payload not echoed) |
@@ -220,7 +220,7 @@ Chunk 2: {"choices":[{"delta":{"reasoning_content":" about this"}}]}
 > On a vLLM endpoint the same two chunks arrive as
 > `{"delta":{"reasoning":"Let me think..."}}` — vLLM renamed the key and no
 > longer emits `reasoning_content`. The key is therefore declared per
-> model.conf entry (`reasoning_field: "reasoning"`); unset means
+> model.conf entry (`reasoning-field: "reasoning"`); unset means
 > `reasoning_content`, and a configured key is read exclusively. Replayed
 > reasoning is sent under that same key — one key per deployment, both
 > directions.
@@ -252,7 +252,7 @@ ReasoningDeltaEvent{Delta: " about this"}
 **OpenAI wire** (args arrive as chunks linked by `index`):
 ```
 Chunk 1: {"choices":[{"delta":{"tool_calls":[
-  {"index":0,"id":"call_abc","function":{"name":"read_file"}}
+  {"index":0,"id":"call_abc","function":{"name":"read-file"}}
 ]}}]}
 
 Chunk 2: {"choices":[{"delta":{"tool_calls":[
@@ -270,7 +270,7 @@ Chunk 4: {"choices":[{"delta":{"tool_calls":[
 
 **Anthropic wire** (tool call is a block lifecycle):
 ```
-event: content_block_start / {"type":"tool_use","id":"toolu_abc","name":"read_file"}
+event: content_block_start / {"type":"tool_use","id":"toolu_abc","name":"read-file"}
 event: content_block_delta / {"delta":{"type":"input_json_delta","partial_json":"{\"path\":"}}
 event: content_block_delta / {"delta":{"type":"input_json_delta","partial_json":"\"/tmp/foo\""}}
 event: content_block_delta / {"delta":{"type":"input_json_delta","partial_json":"}"}}
@@ -280,12 +280,12 @@ event: content_block_stop
 **Domain output (same for both):**
 ```go
 // Stream event at name arrival:
-ToolInputStartEvent{ID: "call_abc", Name: "read_file"}
+ToolInputStartEvent{ID: "call_abc", Name: "read-file"}
 
 // Stream event at completion (after all args received):
 ToolInputPart{
 	ID:    "call_abc",
-	Name:  "read_file",
+	Name:  "read-file",
 	Input: json.RawMessage(`{"path":"/tmp/foo"}`),
 }
 
@@ -293,7 +293,7 @@ ToolInputPart{
 []ContentPart{
 	&ToolInputPart{
 		ID:    "call_abc",
-		Name:  "read_file",
+		Name:  "read-file",
 		Input: json.RawMessage(`{"path":"/tmp/foo"}`),
 	},
 }
@@ -305,7 +305,7 @@ ToolInputPart{
 ```
 Chunk 1: {"choices":[{"delta":{"reasoning_content":"Read file"}}]}
 Chunk 2: {"choices":[{"delta":{"tool_calls":[
-  {"index":0,"id":"call_abc","function":{"name":"read_file"}}
+  {"index":0,"id":"call_abc","function":{"name":"read-file"}}
 ]}}]}
 Chunk 3: {"choices":[{"delta":{"reasoning_content":" to check"}}]}
 Chunk 4: {"choices":[{"delta":{"tool_calls":[
@@ -323,20 +323,20 @@ Chunk 6: {"choices":[{"delta":{"tool_calls":[
 ```go
 // Interleaved stream events:
 ReasoningDeltaEvent{Delta: "Read file"}
-ToolInputStartEvent{ID: "call_abc", Name: "read_file"}
+ToolInputStartEvent{ID: "call_abc", Name: "read-file"}
 ReasoningDeltaEvent{Delta: " to check"}
 // (no more ReasoningDelta or ToolInputStart — just args accumulating)
 
 ToolInputPart{
 	ID:    "call_abc",
-	Name:  "read_file",
+	Name:  "read-file",
 	Input: json.RawMessage(`{"path":"/tmp/foo"}`),
 }
 
 // Final content — both parts in flat []ContentPart:
 []ContentPart{
 	&ReasoningPart{Text: "Read file to check"},
-	&ToolInputPart{ID: "call_abc", Name: "read_file",
+	&ToolInputPart{ID: "call_abc", Name: "read-file",
 		Input: json.RawMessage(`{"path":"/tmp/foo"}`)
 	},
 }
@@ -355,7 +355,7 @@ ToolInputPart{
 	&ReasoningPart{Text: "Let me read the file"},
 	&ToolInputPart{
 		ID:    "call_abc",
-		Name:  "read_file",
+		Name:  "read-file",
 		Input: json.RawMessage(`{"path":"/tmp/foo"}`),
 	},
 }
@@ -370,7 +370,7 @@ ToolInputPart{
         "id": "call_abc",
         "type": "function",
         "function": {
-            "name": "read_file",
+            "name": "read-file",
             "arguments": "{\"path\":\"/tmp/foo\"}"
         }
     }]
@@ -383,7 +383,7 @@ ToolInputPart{
     "role": "assistant",
     "content": [
         {"type": "thinking", "thinking": "Let me read the file"},
-        {"type": "tool_use", "id": "call_abc", "name": "read_file",
+        {"type": "tool_use", "id": "call_abc", "name": "read-file",
          "input": {"path": "/tmp/foo"}}
     ]
 }
@@ -423,15 +423,15 @@ ToolInputPart{
     "content": [
         {"type": "text", "text": "Describe this multimedia"},
         {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "/9j/4AAQ..."}},
-        {"type": "text", "text": "[Unreadable audio (audio/wav): this API has no audio input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, transcribe it to text (e.g. an available CLI via execute_command).]"},
-        {"type": "text", "text": "[Unreadable video (video/mp4): this API has no video input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, extract a frame as an image (e.g. ffmpeg via execute_command).]"}
+        {"type": "text", "text": "[Unreadable audio (audio/wav): this API has no audio input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, transcribe it to text (e.g. an available CLI via execute-command).]"},
+        {"type": "text", "text": "[Unreadable video (video/mp4): this API has no video input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, extract a frame as an image (e.g. ffmpeg via execute-command).]"}
     ]
 }
 ```
 
 > **Why degrading beats a native block:** an unrecognized block type makes the
 > API reject the *whole* request, and the realistic trigger is a model calling
-> `read_file` on a video or audio file (the tool description advertises both),
+> `read-file` on a video or audio file (the tool description advertises both),
 > not a user attaching media. See docs/providers.md → "Multimodal support
 > comparison" for the placeholder wording rationale.
 
@@ -447,7 +447,7 @@ ToolInputPart{
 | **Message structure** | Flat fields (`content`, `reasoning_content` or `reasoning`, `tool_calls` at top level) | Content is always `[]anthropicContentBlock` array |
 | **Tool result role** | `"tool"` | Remapped to `"user"` |
 | **Tool call args encoding** | Double-encoded JSON string (`json.Marshal(string(rawMsg))`) | Raw JSON object (`json.RawMessage` directly) |
-| **Reasoning** | `"reasoning_content"` (or the configured `reasoning_field`) on an assistant message that has reasoning | A reasoning part becomes a `thinking` block |
+| **Reasoning** | `"reasoning_content"` (or the configured `reasoning-field`) on an assistant message that has reasoning | A reasoning part becomes a `thinking` block |
 | **SSE event format** | Data-only lines, `[DONE]` terminator | Named events (`message_start`, `content_block_start`, etc.) |
 | **Tool call arg chunks** | Linked by `index` field across multiple deltas | Grouped by block lifecycle (start → delta → stop) |
 
@@ -458,7 +458,7 @@ ToolInputPart{
 ```
 openAIStreamState {
 	textBuilder       strings.Builder                ← "content" delta chunks
-	reasoningBuilder  strings.Builder                ← delta chunks under the configured reasoning_field
+	reasoningBuilder  strings.Builder                ← delta chunks under the configured reasoning-field
 	toolAccumulators  map[int]*openAIToolAccumulator ← tool calls keyed by index
 }
 

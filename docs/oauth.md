@@ -340,14 +340,14 @@ escape it would save.
 Tokens are persisted to disk at `~/.alayacore/mcp-cache/{server}.conf`:
 
 ```ini
-access_token: "ghu_..."
-token_type: "Bearer"
-refresh_token: "ghr_..."
-expires_at: 1744112345
+access-token: "ghu_..."
+token-type: "Bearer"
+refresh-token: "ghr_..."
+expires-at: 1744112345
 scopes: ["repo", "gist"]
-token_endpoint: "https://github.com/login/oauth/access_token"
-client_id: "<your-client-id>"
-client_auth_method: "client_secret_basic"
+token-endpoint: "https://github.com/login/oauth/access_token"
+client-id: "<your-client-id>"
+client-auth-method: "client_secret_basic"
 ```
 
 The format uses the same key-value syntax as `mcp.conf`, with JSON-encoded
@@ -358,21 +358,21 @@ refreshed automatically without user interaction. If there is no usable
 credential — the file is gone, or what it held was refused when the connection
 presented it — the authorization flow runs.
 
-## The `:mcp_authorize` Command
+## The `:mcp-authorize` Command
 
 In the **Terminal (TUI)** adapter, when a server requires OAuth
 authorization, a confirmation dialog is displayed. The user can:
 
 - **Accept**: Press Enter — opens the browser to the authorization URL
-- **Decline**: Press Esc — sends `:mcp_decline <server>` to skip the server
-- **Manual**: Type `:mcp_authorize <server> <code> <redirect_uri>` to
+- **Decline**: Press Esc — sends `:mcp-decline <server>` to skip the server
+- **Manual**: Type `:mcp-authorize <server> <code> <redirect_uri>` to
   provide an authorization code obtained out-of-band
 
 In the **PlainIO** adapter, when a server requires OAuth authorization,
 the adapter prints the authorization URL to stdout, starts a local
 callback server on `127.0.0.1` (replacing the `{{redirect_uri}}` and
 `{{state}}` placeholders), and tries to open the browser automatically.
-Once the code arrives, the adapter sends `:mcp_authorize` itself — no typing
+Once the code arrives, the adapter sends `:mcp-authorize` itself — no typing
 needed, which is what makes the flow work with a piped stdin, where there
 is nothing to type into at all. The output shows the filled-in URL:
 
@@ -390,7 +390,7 @@ authorization does not complete is **declined** rather than left pending —
 MCP init then settles and the prompt runs without that server's tools.
 
 > **Invariant:** the input stream stays open until the session exits. The
-> automatic flow submits its `:mcp_authorize` on that stream, and stdin is
+> automatic flow submits its `:mcp-authorize` on that stream, and stdin is
 > usually exhausted (and `CE` sent) long before the browser comes back — so an
 > adapter that closed it at EOF would turn every automatic authorization into a
 > silent decline: the write fails, the server is never authorized, and nothing
@@ -405,8 +405,8 @@ here never fires.
 ```
 [mcp: authorization for "github" timed out]
 [mcp: to finish by hand (code = the ?code= value in the redirect URL), type:]
-:mcp_authorize github <code> http://127.0.0.1:45231/callback
-[mcp: to skip this server: :mcp_decline github]
+:mcp-authorize github <code> http://127.0.0.1:45231/callback
+[mcp: to skip this server: :mcp-decline github]
 ```
 
 To finish by hand: open the printed URL, read the authorization code off
@@ -418,8 +418,8 @@ only thing to fill in; the command line carries no `[mcp: …]` prefix for
 the same reason the URL is printed bare — it is meant to be selected and
 typed.
 
-`:mcp_decline <server>` skips just that server (the rest of MCP init and
-any other server's authorization stay intact); `:mcp_skip` cancels the
+`:mcp-decline <server>` skips just that server (the rest of MCP init and
+any other server's authorization stay intact); `:mcp-skip` cancels the
 whole init.
 
 ## External URLs Summary

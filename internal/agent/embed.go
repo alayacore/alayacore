@@ -17,14 +17,14 @@ var summarizePrompt string
 //
 // It holds one entry per wire protocol this build speaks —
 // openai-chat-completions, openai-responses, anthropic-messages and
-// google-generate-content — each with the reasoning_0/1/2 blocks that
+// google-generate-content — each with the reasoning-0/1/2 blocks that
 // protocol's provider takes, so a first run shows every protocol's shape to
 // edit rather than only the endpoint the author happened to use.
 //
 // The API keys are placeholders: the file is a template, and nothing answers
 // until a real key replaces one.
 //
-// No max_tokens here on purpose: context_limit is 1M and the built-in 131072
+// No max-tokens here on purpose: context-limit is 1M and the built-in 131072
 // default is calibrated for exactly that window (an eighth of it) — this is the
 // one size that does not have to name its own cap. A window of 262144 or less
 // would (docs/context-tracking.md).

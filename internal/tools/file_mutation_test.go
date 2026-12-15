@@ -15,7 +15,7 @@ import (
 
 // TestConcurrentEditsToSameFileDoNotLoseUpdates is the regression test for the
 // lost update fileMutationMu prevents. The concurrent tool runner starts one
-// goroutine per call, so a model that emits several edit_file calls for one file
+// goroutine per call, so a model that emits several edit-file calls for one file
 // in a single step runs them at once; without the lock each reads the same
 // original bytes and every rename after the first silently discards the rest.
 //
@@ -79,8 +79,8 @@ func TestConcurrentEditsToSameFileDoNotLoseUpdates(t *testing.T) {
 }
 
 // TestReadFileWaitsForTheFileMutationLock guards the read side of the lock.
-// edit_file's commit is a rename, which no reader can catch half-done, but
-// write_file's in-place fallback (inside atomicfile.WriteBestEffort) truncates the
+// edit-file's commit is a rename, which no reader can catch half-done, but
+// write-file's in-place fallback (inside atomicfile.WriteBestEffort) truncates the
 // target and then writes into it, all of it inside fileMutationMu. A read that ignored
 // the lock could therefore return the new prefix as a complete, merely shorter
 // file — and nothing in the result would say so.
@@ -111,7 +111,7 @@ func TestReadFileWaitsForTheFileMutationLock(t *testing.T) {
 	select {
 	case got := <-done:
 		fileMutationMu.Unlock()
-		t.Fatalf("read_file finished while the mutation lock was held (err=%v) — it can land inside write_file's in-place truncate window and return a truncated file as if it were whole", got.err)
+		t.Fatalf("read-file finished while the mutation lock was held (err=%v) — it can land inside write-file's in-place truncate window and return a truncated file as if it were whole", got.err)
 	case <-time.After(50 * time.Millisecond):
 	}
 	fileMutationMu.Unlock()
@@ -119,16 +119,16 @@ func TestReadFileWaitsForTheFileMutationLock(t *testing.T) {
 	select {
 	case got := <-done:
 		if got.err != nil {
-			t.Fatalf("read_file failed after the lock was released: %v", got.err)
+			t.Fatalf("read-file failed after the lock was released: %v", got.err)
 		}
 		if len(got.parts) != 1 {
 			t.Fatalf("got %d parts, want 1: %#v", len(got.parts), got.parts)
 		}
 		if text, ok := got.parts[0].(*llm.TextPart); !ok || text.Text != content {
-			t.Errorf("read_file returned %#v, want the file's content", got.parts[0])
+			t.Errorf("read-file returned %#v, want the file's content", got.parts[0])
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("read_file did not resume after the mutation lock was released — it is not taking the lock, or it deadlocked")
+		t.Fatal("read-file did not resume after the mutation lock was released — it is not taking the lock, or it deadlocked")
 	}
 }
 
@@ -158,9 +158,9 @@ func TestReadFileDoesNotWaitForOtherReaders(t *testing.T) {
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("read_file failed: %v", err)
+			t.Fatalf("read-file failed: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("read_file waited for another reader — a step that reads several files would run them one at a time; take the read lock, not the write lock")
+		t.Fatal("read-file waited for another reader — a step that reads several files would run them one at a time; take the read lock, not the write lock")
 	}
 }

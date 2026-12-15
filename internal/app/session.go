@@ -19,7 +19,7 @@ import (
 // It handles:
 //   - LoadOrNewSession
 //   - InitError check (--model flag validation)
-//   - Model load error messages (unknown protocol_type, missing fields)
+//   - Model load error messages (unknown protocol-type, missing fields)
 //   - HasModels check (no usable models → fatal)
 //   - session.Start()
 //
@@ -68,7 +68,7 @@ func StartSession(cfg *Config, output io.Writer, input io.Reader) (*agentpkg.Ses
 		return nil, nil, err
 	}
 
-	// Display config validation messages (unknown protocol_type, missing fields, duplicate names, etc.)
+	// Display config validation messages (unknown protocol-type, missing fields, duplicate names, etc.)
 	// Must come before HasModels() check so specific errors are shown even when
 	// all models are rejected.
 	if msgs := session.GetLoadErrors(); len(msgs) > 0 {

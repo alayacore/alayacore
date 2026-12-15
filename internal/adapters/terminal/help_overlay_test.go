@@ -296,8 +296,8 @@ func TestHelpOverlayEnterOnCommandStripsArgs(t *testing.T) {
 	hw.items = []HelpItem{
 		{ID: 1, IsSection: true, Description: "Commands"},
 		{ID: 2, Key: ":continue", Description: "Retry last prompt", Type: HelpItemCommand},
-		{ID: 3, Key: ":theme_set <name>", Description: "Switch theme by name", Type: HelpItemCommand},
-		{ID: 4, Key: ":tool_confirm <id>", Description: "Confirm pending tool execution", Type: HelpItemCommand},
+		{ID: 3, Key: ":theme-set <name>", Description: "Switch theme by name", Type: HelpItemCommand},
+		{ID: 4, Key: ":tool-confirm <id>", Description: "Confirm pending tool execution", Type: HelpItemCommand},
 	}
 	hw = hw.Open()
 
@@ -319,19 +319,19 @@ func TestHelpOverlayEnterOnCommandStripsArgs(t *testing.T) {
 		t.Errorf("Expected pending command ':continue', got %q", cmd)
 	}
 
-	// Re-open and test :theme_set <name> — should produce ":theme_set"
+	// Re-open and test :theme-set <name> — should produce ":theme-set"
 	hw = hw.Open()
 	hw = hw.moveDown()
-	if cmd := getCmd(hw); cmd != ":theme_set" {
-		t.Errorf("Expected pending command ':theme_set', got %q", cmd)
+	if cmd := getCmd(hw); cmd != ":theme-set" {
+		t.Errorf("Expected pending command ':theme-set', got %q", cmd)
 	}
 
-	// Re-open and test :tool_confirm <id> — should produce ":tool_confirm"
+	// Re-open and test :tool-confirm <id> — should produce ":tool-confirm"
 	hw = hw.Open()
 	hw = hw.moveDown()
 	hw = hw.moveDown()
-	if cmd := getCmd(hw); cmd != ":tool_confirm" {
-		t.Errorf("Expected pending command ':tool_confirm', got %q", cmd)
+	if cmd := getCmd(hw); cmd != ":tool-confirm" {
+		t.Errorf("Expected pending command ':tool-confirm', got %q", cmd)
 	}
 }
 

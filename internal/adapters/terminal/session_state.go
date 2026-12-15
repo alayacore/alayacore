@@ -71,7 +71,7 @@ type sessionState struct {
 
 	// MCP init status — tracks the initialization phase for progress
 	// display. Values: "" (no MCP), "connecting", "connected", "failed",
-	// "auth_required", "auth_running", "done".
+	// "auth-required", "auth-running", "done".
 	// NOTE: this is display-only progress. The authoritative "initialization
 	// complete" signal is sessionReady, driven by the SM "session" frame.
 	mcpStatus string
@@ -271,7 +271,7 @@ func (s *sessionState) updateVideoConfig(fps, res int) {
 
 // updateMCPProgress atomically updates MCP init progress.
 // Called when the session sends an "mcp" system message with status
-// "connecting", "connected", "failed", "auth_required", "auth_running",
+// "connecting", "connected", "failed", "auth-required", "auth-running",
 // or "done" (the display terminal state — overlay closure is driven by
 // the SM "session" ready frame, see takeSessionReady).
 func (s *sessionState) updateMCPProgress(status, server string) {

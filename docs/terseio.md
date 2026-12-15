@@ -59,7 +59,7 @@ already delivered in an earlier step.
 
 If stdin (after trimming trailing newlines) starts with `:`, the **whole
 input is sent as one command** — `:continue`, `:cancel`, `:save /tmp/x`,
-`:model_set <id>`, ... all work. The command name is the text up to the
+`:model-set <id>`, ... all work. The command name is the text up to the
 first whitespace (space, tab, or newline); the rest is the argument text,
 so multi-line command input is fine:
 
@@ -74,11 +74,11 @@ alayacore --terseio --session my-convo.alaya <<< ":save backup.alaya"
 > ⚠️ **Commands and prompts cannot be combined in one invocation.** terseio
 > reads all of stdin as *either* one command *or* one prompt. To run a
 > prompt with a non-default reasoning level, use `--reasoning-level` instead
-> of a `:reasoning_level_set` command:
+> of a `:reasoning-level-set` command:
 >
 > ```sh
-> # Reasoning off for a cheap one-shot query (flag instead of :reasoning_level_set 0,
-> # because ":reasoning_level_set 0" would consume stdin as the command)
+> # Reasoning off for a cheap one-shot query (flag instead of :reasoning-level-set 0,
+> # because ":reasoning-level-set 0" would consume stdin as the command)
 > alayacore --terseio --reasoning-level 0 <<< "summarize this file"
 > ```
 
@@ -105,7 +105,7 @@ Configured MCP servers connect at startup, exactly as in the TUI and
 plainio. The one prompt (or command) is sent as soon as stdin has been read:
 if MCP initialization has not settled yet the session holds the prompt and
 runs it as soon as it is ready, so a piped prompt is never rejected with
-`STATE_MCP_NOT_READY` and nothing in the adapter waits for a frame.
+`state-mcp-not-ready` and nothing in the adapter waits for a frame.
 
 When a server requires OAuth authorization, terseio runs the same automatic
 callback flow as plainio (shared code): it starts a loopback callback
@@ -131,7 +131,7 @@ on a browser. `Ctrl-C` during the wait aborts the run (exit `130`).
 | stdin | line-based prompts (backslash continuation for multi-line) | all of stdin = one prompt or one command |
 | stdout | full transcript: prompts, reasoning, tool JSON, results | final answer only |
 | errors | printed to stdout, never affect exit code | printed to stderr; session **and command** errors set exit code 1 |
-| tool confirmations | interactive (`:tool_confirm <call_id>` / `:tool_decline <call_id>`) | rejected at startup (`--tool-confirm` conflict) |
+| tool confirmations | interactive (`:tool-confirm <call-id>` / `:tool-decline <call-id>`) | rejected at startup (`--tool-confirm` conflict) |
 | MCP OAuth authorization | automatic (callback server + browser) with manual fallback | automatic (callback server + browser), shared with plainio; a server that cannot be authorized automatically is declined (there is nowhere to type a code) |
 | commands (`:save`, `:continue`, ...) | any line starting with `:` is a command | whole stdin starting with `:` is one command |
 

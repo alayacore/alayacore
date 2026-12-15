@@ -363,7 +363,7 @@ func (o *stdoutOutput) applySystemMsg(msg protocol.SystemMsg) {
 		if m.CallID == "" {
 			return
 		}
-		fmt.Fprintf(o.writer, "\n[tool_confirm: allow tool %q to run?]\n", m.CallID)
+		fmt.Fprintf(o.writer, "\n[tool-confirm: allow tool %q to run?]\n", m.CallID)
 		o.lastTag = ""
 		o.lastHistoryID = ""
 
@@ -382,7 +382,7 @@ func (o *stdoutOutput) applySystemMsg(msg protocol.SystemMsg) {
 }
 
 // handleSystemMCP processes an "mcp" system message — MCP init progress.
-// Each status renders as a plain-text line; "auth_required" additionally
+// Each status renders as a plain-text line; "auth-required" additionally
 // hands off to the adapter-injected OAuth flow (async), and "done" signals
 // the flow to clean up any running callback server.
 func (o *stdoutOutput) handleSystemMCP(m protocol.MCPMsg) {
@@ -406,7 +406,7 @@ func (o *stdoutOutput) handleSystemMCP(m protocol.MCPMsg) {
 	case protocol.MCPStatusDone:
 		// Completion is already announced by the session's notice
 		// ("MCP servers initialized: ..."). Just release any running
-		// auth flow — this covers both natural completion and :mcp_skip.
+		// auth flow — this covers both natural completion and :mcp-skip.
 		if o.onMCPDone != nil {
 			o.deferHook(o.onMCPDone)
 		}

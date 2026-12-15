@@ -21,17 +21,17 @@ const (
 // testCallText is what ExecuteCommandHandler formats for a call naming
 // testWorkDir: the command line, then the annotation on its own line.
 func testCallText() string {
-	return "execute_command: " + testCommand + "\n" + dirMarker(testWorkDir) + "\n"
+	return "execute-command: " + testCommand + "\n" + dirMarker(testWorkDir) + "\n"
 }
 
-// newDirWindow builds an execute_command window from formatted call text,
+// newDirWindow builds an execute-command window from formatted call text,
 // through the same entry point output.go uses.
 func newDirWindow(t *testing.T, styles *Styles, text string) (*WindowBuffer, int) {
 	t.Helper()
 	wb := NewWindowBuffer(120, styles)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute_command",
+		Name:   "execute-command",
 		Input:  json.RawMessage(text),
 	}, 0)
 	wb.HandleToolOutput("t1", "ok", false, 0)
@@ -99,7 +99,7 @@ func TestExecuteCommandDirMarkerDimsUnderOverlay(t *testing.T) {
 // TestExecuteCommandNoWorkdirStaysPlain: the common case is untouched — a call
 // with no workdir has one argument line and it carries no SGR at all.
 func TestExecuteCommandNoWorkdirStaysPlain(t *testing.T) {
-	wb, idx := newDirWindow(t, DefaultStyles(), "execute_command: ls -la\n")
+	wb, idx := newDirWindow(t, DefaultStyles(), "execute-command: ls -la\n")
 	wb.ToggleFold(idx)
 
 	for _, line := range strings.Split(wb.GetAll(-1, false), "\n") {
@@ -127,16 +127,16 @@ func TestExecuteCommandDirMarkerNotInFoldedRow(t *testing.T) {
 }
 
 // TestDirMarkerOnlyBoldedForExecuteCommand: another tool's content that
-// contains a "[dir=…]" line of its own (write_file writing a document, say) is
-// not execute_command, so the renderer does not bold it. This is the same guard
-// that keeps write_file's "- "/"+ " lines from being colored as a diff
+// contains a "[dir=…]" line of its own (write-file writing a document, say) is
+// not execute-command, so the renderer does not bold it. This is the same guard
+// that keeps write-file's "- "/"+ " lines from being colored as a diff
 // (TestWindow_WriteFileContentStaysPlain).
 func TestDirMarkerOnlyBoldedForExecuteCommand(t *testing.T) {
 	styles := DefaultStyles()
-	tr := &toolRenderer{name: "write_file", toolInput: "write_file: /tmp/x.md\nsee the note\n" + dirMarker("/tmp")}
+	tr := &toolRenderer{name: "write-file", toolInput: "write-file: /tmp/x.md\nsee the note\n" + dirMarker("/tmp")}
 	for _, l := range mustLines(t, tr, styles) {
 		if strings.Contains(l.Text, "\x1b[") {
-			t.Fatalf("write_file content must stay plain, got %q", l.Text)
+			t.Fatalf("write-file content must stay plain, got %q", l.Text)
 		}
 	}
 }

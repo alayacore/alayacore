@@ -30,7 +30,7 @@ func procTmpDirInit() {
 // temporary directory (e.g. /tmp/alayacore-1234567890/) and returns it open
 // for writing. Callers stream into it instead of accumulating large content in
 // memory; the returned file's Name() is the absolute path reported to the
-// model, which can read it back with read_file.
+// model, which can read it back with read-file.
 func createProcTmpFile(prefix string) (*os.File, error) {
 	procTmpDirOnce.Do(procTmpDirInit)
 	return os.CreateTemp(procTmpDir, prefix)

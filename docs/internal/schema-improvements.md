@@ -13,7 +13,7 @@ type WriteFileInput struct {
 }
 
 func NewWriteFileTool() llm.Tool {
-	return llm.NewTool("write_file", "Create a new file or replace the entire content of an existing file. …").
+	return llm.NewTool("write-file", "Create a new file or replace the entire content of an existing file. …").
 		WithSchema(llm.MustGenerateSchema(WriteFileInput{})).
 		WithExecute(llm.TypedExecute(executeWriteFile)).
 		Build()
@@ -119,10 +119,10 @@ All five built-in tools use this pattern:
 
 | Tool | File |
 |------|------|
-| `read_file` | `internal/tools/read_file.go` |
-| `edit_file` | `internal/tools/edit_file.go` |
-| `write_file` | `internal/tools/write_file.go` |
-| `execute_command` | `internal/tools/execute_command.go` |
-| `search_content` | `internal/tools/search_content.go` |
+| `read-file` | `internal/tools/read_file.go` |
+| `edit-file` | `internal/tools/edit_file.go` |
+| `write-file` | `internal/tools/write_file.go` |
+| `execute-command` | `internal/tools/execute_command.go` |
+| `search-content` | `internal/tools/search_content.go` |
 
-The `execute_command` tool delegates platform-specific logic to the `internal/tools/shell/` package, which handles shell detection and command execution across Unix and Windows. See [architecture.md](../architecture.md) for details.
+The `execute-command` tool delegates platform-specific logic to the `internal/tools/shell/` package, which handles shell detection and command execution across Unix and Windows. See [architecture.md](../architecture.md) for details.

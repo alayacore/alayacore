@@ -22,7 +22,7 @@ func TestStatusBarReasoningRidesWithModelWithoutHighlight(t *testing.T) {
 	for _, level := range []int{0, 1, 2} {
 		t.Run(fmt.Sprintf("level=%d", level), func(t *testing.T) {
 			out := NewTerminalOutput(DefaultStyles())
-			out.handleSystemFrame(fmt.Sprintf(`{"type":"reasoning_level","data":{"level":%d}}`, level))
+			out.handleSystemFrame(fmt.Sprintf(`{"type":"reasoning-level","data":{"level":%d}}`, level))
 
 			styles := DefaultStyles()
 			terminal := &Terminal{
@@ -60,7 +60,7 @@ func TestStatusBarReasoningRidesWithModelWithoutHighlight(t *testing.T) {
 
 			// 2. Active model: the level rides after the model name in the
 			//    right group.
-			out.handleSystemFrame(`{"type":"model","data":{"active_id":1,"active_name":"gpt-4o","context_limit":0}}`)
+			out.handleSystemFrame(`{"type":"model","data":{"active-id":1,"active-name":"gpt-4o","context-limit":0}}`)
 			*terminal = terminal.updateStatus()
 
 			rendered = terminal.renderStatusBar()
@@ -104,7 +104,7 @@ func TestStatusBarReasoningRidesWithModelWithoutHighlight(t *testing.T) {
 func TestStatusBarShowsCurrentStepsDuringProgress(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":7,"max_steps":20,"context_tokens":0,"context_limit":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":7,"max-steps":20,"context-tokens":0,"context-limit":0}}`)
 
 	styles := DefaultStyles()
 	terminal := &Terminal{
@@ -137,9 +137,9 @@ func TestStatusBarShowsCurrentStepsDuringProgress(t *testing.T) {
 func TestStatusBarShowsLastStepsAfterCompletion(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":5,"max_steps":10,"context_tokens":0,"context_limit":0}}`)
-	// Completion broadcast carries current_step zeroed.
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":false,"current_step":0,"max_steps":10,"context_tokens":0,"context_limit":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":5,"max-steps":10,"context-tokens":0,"context-limit":0}}`)
+	// Completion broadcast carries current-step zeroed.
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":false,"current-step":0,"max-steps":10,"context-tokens":0,"context-limit":0}}`)
 
 	styles := DefaultStyles()
 	terminal := &Terminal{
@@ -173,8 +173,8 @@ func TestStatusBarShowsLastStepsUnlimited(t *testing.T) {
 	// Simulate a task with unlimited max steps (default --max-steps=0)
 	out := NewTerminalOutput(DefaultStyles())
 
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":3,"max_steps":0,"context_tokens":0,"context_limit":0}}`)
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":false,"current_step":0,"max_steps":0,"context_tokens":0,"context_limit":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":3,"max-steps":0,"context-tokens":0,"context-limit":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":false,"current-step":0,"max-steps":0,"context-tokens":0,"context-limit":0}}`)
 
 	styles := DefaultStyles()
 	terminal := &Terminal{
@@ -221,7 +221,7 @@ func containsSubstring(s, substr string) bool {
 // segments and the group.
 func TestStatusBarShowsActiveModelRightAligned(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
-	out.handleSystemFrame(`{"type":"model","data":{"active_id":1,"active_name":"test-model","context_limit":131072}}`)
+	out.handleSystemFrame(`{"type":"model","data":{"active-id":1,"active-name":"test-model","context-limit":131072}}`)
 
 	m := newTerminalForUpdateStatusTest(out)
 	m = m.updateStatus()
@@ -253,7 +253,7 @@ func TestStatusBarModelTruncatedWithEllipsis(t *testing.T) {
 	const modelName = "a-very-long-model-name-that-does-not-fit"
 
 	out := NewTerminalOutput(DefaultStyles())
-	out.handleSystemFrame(fmt.Sprintf(`{"type":"model","data":{"active_id":1,"active_name":%q,"context_limit":0}}`, modelName))
+	out.handleSystemFrame(fmt.Sprintf(`{"type":"model","data":{"active-id":1,"active-name":%q,"context-limit":0}}`, modelName))
 
 	m := newTerminalForUpdateStatusTest(out)
 	m.screenWidth = 24 // the 45-cell group ("<40-cell name> | R0") cannot share 24 with the dot → merged, truncated
@@ -290,7 +290,7 @@ func TestStatusBarModelTruncatedWithEllipsis(t *testing.T) {
 // a setting the session file already records is still on screen.
 func TestStatusBarSqueezedLineDropsReasoningFirst(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
-	out.handleSystemFrame(`{"type":"model","data":{"active_id":1,"active_name":"gpt-4o","context_limit":0}}`)
+	out.handleSystemFrame(`{"type":"model","data":{"active-id":1,"active-name":"gpt-4o","context-limit":0}}`)
 
 	m := newTerminalForUpdateStatusTest(out)
 	m = m.updateStatus()
@@ -338,7 +338,7 @@ func TestStatusBarNoModelKeepsLevelRightAligned(t *testing.T) {
 // starts or ends. The state reads from the motion, not from a color.
 func TestStatusBarIndicatorColumn(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
-	out.handleSystemFrame(`{"type":"reasoning_level","data":{"level":0}}`)
+	out.handleSystemFrame(`{"type":"reasoning-level","data":{"level":0}}`)
 
 	m := newTerminalForUpdateStatusTest(out)
 	m = m.updateStatus()
@@ -347,7 +347,7 @@ func TestStatusBarIndicatorColumn(t *testing.T) {
 		t.Errorf("idle status bar should open with %q, got %q", statusIdleGlyph, idle)
 	}
 
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":1,"max_steps":5,"context_tokens":0}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":5,"context-tokens":0}}`)
 	m = m.updateStatus()
 	running := stripANSI(m.renderStatusBar())
 	first := string([]rune(running)[0])
@@ -364,8 +364,8 @@ func TestStatusBarNoModelMayFillWidth(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	// Long reasoning + context segments so the row overflows a narrow
 	// window.
-	out.handleSystemFrame(`{"type":"reasoning_level","data":{"level":2}}`)
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":false,"current_step":0,"max_steps":0,"context_tokens":999999999,"context_limit":1000000000}}`)
+	out.handleSystemFrame(`{"type":"reasoning-level","data":{"level":2}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":false,"current-step":0,"max-steps":0,"context-tokens":999999999,"context-limit":1000000000}}`)
 
 	m := newTerminalForUpdateStatusTest(out)
 	m.screenWidth = 12 // the 22-cell context segment overflows the budget on its own → truncated
@@ -386,7 +386,7 @@ func TestStatusBarNoModelMayFillWidth(t *testing.T) {
 // other input is unchanged.
 func TestStatusBarModelGroupInvalidatesRenderCache(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
-	out.handleSystemFrame(`{"type":"model","data":{"active_id":1,"active_name":"gpt-4o","context_limit":0}}`)
+	out.handleSystemFrame(`{"type":"model","data":{"active-id":1,"active-name":"gpt-4o","context-limit":0}}`)
 
 	m := newTerminalForUpdateStatusTest(out)
 	m = m.updateStatus()
@@ -398,7 +398,7 @@ func TestStatusBarModelGroupInvalidatesRenderCache(t *testing.T) {
 	}
 
 	// Model change → new render.
-	out.handleSystemFrame(`{"type":"model","data":{"active_id":2,"active_name":"claude-sonnet-4-5","context_limit":0}}`)
+	out.handleSystemFrame(`{"type":"model","data":{"active-id":2,"active-name":"claude-sonnet-4-5","context-limit":0}}`)
 	m = m.updateStatus()
 	second := m.renderStatusBar()
 	if second == first {
@@ -410,7 +410,7 @@ func TestStatusBarModelGroupInvalidatesRenderCache(t *testing.T) {
 
 	// Reasoning level change → new render: the level is part of the group,
 	// so a level change has to move the cache key too.
-	out.handleSystemFrame(`{"type":"reasoning_level","data":{"level":2}}`)
+	out.handleSystemFrame(`{"type":"reasoning-level","data":{"level":2}}`)
 	m = m.updateStatus()
 	third := m.renderStatusBar()
 	if third == second {

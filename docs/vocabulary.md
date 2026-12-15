@@ -12,8 +12,8 @@ qualified. That is the rule the table encodes.
 
 | Term | In code | Means | Never |
 |------|---------|-------|-------|
-| **task** | `task`, `beginTask`, `in_progress` | One run of the session: `in_progress` true → false. Contains N steps. Its *kind* — `promptKind` — is the only distinction there is: `userPrompt` (the user's words started it) or `summarizeCall` (`:summarize`, auto-summarize). | `job`, `run` (except Go's own `run()` loop), **`turn`** — a run is a task; say which kind when the difference matters |
-| **step** | `step`, `current_step` | One LLM request and the tool calls it asks for, inside a task. | `round`, `iteration` |
+| **task** | `task`, `beginTask`, `in-progress` | One run of the session: `in-progress` true → false. Contains N steps. Its *kind* — `promptKind` — is the only distinction there is: `userPrompt` (the user's words started it) or `summarizeCall` (`:summarize`, auto-summarize). | `job`, `run` (except Go's own `run()` loop), **`turn`** — a run is a task; say which kind when the difference matters |
+| **step** | `step`, `current-step` | One LLM request and the tool calls it asks for, inside a task. | `round`, `iteration` |
 | **prompt** | `prompt` | The user's words. In the TUI, the text in the prompt box. | `query`, `message` |
 | **command** | `command`, `:name` | A session command: `:save`, `:continue`. Never prompt text. | — |
 | **content part** | `llm.ContentPart`, `Contents` | One item of conversation history. | — |
@@ -74,7 +74,7 @@ means the screen or an overlay.
 ## Frozen vocabulary
 
 Frame tags, command names, session-file keys and CLI flags are contracts:
-`UX`, `:continue`, `in_progress`, `--terseio`. Renaming one of them is a
+`UX`, `:continue`, `in-progress`, `--terseio`. Renaming one of them is a
 protocol or format change, not a clarity change, so it travels with a version
 bump — never as a rename alone.
 Their meaning is already single, which is why they are not on the list of

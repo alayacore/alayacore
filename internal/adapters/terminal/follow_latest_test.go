@@ -20,7 +20,7 @@ package terminal
 // pin both halves.
 //
 // Everything else must leave the view alone: an empty prompt box, a `:` command
-// that produces no transcript (cancel, save, tool_confirm, …), and a focus
+// that produces no transcript (cancel, save, tool-confirm, …), and a focus
 // change — `Tab` gives the display pane a window cursor and moves nothing else
 // (TestFocusLeavesTheViewAtTheLiveEdgeAlone). The state under test is the one
 // ↑/Ctrl+U leave behind.
@@ -97,7 +97,7 @@ func TestEmptySubmitLeavesTheViewportPut(t *testing.T) {
 func TestTaskStartReturnsTheViewToTheLiveEdge(t *testing.T) {
 	m, w := scrolledBackTranscript(t)
 
-	w.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":1,"max_steps":0}}`)
+	w.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":0}}`)
 	m, _ = m.handleTick()
 
 	if !m.display.autoFollow {
@@ -195,7 +195,7 @@ func TestSubmitMovesTheViewAndNotThePointer(t *testing.T) {
 func TestTaskStartMovesTheViewAndNotThePointer(t *testing.T) {
 	m, w, picked := pointerAbove(t)
 
-	w.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":1,"max_steps":0}}`)
+	w.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":0}}`)
 	m, _ = m.handleTick()
 
 	if !m.display.autoFollow {

@@ -10,7 +10,7 @@ import (
 //
 // The guarantee that holds for every model.conf is the weak one: a step's calls
 // may run concurrently and in any order, so a call that needs another call's
-// result belongs in a later step. `serial_tool_calls: true` gives a model the
+// result belongs in a later step. `serial-tool-calls: true` gives a model the
 // stronger promise — declared order — but the prompt is one string, built once
 // (app.Setup) and handed unchanged to every model the session switches to. So a
 // prompt written for serial mode would be telling the model to rely on a

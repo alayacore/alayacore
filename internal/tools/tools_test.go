@@ -37,7 +37,7 @@ func TestDefaultToolsNone(t *testing.T) {
 }
 
 func TestDefaultToolsFilter(t *testing.T) {
-	tools, err := DefaultTools(ToolFilter{Selected: []string{"read_file", "write_file"}})
+	tools, err := DefaultTools(ToolFilter{Selected: []string{"read-file", "write-file"}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestDefaultToolsFilter(t *testing.T) {
 }
 
 func TestDefaultToolsUnknown(t *testing.T) {
-	_, err := DefaultTools(ToolFilter{Selected: []string{"read_file", "blah"}})
+	_, err := DefaultTools(ToolFilter{Selected: []string{"read-file", "blah"}})
 	if err == nil {
 		t.Fatal("expected error for unknown tool name")
 	}

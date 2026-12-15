@@ -7,7 +7,7 @@ import "sync/atomic"
 //
 // It is a value object shared rather than copied, and that is why it is a type.
 // The level is the one request setting that changes while a request may already
-// be in flight: the session stores a new one when :reasoning_level_set arrives,
+// be in flight: the session stores a new one when :reasoning-level-set arrives,
 // and a provider reads the current one while building the next body. As a field
 // on each side those were two integers kept in step by hand — one seeding the
 // other at every provider construction. As one object there is nothing to keep in

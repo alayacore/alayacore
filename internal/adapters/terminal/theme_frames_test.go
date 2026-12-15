@@ -2,7 +2,7 @@ package terminal
 
 import "testing"
 
-// TestThemeFramesFillTheCache: theme_list caches every palette the frame
+// TestThemeFramesFillTheCache: theme-list caches every palette the frame
 // carries, and theme activates one of them by name. Both go through
 // protocol.DecodeSystemMsg like every other system message now — the palette
 // arrives as raw JSON inside protocol.ThemeEntry, so this adapter is the one
@@ -11,8 +11,8 @@ import "testing"
 func TestThemeFramesFillTheCache(t *testing.T) {
 	w := NewTerminalOutput(DefaultStyles())
 
-	// theme_list carries every theme, palettes included; the adapter caches it.
-	w.handleSystemFrame(`{"type":"theme_list","data":{"themes":[` +
+	// theme-list carries every theme, palettes included; the adapter caches it.
+	w.handleSystemFrame(`{"type":"theme-list","data":{"themes":[` +
 		`{"name":"theme-dark","theme":{"primary":"#89d4fa","dim":"#313244","muted":"#6c7086","warning":"#f77923","error":"#f38ba8","added":"#a6e3a1","removed":"#f38ba8"}},` +
 		`{"name":"theme-light","theme":{"primary":"#1e66f5","dim":"#ccd0da","muted":"#9ca0b0","warning":"#df8e1d","error":"#d20f39","added":"#40a02b","removed":"#d20f39"}}]}}`)
 
@@ -48,7 +48,7 @@ func TestThemeFramesFillTheCache(t *testing.T) {
 func TestThemeListSkipsAnUnreadablePalette(t *testing.T) {
 	w := NewTerminalOutput(DefaultStyles())
 
-	w.handleSystemFrame(`{"type":"theme_list","data":{"themes":[` +
+	w.handleSystemFrame(`{"type":"theme-list","data":{"themes":[` +
 		`{"name":"broken","theme":{"primary":42}},` +
 		`{"name":"theme-dark","theme":{"primary":"#89d4fa"}}]}}`)
 

@@ -15,7 +15,7 @@ import (
 
 // The Messages API has no audio/video content block, and an unrecognized block
 // type fails the entire request. These tests lock the degradation to text —
-// including the case that motivated it: a model calling read_file on a video
+// including the case that motivated it: a model calling read-file on a video
 // (which the tool description invites) must not take down its own next task.
 
 // captureAnthropicMessages runs the Anthropic provider against a stub server
@@ -97,10 +97,10 @@ func contains(types []string, want string) bool {
 }
 
 func TestAnthropicToolResultVideoDegradesToText(t *testing.T) {
-	// Exactly what read_file returns for a clip: a text line plus a media part.
+	// Exactly what read-file returns for a clip: a text line plus a media part.
 	contents := testMsg(llm.RoleUser, &llm.TextPart{Text: "watch clip.mp4"})
 	contents = append(contents, testMsg(llm.RoleAssistant,
-		&llm.ToolInputPart{ID: "call-v", Name: "read_file", Input: json.RawMessage(`{"path":"clip.mp4"}`)})...)
+		&llm.ToolInputPart{ID: "call-v", Name: "read-file", Input: json.RawMessage(`{"path":"clip.mp4"}`)})...)
 	out := &llm.ToolOutputPart{ID: "call-v", Output: []llm.ContentPart{
 		&llm.TextPart{Text: "Read clip.mp4 (1200.0KB, video/mp4)"},
 		&llm.VideoPart{URI: "data:video/mp4;base64,AAAAVERYLONGBASE64"},
@@ -212,7 +212,7 @@ func TestAnthropicPlaceholderTextMatchesDocs(t *testing.T) {
 	const documented = "[Unreadable audio (audio/wav): this API has no audio input block, " +
 		"so the content was NOT delivered to you and you have not perceived it. " +
 		"Do not describe or quote it. To inspect it, transcribe it to text " +
-		"(e.g. an available CLI via execute_command).]"
+		"(e.g. an available CLI via execute-command).]"
 	if got != documented {
 		t.Errorf("placeholder drifted from the text quoted in data-mapping.md:\n got: %v\nwant: %s", got, documented)
 	}

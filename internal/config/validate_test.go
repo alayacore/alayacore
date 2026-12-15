@@ -43,7 +43,7 @@ func TestValidate(t *testing.T) {
 		},
 		{
 			name:    "terseio cannot answer tool confirmations",
-			cfg:     Settings{TerseIO: true, ToolConfirm: []string{"execute_command"}},
+			cfg:     Settings{TerseIO: true, ToolConfirm: []string{"execute-command"}},
 			wantErr: "--terseio and --tool-confirm are mutually exclusive",
 		},
 		{
@@ -58,7 +58,7 @@ func TestValidate(t *testing.T) {
 		},
 		{
 			name: "tool-confirm alone is fine (plainio answers it)",
-			cfg:  Settings{PlainIO: true, ToolConfirm: []string{"execute_command"}},
+			cfg:  Settings{PlainIO: true, ToolConfirm: []string{"execute-command"}},
 		},
 		{
 			name:    "explicit out-of-range reasoning level is rejected",

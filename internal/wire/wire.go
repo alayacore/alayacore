@@ -31,7 +31,7 @@
 //   - SM: System message
 //
 // Function frames are kept apart from content frames because a tool call and
-// its result are a *pair* correlated by call_id — they can run in parallel,
+// its result are a *pair* correlated by call-id — they can run in parallel,
 // interleave, stream half-way, and be reordered by id. They are not a
 // self-contained content item, so they carry their own shape.
 //
@@ -102,8 +102,8 @@ import (
 
 // Tag constants - these are sent over the wire.
 const (
-	TagAssistantF = "AF" // JSON: call_id, name, input (function arguments, complete)
-	TagUserF      = "UF" // JSON: call_id, output, is_error (function result)
+	TagAssistantF = "AF" // JSON: call-id, name, input (function arguments, complete)
+	TagUserF      = "UF" // JSON: call-id, output, is-error (function result)
 	TagUserX      = "UX" // User content — JSON content item (type + text/uri/…)
 	TagAssistantX = "AX" // Assistant content — JSON content item (type + text)
 
@@ -117,7 +117,7 @@ const (
 	// TagInputEnd is the control plane's half-close: the adapter has no more
 	// input (its stdin reached EOF). It is TCP's FIN, not a torn-down
 	// connection — no further *prompts* are coming, but commands may still
-	// arrive on the same stream (an OAuth callback submits its :mcp_authorize
+	// arrive on the same stream (an OAuth callback submits its :mcp-authorize
 	// through the pipe that just ended).
 	//
 	// It is a control frame, not user content: never staged, echoed, persisted,

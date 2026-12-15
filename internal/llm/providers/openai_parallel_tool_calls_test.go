@@ -2,7 +2,7 @@ package providers_test
 
 // `parallel_tool_calls` is a Chat Completions field, and the one place the
 // option is spelled positively: model.conf and every layer of alayacore spell it
-// `serial_tool_calls`, whose absent form is the historical behavior. These tests
+// `serial-tool-calls`, whose absent form is the historical behavior. These tests
 // pin the three rules that decide when the field appears: it is on every request
 // that carries tools (never omitted, so a server never holds the mode by default),
 // it carries the configured mode inverted exactly once, and it never appears on a
@@ -22,7 +22,7 @@ import (
 
 // oneTool is enough to make the request a tool request.
 func oneTool() []llm.ToolDefinition {
-	return []llm.ToolDefinition{{Name: "read_file", Schema: json.RawMessage(`{"type":"object"}`)}}
+	return []llm.ToolDefinition{{Name: "read-file", Schema: json.RawMessage(`{"type":"object"}`)}}
 }
 
 // postOpenAI sends one request through a capturing server and returns the body

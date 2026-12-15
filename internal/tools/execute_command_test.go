@@ -564,7 +564,7 @@ func TestFormatCommandOutput(t *testing.T) {
 }
 
 // Output too large to return inline is read back by the model through
-// read_file, so the saved file has to open with the same reason the message
+// read-file, so the saved file has to open with the same reason the message
 // gives — otherwise the explanation exists only for commands small enough not
 // to need the file, which is the wrong way round.
 func TestLargeCommandOutputFileCarriesTheStopReason(t *testing.T) {

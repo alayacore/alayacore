@@ -170,8 +170,8 @@ func TestCataloguesAreNotInThePrompt(t *testing.T) {
 	}
 
 	want := map[string]bool{
-		"db_read_resource": false, "db_list_resources": false,
-		"db_get_prompt": false, "db_list_prompts": false,
+		"db-read-resource": false, "db-list-resources": false,
+		"db-get-prompt": false, "db-list-prompts": false,
 	}
 	for _, tool := range evt.Tools {
 		if _, ok := want[tool.Definition.Name]; ok {
@@ -207,22 +207,22 @@ func TestServerToolCannotShadowAnInjectedOne(t *testing.T) {
 	for _, tool := range evt.Tools {
 		descs[tool.Definition.Name] = tool.Definition.Description
 		names = append(names, tool.Definition.Name)
-		if strings.HasSuffix(tool.Definition.Name, "_2") {
+		if strings.HasSuffix(tool.Definition.Name, "-2") {
 			t.Errorf("tool %q was renamed by dedupe; the two namespaces should not have collided", tool.Definition.Name)
 		}
 	}
 
-	if _, ok := descs["db__list_resources"]; !ok {
-		t.Fatalf("tools = %v, want the server's own tool under db__list_resources", names)
+	if _, ok := descs["db--list_resources"]; !ok {
+		t.Fatalf("tools = %v, want the server's own tool under db--list_resources", names)
 	}
-	lister, ok := descs["db_list_resources"]
+	lister, ok := descs["db-list-resources"]
 	if !ok {
-		t.Fatalf("tools = %v, want the injected catalog lister under db_list_resources", names)
+		t.Fatalf("tools = %v, want the injected catalog lister under db-list-resources", names)
 	}
 	if !strings.Contains(lister, "List the resources and resource templates") {
-		t.Errorf("db_list_resources = %q, want the injected catalog lister", lister)
+		t.Errorf("db-list-resources = %q, want the injected catalog lister", lister)
 	}
-	if d := descs["db_read_resource"]; !strings.Contains(d, "db_list_resources") {
-		t.Errorf("db_read_resource = %q, want it to name the injected lister db_list_resources", d)
+	if d := descs["db-read-resource"]; !strings.Contains(d, "db-list-resources") {
+		t.Errorf("db-read-resource = %q, want it to name the injected lister db-list-resources", d)
 	}
 }

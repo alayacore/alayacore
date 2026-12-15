@@ -71,14 +71,14 @@ func sanitizeFileTokenName(name string) string {
 
 // tokenFilePayload mirrors Token for serialization.
 type tokenFilePayload struct {
-	AccessToken      string   `config:"access_token"`
-	TokenType        string   `config:"token_type"`
-	RefreshToken     string   `config:"refresh_token,omitempty"`
-	ExpiresAt        int64    `config:"expires_at,omitempty"` // Unix timestamp (seconds), 0 = no expiration
+	AccessToken      string   `config:"access-token"`
+	TokenType        string   `config:"token-type"`
+	RefreshToken     string   `config:"refresh-token,omitempty"`
+	ExpiresAt        int64    `config:"expires-at,omitempty"` // Unix timestamp (seconds), 0 = no expiration
 	Scopes           []string `config:"scopes,omitempty"`
-	TokenEndpoint    string   `config:"token_endpoint,omitempty"`
-	ClientID         string   `config:"client_id,omitempty"`
-	ClientAuthMethod string   `config:"client_auth_method,omitempty"`
+	TokenEndpoint    string   `config:"token-endpoint,omitempty"`
+	ClientID         string   `config:"client-id,omitempty"`
+	ClientAuthMethod string   `config:"client-auth-method,omitempty"`
 	Issuer           string   `config:"issuer,omitempty"`
 }
 

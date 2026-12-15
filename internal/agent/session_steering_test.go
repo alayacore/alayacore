@@ -1279,17 +1279,17 @@ func TestCancelKeepsQueuedSteeringWhenAsked(t *testing.T) {
 	}
 	cancelNow(t, s, keepQueuedSteering)
 	if n := queuedParts(s); n != 1 {
-		t.Fatalf("keep_steering left %d parts queued, want 1: the batch was drained", n)
+		t.Fatalf("keep-steering left %d parts queued, want 1: the batch was drained", n)
 	}
 	if got := output.String(); strings.Contains(got, `"phase":"dropped"`) {
-		t.Errorf("keep_steering reported the batch dropped: %q", got)
+		t.Errorf("keep-steering reported the batch dropped: %q", got)
 	}
 
 	// The canceled task unwinds: its deferred discard must leave the spared batch
-	// alone (that is what steeringDrained is for under keep_steering).
+	// alone (that is what steeringDrained is for under keep-steering).
 	s.discardQueuedSteering()
 	if n := queuedParts(s); n != 1 {
-		t.Fatalf("the deferred discard took the batch keep_steering spared: %d parts left", n)
+		t.Fatalf("the deferred discard took the batch keep-steering spared: %d parts left", n)
 	}
 
 	// The task ends, and the spared batch runs as the next one.
@@ -1310,7 +1310,7 @@ func TestCancelKeepsQueuedSteeringWhenAsked(t *testing.T) {
 	}
 }
 
-// keep_steering with an empty queue is the same event as a bare cancel, and it
+// keep-steering with an empty queue is the same event as a bare cancel, and it
 // must stay silent: a "delivered" for words nobody queued would be a report of a
 // submission that never happened, and the terminal-phase contract counts
 // submissions, not cancels.
@@ -1332,7 +1332,7 @@ func TestCancelKeepSteeringWithNothingQueuedIsSilent(t *testing.T) {
 	}
 }
 
-// keep_steering spares the queue from the cancel, not from the session's exit: a
+// keep-steering spares the queue from the cancel, not from the session's exit: a
 // quit still drops it, with the reason that says so. Every queued submission ends
 // in exactly one terminal phase, and this is the case that keeps that true across
 // the two features.

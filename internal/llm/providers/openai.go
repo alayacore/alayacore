@@ -16,7 +16,7 @@ package providers
 //
 // 3. REASONING IN TOOL CALL CHAINS: Per DeepSeek's documentation, between two
 //    user messages all intermediate assistant reasoning should be passed back —
-//    under `reasoning_content` there, under `reasoning_field` on a vLLM-style
+//    under `reasoning_content` there, under `reasoning-field` on a vLLM-style
 //    endpoint (gotcha 7) — and that is a request-level condition, not a
 //    model-wide one: it holds for a request that carries `tools`, while a request
 //    without them may omit it. So every assistant message sends back the
@@ -40,7 +40,7 @@ package providers
 // 6. MEDIA PROMOTION: A `tool` message can only carry a string, so media
 //    returned by a tool cannot ride on its own result. It is instead promoted
 //    to one follow-up `user` message that does accept a content array — that
-//    is what lets a model actually see the image it asked read_file to load.
+//    is what lets a model actually see the image it asked read-file to load.
 //    All tool messages are emitted before the promoted one, because every
 //    tool_call of the preceding assistant message must be answered before any
 //    other role appears. See `openaiConvertToolOutputs()`.
@@ -69,7 +69,7 @@ package providers
 //    Which name a deployment uses is a property of the serving stack, not of
 //    the model — the same deepseek weights answer differently on
 //    api.deepseek.com and on a self-hosted vLLM. model.conf therefore declares
-//    it per entry (`reasoning_field`) instead of the reader guessing: a guess
+//    it per entry (`reasoning-field`) instead of the reader guessing: a guess
 //    has no sound tie-break when a server populates two names at once, and a
 //    hardcoded candidate list only grows by shipping a new binary.
 //
@@ -81,7 +81,7 @@ package providers
 //    a different name.
 //
 //    The same key is used in BOTH directions: reasoning replayed in a
-//    tool-call chain (gotcha 3) goes out under `reasoning_field` too, because
+//    tool-call chain (gotcha 3) goes out under `reasoning-field` too, because
 //    an endpoint speaks one vocabulary for one concept. Sending `reasoning` to
 //    a vLLM server is its canonical input path (its ChatMessage field), and
 //    the default keeps `reasoning_content` for the DeepSeek family, which
@@ -184,7 +184,7 @@ type openAIToolFunc struct {
 //
 // Only content and tool_calls are addressed by struct field. Reasoning is not:
 // its wire key is not part of the OpenAI schema and varies by server (gotcha 7),
-// so it is looked up by the name the user gave in model.conf `reasoning_field`.
+// so it is looked up by the name the user gave in model.conf `reasoning-field`.
 // Read it through reasoningText — never by guessing a key here.
 type openAIDelta struct {
 	Content   string           `json:"content"`
@@ -808,7 +808,7 @@ func openaiConvertContents(contents []llm.ContentPart, reasoningKey string) []op
 //     success is the tool's text byte for byte. See the marker's comment
 //     inside for why not a JSON envelope and not a line of its own.
 //  2. A `tool` message carries only a string, so media inside a tool result
-//     (read_file on an image, an MCP screenshot) cannot ride on its own
+//     (read-file on an image, an MCP screenshot) cannot ride on its own
 //     result. It is promoted to a single follow-up `user` message, which does
 //     accept a content array. Without promotion the model sees a label like
 //     "[Image (image/png)]" and can never actually look at a file it chose to
@@ -1113,7 +1113,7 @@ func openaiMediaBlock(part llm.ContentPart) (map[string]any, bool) {
 		// Document (PDF) is not natively supported by OpenAI Chat Completions
 		// API. The placeholder names the media type, never the URI: a document
 		// usually arrives as a data URI carrying the whole file (that is what an
-		// attachment and read_file produce), and echoing that would put the
+		// attachment and read-file produce), and echoing that would put the
 		// largest thing in the conversation into a text block that no model can
 		// use — the mistake anthropicUnsupportedMediaBlock documents.
 		return openaiTextBlock(openaiNotDeliveredNote(v, "this API has no document block")), false

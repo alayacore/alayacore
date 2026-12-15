@@ -9,7 +9,7 @@
 //     (session_steering.go)
 //   - Model interaction and streaming
 //   - Context management and auto-summarization (--auto-summarize=threshold)
-//   - Command processing (:save, :model_set, :model_load, etc.)
+//   - Command processing (:save, :model-set, :model-load, etc.)
 //   - Session persistence (save/load conversations)
 //
 // Data Model:

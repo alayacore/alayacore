@@ -23,7 +23,7 @@ Ingest shrinks and does nothing else, because the session stores what it is hand
 
 An image this client cannot decode — webp or heic, which the standard library has no decoder for — becomes a text block:
 
-> `[Unreadable image (image/webp): this client cannot read its dimensions (unsupported image format), so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, convert it to JPEG or PNG at 4096 px or less (e.g. with an image tool via execute_command), then read or attach it again.]`
+> `[Unreadable image (image/webp): this client cannot read its dimensions (unsupported image format), so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, convert it to JPEG or PNG at 4096 px or less (e.g. with an image tool via execute-command), then read or attach it again.]`
 
 The wording is the substance. A terse `[image too large]` reads to a model as "a result came back", and it will describe media it never received.
 
@@ -41,7 +41,7 @@ The wording is the substance. A terse `[image too large]` reads to a model as "a
 
 Two limits are left to the endpoints, and both fail the same way: the request is **refused**, and because the image is in the persisted history that every later request re-sends, the refusal repeats — the session cannot recover.
 
-- **The count, not the image.** The tightening above is measured across the whole request, and every request re-sends the history, so an image from an earlier task counts again — and so does one nested in a `tool_result`, which is where a `read_file` of a screenshot lands. Anthropic refuses a request whose images are over its many-image cap with an `invalid_request_error` naming "many-image requests"; 4096 is over the 2000 that applies past 20 images. The cap moves with the request, one constant cannot express it, and the fit does not try.
+- **The count, not the image.** The tightening above is measured across the whole request, and every request re-sends the history, so an image from an earlier task counts again — and so does one nested in a `tool_result`, which is where a `read-file` of a screenshot lands. Anthropic refuses a request whose images are over its many-image cap with an `invalid_request_error` naming "many-image requests"; 4096 is over the 2000 that applies past 20 images. The cap moves with the request, one constant cannot express it, and the fit does not try.
 - **Bytes, not pixels.** The fit measures dimensions only. Endpoints also cap the encoded size of one image and of the whole body: Anthropic at 10 MB per image (base64; 5 MB on Bedrock and Google Cloud) and 32 MB per request, DeepSeek at 32 MiB per image and 48 MiB per request. An image can be under every dimension limit and still be over these, and nothing in the fit measures bytes.
 
 ## OpenAI multimodal content format
@@ -58,7 +58,7 @@ All media types (image, audio, video, document) are stored as a **URI** in the d
 Key points:
 - **Image** and **video** use the `url` field with the URI value (accepts both data URIs and remote URLs).
 - **Audio** uses the `data` field with **raw base64 data** (not a data URI) plus a `format` field derived from the MIME type. **Remote URLs are not supported** for audio — if a plain URL is provided it is replaced with a text placeholder.
-- **Video** includes additional parameters `fps` and `media_resolution`. They come from the video part itself (`llm.VideoPart.FPS`/`Res`), fixed when the video entered the conversation; `:video_config_set` only sets the default applied to videos ingested afterwards, so changing it never rewrites an earlier block. Unset means the provider default (`2` and `"default"`).
+- **Video** includes additional parameters `fps` and `media_resolution`. They come from the video part itself (`llm.VideoPart.FPS`/`Res`), fixed when the video entered the conversation; `:video-config-set` only sets the default applied to videos ingested afterwards, so changing it never rewrites an earlier block. Unset means the provider default (`2` and `"default"`).
 - **Document** (e.g. PDF) becomes a text placeholder naming the file and MIME type, because OpenAI Chat Completions API has no document content block. It is the one media type that cannot be promoted out of a tool result either — there is no block to attach.
 
 > **Note:** These wire formats are compatible with providers that extend the OpenAI-style API to support multimodal input (e.g. DeepSeek, Qwen, MiniMax, StepFun, Xiaomi MiMo). Standard OpenAI Chat Completions API only supports `image_url` and `input_audio` natively; `video_url` is a non-standard extension.
@@ -71,7 +71,7 @@ own sections describe ("Responses API", "Gemini (generateContent)").
 
 The tables below are the **protocol's** limit. A model may take less than its protocol can
 carry — a text-only model on an OpenAI-format endpoint is the common case — and says so in
-`model.conf`: see [configuration.md](configuration.md#input-modalities-input_modalities).
+`model.conf`: see [configuration.md](configuration.md#input-modalities-input-modalities).
 That declaration only narrows what follows; it cannot add a block the API does not have.
 
 ### User / assistant messages
@@ -90,7 +90,7 @@ That declaration only narrows what follows; it cannot add a block the API does n
 > either OpenAI path, `anthropicUnretrievableMediaBlock` on Anthropic. Forwarding
 > one is not a partial failure: the server rejects the *whole* request, and since
 > the part is persisted history, every later task in the session fails the same
-> way. Built-in sources never produce such a URI (attachments and `read_file`
+> way. Built-in sources never produce such a URI (attachments and `read-file`
 > embed a data URI, an attached URL stays an `http(s)` URL); the gate is what
 > keeps a malformed frame from a `--rawio` adapter, or a hand-edited session,
 > from poisoning the conversation.
@@ -98,7 +98,7 @@ That declaration only narrows what follows; it cannot add a block the API does n
 > **Why audio/video degrade instead of failing loudly:** sending an
 > `{type:"audio"}` or `{type:"video"}` block is not a partial failure — the API
 > rejects the *whole* request. The realistic trigger is not a user attaching a
-> clip but a model calling `read_file` on one, because the tool description
+> clip but a model calling `read-file` on one, because the tool description
 > advertises video and audio support; before this degradation, that model broke
 > its own next task. The placeholder text is deliberately explicit that nothing
 > was delivered: a bare "[video unsupported]" reads to a model as an ordinary
@@ -153,7 +153,7 @@ Three consequences of promotion worth knowing:
   genuinely repeated are upload bytes and server-side tokenization, plus full
   input pricing on endpoints that do not cache. Nothing in alayacore rewrites an
   *earlier* block any more — a video's `fps`/`media_resolution` is fixed on the
-  part when it enters the conversation, so `:video_config_set` cannot invalidate the
+  part when it enters the conversation, so `:video-config-set` cannot invalidate the
   prefix from the point of an existing video. One caveat remains for adoption:
   `video_url` itself is a non-standard extension — so promoting
   video to a strict Chat Completions endpoint can turn a request that
@@ -274,7 +274,7 @@ An SSE event is bounded at 8MB, and the bound is on the **decoded event** — th
 
 The distinction is the point. SSE lets one event's data span several `data:` lines, so a per-line cap makes the same payload pass or fail depending on how the provider chose to break it up — and that is what the cap used to be: `bufio.Scanner`'s token budget, 1MB. A provider that sent a large tool call atomically (one `data:` line) failed the read; the same call streamed as many small deltas did not. The scanner is gone, so line breaks decide nothing.
 
-8MB is fixed rather than derived from `max_tokens`: it is the memory ceiling, and a ceiling a config value can raise is not a ceiling. Provider output limits are tens of thousands to ~128K tokens — around half a megabyte of text, a few MB at the worst with JSON escaping — so nothing legitimate is rejected, while a misbehaving server is still bounded.
+8MB is fixed rather than derived from `max-tokens`: it is the memory ceiling, and a ceiling a config value can raise is not a ceiling. Provider output limits are tens of thousands to ~128K tokens — around half a megabyte of text, a few MB at the worst with JSON escaping — so nothing legitimate is rejected, while a misbehaving server is still bounded.
 
 Past the bound the task fails with `SSE event exceeded 8MB — the model may have generated an oversized tool call`, and the reader stays stopped. This is not the EOF case: a pending event at EOF is still drained, so a cleanly truncated stream keeps its last event. A transport error is the other case — a half-read event is refused rather than handed over as if the stream had finished it (see [Stream termination](#stream-termination) above).
 
@@ -319,9 +319,9 @@ Anthropic is unaffected: its `system` field takes an array of text blocks, so th
 travel as two blocks there, and the interface keeps both parameters for that reason. The joining is the
 OpenAI protocol's, not the domain layer's.
 
-## `parallel_tool_calls` / `serial_tool_calls`: always sent, on the OpenAI protocols only
+## `parallel_tool_calls` / `serial-tool-calls`: always sent, on the OpenAI protocols only
 
-`model.conf`'s `serial_tool_calls` reaches the request body of an OpenAI-protocol
+`model.conf`'s `serial-tool-calls` reaches the request body of an OpenAI-protocol
 endpoint — Chat Completions and Responses alike — as `parallel_tool_calls`, and
 it is sent on **every request that carries tools** — there is no configuration
 that leaves it out. A default is
@@ -331,7 +331,7 @@ request — so leaving it out would let a server-side setting nobody can read de
 the mode.
 
 The two names run in opposite directions, which is a trap worth stating plainly:
-`serial_tool_calls: true` is the same request as `"parallel_tool_calls": false`.
+`serial-tool-calls: true` is the same request as `"parallel_tool_calls": false`.
 The config is spelled negatively so that omitting it keeps the behavior alayacore
 has always had (an omitted key is `false` in this format); the request keeps the
 API's own positive name. `providers/openai.go` and `providers/responses.go` hold
@@ -339,7 +339,7 @@ the one `!` each, and no other layer may have one.
 
 Sending it is safe on this protocol because unknown top-level fields are recorded
 here as passing unnoticed — see the note under "Common shapes" below, the same
-property the `reasoning_*` escape hatch already relies on.
+property the `reasoning-*` escape hatch already relies on.
 
 Anthropic's Messages API and Gemini's generateContent define no such field, so
 nothing is sent there: doing so would be alayacore inventing a parameter that
@@ -351,13 +351,13 @@ in `llm.Agent`, not in the protocol. See
 
 One precedence rule worth knowing, because two mechanisms write the same body:
 the field is assigned **after** `mergeReasoningConfig`, so a `parallel_tool_calls`
-hand-written into `reasoning_0/1/2` is overwritten. The rule is that a setting
+hand-written into `reasoning-0/1/2` is overwritten. The rule is that a setting
 alayacore models as a config field is authoritative over the raw-JSON escape
 hatch; `max_completion_tokens` already behaves the same way.
 
 ## Responses API
 
-`protocol_type: "openai-responses"` speaks `POST /v1/responses`. It is a second
+`protocol-type: "openai-responses"` speaks `POST /v1/responses`. It is a second
 OpenAI wire, not a mode of the first: the input is an item list, a tool call is
 its own item, and a tool result carries content items rather than a string.
 
@@ -414,9 +414,9 @@ its own item, and a tool result carries content items rather than a string.
 
 ## Gemini (generateContent)
 
-`protocol_type: "google-generate-content"` speaks
-`POST {base_url}/v1beta/models/{model_id}:streamGenerateContent?alt=sse` with the
-key in `x-goog-api-key`. `base_url` is the host — the version and the model are
+`protocol-type: "google-generate-content"` speaks
+`POST {base-url}/v1beta/models/{model-id}:streamGenerateContent?alt=sse` with the
+key in `x-goog-api-key`. `base-url` is the host — the version and the model are
 the path this provider builds, which is why the field is an identifier and not a
 name.
 
@@ -478,21 +478,21 @@ name.
 
 ## Reasoning mode and reasoning fields
 
-When reasoning mode is set via `:reasoning_level_set <0|1|2>` (or at startup via `--reasoning-level <0|1|2>`), the provider looks up `reasoning_<level>` from the active model in `model.conf` and **merges that JSON verbatim into the request body**. Top-level keys in the JSON become top-level keys of the request.
+When reasoning mode is set via `:reasoning-level-set <0|1|2>` (or at startup via `--reasoning-level <0|1|2>`), the provider looks up `reasoning_<level>` from the active model in `model.conf` and **merges that JSON verbatim into the request body**. Top-level keys in the JSON become top-level keys of the request.
 
-This is data-driven: each model carries its own `reasoning_0`, `reasoning_1`, `reasoning_2` blocks describing exactly what thinking-related fields the provider should send. Different provider families have different vocabularies (Anthropic uses `output_config.effort`; OpenAI/DeepSeek use `reasoning_effort`; Qwen3 might use yet another scheme) — the per-model config captures that, so alayacore itself stays provider-agnostic.
+This is data-driven: each model carries its own `reasoning-0`, `reasoning-1`, `reasoning-2` blocks describing exactly what thinking-related fields the provider should send. Different provider families have different vocabularies (Anthropic uses `output_config.effort`; OpenAI/DeepSeek use `reasoning_effort`; Qwen3 might use yet another scheme) — the per-model config captures that, so alayacore itself stays provider-agnostic.
 
-When **all** `reasoning_*` blocks are absent from a model entry, **no thinking-related fields appear in the request body** — the server picks its own defaults. This makes the fields purely additive: existing model.conf files keep working.
+When **all** `reasoning-*` blocks are absent from a model entry, **no thinking-related fields appear in the request body** — the server picks its own defaults. This makes the fields purely additive: existing model.conf files keep working.
 
 1. The provider reads `reasoning_<level>` from the active model.
 2. It `json.Unmarshal`s the value into `map[string]any` and copies each top-level key into the request body map.
 3. Empty/whitespace-only entries are silently skipped — so configuring only some levels is fine; the others fall through to the server default.
 
 Reasoning level itself (`0`/`1`/`2`) drives:
-- which `reasoning_*` block is merged into the request body,
+- which `reasoning-*` block is merged into the request body,
 - the `R0`/`R1`/`R2` status indicator.
 
-The level is read once, when a request body is built, so `:reasoning_level_set`
+The level is read once, when a request body is built, so `:reasoning-level-set`
 is accepted while a task is running: the request already on the wire keeps the
 level it was built with, and the task's next request — or the next prompt —
 uses the new one. It is a request parameter and nothing else: `messages`,
@@ -508,17 +508,17 @@ not.
 
 ### Common shapes
 
-| Provider family | `reasoning_1` example | `reasoning_2` example |
+| Provider family | `reasoning-1` example | `reasoning-2` example |
 |-----------------|-----------------------|-----------------------|
 | Anthropic | `{"thinking":{"type":"enabled"},"output_config":{"effort":"high"}}` | `{"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}` |
 | OpenAI / DeepSeek | `{"thinking":{"type":"enabled"},"reasoning_effort":"high"}` | `{"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}` |
 | Any OpenAI-compatible | the keys documented by that provider | the keys documented by that provider |
 
-> **Note:** The OpenAI-compatible thinking/reasoning parameters (`thinking`, `reasoning_effort`, `reasoning_content`) are not part of the official OpenAI API standard. They originate from [DeepSeek's thinking mode documentation](https://api-docs.deepseek.com/guides/thinking_mode) and are supported by **DeepSeek**, **GLM**, and **MiniMax**. Other providers silently ignore unknown fields — so a custom `reasoning_*` block for one provider is no harm to another. The response side is no more standard than this: the key carrying reasoning text is configurable (`reasoning_field`) — see below.
+> **Note:** The OpenAI-compatible thinking/reasoning parameters (`thinking`, `reasoning_effort`, `reasoning_content`) are not part of the official OpenAI API standard. They originate from [DeepSeek's thinking mode documentation](https://api-docs.deepseek.com/guides/thinking_mode) and are supported by **DeepSeek**, **GLM**, and **MiniMax**. Other providers silently ignore unknown fields — so a custom `reasoning-*` block for one provider is no harm to another. The response side is no more standard than this: the key carrying reasoning text is configurable (`reasoning-field`) — see below.
 
 ### OpenAI-compatible — request examples
 
-When **no `reasoning_*` block is configured for the current level**, the request body contains no thinking-related fields and the server falls back to its own defaults:
+When **no `reasoning-*` block is configured for the current level**, the request body contains no thinking-related fields and the server falls back to its own defaults:
 
 ```json
 {
@@ -530,8 +530,8 @@ When **no `reasoning_*` block is configured for the current level**, the request
 			"role": "assistant",
 			"tool_calls": [{
 				"function": {
-					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"num_lines\":5}",
-					"name": "read_file"
+					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"num-lines\":5}",
+					"name": "read-file"
 				},
 				"id": "call_ca6eef24512147a6a9dae7bd",
 				"index": 0,
@@ -548,7 +548,7 @@ When **no `reasoning_*` block is configured for the current level**, the request
 }
 ```
 
-When the user configures `reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}` and reasoning level is 2, those keys are merged into the request body:
+When the user configures `reasoning-2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}` and reasoning level is 2, those keys are merged into the request body:
 
 ```json
 {
@@ -561,8 +561,8 @@ When the user configures `reasoning_2: {"thinking":{"type":"enabled"},"reasoning
 			"reasoning_content": "",
 			"tool_calls": [{
 				"function": {
-					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"num_lines\":5}",
-					"name": "read_file"
+					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"num-lines\":5}",
+					"name": "read-file"
 				},
 				"id": "call_ca6eef24512147a6a9dae7bd",
 				"index": 0,
@@ -584,7 +584,7 @@ When the user configures `reasoning_2: {"thinking":{"type":"enabled"},"reasoning
 
 ### Anthropic-compatible — request examples
 
-With `reasoning_2: {"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}` and reasoning level 2:
+With `reasoning-2: {"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}` and reasoning level 2:
 
 ```json
 {
@@ -602,10 +602,10 @@ With `reasoning_2: {"thinking":{"type":"enabled"},"output_config":{"effort":"max
 				{
 					"id": "call_ca6eef24512147a6a9dae7bd",
 					"input": {
-						"num_lines": 5,
+						"num-lines": 5,
 						"path": "/home/wallace/playground/alayacore/go.mod"
 					},
-					"name": "read_file",
+					"name": "read-file",
 					"type": "tool_use"
 				}
 			]
@@ -629,11 +629,11 @@ Some OpenAI-compatible providers (e.g. DeepSeek) return `reasoning_content` in a
 
 > for requests carrying the `tools` parameter, the `reasoning_content` must be fully passed back to the API in all subsequent requests … If your code does not correctly pass back `reasoning_content`, the API will return a 400 error.
 
-This agent sends `tools` on every request except one: `--builtin-tools=` with no MCP server contributing a tool leaves the list empty, and an empty list is not sent at all (see [architecture.md](architecture.md) → "Tools"). So every assistant message sends back the reasoning the record holds for it, under the key `reasoning_field` names — `reasoning_content` by default, the spelling DeepSeek expects.
+This agent sends `tools` on every request except one: `--builtin-tools=` with no MCP server contributing a tool leaves the list empty, and an empty list is not sent at all (see [architecture.md](architecture.md) → "Tools"). So every assistant message sends back the reasoning the record holds for it, under the key `reasoning-field` names — `reasoning_content` by default, the spelling DeepSeek expects.
 
 **The field an endpoint has been observed to require is `content`**, not the reasoning key: an assistant message carrying neither `content` nor `tool_calls` is rejected with `Invalid assistant message: content or tool_calls must be set`. That is the shape a stream cut mid-reasoning leaves in history, so it decides whether a resumed task can be sent at all; `openaiConvertContents` answers it with `"content": ""`, pinned by `TestOpenAIReasoningOnlyAssistantMessageCarriesEmptyContent`.
 
-### Which key carries reasoning (`reasoning_field`)
+### Which key carries reasoning (`reasoning-field`)
 
 This is Chat Completions' knob: the reasoning text of a Responses stream arrives
 as `reasoning_summary_text` events and its state as the item, so nothing here
@@ -656,9 +656,9 @@ vLLM. Declare it explicitly:
 
 ```yaml
 name: "172.16.9.6:9999 / Local LLM (OpenAI)"
-protocol_type: "openai-chat-completions"
-base_url: "http://172.16.9.6:9999/v1"
-reasoning_field: "reasoning"
+protocol-type: "openai-chat-completions"
+base-url: "http://172.16.9.6:9999/v1"
+reasoning-field: "reasoning"
 ```
 
 Rules:
@@ -667,10 +667,10 @@ Rules:
 - **A configured key is used exclusively.** Nothing is read from any other
   spelling, so a wrong value reads as empty reasoning — see below.
 - **A non-string value under the key is ignored.** Pointing
-  `reasoning_field` at `reasoning_details` yields no reasoning rather than
+  `reasoning-field` at `reasoning_details` yields no reasoning rather than
   garbage; extracting those blocks needs type-aware parsing, not a name.
 - **One field, both directions.** Replayed reasoning in a tool-call chain goes
-  out under `reasoning_field` too. A deployment has one vocabulary for one
+  out under `reasoning-field` too. A deployment has one vocabulary for one
   concept, so declaring "this endpoint calls it `reasoning`" must not make
   alayacore answer with `reasoning_content`; and `reasoning` is vLLM's own
   canonical input field (`ChatMessage.reasoning`), so the symmetric choice is
@@ -684,9 +684,9 @@ aliases), and a hardcoded candidate list only grows by shipping a new binary —
 whereas the model.conf entry already knows which stack it points at.
 
 **The failure mode to watch for:** reasoning disappearing with no error. A
-wrong or missing `reasoning_field` produces exactly that — the `REASONING`
+wrong or missing `reasoning-field` produces exactly that — the `REASONING`
 window never appears, text streams normally, nothing logs. Check this setting
-before suspecting `:reasoning_level_set` itself. See `TestOpenAIReasoningField`.
+before suspecting `:reasoning-level-set` itself. See `TestOpenAIReasoningField`.
 
 ### Reasoning in an assistant message
 

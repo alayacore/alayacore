@@ -50,7 +50,7 @@ func openOverlay(t *testing.T, name string, w, h int) Terminal {
 	case "attachment":
 		m.attachmentOverlay = m.attachmentOverlay.Open()
 	case "confirm_tool":
-		m.confirmOverlay = m.confirmOverlay.OpenTool("1", "execute_command", `{"command":"ls -la"}`)
+		m.confirmOverlay = m.confirmOverlay.OpenTool("1", "execute-command", `{"command":"ls -la"}`)
 	case "confirm_quit":
 		m.confirmOverlay = m.confirmOverlay.OpenQuit()
 	case "confirm_mcp_auth":
@@ -140,7 +140,7 @@ func TestOverlaysRenderAtAnyWidth(t *testing.T) {
 // so the general sweep above cannot be weakened without this failing too.
 func TestConfirmDialogTitleAtZeroWidth(t *testing.T) {
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(0, 24)
-	cd = cd.OpenTool("1", "execute_command", `{"command":"ls"}`)
+	cd = cd.OpenTool("1", "execute-command", `{"command":"ls"}`)
 
 	if got := cd.renderTitleLine("Confirm tool call", 0); got != "" {
 		t.Errorf("renderTitleLine at inner width 0 = %q, want the empty row", got)

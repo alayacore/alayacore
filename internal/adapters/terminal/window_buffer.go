@@ -531,7 +531,7 @@ func (wb *WindowBuffer) ToggleMarkdownMode(windowIndex int) bool {
 // FunctionInfo holds details about a tool call window.
 type FunctionInfo struct {
 	ID    string // tool call ID
-	Name  string // tool name (e.g. "read_file")
+	Name  string // tool name (e.g. "read-file")
 	Input string // tool call input/arguments (formatted for display)
 }
 

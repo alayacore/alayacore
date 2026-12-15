@@ -23,8 +23,8 @@ import (
 
 // runtimeConfig holds runtime configuration that can change during execution
 type runtimeConfig struct {
-	ActiveModel string `json:"active_model" config:"active_model"` // Model name (from model.conf)
-	ActiveTheme string `json:"active_theme" config:"active_theme"` // Theme name (without .conf extension)
+	ActiveModel string `json:"active-model" config:"active-model"` // Model name (from model.conf)
+	ActiveTheme string `json:"active-theme" config:"active-theme"` // Theme name (without .conf extension)
 }
 
 // runtimeManager manages runtime configuration

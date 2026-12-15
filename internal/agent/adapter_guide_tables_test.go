@@ -22,7 +22,7 @@ package agent
 //     type. Values inside those parentheses (`ready`, `queued`), nested object
 //     keys (`{id:int, ...}`) and command names mentioned in prose are not
 //     followed by " (", so they are not fields and are not checked here. The
-//     nested model_list object is covered by
+//     nested model-list object is covered by
 //     TestModelListSampleMatchesModelInfo, which compares the sample to the
 //     struct itself.
 //   - Every .txt named in the guide's sample column must exist.
@@ -190,7 +190,7 @@ func TestDocsCommandsTableMatchesTheRegistry(t *testing.T) {
 	// The page splits its commands across two tables (the ones an adapter
 	// intercepts, and the configuration ones), so every command-shaped row in
 	// the file is checked rather than one table.
-	rowPattern := regexp.MustCompile("^\\| `:([a-z_]+)([^`]*)`")
+	rowPattern := regexp.MustCompile("^\\| `:([a-z_-]+)([^`]*)`")
 	checked := 0
 	documented := map[string]bool{}
 	for _, row := range strings.Split(doc, "\n") {
@@ -241,7 +241,7 @@ func TestAdapterGuideCommandTableMatchesTheRegistry(t *testing.T) {
 	known := dispatchedCommands(t)
 	guide := readDoc(t, "../../adapter-guide/README.md")
 
-	rowPattern := regexp.MustCompile("^\\| `([a-z_]+)`(?:\\s*/\\s*`([a-z_]+)`)?\\s*\\|")
+	rowPattern := regexp.MustCompile("^\\| `([a-z_-]+)`(?:\\s*/\\s*`([a-z_-]+)`)?\\s*\\|")
 	documented := map[string]bool{}
 	checked := 0
 	for _, row := range tableAfter(t, guide, "| Command | args | CO result (success) |") {
@@ -277,7 +277,7 @@ func TestAdapterGuideSMTablesMatchTheProtocol(t *testing.T) {
 	guide := readDoc(t, "../../adapter-guide/README.md")
 	payloads := smPayloads()
 
-	fieldPattern := regexp.MustCompile("`([a-z_][a-z0-9_]*)` \\(")
+	fieldPattern := regexp.MustCompile("`([a-z_][a-z0-9_-]*)` \\(")
 	samplePattern := regexp.MustCompile("`([A-Za-z0-9._-]+\\.txt)`")
 
 	seen := map[string]bool{}
@@ -324,7 +324,7 @@ func TestAdapterGuideSMTablesMatchTheProtocol(t *testing.T) {
 // TestSMPayloadsAnnounceDeclaredTypes is the producer half of the guide check:
 // the type a payload puts on the wire must be one protocol declares, and the
 // same one the guide's table uses. It exists because reasoningMsg returned the
-// literal "reasoning" while protocol's type became "reasoning_level": the
+// literal "reasoning" while protocol's type became "reasoning-level": the
 // session broadcast a frame no adapter could match, and the TUI's status bar
 // stopped showing level changes.
 func TestSMPayloadsAnnounceDeclaredTypes(t *testing.T) {
@@ -453,7 +453,7 @@ func TestAdapterGuideMCPStatusesMatchTheProtocol(t *testing.T) {
 	}
 
 	documented := map[string]bool{}
-	for _, m := range regexp.MustCompile("`([a-z_]+)`").FindAllStringSubmatch(list, -1) {
+	for _, m := range regexp.MustCompile("`([a-z_-]+)`").FindAllStringSubmatch(list, -1) {
 		if documented[m[1]] {
 			t.Errorf("%s is listed twice in the mcp row", m[1])
 		}

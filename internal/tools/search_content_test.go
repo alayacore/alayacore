@@ -16,12 +16,12 @@ import (
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
-// requireRipgrep gates the tests below on ripgrep, the binary search_content
+// requireRipgrep gates the tests below on ripgrep, the binary search-content
 // runs. A box without it skips them; `make test` refuses to start without it, so
 // a run that was meant to be complete cannot lose them (see internal/testenv).
 func requireRipgrep(t *testing.T) {
 	t.Helper()
-	testenv.RequireTool(t, "rg", "search_content's reference implementation")
+	testenv.RequireTool(t, "rg", "search-content's reference implementation")
 }
 
 func TestSearchContentBasicSearch(t *testing.T) {
@@ -151,7 +151,7 @@ func TestSearchContentIgnoreCase(t *testing.T) {
 	}
 	text = extractFirstText(result)
 	if text == "" || strings.HasPrefix(text, "No matches found") {
-		t.Errorf("expected match with ignore_case=true, got %q", text)
+		t.Errorf("expected match with ignore-case=true, got %q", text)
 	}
 }
 
@@ -188,7 +188,7 @@ func TestSearchContentMaxLinesGlobal(t *testing.T) {
 }
 
 func TestFormatSearchResultNoLineLimit(t *testing.T) {
-	// max_lines of 0 (the default when omitted) disables the line cap:
+	// max-lines of 0 (the default when omitted) disables the line cap:
 	// 200 lines (well under the 64KB byte cap) must be returned inline
 	// instead of being saved to a temp file.
 	output := strings.Repeat("match line\n", 200)
@@ -205,7 +205,7 @@ func TestFormatSearchResultNoLineLimit(t *testing.T) {
 		t.Errorf("expected full %d-line output inline, got %d bytes", 200, len(text))
 	}
 
-	// A positive max_lines caps inline results: 200 lines with a limit of
+	// A positive max-lines caps inline results: 200 lines with a limit of
 	// 50 must be saved to a temp file.
 	parts, err = formatSearchResult(searchResult{
 		stdout:   newTestCapture(t, output),
@@ -217,10 +217,10 @@ func TestFormatSearchResultNoLineLimit(t *testing.T) {
 	}
 	text = extractFirstText(parts)
 	if !strings.Contains(text, "Results saved to:") {
-		t.Errorf("expected temp-file reference message with max_lines=50, got:\n%s", text)
+		t.Errorf("expected temp-file reference message with max-lines=50, got:\n%s", text)
 	}
 
-	// Even with max_lines = 0 the 64KB byte cap still applies.
+	// Even with max-lines = 0 the 64KB byte cap still applies.
 	hugeLine := strings.Repeat("x", maxToolTextBytes+1)
 	parts, err = formatSearchResult(searchResult{
 		stdout:   newTestCapture(t, hugeLine),
@@ -424,7 +424,7 @@ func TestSearchContentMissingRipgrepIsActionable(t *testing.T) {
 	if !strings.Contains(msg, "ripgrep") || !strings.Contains(msg, "PATH") {
 		t.Errorf("error should name the missing dependency, got %q", msg)
 	}
-	if !strings.Contains(msg, "execute_command") {
+	if !strings.Contains(msg, "execute-command") {
 		t.Errorf("error should point at a workable alternative, got %q", msg)
 	}
 	// The underlying exec failure must remain inspectable.
@@ -447,7 +447,7 @@ func TestSearchContentReportsExactLineCount(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Force the "save to file" path with max_lines below the match count,
+	// Force the "save to file" path with max-lines below the match count,
 	// since that is the message that carries the number.
 	parts, err := executeSearchContent(context.Background(), SearchContentInput{
 		Pattern:  "needle",
@@ -472,7 +472,7 @@ func TestSearchContentReportsExactLineCount(t *testing.T) {
 // no content. That is not a detail of this tool — it is the rule the agent
 // layer applies to every tool (a result with no content is its error text, see
 // llm.Agent.newToolOutput), and it is what carries the classification to the
-// model instead of leaving it to Go callers. execute_command cannot use it —
+// model instead of leaving it to Go callers. execute-command cannot use it —
 // it always produces output — which is why that tool states the reason inside
 // its own text (commandHeader).
 //
@@ -723,7 +723,7 @@ func TestSearchContentNamesADanglingSymlink(t *testing.T) {
 
 	_, err := executeSearchContent(context.Background(), SearchContentInput{Pattern: "x", Path: link})
 	if err == nil {
-		t.Fatal("search_content searched a link whose target does not exist")
+		t.Fatal("search-content searched a link whose target does not exist")
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, target) {

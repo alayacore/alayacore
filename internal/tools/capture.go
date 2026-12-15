@@ -7,12 +7,12 @@ import (
 )
 
 // maxToolTextBytes is how much text one tool may put in the conversation: what it
-// reads (read_file) or what it keeps of what it ran (execute_command,
-// search_content). One cap for all three, because it is a context budget rather
+// reads (read-file) or what it keeps of what it ran (execute-command,
+// search-content). One cap for all three, because it is a context budget rather
 // than a per-tool one — 64KB is roughly 16K tokens.
 //
 // Above the cap the answer differs by tool, which is why the cap is not the whole
-// story: a text file is truncated with a header (read_file), command output is
+// story: a text file is truncated with a header (read-file), command output is
 // spilled to a temp file and reported (capture, below), and media cannot be
 // truncated at all — it is bounded by MaxMediaBytes instead.
 const maxToolTextBytes = 64 * 1024
@@ -31,7 +31,7 @@ const maxToolTextBytes = 64 * 1024
 // capture keeps the first maxBytes in memory and transparently spills the
 // remainder to a file in the process temp dir, so memory is bounded by
 // maxBytes plus one write while the complete output is still preserved for
-// read_file. Staying in memory is the common case (almost all tool output is
+// read-file. Staying in memory is the common case (almost all tool output is
 // small), so the spill costs nothing until it is needed.
 //
 // It is not safe for two concurrent writers. exec.Cmd starts one copying

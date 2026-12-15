@@ -8,7 +8,7 @@ package terminal
 //   - FuzzyMatch("zhipuglm5", "zhipu / glm-5") → true (all chars appear in order)
 //   - FuzzyMatch("glm5", "zhipu / glm-5") → true (partial match)
 //   - FuzzyMatch("glmzhipu", "zhipu / glm-5") → false (wrong order)
-//   - FuzzyMatch("gt", ":theme_set") → true
+//   - FuzzyMatch("gt", ":theme-set") → true
 func FuzzyMatch(search, target string) bool {
 	if search == "" {
 		return true

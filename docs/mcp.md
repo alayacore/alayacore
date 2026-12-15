@@ -6,8 +6,8 @@ how LLMs discover and invoke tools from external services — databases,
 APIs, web scraping, code analysis, and more.
 
 When MCP servers are configured, their tools and resources are automatically
-discovered and merged with AlayaCore's built-in tools (`read_file`,
-`write_file`, `execute_command`, etc.). The agent can use all of them
+discovered and merged with AlayaCore's built-in tools (`read-file`,
+`write-file`, `execute-command`, etc.). The agent can use all of them
 transparently in the same tool-calling loop.
 
 ## Configuration
@@ -60,7 +60,7 @@ auth-client-secret: <your-client-secret>
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `server` | Yes | Server name (used for tool naming: `{server}__{tool}`; see [Tool Naming](#tool-naming)) |
+| `server` | Yes | Server name (used for tool naming: `{server}--{tool}`; see [Tool Naming](#tool-naming)) |
 | `url` | One of url/command | MCP server HTTP endpoint (Streamable HTTP transport) |
 | `command` | One of url/command | Executable command for stdio transport |
 | `args` | No | JSON array of command-line arguments |
@@ -88,18 +88,18 @@ Server configurations are validated at load time. A server block is **rejected**
 - `server` name holds a character no tool name can hold (`数据库`, `db数据库`,
   `müller`) or is nothing but separators (`.:`) — see [Tool Naming](#tool-naming)
   for what a name may contain and why cutting one is refused
-- `server` name begins with a digit or `-` — the sanitized prefix opens every
-  tool name that server's tools get, and a tool name has to begin with a letter
-  or `_` (Gemini's `FunctionDeclaration.name` rule; the other three accept any
-  of `[a-zA-Z0-9_-]`, so the check is the tightest of the four). A name that
-  begins otherwise makes Gemini refuse the whole request the tool array is part
-  of — every tool the session sends, not just that server's
+- `server` name begins with a digit — the sanitized prefix opens every tool name
+  that server's tools get, and a tool name has to begin with a letter or `_`
+  (Gemini's `FunctionDeclaration.name` rule; the other three accept any of
+  `[a-zA-Z0-9_-]`, so the check is the tightest of the four). A name that begins
+  otherwise makes Gemini refuse the whole request the tool array is part of —
+  every tool the session sends, not just that server's
 - `server` name duplicates another block — the first occurrence is kept, subsequent duplicates are skipped
 - `proto-version` is missing or unsupported — see [Protocol Support](#protocol-support) for valid versions
 
 Rejected servers are skipped and an error is reported to the adapter. Other valid servers in the same file are unaffected.
 
-Two names that sanitize to the same tool-name prefix (`a/b` and `a_b`) are
+Two names that sanitize to the same tool-name prefix (`a/b` and `a-b`) are
 reported the same way but **not** rejected: they are distinct servers, and only
 the naming suffers. See [Tool Naming](#tool-naming).
 
@@ -143,59 +143,61 @@ and their tools are discovered at startup.
 ## Tool Naming
 
 A server's own tools are prefixed with the server name, separated by a
-**double** underscore:
+**double** hyphen:
 
 ```
-<server>__<tool>
+<server>--<tool>
 ```
 
 For example, with a server named `db` that exposes a `query` tool:
 
 | Original tool name | Prefixed name | Description |
 |--------------------|---------------|-------------|
-| `query` | `db__query` | Run SQL query |
-| `list_tables` | `db__list_tables` | List database tables |
+| `query` | `db--query` | Run SQL query |
+| `list_tables` | `db--list_tables` | List database tables |
 
 The prefixed name is set as the tool's `name` in the API `tools` parameter,
 so the LLM always uses it when making tool calls.
 
-### Why two underscores
+### Why two hyphens
 
 Tools this client adds on top of a server's own tools — the resource and
-prompt catalogs below — are named with a **single** underscore:
-`db_read_resource`, `db_list_resources`, `db_get_prompt`, `db_list_prompts`.
+prompt catalogs below — are named with a **single** hyphen:
+`db-read-resource`, `db-list-resources`, `db-get-prompt`, `db-list-prompts`.
 
 The two namespaces cannot overlap, for any name a server can choose:
 
-- A server tool name is `<server>__<whatever the server called it>`, so it
-  always contains `__`, whatever that name is — `list_resources`,
-  `_list_resources`, or empty.
-- An injected name is `<server>_<verb>` where the verb is one of four fixed
-  names, none containing `__`. The server-name part is sanitized so that it too
-  contains no `__` and never ends in `_` (runs of separators collapse: `a  b`
-  and `a__b` both become `a_b`). So an injected name never contains `__`.
+- A server tool name is `<server>--<whatever the server called it>`, so it
+  always contains `--`, whatever that name is — `list-resources`,
+  `-list-resources`, or empty.
+- An injected name is `<server>-<verb>` where the verb is one of four fixed
+  names, none containing `--`. The server-name part is sanitized so that it too
+  contains no `--` and neither begins nor ends in `-` (runs of separators
+  collapse: `a  b` and `a--b` both become `a-b`). So an injected name never
+  contains `--`.
 
-A server that ships its own tool called `list_resources` therefore gets
-`db__list_resources` while the catalog lister is `db_list_resources`. Both
+A server that ships its own tool called `list-resources` therefore gets
+`db--list-resources` while the catalog lister is `db-list-resources`. Both
 work, neither shadows the other, and the model can tell them apart from the
 name alone. Built-in tools are out of reach for the same reason: a server
-named `read` with a tool called `file` is `read__file`, not `read_file`.
+named `read` with a tool called `file` is `read--file`, not `read-file`.
 
 The remaining collision source is two configured server names that sanitize to
-the same prefix (`a/b` and `a_b`). Both servers are kept — they are distinct
+the same prefix (`a/b` and `a-b`). Both servers are kept — they are distinct
 servers with distinct tools — but the later one's tool names have to be
-suffixed `_2` to stay unique, which tells the model nothing about which server
+suffixed `-2` to stay unique, which tells the model nothing about which server
 they belong to. So the pair is reported as a startup error naming both servers.
 A server name is refused, rather than cut, when it holds a character nothing can
 be made of: `数据库`, and equally `db数据库` or `müller`. A name must not arrive at
 the tool-name prefix with pieces missing — the prefix is the only thing saying
 which server answered, and `mller` is a server nobody configured. The error names
-the characters to remove and what a name may hold: letters, digits, `_`, `-`, and
-the separators space `.` `/` `:` which become `_`. Those are rewritten, not lost,
-so `my server` loads as `my_server`. A name made of nothing but separators
+the characters to remove and what a name may hold: letters, digits, `_`, and the
+separators space `.` `/` `:` which become `-`. Those are rewritten, not lost,
+so `my server` loads as `my-server`. A name made of nothing but separators
 (`.:`) is refused too, since it sanitizes to nothing at all. So is a name whose
 prefix cannot open a tool name: the first character has to be a letter or `_`
-(Gemini's rule), which a name like `3d` or `-db` cannot give it.
+(Gemini's rule), which a name like `3d` cannot give it (`_` is a character a tool
+name keeps, so `-db` sanitizes to `db` and loads).
 
 ### Length
 
@@ -222,16 +224,16 @@ corresponding capability:
 
 | Tool | Capability | MCP method | Parameters | Description |
 |------|------------|------------|------------|-------------|
-| `{server}_list_resources` | Resources | `resources/list`, `resources/templates/list` | none | List the resources and resource templates the server exposes |
-| `{server}_read_resource` | Resources | `resources/read` | `uri` (required) | Read a resource by URI |
-| `{server}_list_prompts` | Prompts | `prompts/list` | none | List the prompts the server exposes, with their arguments |
-| `{server}_get_prompt` | Prompts | `prompts/get` | `name` (required), `arguments` (optional) | Get a prompt template with arguments |
+| `{server}-list-resources` | Resources | `resources/list`, `resources/templates/list` | none | List the resources and resource templates the server exposes |
+| `{server}-read-resource` | Resources | `resources/read` | `uri` (required) | Read a resource by URI |
+| `{server}-list-prompts` | Prompts | `prompts/list` | none | List the prompts the server exposes, with their arguments |
+| `{server}-get-prompt` | Prompts | `prompts/get` | `name` (required), `arguments` (optional) | Get a prompt template with arguments |
 
-The names are the protocol's method names with `/` turned into `_`, so anyone who
-knows the spec can predict them. That is why the second prompt tool is `get_prompt`
-and not `read_prompt`: the method is `prompts/get`, and it answers with a prompt
+The names are the protocol's method names with `/` turned into `-`, so anyone who
+knows the spec can predict them. That is why the second prompt tool is `get-prompt`
+and not `read-prompt`: the method is `prompts/get`, and it answers with a prompt
 rendered from its arguments — messages to put in the conversation — where
-`resources/read` answers with the contents stored at a URI. `list_resources` is the
+`resources/read` answers with the contents stored at a URI. `list-resources` is the
 one name that does not map to a single method: a template and a resource both answer
 "what can I read", and a second tool for the second half would be a step with no
 decision in it.
@@ -253,9 +255,9 @@ description has room for and no call can carry.
 ```
 Agent Loop
   │
-  ├── Built-in tools (read_file, write_file, ...)
+  ├── Built-in tools (read-file, write-file, ...)
   │
-  └── MCP tools (db__query, git__status, db_read_resource, db_get_prompt, ...)
+  └── MCP tools (db--query, git--status, db-read-resource, db-get-prompt, ...)
         │
         ▼
     Manager
@@ -274,8 +276,8 @@ Agent Loop
 2. **Tool registration**: Each discovered tool is wrapped as an
    `llm.Tool` with the prefixed name and wired to route calls back
    to the originating server. For servers that declare Resources or
-   Prompts, the catalog tools are injected: `read_resource` with
-   `list_resources`, `get_prompt` with `list_prompts` — the pair per
+   Prompts, the catalog tools are injected: `read-resource` with
+   `list-resources`, `get-prompt` with `list-prompts` — the pair per
    capability, since reading by a URI or a name needs a way to learn it.
 
 3. **Tool execution**: When the agent calls a tool, the request is
@@ -484,9 +486,9 @@ adding them. Why that is not refactorable is recorded in
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
-| `resources/list` / `resources/read` | Read on demand through `{server}_read_resource` and `{server}_list_resources`; the catalog is never in the prompt |
-| `resources/templates/list` | Returned by `{server}_list_resources` with the plain resources |
-| `prompts/list` / `prompts/get` | Read on demand through `{server}_get_prompt` and `{server}_list_prompts` |
+| `resources/list` / `resources/read` | Read on demand through `{server}-read-resource` and `{server}-list-resources`; the catalog is never in the prompt |
+| `resources/templates/list` | Returned by `{server}-list-resources` with the plain resources |
+| `prompts/list` / `prompts/get` | Read on demand through `{server}-get-prompt` and `{server}-list-prompts` |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
 | `notifications/tools/list_changed` | Marks server stale, requires restart |
@@ -504,9 +506,9 @@ adding them. Why that is not refactorable is recorded in
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
-| `resources/list` / `resources/read` | Read on demand through `{server}_read_resource` and `{server}_list_resources`; the catalog is never in the prompt |
-| `resources/templates/list` | Returned by `{server}_list_resources` with the plain resources |
-| `prompts/list` / `prompts/get` | Read on demand through `{server}_get_prompt` and `{server}_list_prompts` |
+| `resources/list` / `resources/read` | Read on demand through `{server}-read-resource` and `{server}-list-resources`; the catalog is never in the prompt |
+| `resources/templates/list` | Returned by `{server}-list-resources` with the plain resources |
+| `prompts/list` / `prompts/get` | Read on demand through `{server}-get-prompt` and `{server}-list-prompts` |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
 | `notifications/tools/list_changed` | Marks server stale, requires restart |
@@ -520,9 +522,9 @@ adding them. Why that is not refactorable is recorded in
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, structured content, resource, resource_link) |
-| `resources/list` / `resources/read` | Read on demand through `{server}_read_resource` and `{server}_list_resources`; the catalog is never in the prompt |
-| `resources/templates/list` | Returned by `{server}_list_resources` with the plain resources |
-| `prompts/list` / `prompts/get` | Read on demand through `{server}_get_prompt` and `{server}_list_prompts` |
+| `resources/list` / `resources/read` | Read on demand through `{server}-read-resource` and `{server}-list-resources`; the catalog is never in the prompt |
+| `resources/templates/list` | Returned by `{server}-list-resources` with the plain resources |
+| `prompts/list` / `prompts/get` | Read on demand through `{server}-get-prompt` and `{server}-list-prompts` |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
 | `notifications/tools/list_changed` | Marks server stale, requires restart |
@@ -536,9 +538,9 @@ adding them. Why that is not refactorable is recorded in
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
 | `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
-| `resources/list` / `resources/read` | Read on demand through `{server}_read_resource` and `{server}_list_resources`; the catalog is never in the prompt |
-| `resources/templates/list` | Returned by `{server}_list_resources` with the plain resources |
-| `prompts/list` / `prompts/get` | Read on demand through `{server}_get_prompt` and `{server}_list_prompts` |
+| `resources/list` / `resources/read` | Read on demand through `{server}-read-resource` and `{server}-list-resources`; the catalog is never in the prompt |
+| `resources/templates/list` | Returned by `{server}-list-resources` with the plain resources |
+| `prompts/list` / `prompts/get` | Read on demand through `{server}-get-prompt` and `{server}-list-prompts` |
 | `ping` | Both client → server and server → client |
 | `notifications/cancelled` | Best-effort on context cancellation |
 | `notifications/tools/list_changed` | Marks server stale, requires restart |

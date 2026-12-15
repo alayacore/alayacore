@@ -66,7 +66,7 @@ func NewManager(skillPaths []string) *Manager {
 // because the shell happens to expand the tilde, and cmd.exe does not — quote it
 // and the path is literal, so it does not exist, and nothing loaded. Making the
 // path absolute is what lets <location> name one file that both the agent and
-// read_file agree on, instead of a path whose meaning depends on a working
+// read-file agree on, instead of a path whose meaning depends on a working
 // directory the agent may change. The two also meet at deduplication: ./skills,
 // skills/ and /me/proj/skills are one container, and reading them twice would
 // look like a name collision inside the user's own flag.

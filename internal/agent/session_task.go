@@ -47,7 +47,7 @@ import (
 //     nothing about it is published, and it must keep its hands off the user's
 //     words.
 //
-// Both are tasks (both cross `in_progress`), which is why "task" has no
+// Both are tasks (both cross `in-progress`), which is why "task" has no
 // second word: what distinguishes them is the kind, and every sentence that
 // needs to say which says kind.
 //
@@ -380,7 +380,7 @@ func (s *Session) applyVideoDefault(part llm.ContentPart) {
 	switch v := part.(type) {
 	case *llm.VideoPart:
 		if v.FPS == 0 && s.modelService != nil {
-			// One load for the pair: :video_config_set can land while a task runs,
+			// One load for the pair: :video-config-set can land while a task runs,
 			// so the task goroutine can be stamping a video while run() swaps the
 			// default, and two reads could pair the new fps with the old res.
 			d := s.modelService.VideoConfig()
@@ -473,7 +473,7 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 //   - On SM write failure: removes the map entry and sends false
 //
 // The caller (agent goroutine) blocks on the returned channel until the
-// user responds via :tool_confirm / :tool_decline command, which writes
+// user responds via :tool-confirm / :tool-decline command, which writes
 // to the channel via handleToolConfirmCmd / handleToolDeclineCmd.
 func (s *Session) handleToolConfirm(req llm.ToolConfirmRequest) <-chan bool {
 	// Buffer 1 is sufficient: only the confirm/decline command handlers write

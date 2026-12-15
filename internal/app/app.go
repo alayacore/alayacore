@@ -26,7 +26,7 @@ Use search tools to locate code and patterns before using file read tools for de
 
 Tool calls you make together may run concurrently and in any order. Batch independent calls; put a call that needs another call's result in a later step.`
 
-const systemPromptSkills = `Check <available_skills> below; read the <location> file to load relevant skill instructions. Skill instructions may use relative paths (scripts/, references/) - run them with execute_command's workdir set to the skill's own directory, which is the folder containing <location>.`
+const systemPromptSkills = `Check <available_skills> below; read the <location> file to load relevant skill instructions. Skill instructions may use relative paths (scripts/, references/) - run them with execute-command's workdir set to the skill's own directory, which is the folder containing <location>.`
 
 // Config holds the common app configuration
 type Config struct {

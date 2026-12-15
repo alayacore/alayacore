@@ -86,9 +86,9 @@ func TestApplyResultFailsOnUnhandledResult(t *testing.T) {
 func TestApplyResultIsTheSingleInterpretation(t *testing.T) {
 	m := newTestTerminal()
 	if _, cmd := m.applyResult(ModelSelectedMsg{ID: 7}); cmd == nil {
-		t.Fatal("a model selection must emit the model_set command")
+		t.Fatal("a model selection must emit the model-set command")
 	}
 	if _, cmd := m.applyResult(ReloadModelsMsg{}); cmd == nil {
-		t.Fatal("a reload must emit the model_load command")
+		t.Fatal("a reload must emit the model-load command")
 	}
 }

@@ -6,18 +6,18 @@
 alayacore
 ```
 
-On first run, AlayaCore auto-creates a default model config at `~/.alayacore/model.conf`: one entry per wire protocol — Chat Completions, Responses, Anthropic and Gemini — each with the `reasoning_0/1/2` blocks its provider takes, and placeholder API keys. Open the file and replace a key with your own, or edit it to point at your preferred provider; see [configuration.md](configuration.md) for the full format.
+On first run, AlayaCore auto-creates a default model config at `~/.alayacore/model.conf`: one entry per wire protocol — Chat Completions, Responses, Anthropic and Gemini — each with the `reasoning-0/1/2` blocks its provider takes, and placeholder API keys. Open the file and replace a key with your own, or edit it to point at your preferred provider; see [configuration.md](configuration.md) for the full format.
 
 ## First Steps
 
 1. **Start a conversation** — Type a prompt and press `Enter`. The agent will stream a response.
-2. **Give it a task** — Try `"read main.go and explain what this project does"`. The agent will use the `read_file` tool (or `search_content` to find content first), then answer.
+2. **Give it a task** — Try `"read main.go and explain what this project does"`. The agent will use the `read-file` tool (or `search-content` to find content first), then answer.
 3. **Switch models** — Press `Ctrl+P` to open the model selector. Type to filter or press `Tab` to the list, then `Enter` to select; `Ctrl+R` reloads the config.
 4. **Save your session** — Type `:save my-session.alaya` or press `Ctrl+S`.
 
 ## Cross-Platform Support
 
-AlayaCore runs on Linux, macOS, and Windows. The `execute_command` tool automatically detects the best available shell on startup:
+AlayaCore runs on Linux, macOS, and Windows. The `execute-command` tool automatically detects the best available shell on startup:
 
 | OS | Detection order |
 |----|----------------|
@@ -55,10 +55,10 @@ The value is matched against the known shells by name or binary, and a value tha
 | `--session` | *(none)* | Path to session file for loading/saving conversations. A leading `~` or `~/` expands to your home directory; `~user/…` is not expanded (this program can only resolve its own) |
 | `--proxy` | *(none)* | Proxy URL. Supports `http://`, `https://`, `socks5://`, and `socks5h://` schemes |
 | `--max-steps` | `0` (no limit) | Maximum number of agent loop iterations per prompt. When set to 0 (the default), the agent loops until the model produces a final response. Exceeding this limit raises an error — use `:continue` to retry. |
-| `--command-timeout` | `0` (no limit) | Maximum duration in seconds for shell command execution (`execute_command`, `search_content`). When set to 0 (the default), commands run until they finish or are canceled. The limit is stated in the result of a command (or search) it stops — `Command timed out. (30s)` — never in the tool description: a description is prompt prefix, so a startup flag written into it would cost the provider's cached prefix a full re-write whenever it changed. |
-| `--auto-summarize` | `0` (disabled) | Enable auto-summarization at given threshold percentage (e.g. `--auto-summarize=65`, 0 = disabled). Must be 0-100: above 100 the threshold could never be reached, so an out-of-range value is rejected at startup instead of silently disabling the feature. The usable ceiling is **below** 100 where the provider rejects a request whose `prompt + max_tokens` exceeds `context_limit`: there the threshold has to stay under `(context_limit - max_tokens) / context_limit` (see [context-tracking.md](context-tracking.md)). |
-| `--reasoning-level` | `1` (normal) | Startup reasoning level: `0`=off, `1`=normal, `2`=max. Explicitly provided values win over the session file's saved `reasoning_level`; without the flag the saved value (or default) is used. Equivalent to running `:reasoning_level_set <level>` at startup. |
-| `--tool-confirm` | *(none)* | Comma-separated tool `names` that require user confirmation before execution (e.g. `--tool-confirm execute_command,search_content`). Not compatible with `--terseio` |
+| `--command-timeout` | `0` (no limit) | Maximum duration in seconds for shell command execution (`execute-command`, `search-content`). When set to 0 (the default), commands run until they finish or are canceled. The limit is stated in the result of a command (or search) it stops — `Command timed out. (30s)` — never in the tool description: a description is prompt prefix, so a startup flag written into it would cost the provider's cached prefix a full re-write whenever it changed. |
+| `--auto-summarize` | `0` (disabled) | Enable auto-summarization at given threshold percentage (e.g. `--auto-summarize=65`, 0 = disabled). Must be 0-100: above 100 the threshold could never be reached, so an out-of-range value is rejected at startup instead of silently disabling the feature. The usable ceiling is **below** 100 where the provider rejects a request whose `prompt + max-tokens` exceeds `context-limit`: there the threshold has to stay under `(context-limit - max-tokens) / context-limit` (see [context-tracking.md](context-tracking.md)). |
+| `--reasoning-level` | `1` (normal) | Startup reasoning level: `0`=off, `1`=normal, `2`=max. Explicitly provided values win over the session file's saved `reasoning-level`; without the flag the saved value (or default) is used. Equivalent to running `:reasoning-level-set <level>` at startup. |
+| `--tool-confirm` | *(none)* | Comma-separated tool `names` that require user confirmation before execution (e.g. `--tool-confirm execute-command,search-content`). Not compatible with `--terseio` |
 | `--builtin-tools` | *(all)* | Comma-separated built-in tool `names` to enable. Empty (`--builtin-tools=`) disables all built-in tools. Unspecified means all tools enabled. |
 | `--no-delta` | `false` | Disable the streaming delta frames (`Ax`, `Af`, `Uf`); use complete frames only. Reduces wire overhead when the adapter does not need streaming previews. |
 | `--no-markdown` | `false` | Disable markdown rendering by default — new assistant text windows start in raw mode. Per-window toggling with `r` still works. |

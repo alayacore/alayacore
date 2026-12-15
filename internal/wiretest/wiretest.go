@@ -73,13 +73,13 @@ func ToolInput(id, callID, name string, input json.RawMessage) string {
 	return mustJSON(protocol.ToolInputData{CallID: callID, Name: name, Input: input, ContentMeta: meta(id)})
 }
 
-// ToolInputLegacy builds an AF body from a {"id"/"call_id",...} JSON object —
+// ToolInputLegacy builds an AF body from a {"id"/"call-id",...} JSON object —
 // the legacy spelling still parses, because tests often marshal a
-// protocol.ToolInputData (whose field is now call_id) and hand it here.
+// protocol.ToolInputData (whose field is now call-id) and hand it here.
 func ToolInputLegacy(id, legacy string) string {
 	var m struct {
 		ID     string          `json:"id"`
-		CallID string          `json:"call_id"`
+		CallID string          `json:"call-id"`
 		Name   string          `json:"name"`
 		Input  json.RawMessage `json:"input"`
 	}
@@ -96,11 +96,11 @@ func ToolInputDelta(id, callID, delta string) string {
 	return mustJSON(protocol.ToolInputDeltaData{CallID: callID, Delta: delta, ContentMeta: protocol.ContentMeta{ID: id}})
 }
 
-// ToolInputDeltaLegacy builds an Af body from an {"id"/"call_id","delta"} object.
+// ToolInputDeltaLegacy builds an Af body from an {"id"/"call-id","delta"} object.
 func ToolInputDeltaLegacy(id, legacy string) string {
 	var m struct {
 		ID     string `json:"id"`
-		CallID string `json:"call_id"`
+		CallID string `json:"call-id"`
 		Delta  string `json:"delta"`
 	}
 	_ = json.Unmarshal([]byte(legacy), &m)
@@ -116,14 +116,14 @@ func ToolOutput(id, callID string, items []protocol.ContentItem, isError bool) s
 	return mustJSON(protocol.ToolOutputData{CallID: callID, Output: items, IsError: isError, ContentMeta: meta(id)})
 }
 
-// ToolOutputLegacy builds a UF body from an {"id"/"call_id","output"/"content",...} object.
+// ToolOutputLegacy builds a UF body from an {"id"/"call-id","output"/"content",...} object.
 func ToolOutputLegacy(id, legacy string) string {
 	var m struct {
 		ID      string                 `json:"id"`
-		CallID  string                 `json:"call_id"`
+		CallID  string                 `json:"call-id"`
 		Output  []protocol.ContentItem `json:"output"`
 		Content []protocol.ContentItem `json:"content"`
-		IsError bool                   `json:"is_error"`
+		IsError bool                   `json:"is-error"`
 	}
 	_ = json.Unmarshal([]byte(legacy), &m)
 	callID := m.CallID
@@ -142,11 +142,11 @@ func ToolOutputDelta(id, callID, text string) string {
 	return mustJSON(protocol.ToolOutputDeltaData{CallID: callID, Text: text, ContentMeta: protocol.ContentMeta{ID: id}})
 }
 
-// ToolOutputDeltaLegacy builds a Uf body from an {"id"/"call_id","text"} object.
+// ToolOutputDeltaLegacy builds a Uf body from an {"id"/"call-id","text"} object.
 func ToolOutputDeltaLegacy(id, legacy string) string {
 	var m struct {
 		ID     string `json:"id"`
-		CallID string `json:"call_id"`
+		CallID string `json:"call-id"`
 		Text   string `json:"text"`
 	}
 	_ = json.Unmarshal([]byte(legacy), &m)

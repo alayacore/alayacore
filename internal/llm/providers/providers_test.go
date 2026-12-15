@@ -280,7 +280,7 @@ func TestToolCallStreamingRawJSONArguments(t *testing.T) {
 	// the fragment — otherwise every tool call from such providers would
 	// complete with an empty input.
 	server := newMockSSEServer(t, func(w io.Writer) {
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-raw\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-raw\",\"type\":\"function\",\"function\":{\"name\":\"read-file\",\"arguments\":\"\"}}]}}]}\n\n")
 		// Raw JSON object chunk (no surrounding quotes).
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"arguments\":{\"path\":\"/tmp/f.txt\"}}}]}}]}\n\n")
 		fmt.Fprint(w, "data: [DONE]\n\n")
@@ -323,7 +323,7 @@ func TestToolCallStreamingChunked(t *testing.T) {
 	// Important: subsequent chunks have empty "id" but correct "index"
 	server := newMockSSEServer(t, func(w io.Writer) {
 		// First chunk: name + id + index (arguments empty)
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-456\",\"type\":\"function\",\"function\":{\"name\":\"execute_command\",\"arguments\":\"\"}}]}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-456\",\"type\":\"function\",\"function\":{\"name\":\"execute-command\",\"arguments\":\"\"}}]}}]}\n\n")
 		// Subsequent chunks: arguments are raw JSON fragments (not quoted strings)
 		// The API sends the JSON object being built up piece by piece
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"arguments\":\"{\\\"command\\\": \\\"uname -a\\\"}\"}}]}}]}\n\n")
@@ -351,8 +351,8 @@ func TestToolCallStreamingChunked(t *testing.T) {
 		t.Fatalf("Expected 1 tool call, got %d", len(toolCalls))
 	}
 
-	if toolCalls[0].Name != "execute_command" {
-		t.Errorf("Expected tool name 'execute_command', got '%s'", toolCalls[0].Name)
+	if toolCalls[0].Name != "execute-command" {
+		t.Errorf("Expected tool name 'execute-command', got '%s'", toolCalls[0].Name)
 	}
 
 	// Verify arguments were accumulated and can be unmarshaled
@@ -377,7 +377,7 @@ func TestToolCallStreamingWithNullArguments(t *testing.T) {
 		flusher, _ := w.(http.Flusher)
 
 		// First chunk: name + id + index
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-789\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-789\",\"type\":\"function\",\"function\":{\"name\":\"read-file\",\"arguments\":\"\"}}]}}]}\n\n")
 		// Second chunk: valid arguments
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"arguments\":\"{\\\"path\\\": \\\"README.md\\\"}\"}}]}}]}\n\n")
 		// Third chunk: provider sends null as a no-op
@@ -488,7 +488,7 @@ func TestToolInputStartEventOpenAI(t *testing.T) {
 		flusher, _ := w.(http.Flusher)
 
 		// Chunk 1: tool name + id (empty arguments)
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-999\",\"type\":\"function\",\"function\":{\"name\":\"write_file\",\"arguments\":\"\"}}]}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-999\",\"type\":\"function\",\"function\":{\"name\":\"write-file\",\"arguments\":\"\"}}]}}]}\n\n")
 		flusher.Flush()
 		// Chunk 2: arguments part 1
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"path\\\":\\\"/tmp/f.txt\\\",\"}}]}}]}\n\n")
@@ -529,11 +529,11 @@ func TestToolInputStartEventOpenAI(t *testing.T) {
 	if len(order) < 2 {
 		t.Fatalf("Expected at least 2 events (start + complete), got %d: %v", len(order), order)
 	}
-	if order[0] != "start(write_file)" {
-		t.Errorf("Expected first event to be start(write_file), got %s", order[0])
+	if order[0] != "start(write-file)" {
+		t.Errorf("Expected first event to be start(write-file), got %s", order[0])
 	}
-	if order[len(order)-1] != "complete(write_file)" {
-		t.Errorf("Expected last event to be complete(write_file), got %s", order[len(order)-1])
+	if order[len(order)-1] != "complete(write-file)" {
+		t.Errorf("Expected last event to be complete(write-file), got %s", order[len(order)-1])
 	}
 }
 
@@ -544,7 +544,7 @@ func TestToolInputStartEventAnthropic(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		flusher, _ := w.(http.Flusher)
 
-		fmt.Fprint(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_abc\",\"name\":\"write_file\"}}\n\n")
+		fmt.Fprint(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_abc\",\"name\":\"write-file\"}}\n\n")
 		flusher.Flush()
 		fmt.Fprint(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"/tmp/f.txt\\\",\"}}\n\n")
 		flusher.Flush()
@@ -586,11 +586,11 @@ func TestToolInputStartEventAnthropic(t *testing.T) {
 	if len(order) < 2 {
 		t.Fatalf("Expected at least 2 events (start + complete), got %d: %v", len(order), order)
 	}
-	if order[0] != "start(write_file)" {
-		t.Errorf("Expected first event to be start(write_file), got %s", order[0])
+	if order[0] != "start(write-file)" {
+		t.Errorf("Expected first event to be start(write-file), got %s", order[0])
 	}
-	if order[len(order)-1] != "complete(write_file)" {
-		t.Errorf("Expected last event to be complete(write_file), got %s", order[len(order)-1])
+	if order[len(order)-1] != "complete(write-file)" {
+		t.Errorf("Expected last event to be complete(write-file), got %s", order[len(order)-1])
 	}
 }
 
@@ -1221,7 +1221,7 @@ func TestOpenAIWithReasoning(t *testing.T) {
 }
 
 // TestOpenAIReasoningField covers where reasoning text is read from: the
-// delta key named by model.conf `reasoning_field` (BaseConfig.ReasoningField).
+// delta key named by model.conf `reasoning-field` (BaseConfig.ReasoningField).
 //
 // That key is not part of the OpenAI schema — ChatCompletionStreamResponseDelta
 // defines only content/role/tool_calls/function_call — so every server that
@@ -1253,7 +1253,7 @@ func TestOpenAIReasoningField(t *testing.T) {
 		{
 			// The pre-rename vLLM failure mode, now explicit: the default
 			// does not chase vLLM's spelling, so a vLLM endpoint needs
-			// reasoning_field: "reasoning".
+			// reasoning-field: "reasoning".
 			name:          "unset does not read reasoning (vLLM needs config)",
 			field:         "",
 			deltas:        []string{`{"reasoning":"Analyzing..."}`, `{"content":"Answer."}`},
@@ -1261,7 +1261,7 @@ func TestOpenAIReasoningField(t *testing.T) {
 			wantText:      "Answer.",
 		},
 		{
-			name:          "reasoning_field: reasoning reads vLLM",
+			name:          "reasoning-field: reasoning reads vLLM",
 			field:         "reasoning",
 			deltas:        []string{`{"reasoning":"Analyzing..."}`, `{"reasoning":" done"}`, `{"content":"Answer."}`},
 			wantReasoning: "Analyzing... done",
@@ -1301,7 +1301,7 @@ func TestOpenAIReasoningField(t *testing.T) {
 		{
 			// content and tool_calls are stripped from the raw key set, so
 			// a mis-set name cannot redirect the answer into reasoning.
-			name:          "reasoning_field: content cannot steal answer text",
+			name:          "reasoning-field: content cannot steal answer text",
 			field:         "content",
 			deltas:        []string{`{"content":"Answer."}`},
 			wantReasoning: "",
@@ -1409,7 +1409,7 @@ func TestOpenAIReasoningField(t *testing.T) {
 }
 
 // TestOpenAIReasoningFieldAppliesToSendSide pins the symmetry of
-// reasoning_field: which key a deployment uses for reasoning is one property of
+// reasoning-field: which key a deployment uses for reasoning is one property of
 // that deployment, so it governs where reasoning is READ from and, in a
 // tool-call chain, the key replayed reasoning is SENT under (gotchas 3 and 7).
 // An asymmetric reading of the setting would mean telling alayacore "this
@@ -1471,7 +1471,7 @@ func TestOpenAIReasoningFieldAppliesToSendSide(t *testing.T) {
 				other = "reasoning_content"
 			}
 			if _, present := assistant[other]; present {
-				t.Errorf("key %q must not be sent when reasoning_field is %q: %v", other, tt.wantSentKey, assistant)
+				t.Errorf("key %q must not be sent when reasoning-field is %q: %v", other, tt.wantSentKey, assistant)
 			}
 		})
 	}
@@ -1479,7 +1479,7 @@ func TestOpenAIReasoningFieldAppliesToSendSide(t *testing.T) {
 
 // TestOpenAIReasoningKeyCarriesOnlyReasoningTheRecordHas covers both directions
 // of the replay rule at the wire: the key appears when the history holds
-// reasoning, under whichever name `reasoning_field` declares, and does not appear
+// reasoning, under whichever name `reasoning-field` declares, and does not appear
 // at all when the message reasoned nothing.
 func TestOpenAIReasoningKeyCarriesOnlyReasoningTheRecordHas(t *testing.T) {
 	send := func(t *testing.T, messages []llm.ContentPart) map[string]any {
@@ -1513,7 +1513,7 @@ func TestOpenAIReasoningKeyCarriesOnlyReasoningTheRecordHas(t *testing.T) {
 			append(
 				testMsg(llm.RoleAssistant, &llm.ToolInputPart{
 					ID:    "call_1",
-					Name:  "read_file",
+					Name:  "read-file",
 					Input: json.RawMessage(`{"path":"go.mod"}`),
 				}),
 				testMsg(llm.RoleTool, &llm.ToolOutputPart{
@@ -2162,14 +2162,14 @@ func TestAnthropicReasoningConfigMerged(t *testing.T) {
 
 	thinking, ok := requestBody["thinking"].(map[string]any)
 	if !ok {
-		t.Fatal("thinking should be present from reasoning_1 config")
+		t.Fatal("thinking should be present from reasoning-1 config")
 	}
 	if thinking["type"] != "enabled" {
 		t.Errorf("thinking.type = %v, want enabled", thinking["type"])
 	}
 	oc, ok := requestBody["output_config"].(map[string]any)
 	if !ok {
-		t.Fatal("output_config should be present from reasoning_1 config")
+		t.Fatal("output_config should be present from reasoning-1 config")
 	}
 	if oc["effort"] != "high" {
 		t.Errorf("output_config.effort = %v, want high", oc["effort"])
@@ -2177,7 +2177,7 @@ func TestAnthropicReasoningConfigMerged(t *testing.T) {
 }
 
 // TestAnthropicReasoningConfigMax verifies reasoning level 2 picks up
-// reasoning_2's effort="max" payload.
+// reasoning-2's effort="max" payload.
 func TestAnthropicReasoningConfigMax(t *testing.T) {
 	var requestBody map[string]any
 	server := newReasoningCaptureServer(t, &requestBody,
@@ -2208,7 +2208,7 @@ func TestAnthropicReasoningConfigMax(t *testing.T) {
 
 	oc, ok := requestBody["output_config"].(map[string]any)
 	if !ok {
-		t.Fatal("output_config should be present from reasoning_2 config")
+		t.Fatal("output_config should be present from reasoning-2 config")
 	}
 	if oc["effort"] != "max" {
 		t.Errorf("output_config.effort = %v, want max", oc["effort"])
@@ -2289,7 +2289,7 @@ func TestOpenAIReasoningConfigMerged(t *testing.T) {
 	}
 	thinking, ok := requestBody["thinking"].(map[string]any)
 	if !ok {
-		t.Fatal("thinking should be present from reasoning_1 config")
+		t.Fatal("thinking should be present from reasoning-1 config")
 	}
 	if thinking["type"] != "enabled" {
 		t.Errorf("thinking.type = %v, want enabled", thinking["type"])
@@ -2297,7 +2297,7 @@ func TestOpenAIReasoningConfigMerged(t *testing.T) {
 }
 
 // TestOpenAIReasoningConfigXHigh verifies level 2 picks up the
-// reasoning_2 "xhigh" payload — the OpenAI-specific max spelling.
+// reasoning-2 "xhigh" payload — the OpenAI-specific max spelling.
 func TestOpenAIReasoningConfigXHigh(t *testing.T) {
 	var requestBody map[string]any
 	server := newReasoningCaptureServer(t, &requestBody,
@@ -2389,11 +2389,11 @@ func TestSetReasoningConfigsClearsPrior(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// First config: reasoning_1 = high.
+	// First config: reasoning-1 = high.
 	provider.SetReasoningConfigs(map[int]json.RawMessage{
 		1: json.RawMessage(`{"reasoning_effort":"high"}`),
 	})
-	// Replace with: reasoning_1 = medium (different value, no high).
+	// Replace with: reasoning-1 = medium (different value, no high).
 	provider.SetReasoningConfigs(map[int]json.RawMessage{
 		1: json.RawMessage(`{"reasoning_effort":"medium"}`),
 	})

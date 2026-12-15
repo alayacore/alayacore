@@ -11,7 +11,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// readText is a test helper: run read_file and flatten its text parts.
+// readText is a test helper: run read-file and flatten its text parts.
 func readText(t *testing.T, in ReadFileInput) (string, error) {
 	t.Helper()
 	parts, err := executeReadFile(context.Background(), in)
@@ -37,10 +37,10 @@ func writeTemp(t *testing.T, name string, content []byte) string {
 	return path
 }
 
-// The regression this guards: read_file used a bufio.Scanner with a 1MB buffer,
+// The regression this guards: read-file used a bufio.Scanner with a 1MB buffer,
 // so any file containing a longer single line failed with
 // "bufio.Scanner: token too long" — and because the scanner had to tokenize
-// those lines just to count past them, start_line/num_lines failed too. Files
+// those lines just to count past them, start-line/num-lines failed too. Files
 // like minified bundles and single-line JSON were simply unreadable, and the
 // truncation header told the model to use the workaround that also failed.
 //
@@ -69,7 +69,7 @@ func TestReadFileLineLongerThanScannerLimit(t *testing.T) {
 		t.Fatalf("range past the long line failed: %v", err)
 	}
 	if second != "second" {
-		t.Errorf("range start_line=2 = %q, want %q", second, "second")
+		t.Errorf("range start-line=2 = %q, want %q", second, "second")
 	}
 
 	first, err := readText(t, ReadFileInput{Path: path, StartLine: 1, NumLines: 1})
@@ -88,7 +88,7 @@ func TestReadFileLineLongerThanScannerLimit(t *testing.T) {
 // uses: keep the first maxLineBytes of the line, drop the rest without
 // buffering it, and still count what was dropped as the same one line.
 //
-// It is pinned here rather than through read_file because no reply can carry
+// It is pinned here rather than through read-file because no reply can carry
 // this marker any more: the text budget (64KB) is the smaller bound on both the
 // full and the range path, so it decides where the reply stops and says so in
 // its own words. The cap still has to hold — it is what keeps a file made of one
@@ -213,7 +213,7 @@ func TestReadFileLineReaderParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got != tt.want {
-				t.Errorf("read_file(%d,%d) of %q = %q, want %q", tt.start, tt.count, tt.input, got, tt.want)
+				t.Errorf("read-file(%d,%d) of %q = %q, want %q", tt.start, tt.count, tt.input, got, tt.want)
 			}
 		})
 	}

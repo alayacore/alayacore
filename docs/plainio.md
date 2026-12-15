@@ -61,32 +61,32 @@ All output is plain text with no ANSI escape codes:
 | Assistant text | Printed directly |
 | Reasoning | Printed directly |
 | User prompts | `User: prompt` (own line; blank line after, blank line before when the previous message ended with a newline) |
-| Tool calls | Raw JSON (`call_id`, name, input) |
-| Tool results | Raw JSON (`call_id`, output, is_error) |
-| Command results | Success: rendered from the structured result (e.g. `Session saved to <path>`); commands whose effect is self-evident (e.g. `:cancel`, `:reasoning_level_set`) are silent; failure: `[error: message]` (does not affect exit code) |
+| Tool calls | Raw JSON (`call-id`, name, input) |
+| Tool results | Raw JSON (`call-id`, output, is-error) |
+| Command results | Success: rendered from the structured result (e.g. `Session saved to <path>`); commands whose effect is self-evident (e.g. `:cancel`, `:reasoning-level-set`) are silent; failure: `[error: message]` (does not affect exit code) |
 | Errors | `[error: message]` |
 | Notifications | `[message]` |
-| Tool confirmations | `[tool_confirm: allow tool "<call_id>" to run?]` |
+| Tool confirmations | `[tool-confirm: allow tool "<call-id>" to run?]` |
 | MCP init progress | `[mcp: connecting "server"]`, `[mcp: connected "server"]`, `[mcp: failed "server": error]`, `[mcp: waiting for authorization for "server"…]` |
 
-Respond with `:tool_confirm <call_id>` to allow or `:tool_decline <call_id>` to deny.
+Respond with `:tool-confirm <call-id>` to allow or `:tool-decline <call-id>` to deny.
 
 A blank line separates messages of different types.
 
 ### MCP Support
 
 MCP servers work the same as in the TUI: configured servers connect at
-startup and their tools (and `tool_confirm` prompts) behave identically. Each
+startup and their tools (and `tool-confirm` prompts) behave identically. Each
 prompt is sent as soon as it is read; a prompt that arrives before MCP
 initialization has settled is held by the session and runs as soon as it is
-ready, so an early prompt is never rejected with `STATE_MCP_NOT_READY` and there is
-nothing to retype. Commands (`:mcp_skip`, `:quit`, …) are never held.
+ready, so an early prompt is never rejected with `state-mcp-not-ready` and there is
+nothing to retype. Commands (`:mcp-skip`, `:quit`, …) are never held.
 When a server requires OAuth authorization, plainio prints the
 authorization URL, starts a local callback server, and opens the browser
 automatically — once you authorize, the code is submitted for you. If
 the browser doesn't open, visit the printed URL and type
-`:mcp_authorize <server> <code> <redirect_uri>`; use `:mcp_decline
-<server>` to skip a server or `:mcp_skip` to abort MCP init. See
+`:mcp-authorize <server> <code> <redirect_uri>`; use `:mcp-decline
+<server>` to skip a server or `:mcp-skip` to abort MCP init. See
 [OAuth](oauth.md) for the full flow.
 
 > ⚠️ **Piped stdin cannot type a code.** When the automatic callback does
@@ -94,7 +94,7 @@ the browser doesn't open, visit the printed URL and type
 > out) and stdin is not a terminal, plainio **declines** the server instead
 > of printing manual commands — there is nothing to type them into. MCP
 > init then settles and your prompt runs without that server's tools.
-> Manual `:mcp_authorize`/`:mcp_decline` instructions are only printed on a
+> Manual `:mcp-authorize`/`:mcp-decline` instructions are only printed on a
 > terminal.
 
 > 💡 **Just want the final answer?** Use `--terseio` instead — it reads all

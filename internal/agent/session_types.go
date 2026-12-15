@@ -94,12 +94,12 @@ func (s SessionState) String() string {
 // carries the video (protocol.ContentItem), stamped when the video entered the
 // record.
 type sessionMeta struct {
-	CreatedAt      time.Time `config:"created_at"`
-	UpdatedAt      time.Time `config:"updated_at"`
-	ActiveModel    string    `config:"active_model,omitempty"`
-	MessageVersion int       `config:"message_version,omitempty"`
-	ReasoningLevel int       `config:"reasoning_level"`
-	ContextTokens  int64     `config:"context_tokens,omitempty"`
+	CreatedAt      time.Time `config:"created-at"`
+	UpdatedAt      time.Time `config:"updated-at"`
+	ActiveModel    string    `config:"active-model,omitempty"`
+	MessageVersion int       `config:"message-version,omitempty"`
+	ReasoningLevel int       `config:"reasoning-level"`
+	ContextTokens  int64     `config:"context-tokens,omitempty"`
 }
 
 // taskResultCh carries the final content list from the task goroutine to run().

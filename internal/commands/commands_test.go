@@ -26,7 +26,7 @@ func TestCanonical(t *testing.T) {
 }
 
 func TestDefinitionSplit(t *testing.T) {
-	fork := def("fork", "", Token("history_id"), Rest("filename"))
+	fork := def("fork", "", Token("history-id"), Rest("filename"))
 	save := def("save", "", Optional(Rest("filename")))
 	two := def("two", "", Token("a"), Token("b"))
 	opt := def("opt", "", Token("a"), Optional(Token("b")))
@@ -151,7 +151,7 @@ func TestSplitCommand(t *testing.T) {
 		{"tab", "save\t/tmp/x", "save", "/tmp/x"},
 		{"multiple spaces", "save   /tmp/x", "save", "/tmp/x"},
 		{"CRLF", "save\r\n/tmp/x", "save", "/tmp/x"},
-		{"args keep inner spaces", "mcp_authorize srv code uri", "mcp_authorize", "srv code uri"},
+		{"args keep inner spaces", "mcp-authorize srv code uri", "mcp-authorize", "srv code uri"},
 		{"newline inside args preserved", "save\nline1\nline2", "save", "line1\nline2"},
 	}
 	for _, tt := range tests {

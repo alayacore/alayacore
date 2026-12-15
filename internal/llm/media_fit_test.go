@@ -192,7 +192,7 @@ func TestUnsendableNoteDeniesPerception(t *testing.T) {
 	out := llm.FitImagesForSend(asUserParts(&llm.ImagePart{URI: "data:image/webp;base64,AAAA"}))
 	text := out[0].(*llm.TextPart).Text
 
-	for _, want := range []string{"NOT delivered", "Do not describe or quote it", "execute_command"} {
+	for _, want := range []string{"NOT delivered", "Do not describe or quote it", "execute-command"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("note missing %q: %s", want, text)
 		}

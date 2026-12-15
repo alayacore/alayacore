@@ -8,7 +8,7 @@ package agent
 // names and never touches session state. Results are written as CO
 // (command Output) frames.
 // This keeps the design simple: one goroutine owns everything,
-// no split-path exceptions for :cancel / :tool_confirm / etc.
+// no split-path exceptions for :cancel / :tool-confirm / etc.
 
 import (
 	"context"
@@ -144,7 +144,7 @@ func (s *Session) handleInputFrame(tag, value string, staged []llm.ContentPart) 
 			// effect the adapter could not match to anything it sent, and a CO
 			// would carry the empty id this plane exists not to have — so the
 			// frame is refused on the session plane instead.
-			s.inputMsgCh <- inputMsg{err: fmt.Errorf("command frame without command_id: %q", cmd.Name)}
+			s.inputMsgCh <- inputMsg{err: fmt.Errorf("command frame without command-id: %q", cmd.Name)}
 			return staged
 		}
 		if len(staged) > 0 {
@@ -227,7 +227,7 @@ func (s *Session) handleFork(values []string) (any, error) {
 	if err := s.saveContentToFile(path, prefix); err != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeIOWriteFailed, Message: fmt.Sprintf("failed to fork: %v", err)}
 	}
-	return map[string]any{"path": path, "count": len(prefix), "history_id": id}, nil
+	return map[string]any{"path": path, "count": len(prefix), "history-id": id}, nil
 }
 
 // unpairedToolUse returns the ID of the first tool call in parts that has no
@@ -305,15 +305,15 @@ func forkEndIndex(contents []llm.ContentPart, id uint64) int {
 	}
 }
 
-// handleToolConfirmCmd processes a `:tool_confirm <id>` command.
+// handleToolConfirmCmd processes a `:tool-confirm <id>` command.
 // It looks up the per-tool confirmation channel and allows the tool.
 func (s *Session) handleToolConfirmCmd(values []string) (any, error) {
 	// The dispatcher has already refused anything but one argument (Defs:
-	// Token("call_id")) and split it out, so this is the value it read.
+	// Token("call-id")) and split it out, so this is the value it read.
 	return s.resolveToolConfirm(values[0], true)
 }
 
-// handleToolDeclineCmd processes a `:tool_decline <id>` command.
+// handleToolDeclineCmd processes a `:tool-decline <id>` command.
 // It looks up the per-tool confirmation channel and denies the tool.
 func (s *Session) handleToolDeclineCmd(values []string) (any, error) {
 	return s.resolveToolConfirm(values[0], false)
@@ -322,7 +322,7 @@ func (s *Session) handleToolDeclineCmd(values []string) (any, error) {
 // resolveToolConfirm looks up the confirmation channel and sends the decision.
 // toolCallID is the *tool* call's id (the value AF carries), not a command id:
 // it arrives as this command's argument, and the CO result echoes it as
-// "call_id" so the adapter can match the decision to the confirm prompt.
+// "call-id" so the adapter can match the decision to the confirm prompt.
 func (s *Session) resolveToolConfirm(toolCallID string, allowed bool) (any, error) {
 	s.confirmMu.Lock()
 	ch, ok := s.confirmChs[toolCallID]
@@ -334,7 +334,7 @@ func (s *Session) resolveToolConfirm(toolCallID string, allowed bool) (any, erro
 	}
 
 	ch <- allowed
-	return map[string]any{"call_id": toolCallID}, nil
+	return map[string]any{"call-id": toolCallID}, nil
 }
 
 // cleanupConfirmChannels removes any leftover tool-confirmation channels
@@ -376,7 +376,7 @@ func (s *Session) cleanupConfirmChannels() {
 var (
 	// errMCPNotReady: MCP initialization has not settled, so the tool list is
 	// incomplete. Transient — the prompt waits for readiness instead of being
-	// refused. The code stays STATE_MCP_NOT_READY for wire compatibility.
+	// refused. The code stays state-mcp-not-ready for wire compatibility.
 	errMCPNotReady = &cmdErr{Code: protocol.ErrCodeStateMCPNotReady,
 		Message: "MCP servers are still initializing or OAuth authorization is pending. " +
 			"Please wait for initialization to complete."}
@@ -602,7 +602,7 @@ func (s *Session) handleInputMsg(msg inputMsg) {
 
 	// Task commands — :continue and :summarize start a task goroutine.
 	// CO replies immediately ({"status":"started"} or an error); task
-	// completion is correlated via the task message's command_id. They are
+	// completion is correlated via the task message's command-id. They are
 	// dispatched here rather than through the registry because they write their
 	// own CO: the ack must be on the wire before the goroutine that answers
 	// asynchronously is started (see startTaskCommand).
@@ -646,7 +646,7 @@ func (s *Session) execCommand(commandID string, cmdDef command, values []string)
 // These commands manage model configuration: switching the active model, and
 // reloading it from the config file. The config file is the only writer's
 // target — there is no command that takes a model list from the wire, so an
-// adapter that edits models edits model.conf and sends :model_load.
+// adapter that edits models edits model.conf and sends :model-load.
 // ============================================================================
 
 // checkModelManager is a shared preamble for model handlers. Returns the
@@ -667,11 +667,11 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 
 	modelID, err := strconv.Atoi(values[0])
 	if err != nil {
-		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: fmt.Sprintf("model_set: invalid model ID: %s", values[0])}
+		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: fmt.Sprintf("model-set: invalid model ID: %s", values[0])}
 	}
 	model := mm.getModel(modelID)
 	if model == nil {
-		return nil, &cmdErr{Code: protocol.ErrCodeRequestModelUnknown, Message: fmt.Sprintf("model_set: model not found: %d", modelID)}
+		return nil, &cmdErr{Code: protocol.ErrCodeRequestModelUnknown, Message: fmt.Sprintf("model-set: model not found: %d", modelID)}
 	}
 
 	if err := mm.setActive(modelID); err != nil {
@@ -694,7 +694,7 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 	if persistErr != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeIOWriteFailed, Message: fmt.Sprintf("Failed to persist model switch: %v", persistErr)}
 	}
-	return map[string]any{"active_id": modelID, "active_name": model.Name}, nil
+	return map[string]any{"active-id": modelID, "active-name": model.Name}, nil
 }
 
 func (s *Session) handleModelLoad() (any, error) {
@@ -709,7 +709,7 @@ func (s *Session) handleModelLoad() (any, error) {
 	}
 
 	if err := mm.loadFromFile(path); err != nil {
-		return nil, &cmdErr{Code: protocol.ErrCodeIOReadFailed, Message: fmt.Sprintf("model_load: failed to load models: %v", err)}
+		return nil, &cmdErr{Code: protocol.ErrCodeIOReadFailed, Message: fmt.Sprintf("model-load: failed to load models: %v", err)}
 	}
 
 	// The loaded models are applied before the rejection is reported: the user
@@ -773,7 +773,7 @@ func (s *Session) handleThemeSet(values []string) (any, error) {
 	if s.NoTheme {
 		return nil, &cmdErr{Code: protocol.ErrCodeConfigUnsupported, Message: "theme management is not available in this mode"}
 	}
-	// ":theme_set <name>" — the name is the whole tail: a theme is named by its
+	// ":theme-set <name>" — the name is the whole tail: a theme is named by its
 	// file (my theme.conf → "my theme"), so inner spaces are part of the name and
 	// the surrounding whitespace the dispatcher trimmed is not.
 	name := values[0]
@@ -816,10 +816,10 @@ func (s *Session) handleThemeSet(values []string) (any, error) {
 // authorization to act on. The initializer they hand the answer to is built for
 // the crossing — SendAuthCodeResult posts to the goroutine waiting in
 // runOAuthForServer — so a busy check here would only have replaced the accurate
-// STATE_NOT_IN_PROGRESS with "a task is running", which is not why.
+// state-not-in-progress with "a task is running", which is not why.
 // ============================================================================
 
-// handleMCPSkip handles the :mcp_skip command.
+// handleMCPSkip handles the :mcp-skip command.
 // Called when the user presses Ctrl+G (init overlay or globally) or types
 // the command directly. Cancels the entire MCP initialization.
 func (s *Session) handleMCPSkip() (any, error) {
@@ -842,7 +842,7 @@ func (s *Session) checkMCPReady() error {
 	return nil
 }
 
-// handleMCPAuthorize handles the :mcp_authorize command.
+// handleMCPAuthorize handles the :mcp-authorize command.
 //
 // The optional 4th argument is the RFC 9207 `iss` parameter from the
 // authorization response. It is only available on the automatic callback
@@ -962,7 +962,7 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 			// stop button that keeps going. The user is told, because the words
 			// are theirs to retype.
 			//
-			// Unless the user said to keep them (:cancel keep_steering): then the
+			// Unless the user said to keep them (:cancel keep-steering): then the
 			// queue is left alone and deliverLeftoverSteering runs it as the next
 			// prompt, reporting it "delivered". The task starts because the user
 			// asked for the words, which is the whole difference between that and
@@ -998,7 +998,7 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 //
 // It drops the steering queue, always: a signal carries no arguments, and a
 // keystroke that also commits the queued words to a new task is not a stop. The
-// keep form is the command's (:cancel keep_steering) and stays there.
+// keep form is the command's (:cancel keep-steering) and stays there.
 func (s *Session) CancelTask() bool {
 	done := make(chan bool, 1)
 	select {

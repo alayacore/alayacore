@@ -10,7 +10,7 @@ import (
 )
 
 // <location> is the only address the agent has for a skill's instructions, and
-// the agent opens it with read_file — which resolves a relative path against the
+// the agent opens it with read-file — which resolves a relative path against the
 // process's working directory, not against anything the prompt said. Handing out
 // "../../misc/skills/weather/SKILL.md" alongside a "Current working directory:
 // /abs/path" line gave the model two bases to combine, and the combination is

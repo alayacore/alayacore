@@ -65,7 +65,7 @@ func TestFoldedDiffLine(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
 
 	var content strings.Builder
-	content.WriteString("edit_file: test.txt\n")
+	content.WriteString("edit-file: test.txt\n")
 	for i := 0; i < 20; i++ {
 		content.WriteString("- old line ")
 		content.WriteString(string(rune('0' + i%10)))
@@ -73,7 +73,7 @@ func TestFoldedDiffLine(t *testing.T) {
 		content.WriteString(string(rune('0' + i%10)))
 		content.WriteString("\n")
 	}
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff123", Name: "edit_file", Input: json.RawMessage(content.String())}, 0)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff123", Name: "edit-file", Input: json.RawMessage(content.String())}, 0)
 
 	// Folded by default — render
 	rendered := wb.GetAll(-1, false)
@@ -86,7 +86,7 @@ func TestFoldedDiffLine(t *testing.T) {
 	if !strings.HasPrefix(stripANSI(rendered), foldArrow) {
 		t.Error("Folded line must not contain box borders")
 	}
-	if !strings.Contains(stripANSI(rendered), "TOOL CALL") || !strings.Contains(stripANSI(rendered), "edit_file") {
+	if !strings.Contains(stripANSI(rendered), "TOOL CALL") || !strings.Contains(stripANSI(rendered), "edit-file") {
 		t.Errorf("Folded diff should show TOOL CALL + tool name, got %q", stripANSI(rendered))
 	}
 }
@@ -249,8 +249,8 @@ func TestFoldedToolLabelColor(t *testing.T) {
 
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "tool123",
-		Name:   "edit_file",
-		Input:  json.RawMessage("edit_file: /tmp/style.css"),
+		Name:   "edit-file",
+		Input:  json.RawMessage("edit-file: /tmp/style.css"),
 	}, 0)
 
 	rendered := wb.GetAll(-1, false)
@@ -268,7 +268,7 @@ func TestFoldedToolLabelColor(t *testing.T) {
 	if !strings.Contains(rendered, styles.Label.Bold(true).Render("TOOL CALL")) {
 		t.Errorf("TOOL CALL label should be plain bold (the label color): %q", rendered)
 	}
-	if !strings.Contains(rendered, styles.ToolContent.Bold(true).Render("edit_file")) {
+	if !strings.Contains(rendered, styles.ToolContent.Bold(true).Render("edit-file")) {
 		t.Errorf("tool name should be bold + muted: %q", rendered)
 	}
 	if !strings.Contains(rendered, styles.ToolContent.Render(" /tmp/style.css")) {
@@ -334,8 +334,8 @@ func TestFoldedToolStatusIndicatorNoReplacementChar(t *testing.T) {
 
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute_command",
-		Input:  json.RawMessage("execute_command: lscpu"),
+		Name:   "execute-command",
+		Input:  json.RawMessage("execute-command: lscpu"),
 	}, 1)
 	wb.HandleToolOutput("t1", "x86_64", false, 1)
 
@@ -600,13 +600,13 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 		{"tool trailing", 0, func() string {
 			wb := NewWindowBuffer(60, styles)
 			wb.HandleToolInputEvent(protocol.ToolInputData{
-				CallID: "c1", Name: "execute_command", Input: json.RawMessage(command),
+				CallID: "c1", Name: "execute-command", Input: json.RawMessage(command),
 			}, 0)
 			return wb.GetAll(-1, false)
 		}},
 		{"tool leading", 0, func() string {
 			wb := NewWindowBuffer(50, styles)
-			wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write_file"}, 0)
+			wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write-file"}, 0)
 			wb.HandleToolInputDelta("t1", strings.Repeat(command, 2), 0)
 			return wb.GetAll(-1, false)
 		}},
@@ -644,7 +644,7 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 		{"tool label cut", 0, func() string {
 			wb := NewWindowBuffer(8, styles)
 			wb.HandleToolInputEvent(protocol.ToolInputData{
-				CallID: "c2", Name: "execute_command", Input: json.RawMessage(`{}`),
+				CallID: "c2", Name: "execute-command", Input: json.RawMessage(`{}`),
 			}, 0)
 			return wb.GetAll(-1, false)
 		}},
@@ -653,7 +653,7 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 		// warning-colored — the marker is none of those things.
 		{"status bar", 0, func() string {
 			out := NewTerminalOutput(styles)
-			out.handleSystemFrame(`{"type":"model","data":{"active_id":1,"active_name":"a-very-long-model-name-that-does-not-fit","context_limit":0}}`)
+			out.handleSystemFrame(`{"type":"model","data":{"active-id":1,"active-name":"a-very-long-model-name-that-does-not-fit","context-limit":0}}`)
 			m := newTerminalForUpdateStatusTest(out)
 			m.screenWidth = 24
 			m = m.updateStatus()

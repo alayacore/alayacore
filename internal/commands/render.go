@@ -22,7 +22,7 @@ import (
 func RenderResult(name string, result json.RawMessage) string {
 	var data struct {
 		Path      string `json:"path"`
-		HistoryID uint64 `json:"history_id"`
+		HistoryID uint64 `json:"history-id"`
 		Server    string `json:"server"`
 	}
 	_ = json.Unmarshal(result, &data) // best-effort: a zero field renders as it is

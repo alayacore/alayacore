@@ -10,7 +10,7 @@
 //   - an invocation builder (how to run "<shell> <flags> <command>")
 //
 // [DefaultCommandTimeout] defines a global limit on tool execution time
-// (0 = no limit); it is referenced by the execute_command and search_content
+// (0 = no limit); it is referenced by the execute-command and search-content
 // implementations, and by [FormatDuration], which renders it for the result
 // text a limit-ending command produces.
 //
@@ -39,7 +39,7 @@ import (
 
 // DefaultCommandTimeout is the maximum duration a shell command may run
 // before being killed. A value of 0 (the default) means no limit — commands
-// run until they finish or are canceled. execute_command, search_content and
+// run until they finish or are canceled. execute-command, search-content and
 // [FormatDuration] all reference this value.
 //
 // This is a package-level var so that app.Setup can override it from the

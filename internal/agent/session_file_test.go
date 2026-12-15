@@ -30,7 +30,7 @@ func TestSessionFileOmitsHistoryIDAndRoundTripsTime(t *testing.T) {
 		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 8, Time: stamp}},
 		// A call for the result below: the loader accepts a tool record only in
 		// its pair (invalidToolPair), and this test is about ids and times.
-		&llm.ToolInputPart{ID: "call_1", Name: "read_file", Input: []byte("{}"),
+		&llm.ToolInputPart{ID: "call_1", Name: "read-file", Input: []byte("{}"),
 			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 9, Time: stamp}},
 		&llm.ToolOutputPart{ID: "call_1", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
 			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, HistoryID: 10, Time: stamp}},
@@ -83,7 +83,7 @@ func TestVideoSettingsSnapshotPerPart(t *testing.T) {
 	}
 
 	// Changing the default does not touch a part already stamped: this is the
-	// property that stops :video_config_set from rewriting earlier messages.
+	// property that stops :video-config-set from rewriting earlier messages.
 	s.modelService.SetVideoConfig(2, 0)
 	_, body, err := contentPartJSON(explicit, "")
 	if err != nil {

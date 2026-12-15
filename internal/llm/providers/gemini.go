@@ -162,7 +162,7 @@ type GeminiProvider struct {
 	baseProvider
 }
 
-// NewGemini creates a Gemini provider from a BaseConfig. base_url is the host
+// NewGemini creates a Gemini provider from a BaseConfig. base-url is the host
 // the API lives on; the version and the model are the path this provider builds.
 func NewGemini(cfg BaseConfig) (*GeminiProvider, error) {
 	if cfg.BaseURL == "" {

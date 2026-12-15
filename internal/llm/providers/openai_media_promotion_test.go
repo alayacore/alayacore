@@ -406,7 +406,7 @@ func TestOpenAISeparateRoundsPromoteSeparately(t *testing.T) {
 	})
 	contents = append(contents, testMsg(llm.RoleAssistant,
 		&llm.TextPart{Text: "one more"},
-		&llm.ToolInputPart{ID: "call-2", Name: "read_file", Input: json.RawMessage(`{}`)},
+		&llm.ToolInputPart{ID: "call-2", Name: "read-file", Input: json.RawMessage(`{}`)},
 	)...)
 	contents = append(contents, testMsg(llm.RoleTool,
 		&llm.ToolOutputPart{ID: "call-2", Output: []llm.ContentPart{&llm.ImagePart{URI: testImageURI}}},

@@ -69,7 +69,7 @@ func TestCutStreamSettlesTheHalfStreamedToolCall(t *testing.T) {
 	fastRetries(t)
 	p := &streamScriptProvider{script: []streamScript{{
 		events: []StreamEvent{
-			ToolInputStartEvent{ID: "call_1", Name: "write_file", Key: "tool:0", Position: 1},
+			ToolInputStartEvent{ID: "call_1", Name: "write-file", Key: "tool:0", Position: 1},
 			ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/`, Key: "tool:0"},
 		},
 		err: errors.New("stream vanished mid-arguments"),
@@ -126,7 +126,7 @@ func TestSerialStepSettlesTheCallsItNeverRan(t *testing.T) {
 	var ran int
 	p := &streamScriptProvider{script: []streamScript{{
 		events: []StreamEvent{
-			ToolInputStartEvent{ID: "call_1", Name: "write_file", Key: "tool:0", Position: 1},
+			ToolInputStartEvent{ID: "call_1", Name: "write-file", Key: "tool:0", Position: 1},
 			ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/x"}`, Key: "tool:0"},
 			ToolInputCompleteEvent{ID: "call_1", Key: "tool:0", Position: 1},
 		},
@@ -137,7 +137,7 @@ func TestSerialStepSettlesTheCallsItNeverRan(t *testing.T) {
 		MaxSteps:        3,
 		SerialToolCalls: true,
 		Tools: []Tool{{
-			Definition: ToolDefinition{Name: "write_file"},
+			Definition: ToolDefinition{Name: "write-file"},
 			Execute: func(context.Context, json.RawMessage) ([]ContentPart, error) {
 				ran++
 				return nil, nil
@@ -167,7 +167,7 @@ func TestAnsweredToolCallIsNotSettled(t *testing.T) {
 	fastRetries(t)
 	p := &streamScriptProvider{script: []streamScript{{
 		events: []StreamEvent{
-			ToolInputStartEvent{ID: "call_1", Name: "write_file", Key: "tool:0", Position: 1},
+			ToolInputStartEvent{ID: "call_1", Name: "write-file", Key: "tool:0", Position: 1},
 			ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/x"}`, Key: "tool:0"},
 			ToolInputCompleteEvent{ID: "call_1", Key: "tool:0", Position: 1},
 		},
@@ -177,7 +177,7 @@ func TestAnsweredToolCallIsNotSettled(t *testing.T) {
 		Provider: p,
 		MaxSteps: 3,
 		Tools: []Tool{{
-			Definition: ToolDefinition{Name: "write_file"},
+			Definition: ToolDefinition{Name: "write-file"},
 			Execute: func(context.Context, json.RawMessage) ([]ContentPart, error) {
 				return []ContentPart{&TextPart{Text: "written"}}, nil
 			},

@@ -39,7 +39,7 @@ type BaseConfig struct {
 	MaxTokens  int // 0 means use provider default
 
 	// ReasoningLevel is where the level that selects the reasoning_* block comes
-	// from. A session passes its own, so the level that :reasoning_level_set
+	// from. A session passes its own, so the level that :reasoning-level-set
 	// changes and the level a request body is built from are one value, not two
 	// copies to keep in step — see llm.ReasoningLevel.
 	//
@@ -55,13 +55,13 @@ type BaseConfig struct {
 	ReasoningConfigs map[int]json.RawMessage
 
 	// ReasoningField names the key this endpoint uses for reasoning text
-	// (model.conf `reasoning_field`) — for the delta it is read from AND for
+	// (model.conf `reasoning-field`) — for the delta it is read from AND for
 	// the replayed assistant messages it is sent under. One endpoint, one
 	// vocabulary; the two directions are never configured separately.
 	// Empty means DefaultReasoningField. A lookup name, not a feature switch.
 	ReasoningField string
 
-	// SerialToolCalls comes straight from model.conf `serial_tool_calls`, which
+	// SerialToolCalls comes straight from model.conf `serial-tool-calls`, which
 	// spells the option the same negative way every layer does. This layer
 	// carries only one of the two things it decides: the Chat Completions
 	// request asks the server not to batch calls. The other — running the calls
@@ -75,7 +75,7 @@ type BaseConfig struct {
 // DefaultReasoningField is the reasoning key used when ReasoningField is
 // unset. DeepSeek introduced it and GLM/MiniMax/Qwen-family endpoints and
 // Ollama follow (measured on a local Ollama), so it covers most servers; vLLM
-// renamed it to "reasoning" and needs `reasoning_field: "reasoning"`.
+// renamed it to "reasoning" and needs `reasoning-field: "reasoning"`.
 const DefaultReasoningField = "reasoning_content"
 
 // baseProvider holds the common fields shared by all LLM providers.
@@ -92,12 +92,12 @@ type baseProvider struct {
 	// reasoningLevel (0=off, 1=normal, 2=max) selects which reasoning_* block
 	// mergeReasoningConfig merges. Never nil after setBaseConfig, and never a
 	// copy: the session owns the value and hands us a pointer, because
-	// :reasoning_level_set changes it while a request may be in flight. The map
+	// :reasoning-level-set changes it while a request may be in flight. The map
 	// below needs no such care — it is written once, by the model switch that
 	// builds a whole new provider.
 	reasoningLevel *llm.ReasoningLevel
 
-	// serialToolCalls is model.conf `serial_tool_calls`, carried through without
+	// serialToolCalls is model.conf `serial-tool-calls`, carried through without
 	// inversion. OpenAI negates it into the request field; see openai.go.
 	serialToolCalls bool
 }

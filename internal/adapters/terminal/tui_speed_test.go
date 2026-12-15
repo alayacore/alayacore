@@ -65,7 +65,7 @@ func TestUpdateTaskResetsSpeedOnNewTask(t *testing.T) {
 // steps segment.
 func TestStatusBarShowsSpeed(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":1,"max_steps":5,"context_tokens":1500,"step_tps":12.5,"ttft_ms":1200}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":5,"context-tokens":1500,"step-tps":12.5,"ttft-ms":1200}}`)
 
 	styles := DefaultStyles()
 	terminal := &Terminal{
@@ -107,11 +107,11 @@ func TestStatusBarShowsSpeed(t *testing.T) {
 }
 
 // TestStatusBarKeepsSpeedAfterCompletion verifies that after a task
-// completes (in_progress=false) the final step's speed remains visible in
+// completes (in-progress=false) the final step's speed remains visible in
 // the status bar.
 func TestStatusBarKeepsSpeedAfterCompletion(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
-	out.handleSystemFrame(`{"type":"task","data":{"in_progress":false,"current_step":0,"max_steps":5,"context_tokens":100,"step_tps":12.5,"ttft_ms":1200}}`)
+	out.handleSystemFrame(`{"type":"task","data":{"in-progress":false,"current-step":0,"max-steps":5,"context-tokens":100,"step-tps":12.5,"ttft-ms":1200}}`)
 
 	styles := DefaultStyles()
 	terminal := &Terminal{

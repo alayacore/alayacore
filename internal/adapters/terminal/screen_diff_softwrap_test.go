@@ -66,9 +66,9 @@ func TestRealAppWrappedLineContinuity(t *testing.T) {
 	terminal.out.SetScreenWidth(width)
 
 	writeTool := func(command string, unfold bool) string {
-		af := encodeFrame(wire.TagAssistantF, wiretest.ToolInput("t1", "t1", "execute_command",
+		af := encodeFrame(wire.TagAssistantF, wiretest.ToolInput("t1", "t1", "execute-command",
 			json.RawMessage(fmt.Sprintf(`{"command":%q}`, command))))
-		uf := encodeFrame(wire.TagUserF, wiretest.ToolOutputLegacy("t1", `{"id":"t1","content":[],"is_error":false}`))
+		uf := encodeFrame(wire.TagUserF, wiretest.ToolOutputLegacy("t1", `{"id":"t1","content":[],"is-error":false}`))
 		terminal.out.Write(append(af, uf...))
 		terminal.out.FlushPendingDeltas()
 		if unfold {

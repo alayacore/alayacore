@@ -71,7 +71,7 @@ func TestThemeListReportsUnparsableFolderPath(t *testing.T) {
 	s.sendThemeListMsg()
 
 	if lists := systemMsgFrames(t, output.String(), string(protocol.MsgTypeThemeList)); len(lists) != 0 {
-		t.Errorf("theme_list frames = %d, want none from a folder that cannot be listed", len(lists))
+		t.Errorf("theme-list frames = %d, want none from a folder that cannot be listed", len(lists))
 	}
 	errFrames := systemMsgFrames(t, output.String(), string(protocol.MsgTypeError))
 	if len(errFrames) != 1 {
@@ -108,13 +108,13 @@ func TestThemeListReportsUnreadableThemeFile(t *testing.T) {
 
 	lists := systemMsgFrames(t, output.String(), string(protocol.MsgTypeThemeList))
 	if len(lists) != 1 {
-		t.Fatalf("theme_list frames = %d, want one", len(lists))
+		t.Fatalf("theme-list frames = %d, want one", len(lists))
 	}
 	if !strings.Contains(string(lists[0]), `"name":"good"`) {
-		t.Errorf("theme_list = %s, want the readable theme offered", lists[0])
+		t.Errorf("theme-list = %s, want the readable theme offered", lists[0])
 	}
 	if strings.Contains(string(lists[0]), `"name":"broken"`) {
-		t.Errorf("theme_list = %s, want the unreadable theme left out", lists[0])
+		t.Errorf("theme-list = %s, want the unreadable theme left out", lists[0])
 	}
 }
 
@@ -146,17 +146,17 @@ func TestThemeSetRejectsUnreadableThemesFolder(t *testing.T) {
 	if !errors.As(err, &cmdError) {
 		t.Fatalf("error = %v, want a cmdErr", err)
 	}
-	if cmdError.Code != "IO_READ_FAILED" {
-		t.Errorf("code = %q, want IO_READ_FAILED (message: %s)", cmdError.Code, cmdError.Message)
+	if cmdError.Code != "io-read-failed" {
+		t.Errorf("code = %q, want io-read-failed (message: %s)", cmdError.Code, cmdError.Message)
 	}
 	if got := s.modelService.runtimeMgr.getActiveTheme(); got != "" {
 		t.Errorf("active theme = %q, want nothing persisted for a rejected switch", got)
 	}
 }
 
-// ":theme_set <name>" trims its argument. A theme is named by its file
+// ":theme-set <name>" trims its argument. A theme is named by its file
 // (my theme.conf → "my theme"), so inner spaces are the name and surrounding
-// whitespace is not: ":theme_set  my theme  " used to look for the file
+// whitespace is not: ":theme-set  my theme  " used to look for the file
 // " my theme .conf" and answer NOT_FOUND for a theme that exists. The trimming
 // belongs to the declaration's reader, so the proof is a real request.
 func TestThemeSetTrimsTheName(t *testing.T) {
@@ -180,8 +180,8 @@ func TestThemeSetTrimsTheName(t *testing.T) {
 	}
 }
 
-// Whitespace is not a name: ":theme_set   " is the empty argument, refused the
-// same way ":theme_set" is.
+// Whitespace is not a name: ":theme-set   " is the empty argument, refused the
+// same way ":theme-set" is.
 func TestThemeSetRejectsWhitespaceOnly(t *testing.T) {
 	dir := t.TempDir()
 	s := &Session{
@@ -193,7 +193,7 @@ func TestThemeSetRejectsWhitespaceOnly(t *testing.T) {
 
 	// One required rest argument: a tail of spaces is no argument, and the
 	// dispatcher refuses it before the handler sees it.
-	if joined := runCI(t, s, "theme_set", "   "); !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
+	if joined := runCI(t, s, "theme-set", "   "); !strings.Contains(joined, `"code":"request-invalid-args"`) {
 		t.Errorf("whitespace-only name should be REFUSED, got: %s", joined)
 	}
 }

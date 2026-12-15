@@ -272,7 +272,7 @@ func TestDecoder_Next_FrameTooLong(t *testing.T) {
 // fragment fails the shape check. Either way the stream is rejected, and no
 // fragment is ever read as a frame.
 func TestDecoder_Next_MultiLineValueIsNeverTwoFrames(t *testing.T) {
-	const indented = "UF{\"call_id\":\"c1\",\"output\":[\n{\"type\":\"text\",\"text\":\"hi\"}\n],\"is_error\":false}\n"
+	const indented = "UF{\"call-id\":\"c1\",\"output\":[\n{\"type\":\"text\",\"text\":\"hi\"}\n],\"is-error\":false}\n"
 
 	d := &Decoder{}
 	d.Feed([]byte(indented))

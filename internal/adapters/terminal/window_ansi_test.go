@@ -24,7 +24,7 @@ func TestWindow_WithANSIContent(t *testing.T) {
 		{
 			name:     "tool call with ANSI in command",
 			tag:      wire.TagAssistantF,
-			content:  "execute_command: echo \x1b[31mtest\x1b[0m",
+			content:  "execute-command: echo \x1b[31mtest\x1b[0m",
 			expected: "echo test", // tool indicator and tool name live in the header line
 		},
 		{
@@ -47,7 +47,7 @@ func TestWindow_WithANSIContent(t *testing.T) {
 			if tt.tag == wire.TagAssistantF {
 				// Real tool windows carry a name — the renderer needs it to
 				// strip the "name: " prefix from the input.
-				w.SetRendererForTool("execute_command", "")
+				w.SetRendererForTool("execute-command", "")
 			}
 			w.AppendContent(tt.content)
 
@@ -74,17 +74,17 @@ func TestToolOutputANSIStripped(t *testing.T) {
 		content string
 		want    string
 	}{
-		{"read_file result", "File content with \x1b[31mred text\x1b[0m", "File content with red text"},
-		{"execute_command result", "Command output:\n\x1b[32mSuccess\x1b[0m\nDone", "Command output:\nSuccess\nDone"},
-		{"write_file result", "Writing\x1b[2K\rComplete", "Writing\nComplete"},
+		{"read-file result", "File content with \x1b[31mred text\x1b[0m", "File content with red text"},
+		{"execute-command result", "Command output:\n\x1b[32mSuccess\x1b[0m\nDone", "Command output:\nSuccess\nDone"},
+		{"write-file result", "Writing\x1b[2K\rComplete", "Writing\nComplete"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			wb := NewWindowBuffer(80, DefaultStyles())
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "t1",
-				Name:   "execute_command",
-				Input:  json.RawMessage("execute_command: ls"),
+				Name:   "execute-command",
+				Input:  json.RawMessage("execute-command: ls"),
 			}, 0)
 			wb.HandleToolOutput("t1", tc.content, false, 0)
 			wb.ToggleFold(0)
@@ -116,7 +116,7 @@ func TestWindow_PreservesLipglossColors(t *testing.T) {
 		{
 			name:            "tool call is plain text",
 			tag:             wire.TagAssistantF,
-			content:         "execute_command: echo test",
+			content:         "execute-command: echo test",
 			shouldHaveColor: false, // tool args render as plain text
 		},
 		{
@@ -143,7 +143,7 @@ func TestWindow_PreservesLipglossColors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			w := NewWindow("test-window", tt.tag, styles)
 			if tt.tag == wire.TagAssistantF {
-				w.SetRendererForTool("execute_command", "")
+				w.SetRendererForTool("execute-command", "")
 			}
 			w.AppendContent(tt.content)
 
@@ -169,15 +169,15 @@ func containsANSI(s string) bool {
 	return strings.Contains(s, "\x1b[")
 }
 
-// TestWindow_DiffContentWithANSI verifies that edit_file windows handle ANSI
+// TestWindow_DiffContentWithANSI verifies that edit-file windows handle ANSI
 func TestWindow_DiffContentWithANSI(t *testing.T) {
 	// Use actual escape characters (not literal \x1b)
 	oldLine := "\x1b[31mold line\x1b[0m"
 	newLine := "\x1b[32mnew line\x1b[0m"
-	content := "edit_file: /tmp/test.txt\n- " + oldLine + "\n+ " + newLine + "\n  unchanged"
+	content := "edit-file: /tmp/test.txt\n- " + oldLine + "\n+ " + newLine + "\n  unchanged"
 
 	styles := DefaultStyles()
-	result := RenderDiffContent(content, "edit_file", styles)
+	result := RenderDiffContent(content, "edit-file", styles)
 
 	// Strip the output's ANSI (input ANSI is stripped by prepareContent;
 	// the rendered rows carry their own diff colors) to check the text.
@@ -207,27 +207,27 @@ func TestWindow_DiffContentWithANSI(t *testing.T) {
 	}
 }
 
-// TestWindow_WriteFileContentStaysPlain: write_file's input is the RAW
+// TestWindow_WriteFileContentStaysPlain: write-file's input is the RAW
 // file content being written — not a diff. Lines starting with "- " or
 // "+ " (markdown lists, script args, …) are literal content and must NOT
-// be colored as diff rows. Only edit_file's model-generated diff carries
+// be colored as diff rows. Only edit-file's model-generated diff carries
 // the -/+ colors.
 func TestWindow_WriteFileContentStaysPlain(t *testing.T) {
 	styles := DefaultStyles()
 	wb := NewWindowBuffer(80, styles)
-	content := "write_file: /tmp/notes.md\n- item one\n+ item two\n  plain line"
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write_file", Input: json.RawMessage(content)}, 0)
+	content := "write-file: /tmp/notes.md\n- item one\n+ item two\n  plain line"
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write-file", Input: json.RawMessage(content)}, 0)
 	wb.ToggleFold(0)
 
 	rendered := wb.GetAll(-1, false)
 	if strings.Contains(rendered, styles.DiffRemove.Render("- item one")) {
-		t.Errorf("write_file '- ' row must not carry the diff color: %q", rendered)
+		t.Errorf("write-file '- ' row must not carry the diff color: %q", rendered)
 	}
 	if strings.Contains(rendered, styles.DiffAdd.Render("+ item two")) {
-		t.Errorf("write_file '+ ' row must not carry the diff color: %q", rendered)
+		t.Errorf("write-file '+ ' row must not carry the diff color: %q", rendered)
 	}
 	plain := stripANSI(rendered)
 	if !strings.Contains(plain, "- item one") || !strings.Contains(plain, "+ item two") {
-		t.Errorf("write_file content should be visible: %q", plain)
+		t.Errorf("write-file content should be visible: %q", plain)
 	}
 }

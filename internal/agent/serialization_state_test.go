@@ -28,8 +28,8 @@ func TestSessionFileKeepsProtocolStateByteForByte(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"explain this function"}`,
 		`AX{"type":"reasoning","text":"checking the file first",`+thinking+`}`,
-		`AF{"call_id":"toolu_01","name":"read_file","input":{"path":"main.go"},`+call+`}`,
-		`UF{"call_id":"toolu_01","output":[{"type":"text","text":"package main"}]}`,
+		`AF{"call-id":"toolu_01","name":"read-file","input":{"path":"main.go"},`+call+`}`,
+		`UF{"call-id":"toolu_01","output":[{"type":"text","text":"package main"}]}`,
 	)
 
 	data, err := loadSession(path)
@@ -149,7 +149,7 @@ func TestLoadSessionRejectsUnusableProtocolState(t *testing.T) {
 		},
 		{
 			name: "on a tool result",
-			line: `UF{"call_id":"c","output":[{"type":"text","text":"r"}],"state":{"protocol":"anthropic-messages","data":"x"}}`,
+			line: `UF{"call-id":"c","output":[{"type":"text","text":"r"}],"state":{"protocol":"anthropic-messages","data":"x"}}`,
 			want: "cannot be carried by a tool result",
 		},
 	}

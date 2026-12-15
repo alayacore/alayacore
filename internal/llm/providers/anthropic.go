@@ -1025,9 +1025,9 @@ func anthropicUnretrievableMediaBlock(kind, uri string) *anthropicContentBlock {
 // the Messages API (video, audio) into a text block.
 //
 // Sending the native block is not a partial failure — the API rejects the
-// entire request — so before this existed, a model that called read_file on a
+// entire request — so before this existed, a model that called read-file on a
 // clip broke its own next task rather than merely losing an attachment. And
-// read_file advertises that it handles video and audio, so the model is
+// read-file advertises that it handles video and audio, so the model is
 // actively invited to do this.
 //
 // The wording is the load-bearing part. A terse "[video unsupported]" note
@@ -1044,10 +1044,10 @@ func anthropicUnsupportedMediaBlock(part llm.ContentPart) *anthropicContentBlock
 	switch v := part.(type) {
 	case *llm.VideoPart:
 		kind, uri = "video", v.URI
-		remedy = "To inspect it, extract a frame as an image (e.g. ffmpeg via execute_command)."
+		remedy = "To inspect it, extract a frame as an image (e.g. ffmpeg via execute-command)."
 	case *llm.AudioPart:
 		kind, uri = "audio", v.URI
-		remedy = "To inspect it, transcribe it to text (e.g. an available CLI via execute_command)."
+		remedy = "To inspect it, transcribe it to text (e.g. an available CLI via execute-command)."
 	default:
 		return nil
 	}

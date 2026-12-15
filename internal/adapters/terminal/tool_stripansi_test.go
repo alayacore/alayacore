@@ -181,12 +181,12 @@ func TestExpandTabsCountsCells(t *testing.T) {
 func TestToolArgBlockUnfoldsFromItsOwnColumn(t *testing.T) {
 	spaces := func(n int) string { return strings.Repeat(" ", n) }
 	for _, tt := range []struct{ name, input, want string }{
-		{"one line", "execute_command: \tif x {", spaces(TabWidth) + "if x {"},
-		{"the lines below it agree", "execute_command: \tif x {\n\t\treturn", spaces(TabWidth) + "if x {\n" + spaces(2*TabWidth) + "return"},
+		{"one line", "execute-command: \tif x {", spaces(TabWidth) + "if x {"},
+		{"the lines below it agree", "execute-command: \tif x {\n\t\treturn", spaces(TabWidth) + "if x {\n" + spaces(2*TabWidth) + "return"},
 		{"no framing to strip", "\tif x {", spaces(TabWidth) + "if x {"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := defaultToolRender(tt.input, "execute_command"); got != tt.want {
+			if got := defaultToolRender(tt.input, "execute-command"); got != tt.want {
 				t.Errorf("defaultToolRender(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
@@ -230,12 +230,12 @@ func TestColorizeTool_WithANSI(t *testing.T) {
 	}{
 		{
 			name:     "tool output with ANSI colors",
-			input:    "execute_command: \x1b[31merror\x1b[0m",
+			input:    "execute-command: \x1b[31merror\x1b[0m",
 			contains: "error",
 		},
 		{
 			name:     "multiline with ANSI",
-			input:    "read_file: test.txt\n\x1b[32mcontent\x1b[0m",
+			input:    "read-file: test.txt\n\x1b[32mcontent\x1b[0m",
 			contains: "content",
 		},
 	}
@@ -244,7 +244,7 @@ func TestColorizeTool_WithANSI(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Prepare content first, then render through the tool input path.
 			prepared := prepareContent(tt.input)
-			result := defaultToolRender(prepared, "execute_command")
+			result := defaultToolRender(prepared, "execute-command")
 			// Check that the result contains the expected text. Tool
 			// content renders as plain text (no ANSI styling).
 			stripped := stripANSI(result)

@@ -10,13 +10,13 @@ import (
 )
 
 // TestToolResultVideoTakesSessionDefaultAtReadTime pins what a video read by a
-// tool (read_file on an .mp4) does with :video_config_set.
+// tool (read-file on an .mp4) does with :video-config-set.
 //
 // The tool builds a bare VideoPart (llm.MediaContentPart leaves FPS/Res unset),
 // and the session fills the session default as the tool result is produced —
 // through OnToolOutput here, and again (idempotently) as the step's parts enter
 // the record. So the video IS affected, but only by the default in effect at the
-// moment it was read: a later :video_config_set change cannot rewrite it, which is
+// moment it was read: a later :video-config-set change cannot rewrite it, which is
 // the whole point of binding fps/res to the part.
 func TestToolResultVideoTakesSessionDefaultAtReadTime(t *testing.T) {
 	var out bytes.Buffer

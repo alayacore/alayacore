@@ -11,13 +11,13 @@ import (
 
 func TestWriteReplacesWholeContent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runtime.conf")
-	if err := Write(path, []byte("active_model: \"a very long model name\"\n"), 0o600); err != nil {
+	if err := Write(path, []byte("active-model: \"a very long model name\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	// Shorter than what is there: a truncating writer that dropped bytes would
 	// leave the previous tail behind.
-	if err := Write(path, []byte("active_model: \"b\"\n"), 0o600); err != nil {
+	if err := Write(path, []byte("active-model: \"b\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -25,7 +25,7 @@ func TestWriteReplacesWholeContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(data), "active_model: \"b\"\n"; got != want {
+	if got, want := string(data), "active-model: \"b\"\n"; got != want {
 		t.Errorf("content = %q, want %q", got, want)
 	}
 }
@@ -102,15 +102,15 @@ func TestWriteToDirectoryFails(t *testing.T) {
 // roughly half of its iterations.
 func TestWriteIsNeverObservedHalfApplied(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runtime.conf")
-	seed := "active_model: \"seed\"\n"
+	seed := "active-model: \"seed\"\n"
 	if err := Write(path, []byte(seed), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	// Different lengths, so a writer that dropped bytes instead of replacing the
 	// file would leave a tail of the previous content behind.
-	long := "active_model: \"a much longer model name\"\n" + strings.Repeat("x", 2000) + "\n"
-	short := "active_model: \"b\"\n"
+	long := "active-model: \"a much longer model name\"\n" + strings.Repeat("x", 2000) + "\n"
+	short := "active-model: \"b\"\n"
 	whole := map[string]bool{seed: true, long: true, short: true}
 
 	const writers, readers, perWriter = 4, 2, 80

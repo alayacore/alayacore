@@ -137,7 +137,7 @@ func TestGeminiTextMapsToTheRecordAndUsageBucketsAreDisjoint(t *testing.T) {
 }
 
 // The request goes where this API lives: the version and the model are the path,
-// and the key is a header. base_url is the host.
+// and the key is a header. base-url is the host.
 func TestGeminiRequestPathAndHeaders(t *testing.T) {
 	_, req := geminiRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
 	if got, want := req.URL.Path, "/v1beta/models/gemini-test:streamGenerateContent"; got != want {
@@ -236,13 +236,13 @@ func TestGeminiSignatureOnlyPartSurvives(t *testing.T) {
 // missing goes out with the documented placeholder rather than a 400.
 func TestGeminiFunctionCallAndResponse(t *testing.T) {
 	readFile := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "read_file"},
+		Definition: llm.ToolDefinition{Name: "read-file"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
 			return []llm.ContentPart{&llm.TextPart{Text: "package main"}}, nil
 		},
 	}
 	record := geminiStream(t, geminiBody(
-		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read_file","id":"call_1","args":{"path":"main.go"}},"thoughtSignature":"sig-1"}],"role":"model"},"finishReason":"STOP"}]}`,
+		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","id":"call_1","args":{"path":"main.go"}},"thoughtSignature":"sig-1"}],"role":"model"},"finishReason":"STOP"}]}`,
 	), readFile)
 
 	var call *llm.ToolInputPart
@@ -251,8 +251,8 @@ func TestGeminiFunctionCallAndResponse(t *testing.T) {
 			call = c
 		}
 	}
-	if call == nil || call.ID != "call_1" || call.Name != "read_file" {
-		t.Fatalf("tool call = %+v, want call_1/read_file", call)
+	if call == nil || call.ID != "call_1" || call.Name != "read-file" {
+		t.Fatalf("tool call = %+v, want call_1/read-file", call)
 	}
 	if string(call.Input) != `{"path":"main.go"}` {
 		t.Errorf("args = %s", call.Input)
@@ -269,7 +269,7 @@ func TestGeminiFunctionCallAndResponse(t *testing.T) {
 
 	callPart := geminiParts(t, contents[0])[0]
 	fc, _ := callPart["functionCall"].(map[string]any)
-	if fc["name"] != "read_file" || fc["id"] != "call_1" {
+	if fc["name"] != "read-file" || fc["id"] != "call_1" {
 		t.Errorf("the call is not replayed whole: %v", callPart)
 	}
 	if callPart["thoughtSignature"] != "sig-1" {
@@ -277,7 +277,7 @@ func TestGeminiFunctionCallAndResponse(t *testing.T) {
 	}
 	responsePart := geminiParts(t, contents[1])[0]
 	fr, _ := responsePart["functionResponse"].(map[string]any)
-	if fr["name"] != "read_file" || fr["id"] != "call_1" {
+	if fr["name"] != "read-file" || fr["id"] != "call_1" {
 		t.Errorf("the response does not answer by name and id: %v", responsePart)
 	}
 	resp, _ := fr["response"].(map[string]any)
@@ -286,7 +286,7 @@ func TestGeminiFunctionCallAndResponse(t *testing.T) {
 	}
 
 	// Same call with no signature of this protocol's: the placeholder.
-	bare := &llm.ToolInputPart{ID: "call_2", Name: "read_file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
+	bare := &llm.ToolInputPart{ID: "call_2", Name: "read-file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	req2, _ := geminiRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		bare,
@@ -304,7 +304,7 @@ const geminiSkipSignaturePlaceholder = "skip_thought_signature_validator"
 
 // A failure is a named key in the response object, not a flag.
 func TestGeminiToolErrorIsNamedInTheResponse(t *testing.T) {
-	call := &llm.ToolInputPart{ID: "c1", Name: "read_file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
+	call := &llm.ToolInputPart{ID: "c1", Name: "read-file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	result := &llm.ToolOutputPart{ID: "c1", Output: []llm.ContentPart{&llm.TextPart{Text: "no such file"}}, IsError: true, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}}
 	request, _ := geminiRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
@@ -500,7 +500,7 @@ func TestGeminiGenerationConfigMergesWithReasoning(t *testing.T) {
 // functionDeclarations.
 func TestGeminiToolDeclarations(t *testing.T) {
 	tools := []llm.ToolDefinition{{
-		Name:        "read_file",
+		Name:        "read-file",
 		Description: "read a file",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}}
@@ -519,7 +519,7 @@ func TestGeminiToolDeclarations(t *testing.T) {
 // "the model asked for work", not a protocol-specific string.
 func TestGeminiToolCallStopReason(t *testing.T) {
 	server := newMockSSEServer(t, geminiBody(
-		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read_file","id":"c1","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
+		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","id":"c1","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
 	))
 	provider, err := providers.NewGemini(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {

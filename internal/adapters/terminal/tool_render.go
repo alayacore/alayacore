@@ -23,7 +23,7 @@ const (
 
 // toolHeaderLabel is the fixed tool-window label shown in the header line.
 // The status indicator (spinner while running, ✓/✗ when done) follows
-// after one separating space: "TOOL CALL ⠋ execute_command". Hyphenated
+// after one separating space: "TOOL CALL ⠋ execute-command". Hyphenated
 // and not "TOOLCALL": two words stay two words, and the hyphen is the one
 // ASCII joiner. It is TOOL CALL rather than TOOL because the label names the
 // event, like every other label, and it is the vocabulary's own term.

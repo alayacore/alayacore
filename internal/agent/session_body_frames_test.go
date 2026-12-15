@@ -24,8 +24,8 @@ func writeSessionFile(t *testing.T, lines ...string) string {
 	// The version is the current one by construction: a fixture that spelled a
 	// number would have to be edited at every bump, and a test about frame shape
 	// should not fail because the protocol moved.
-	raw := "---\ncreated_at: 2026-01-01T00:00:00Z\nupdated_at: 2026-01-01T00:00:00Z\n" +
-		"message_version: " + strconv.Itoa(protocol.MessageVersion) + "\nreasoning_level: 1\n---\n" +
+	raw := "---\ncreated-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\n" +
+		"message-version: " + strconv.Itoa(protocol.MessageVersion) + "\nreasoning-level: 1\n---\n" +
 		strings.Join(lines, "\n") + "\n"
 	path := filepath.Join(t.TempDir(), "session.alaya")
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
@@ -78,7 +78,7 @@ func TestLoadSession_ConsecutiveContentFramesLoad(t *testing.T) {
 // frontmatter — parsed line by line — has to as well, or the file is unloadable
 // with a message about a missing delimiter that says nothing about line endings.
 func TestLoadSession_ReadsCRLF(t *testing.T) {
-	raw := "---\r\ncreated_at: 2026-01-01T00:00:00Z\r\nmessage_version: " + strconv.Itoa(protocol.MessageVersion) + "\r\n---\r\n" +
+	raw := "---\r\ncreated-at: 2026-01-01T00:00:00Z\r\nmessage-version: " + strconv.Itoa(protocol.MessageVersion) + "\r\n---\r\n" +
 		"UX{\"type\":\"text\",\"text\":\"hello\"}\r\n"
 	path := filepath.Join(t.TempDir(), "crlf.alaya")
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
@@ -121,7 +121,7 @@ func TestLoadSession_RejectsANonContentFrame(t *testing.T) {
 func TestLoadSession_RejectsAToolCallWithNoResult(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"read it"}`,
-		`AF{"call_id":"call-1","name":"read_file","input":{}}`,
+		`AF{"call-id":"call-1","name":"read-file","input":{}}`,
 	)
 
 	_, err := loadSession(path)
@@ -136,7 +136,7 @@ func TestLoadSession_RejectsAToolCallWithNoResult(t *testing.T) {
 func TestLoadSession_RejectsAToolResultWithNoCall(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"read it"}`,
-		`UF{"call_id":"call-1","output":[{"type":"text","text":"ok"}]}`,
+		`UF{"call-id":"call-1","output":[{"type":"text","text":"ok"}]}`,
 	)
 
 	_, err := loadSession(path)
@@ -153,8 +153,8 @@ func TestLoadSession_RejectsAToolResultWithNoCall(t *testing.T) {
 func TestLoadSession_RejectsAToolResultBeforeItsCall(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"read it"}`,
-		`UF{"call_id":"call-1","output":[{"type":"text","text":"ok"}]}`,
-		`AF{"call_id":"call-1","name":"read_file","input":{}}`,
+		`UF{"call-id":"call-1","output":[{"type":"text","text":"ok"}]}`,
+		`AF{"call-id":"call-1","name":"read-file","input":{}}`,
 	)
 
 	_, err := loadSession(path)
@@ -171,8 +171,8 @@ func TestLoadSession_RejectsAToolResultBeforeItsCall(t *testing.T) {
 func TestLoadSession_AcceptsAPairedToolCallAndResult(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"read it"}`,
-		`AF{"call_id":"call-1","name":"read_file","input":{}}`,
-		`UF{"call_id":"call-1","output":[{"type":"text","text":"ok"}]}`,
+		`AF{"call-id":"call-1","name":"read-file","input":{}}`,
+		`UF{"call-id":"call-1","output":[{"type":"text","text":"ok"}]}`,
 	)
 
 	data, err := loadSession(path)

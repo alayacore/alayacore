@@ -92,7 +92,7 @@ report "$hits" 'the folded state is folded/unfolded'
 # ── 4. A usage line is rendered, not spelled ───────────────────────────────
 # commands.Defs owns a command's argument shape and commands.UsageLine renders
 # it; a handler that wrote its own "usage: :name <args>" drifted from the table
-# (:tool_confirm <id> against a <call_id>; the v19-removed :model_sync spelled
+# (:tool-confirm <id> against a <call-id>; the v19-removed :model_sync spelled
 # <json> where the vocabulary said <content>).
 # The renderer itself lives in internal/commands and is the one allowed spelling.
 hits=$(grep -rn '"usage: :' --include=*.go internal/agent internal/adapters 2>/dev/null)
@@ -100,15 +100,15 @@ report "$hits" 'a usage line spelled in a handler — render it with commands.Us
 
 # ── 4. …and the same line in prose ─────────────────────────────────────────
 # The scan above reads Go. The two words it names are also the two a doc gets
-# wrong, and a doc is what a user acts on: `:tool_confirm <id>` stood in three
-# pages while the wire said call_id, and the adapter that read the frame agreed
+# wrong, and a doc is what a user acts on: `:tool-confirm <id>` stood in three
+# pages while the wire said call-id, and the adapter that read the frame agreed
 # with the pages rather than with the protocol. `<id>` is legitimate for the one
-# argument commands.Defs spells that way (:model_set's numeric id), so the rule
-# is the pair of commands whose argument is a call_id, not the placeholder
+# argument commands.Defs spells that way (:model-set's numeric id), so the rule
+# is the pair of commands whose argument is a call-id, not the placeholder
 # alone.
-hits=$(grep -rnE ':(tool_confirm|tool_decline) <id>' \
+hits=$(grep -rnE ':(tool-confirm|tool-decline) <id>' \
 	--include=*.md docs adapter-guide README.md README.zh-CN.md 2>/dev/null)
-report "$hits" 'a tool call is <call_id>'
+report "$hits" 'a tool call is <call-id>'
 
 # ── 4. Wire values that have a name ────────────────────────────────────────
 # A status or state string means one thing because it is written once, in
@@ -116,7 +116,7 @@ report "$hits" 'a tool call is <call_id>'
 # literal comparison in an adapter is a second home for the same word, and the
 # copy the producer changes is the one nobody sees. Exact quoted values only —
 # a message that merely contains the word ("connecting %q") is not a comparison.
-wires='"(ready|closed|starting|initializing|connecting|connected|failed|auth_required|auth_running|done|queued|delivered|dropped|refused|canceled)"'
+wires='"(ready|closed|starting|initializing|connecting|connected|failed|auth-required|auth-running|done|queued|delivered|dropped|refused|canceled)"'
 hits=$(grep -rnE "$wires" --include=*.go internal/adapters 2>/dev/null |
 	grep -vE '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
 report "$hits" 'a wire value spelled as a literal in an adapter — use the protocol constant'
@@ -162,32 +162,32 @@ hits=$(grep -rnE "\b($old_codes)\b" --include=*.md docs adapter-guide README.md 
 report "$hits" 'a retired CO error code in prose — docs/commands.md has the table'
 
 # ── 7. Retired command names ───────────────────────────────────────────────
-# Protocol v20 renamed :mcp_confirm to :mcp_authorize: the command carries the
+# Protocol v20 renamed :mcp_confirm to :mcp-authorize: the command carries the
 # authorization code the browser produced, and "confirm" in this vocabulary
-# already means answering a pending tool call (:tool_confirm). Protocol v21
-# renamed :video_config to :video_config_set, matching the other setters and no
-# longer sharing its string with the video_config SM. Nothing should spell
+# already means answering a pending tool call (:tool-confirm). Protocol v21
+# renamed :video_config to :video-config-set, matching the other setters and no
+# longer sharing its string with the video-config SM. Nothing should spell
 # either old name — a literal sends a command the core answers with
-# REQUEST_UNKNOWN_COMMAND, and a comment teaches a name the wire no longer has.
-# The colon form is matched, so the video_config SM keeps its name.
+# request-unknown-command, and a comment teaches a name the wire no longer has.
+# The colon form is matched, so the video-config SM keeps its name.
 # docs/architecture.md is exempt because its version history is where a retired
 # name belongs: it is the record of the rename, not a reader's instruction.
 retired_cmds='\bmcp_confirm\b|:video_config\b'
 hits=$(grep -rnE "$retired_cmds" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
-report "$hits" 'a command name retired by protocol v20/v21 — say :mcp_authorize or :video_config_set'
+report "$hits" 'a command name retired by protocol v20/v21 — say :mcp-authorize or :video-config-set'
 hits=$(grep -rnE "$retired_cmds" --include=*.md docs adapter-guide README.md README.zh-CN.md 2>/dev/null |
 	grep -v '^docs/architecture.md:')
-report "$hits" 'a command name retired by protocol v20/v21 — say :mcp_authorize or :video_config_set'
+report "$hits" 'a command name retired by protocol v20/v21 — say :mcp-authorize or :video-config-set'
 
 # ── 7b. Retired SM type literals ───────────────────────────────────────────
 # Protocol v21 renamed two SM types: notify is notice, and tool_confirm is
-# tool_confirm_request (the request; a tool_confirm *command* answers it). The
+# tool-confirm-request (the request; a tool-confirm *command* answers it). The
 # old spellings are matched as the envelope literal, the only shape they could
 # take on the wire — the bare words stay in English prose and in the MCP
 # notification API.
 retired_sm='"type":"notify"|"type":"tool_confirm"'
 hits=$(grep -rnE "$retired_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/' | grep -v '^docs/architecture.md:')
-report "$hits" 'a retired SM type literal from protocol v21 — say notice or tool_confirm_request'
+report "$hits" 'a retired SM type literal from protocol v21 — say notice or tool-confirm-request'
 
 # ── 6. One spelling for English, everywhere ───────────────────────────────
 # The British form of each pair; the American one is the tree's. Two deliberate

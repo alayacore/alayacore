@@ -196,7 +196,7 @@ func TestAgentNoTruncationOnEndTurn(t *testing.T) {
 // TestAgentNonPositiveMaxStepsMeansNoLimit covers the gap between the CLI
 // (which now rejects a negative --max-steps at startup) and the agent itself:
 // NewAgent normalized only 0 to "unlimited", so a negative bound — reachable
-// through a hand-edited session file's max_steps — left the loop body
+// through a hand-edited session file's max-steps — left the loop body
 // unreachable. The agent then did no work at all and still returned
 // ErrMaxStepsExceeded, reporting a bad setting as a runaway model.
 func TestAgentNonPositiveMaxStepsMeansNoLimit(t *testing.T) {

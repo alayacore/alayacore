@@ -19,17 +19,17 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// ReadFileInput represents the input for the read_file tool
+// ReadFileInput represents the input for the read-file tool
 type ReadFileInput struct {
 	Path      string `json:"path" jsonschema:"required" jsonschema_desc:"File path to read"`
-	StartLine int    `json:"start_line" jsonschema_desc:"Starting line number (1-indexed)"`
-	NumLines  int    `json:"num_lines" jsonschema_desc:"Number of lines to read from start_line"`
+	StartLine int    `json:"start-line" jsonschema_desc:"Starting line number (1-indexed)"`
+	NumLines  int    `json:"num-lines" jsonschema_desc:"Number of lines to read from start-line"`
 }
 
 func NewReadFileTool() llm.Tool {
 	return llm.NewTool(
-		"read_file",
-		`Read file contents. For media files (image, video, audio, document/PDF), returns the content directly for you to see. For text files, supports optional line range using start_line and num_lines parameters (1-indexed). A text read returns at most 64KB; when a range is cut at that budget the reply names the start_line that continues it.`,
+		"read-file",
+		`Read file contents. For media files (image, video, audio, document/PDF), returns the content directly for you to see. For text files, supports optional line range using start-line and num-lines parameters (1-indexed). A text read returns at most 64KB; when a range is cut at that budget the reply names the start-line that continues it.`,
 	).
 		WithSchema(llm.MustGenerateSchema(ReadFileInput{})).
 		WithExecute(llm.TypedExecute(executeReadFile)).
@@ -126,8 +126,8 @@ func openFileForRead(path string) (*os.File, error) {
 
 func executeReadFile(ctx context.Context, args ReadFileInput) ([]llm.ContentPart, error) {
 	// Serialize against in-process file mutations for the whole read.
-	// edit_file's commit is a rename, so a reader could skip the lock and
-	// still see a whole file — the old one or the new one. write_file's
+	// edit-file's commit is a rename, so a reader could skip the lock and
+	// still see a whole file — the old one or the new one. write-file's
 	// in-place fallback is not like that: when the directory cannot hold a temp
 	// file, WriteBestEffort truncates the target and writes the new content into
 	// it, so a read overlapping that window returns a prefix of the new content
@@ -190,7 +190,7 @@ func executeReadFile(ctx context.Context, args ReadFileInput) ([]llm.ContentPart
 	}
 
 	// Line range case: stream from file to avoid loading entire file into memory.
-	// Normalize: start_line=0 means start at line 1.
+	// Normalize: start-line=0 means start at line 1.
 	startLine := args.StartLine
 	if startLine == 0 {
 		startLine = 1
@@ -215,28 +215,28 @@ func executeReadFile(ctx context.Context, args ReadFileInput) ([]llm.ContentPart
 	return []llm.ContentPart{&llm.TextPart{Text: text}}, nil
 }
 
-// lineRange is what one start_line/num_lines read produced.
+// lineRange is what one start-line/num-lines read produced.
 type lineRange struct {
 	lines []string
 
 	// scanned is how many lines were read from the top of the file. It is the
 	// file's line count only when the range produced nothing — that read goes on
-	// to the end, because "start_line 99 is past the end of the file (3 lines)"
+	// to the end, because "start-line 99 is past the end of the file (3 lines)"
 	// cannot be said without it. A range that produced content stops at the byte
 	// budget and does not keep scanning to count what it will not return.
 	scanned int
 
-	// truncated reports that the 64KB text budget — not num_lines, and not the
+	// truncated reports that the 64KB text budget — not num-lines, and not the
 	// end of the file — is what stopped the read.
 	truncated bool
 
 	// cutMidLine reports that the stop fell inside a single line: that line is
 	// longer than the whole budget, so its remainder is reachable by no
-	// start_line, and the header says where it is reachable instead.
+	// start-line, and the header says where it is reachable instead.
 	cutMidLine bool
 }
 
-// cutHeader explains a range the text budget cut short. The next start_line is
+// cutHeader explains a range the text budget cut short. The next start-line is
 // named because it is the whole reason the budget is not a wall: a range read
 // stops at the budget and the model pages on from the number it is given, so a
 // file of any size is read deliberately, a page at a time, instead of arriving
@@ -245,11 +245,11 @@ func (r lineRange) cutHeader(startLine int) string {
 	last := startLine + len(r.lines) - 1
 	if r.cutMidLine {
 		return fmt.Sprintf(
-			"[Line %d is longer than the 64KB text budget, so only its beginning is shown | the rest of that line is reachable only with execute_command (e.g. cut -c); the lines after it start at start_line=%d]",
+			"[Line %d is longer than the 64KB text budget, so only its beginning is shown | the rest of that line is reachable only with execute-command (e.g. cut -c); the lines after it start at start-line=%d]",
 			last, last+1)
 	}
 	return fmt.Sprintf(
-		"[Lines %d-%d | the read stopped at the 64KB text budget; pass start_line=%d to continue]",
+		"[Lines %d-%d | the read stopped at the 64KB text budget; pass start-line=%d to continue]",
 		startLine, last, last+1)
 }
 
@@ -264,7 +264,7 @@ func rangeDiagnostic(lines []string, startLine, totalSeen int) (string, bool) {
 		return "[file is empty — 0 lines]", true
 	case startLine > totalSeen:
 		return fmt.Sprintf(
-			"[start_line %d is past the end of the file (%d lines); no content to read]",
+			"[start-line %d is past the end of the file (%d lines); no content to read]",
 			startLine, totalSeen), true
 	}
 	return "", false
@@ -293,7 +293,7 @@ func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string
 	if info.Size() > MaxMediaBytes {
 		mb := float64(info.Size()) / (1024 * 1024)
 		return []llm.ContentPart{&llm.TextPart{Text: fmt.Sprintf(
-			"File %s is %.1fMB — larger than the %dMB media read limit. Media is embedded as base64 and cannot be truncated; use a smaller file or process it with execute_command instead.",
+			"File %s is %.1fMB — larger than the %dMB media read limit. Media is embedded as base64 and cannot be truncated; use a smaller file or process it with execute-command instead.",
 			path, mb, MaxMediaBytes/(1024*1024),
 		)}}, nil
 	}
@@ -322,7 +322,7 @@ func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string
 // bufio.Scanner was used here with a 1MB buffer, which meant any file
 // containing a single longer line failed the read outright with
 // "bufio.Scanner: token too long" — and because the range path had to
-// tokenize those lines just to count past them, start_line/num_lines could
+// tokenize those lines just to count past them, start-line/num-lines could
 // not recover either. Real files hit this constantly (minified bundles,
 // single-line JSON, base64 blobs, notebooks), and the message the model got
 // pointed it at the one workaround that also failed.
@@ -498,10 +498,10 @@ func truncateToBudget(s string, room int64) (string, bool) {
 
 func validateLineParams(startLine, numLines int) error {
 	if startLine < 0 {
-		return fmt.Errorf("start_line must be >= 0")
+		return fmt.Errorf("start-line must be >= 0")
 	}
 	if numLines < 0 {
-		return fmt.Errorf("num_lines must be >= 0")
+		return fmt.Errorf("num-lines must be >= 0")
 	}
 	// 0 means "not specified" (default int value)
 	// Positive startLine values are 1-indexed line numbers

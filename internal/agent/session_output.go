@@ -6,7 +6,7 @@ package agent
 // Broadcasting overview:
 //
 //   Guaranteed broadcasts (critical state transitions):
-//     beginTask()                    → sendSystemInfo(systemInfoTask)  — task accepted (in_progress, before the goroutine starts)
+//     beginTask()                    → sendSystemInfo(systemInfoTask)  — task accepted (in-progress, before the goroutine starts)
 //     handleTaskEvent(stepStartEvent)  → sendSystemInfo(systemInfoTask)  — step counter
 //     handleTaskEvent(stepFinishEvent) → Contents append (NewParts) + sendSystemInfo(systemInfoTask) — token count update
 //     handleTaskEvent(promptPartsEvent)      → Contents append (user/Continue parts)
@@ -40,7 +40,7 @@ type systemInfoKind int
 
 const (
 	systemInfoAll         systemInfoKind = iota // all state
-	systemInfoTask                              // task progress (step, in_progress)
+	systemInfoTask                              // task progress (step, in-progress)
 	systemInfoModel                             // active model
 	systemInfoTheme                             // active theme
 	systemInfoReasoning                         // reasoning level
@@ -114,7 +114,7 @@ func (s *Session) writeSteering(phase, reason, text string) {
 //
 // On success, result is serialized into Result (nil → JSON null).
 // On error, Result carries a uniform CmdError object; cmdErr codes are
-// preserved, and a plain error defaults to INTERNAL_UNCLASSIFIED — a bug, since every
+// preserved, and a plain error defaults to internal-unclassified — a bug, since every
 // refusal in this tree names its cause (see protocol.ErrCodeInternalUnclassified).
 func (s *Session) writeCmdResult(commandID string, result any, err error) {
 	msg := protocol.CmdResultMsg{CommandID: commandID}
@@ -129,7 +129,7 @@ func (s *Session) writeCmdResult(commandID string, result any, err error) {
 		}
 		data, marshalErr := json.Marshal(protocol.CmdError{Code: code, Text: err.Error()})
 		if marshalErr != nil {
-			data = json.RawMessage(`{"code":"INTERNAL_UNCLASSIFIED","text":"failed to serialize command error"}`)
+			data = json.RawMessage(`{"code":"internal-unclassified","text":"failed to serialize command error"}`)
 		}
 		msg.Result = data
 	case result != nil:
@@ -137,7 +137,7 @@ func (s *Session) writeCmdResult(commandID string, result any, err error) {
 		if marshalErr != nil {
 			// A serialization failure is itself a command error.
 			msg.IsError = true
-			msg.Result = json.RawMessage(`{"code":"INTERNAL_UNCLASSIFIED","text":"failed to serialize command result"}`)
+			msg.Result = json.RawMessage(`{"code":"internal-unclassified","text":"failed to serialize command result"}`)
 		} else {
 			msg.Result = data
 		}

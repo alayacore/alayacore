@@ -12,7 +12,7 @@ import (
 // when the folder is missing, and reports what it could not do.
 //
 // Reading themes happens elsewhere — the agent lists this same folder for the
-// theme_list broadcast (internal/agent/session_output.go), an adapter resolves a
+// theme-list broadcast (internal/agent/session_output.go), an adapter resolves a
 // name against that list, and LoadTheme parses one file. What is left here is the
 // part that writes, and the reason it reports: a folder that cannot be created or
 // listed is a theme the user is never offered, and silence about it is

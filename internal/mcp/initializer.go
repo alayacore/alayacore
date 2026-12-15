@@ -11,7 +11,7 @@ package mcp
 //
 // The session drives the flow by:
 //  1. Reading events from Events() channel
-//  2. For "auth_required" events: showing a dialog, sending result via mcp_authorize
+//  2. For "auth-required" events: showing a dialog, sending result via mcp-authorize
 //  3. For Ctrl+G: calling initializer.Cancel()
 //  4. For "done"/"canceled" event: applying final results or cleaning up
 //
@@ -144,7 +144,7 @@ type ServerCost struct {
 type InitEvent struct {
 	Type   InitEventType
 	Server string
-	URL    string // set for "auth_required"
+	URL    string // set for "auth-required"
 	Error  string // set for "failed"
 
 	// Set for "done" — fully converted results
@@ -246,7 +246,7 @@ func (in *Initializer) Cancel() {
 
 // registerAuthCodeCh creates a buffered auth code channel for a server
 // and registers it in the map. The channel must be created BEFORE sending
-// the "auth_required" event so that SendAuthCodeResult() can never race
+// the "auth-required" event so that SendAuthCodeResult() can never race
 // with registration — the channel is findable the instant the adapter
 // sees the event.
 func (in *Initializer) registerAuthCodeCh(server string) chan authCodeResult {
@@ -487,7 +487,7 @@ func (in *Initializer) runOAuthForServer(ctx context.Context, c *Client, meta *a
 		return fmt.Errorf("%q: build auth URL: %w", c.Name(), err)
 	}
 
-	// Register the auth code channel BEFORE sending the auth_required
+	// Register the auth code channel BEFORE sending the auth-required
 	// event. Otherwise SendAuthCodeResult() could arrive before the
 	// channel exists (adapter confirms instantly) and be rejected with
 	// NOT_FOUND, while this goroutine blocks forever waiting for a

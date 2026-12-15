@@ -20,11 +20,11 @@ func frameBytes(tag, value string) []byte {
 	return msg
 }
 
-// taskMsg builds an SM task frame with the given in_progress state.
+// taskMsg builds an SM task frame with the given in-progress state.
 func taskMsg(inProgress bool) []byte {
 	payload, _ := json.Marshal(protocol.SystemMsgEnvelope{
 		Type: string(protocol.MsgTypeTask),
-		Data: json.RawMessage(fmt.Sprintf(`{"in_progress":%v}`, inProgress)),
+		Data: json.RawMessage(fmt.Sprintf(`{"in-progress":%v}`, inProgress)),
 	})
 	return frameBytes(wire.TagSystemMsg, string(payload))
 }
@@ -75,8 +75,8 @@ func TestTerseOutput_OnlyFinalText(t *testing.T) {
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "I'll check that.\n")))
 	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", ""))) // delta-mode complete
 	// Tool call + result (must be suppressed).
-	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"search_content","input":"{}"}`))
-	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is_error":false}`))
+	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"search-content","input":"{}"}`))
+	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is-error":false}`))
 	// Final assistant message.
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("2", "final ")))
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("2", "answer")))
@@ -170,7 +170,7 @@ func TestTerseOutput_ErrorGoesToStderrAndDiscardsAnswer(t *testing.T) {
 func TestTerseOutput_CommandError_GoesToStderrAndSetsExitCode(t *testing.T) {
 	o, out, errBuf := newTestOutput()
 
-	o.Write(cmdResultMsg("co-err", protocol.CmdError{Code: "REQUEST_UNKNOWN_COMMAND", Text: "unknown command: foo"}, true))
+	o.Write(cmdResultMsg("co-err", protocol.CmdError{Code: "request-unknown-command", Text: "unknown command: foo"}, true))
 
 	if out.String() != "" {
 		t.Errorf("stdout = %q, want empty", out.String())
@@ -265,7 +265,7 @@ func TestTerseOutput_FlushWithoutTaskMsg(t *testing.T) {
 }
 
 func TestTerseOutput_ToolConfirmIgnored(t *testing.T) {
-	// Defensive: --tool-confirm is rejected at startup, so tool_confirm
+	// Defensive: --tool-confirm is rejected at startup, so tool-confirm
 	// frames should never arrive. If one does anyway, it must be silently
 	// ignored (no hang, no output).
 	o, out, errBuf := newTestOutput()
@@ -291,8 +291,8 @@ func TestTerseOutput_FinalMessageReasoningOnly_PrintsNothing(t *testing.T) {
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "I'll check that.")))
 	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
 	// Tool call + result: UF closes the message group.
-	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"search_content","input":"{}"}`))
-	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is_error":false}`))
+	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"search-content","input":"{}"}`))
+	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is-error":false}`))
 	// Final message: reasoning only, no text.
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantReasoningDelta("2", "deep thinking")))
 	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantReasoning("2", "")))
@@ -312,10 +312,10 @@ func TestTerseOutput_FinalMessageToolCallOnly_PrintsNothing(t *testing.T) {
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "old intermediate text")))
 	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
 	// Tool call + result closes the group.
-	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"read_file","input":"{}"}`))
-	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is_error":false}`))
+	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"read-file","input":"{}"}`))
+	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is-error":false}`))
 	// Final message: tool call only, no text.
-	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c2","type":"call","name":"execute_command","input":"{}"}`))
+	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c2","type":"call","name":"execute-command","input":"{}"}`))
 
 	o.Write(taskMsg(true))
 	o.Write(taskMsg(false))
@@ -434,7 +434,7 @@ func TestTerseOutput_MCPProgressGoesToStderr(t *testing.T) {
 	}
 }
 
-// "auth_required" hands off to the injected OAuth flow; "connected" and
+// "auth-required" hands off to the injected OAuth flow; "connected" and
 // "done" stop flows that are no longer needed.
 func TestTerseOutput_MCPHooks(t *testing.T) {
 	o, _, errBuf := newTestOutput()
@@ -444,7 +444,7 @@ func TestTerseOutput_MCPHooks(t *testing.T) {
 	o.onMCPConnected = func(server string) { connectedServer = server }
 	o.onMCPDone = func() { done++ }
 
-	o.Write(mcpMsg("auth_required", "github", "https://example.com/authorize", ""))
+	o.Write(mcpMsg("auth-required", "github", "https://example.com/authorize", ""))
 	if authServer != "github" || authURL != "https://example.com/authorize" {
 		t.Errorf("mcpAuthRequired(%q, %q), want github + URL", authServer, authURL)
 	}

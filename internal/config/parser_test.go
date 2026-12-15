@@ -325,11 +325,11 @@ func TestParseKeyValueBoolVariants(t *testing.T) {
 }
 
 type TimeConfig struct {
-	CreatedAt time.Time `config:"created_at"`
+	CreatedAt time.Time `config:"created-at"`
 }
 
 func TestParseKeyValueTime(t *testing.T) {
-	content := `created_at: 2024-01-15T10:30:00Z`
+	content := `created-at: 2024-01-15T10:30:00Z`
 	var cfg TimeConfig
 	ParseKeyValue(content, &cfg)
 
@@ -404,11 +404,11 @@ func TestParseKeyValueSliceRequiresJSON(t *testing.T) {
 // error rather than a silently empty reasoning block.
 func TestParseKeyValueRawMessageRequiresJSON(t *testing.T) {
 	type Cfg struct {
-		Reasoning json.RawMessage `config:"reasoning_0"`
+		Reasoning json.RawMessage `config:"reasoning-0"`
 	}
 
 	var bad Cfg
-	if errs := ParseKeyValue(`reasoning_0: {thinking:{"type":"disabled"}}`, &bad); len(errs) != 1 {
+	if errs := ParseKeyValue(`reasoning-0: {thinking:{"type":"disabled"}}`, &bad); len(errs) != 1 {
 		t.Fatalf("expected one parse error, got %v", errs)
 	}
 	if bad.Reasoning != nil {
@@ -416,7 +416,7 @@ func TestParseKeyValueRawMessageRequiresJSON(t *testing.T) {
 	}
 
 	var good Cfg
-	if errs := ParseKeyValue(`reasoning_0: {"thinking":{"type":"disabled"}}`, &good); len(errs) > 0 {
+	if errs := ParseKeyValue(`reasoning-0: {"thinking":{"type":"disabled"}}`, &good); len(errs) > 0 {
 		t.Fatalf("unexpected parse errors: %v", errs)
 	}
 	if string(good.Reasoning) != `{"thinking":{"type":"disabled"}}` {

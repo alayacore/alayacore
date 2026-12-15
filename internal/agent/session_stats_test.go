@@ -1,7 +1,7 @@
 package agent
 
 // Tests for per-step speed metric handling (stepStatsEvent) and the
-// taskMsg broadcast fields (step_tps / ttft_ms). No task-level
+// taskMsg broadcast fields (step-tps / ttft-ms). No task-level
 // averaging is reported — only the latest step's simple end-to-end
 // throughput.
 
@@ -50,13 +50,13 @@ func TestStepStatsBroadcast(t *testing.T) {
 	readTaskMsg(t, &buf, &m)
 
 	if m.StepTPS != 100 {
-		t.Errorf("step_tps = %v, want 100 (latest step wins)", m.StepTPS)
+		t.Errorf("step-tps = %v, want 100 (latest step wins)", m.StepTPS)
 	}
 	if m.TTFTMS != 100 {
-		t.Errorf("ttft_ms = %d, want 100", m.TTFTMS)
+		t.Errorf("ttft-ms = %d, want 100", m.TTFTMS)
 	}
 	if m.InProgress {
-		t.Error("in_progress = true, want false (no active task)")
+		t.Error("in-progress = true, want false (no active task)")
 	}
 }
 
@@ -88,10 +88,10 @@ func TestStepStatsNoOutputClearsSpeed(t *testing.T) {
 	m := taskMsgFields{}
 	readTaskMsg(t, &buf, &m)
 	if m.StepTPS != 0 {
-		t.Errorf("step_tps = %v, want 0 (no-output step clears speed)", m.StepTPS)
+		t.Errorf("step-tps = %v, want 0 (no-output step clears speed)", m.StepTPS)
 	}
 	if m.TTFTMS != 50 {
-		t.Errorf("ttft_ms = %d, want 50 (TTFT still reported)", m.TTFTMS)
+		t.Errorf("ttft-ms = %d, want 50 (TTFT still reported)", m.TTFTMS)
 	}
 }
 
@@ -129,7 +129,7 @@ func TestTaskMsgSpeedFieldsAbsentWithoutSteps(t *testing.T) {
 	if string(env.Data) == "" {
 		t.Fatal("task msg has no data")
 	}
-	for _, field := range []string{`"step_tps"`, `"ttft_ms"`} {
+	for _, field := range []string{`"step-tps"`, `"ttft-ms"`} {
 		if bytes.Contains(env.Data, []byte(field)) {
 			t.Errorf("task msg contains %s before any step completed: %s", field, env.Data)
 		}
@@ -161,7 +161,7 @@ func readTaskMsg(t *testing.T, buf *bytes.Buffer, m any) {
 
 // taskMsgFields is the subset of taskMsg fields asserted by these tests.
 type taskMsgFields struct {
-	InProgress bool    `json:"in_progress"`
-	StepTPS    float64 `json:"step_tps"`
-	TTFTMS     int64   `json:"ttft_ms"`
+	InProgress bool    `json:"in-progress"`
+	StepTPS    float64 `json:"step-tps"`
+	TTFTMS     int64   `json:"ttft-ms"`
 }

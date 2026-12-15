@@ -231,8 +231,8 @@ func slugOf(heading string) string {
 	s = htmlTagRE.ReplaceAllString(s, "")      // <span id=x> -> gone
 	s = strings.ReplaceAll(s, "`", "")         // code spans
 	// Emphasis markers are dropped; underscores are NOT, because GitHub keeps
-	// them — "Tool-calling mode (`serial_tool_calls`)" anchors to
-	// #tool-calling-mode-serial_tool_calls.
+	// them — "Tool-calling mode (`serial-tool-calls`)" anchors to
+	// #tool-calling-mode-serial-tool-calls.
 	s = strings.ReplaceAll(s, "*", "")
 	s = strings.ToLower(s)
 

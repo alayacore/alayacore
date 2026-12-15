@@ -12,7 +12,7 @@ import (
 // TestLoadSessionLargeToolResultFrame is a regression guard for the bug where
 // a session that saved successfully could not be loaded back: a tool result
 // whose serialized frame exceeds the old private 10MiB cap (for example
-// read_file returning an 8-9MB image as a base64 data URI) was rejected by the
+// read-file returning an 8-9MB image as a base64 data URI) was rejected by the
 // persistence reader with "invalid length", even though wire.Encodeframe happily
 // wrote it (MaxMessageSize ≈ 2GiB).
 //
@@ -29,7 +29,7 @@ func TestLoadSessionLargeToolResultFrame(t *testing.T) {
 		// not about the pairing rule.
 		&llm.ToolInputPart{
 			ID:              "call_big",
-			Name:            "read_file",
+			Name:            "read-file",
 			Input:           []byte("{}"),
 			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant},
 		},

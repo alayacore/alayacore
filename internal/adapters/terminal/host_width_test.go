@@ -232,7 +232,7 @@ func TestTheStatusRowReservesOnlyWhereAHostMayBillWider(t *testing.T) {
 			h.step("content")
 
 			h.m.out.Write(encodeFrame(wire.TagSystemMsg,
-				fmt.Sprintf(`{"type":"model","data":{"active_id":1,"active_name":%q,"context_limit":0}}`, tc.modelName)))
+				fmt.Sprintf(`{"type":"model","data":{"active-id":1,"active-name":%q,"context-limit":0}}`, tc.modelName)))
 			h.m.out.FlushPendingDeltas()
 			h.m = h.m.updateStatus()
 			h.step("model name")

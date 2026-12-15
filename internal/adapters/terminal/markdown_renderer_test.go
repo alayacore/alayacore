@@ -333,7 +333,7 @@ func TestRKeyNoopWhenFolded(t *testing.T) {
 func TestRKeyNoopOnNonTextWindow(t *testing.T) {
 	terminal := testTUIWide()
 	terminal = terminal.focusDisplay()
-	terminal.out.WindowBuffer().HandleToolInputEvent(protocol.ToolInputData{CallID: "tool1", Name: "read_file", Input: json.RawMessage(`{"path":"x"}`)}, 1)
+	terminal.out.WindowBuffer().HandleToolInputEvent(protocol.ToolInputData{CallID: "tool1", Name: "read-file", Input: json.RawMessage(`{"path":"x"}`)}, 1)
 	terminal.display = terminal.display.WithWindowCursor(0)
 
 	w := terminal.out.WindowBuffer().WindowAt(0)

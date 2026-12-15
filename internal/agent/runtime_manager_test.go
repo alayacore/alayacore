@@ -76,22 +76,22 @@ func TestParseRuntimeConfig(t *testing.T) {
 	}{
 		{
 			name:     "with double quotes",
-			content:  `active_model: "My Model"`,
+			content:  `active-model: "My Model"`,
 			expected: "My Model",
 		},
 		{
 			name:     "with single quotes",
-			content:  `active_model: 'My Model'`,
+			content:  `active-model: 'My Model'`,
 			expected: "My Model",
 		},
 		{
 			name:     "without quotes",
-			content:  `active_model: My Model`,
+			content:  `active-model: My Model`,
 			expected: "My Model",
 		},
 		{
 			name:     "with comments",
-			content:  "# Comment\nactive_model: \"My Model\"\n# Another comment",
+			content:  "# Comment\nactive-model: \"My Model\"\n# Another comment",
 			expected: "My Model",
 		},
 		{
@@ -100,7 +100,7 @@ func TestParseRuntimeConfig(t *testing.T) {
 			expected: "",
 		},
 		{
-			name:     "no active_model field",
+			name:     "no active-model field",
 			content:  "other_field: value",
 			expected: "",
 		},
@@ -120,8 +120,8 @@ func TestFormatRuntimeConfig(t *testing.T) {
 	config := runtimeConfig{ActiveModel: "Test Model"}
 	result := formatRuntimeConfig(config)
 
-	if !strings.Contains(result, `active_model: "Test Model"`) {
-		t.Errorf("Expected output to contain active_model, got: %s", result)
+	if !strings.Contains(result, `active-model: "Test Model"`) {
+		t.Errorf("Expected output to contain active-model, got: %s", result)
 	}
 }
 

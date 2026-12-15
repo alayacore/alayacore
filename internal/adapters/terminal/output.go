@@ -231,8 +231,8 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		// on the input stream, but handle it here as a safety measure.
 		to.flushUserContent()
 
-	// Function lifecycle (JSON: call_id, name, input). The history id rides in
-	// the body's "id"; call_id pairs the call with its result.
+	// Function lifecycle (JSON: call-id, name, input). The history id rides in
+	// the body's "id"; call-id pairs the call with its result.
 	case wire.TagAssistantF:
 		var fd protocol.ToolInputData
 		if err := json.Unmarshal([]byte(value), &fd); err != nil {
@@ -264,7 +264,7 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		}
 		to.pendToolDelta(fd.CallID, fd.Delta, parseHistoryID(fd.ID))
 
-	// Tool result preview snapshot (JSON: call_id, text)
+	// Tool result preview snapshot (JSON: call-id, text)
 	// Ephemeral display-only frame; authoritative result arrives via UF.
 	case wire.TagUserFDelta:
 		var od protocol.ToolOutputDeltaData
@@ -273,7 +273,7 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		}
 		to.windowBuffer.HandleToolOutputDelta(od.CallID, od.Text, parseHistoryID(od.ID))
 
-	// Function result (JSON: call_id, output, is_error)
+	// Function result (JSON: call-id, output, is-error)
 	case wire.TagUserF:
 		var tr protocol.ToolOutputData
 		if err := json.Unmarshal([]byte(value), &tr); err != nil {
@@ -568,7 +568,7 @@ func (to *outputWriter) handleSystemNotice(text string) {
 // successes render the structured result as human-readable text for
 // commands that carry informative data (save, fork, ...), and stay
 // silent for commands whose UI effect is the feedback itself (cancel,
-// theme_set, ...). The command name is correlated from the CI the
+// theme-set, ...). The command name is correlated from the CI the
 // adapter sent; state changes arrive separately via SM broadcasts.
 func (to *outputWriter) handleCommandOut(value string) {
 	var msg protocol.CmdResultMsg
@@ -590,7 +590,7 @@ func (to *outputWriter) handleCommandOut(value string) {
 		// No text feedback needed — the command's UI effect (task stop,
 		// theme switch, status change, overlay close) is itself the
 		// confirmation. Staying silent keeps the log free of noise for
-		// commands like :cancel, :theme_set, :reasoning_level_set.
+		// commands like :cancel, :theme-set, :reasoning-level-set.
 		return
 	}
 	id := to.generateWindowID()
@@ -620,7 +620,7 @@ func (to *outputWriter) handleSystemModelList(m protocol.ModelListMsg) {
 }
 
 // handleSystemTheme activates a theme by name. The palette comes from the cache
-// theme_list filled; the frame carries no colors of its own.
+// theme-list filled; the frame carries no colors of its own.
 func (to *outputWriter) handleSystemTheme(m protocol.ThemeMsg) {
 	to.status.updateTheme(m.Name, nil)
 }
@@ -679,7 +679,7 @@ func (to *outputWriter) handleSystemSession(state string) {
 	}
 }
 
-// handleSystemToolConfirm processes a tool_confirm_request system message.
+// handleSystemToolConfirm processes a tool-confirm-request system message.
 // Stores the pending state so the Terminal can open its confirm overlay.
 func (to *outputWriter) handleSystemToolConfirm(callID string) {
 	if callID == "" {
@@ -767,7 +767,7 @@ func userTag(tag string) bool {
 // content/function frames, so a replayed message renders when it was actually
 // sent; frames without one (deltas; a part from an older file) keep the
 // receipt clock. id is the window's id — the history id for content, the
-// call_id for a tool window.
+// call-id for a tool window.
 func (to *outputWriter) applyWireTime(id, wireTime string) {
 	if wireTime == "" {
 		return

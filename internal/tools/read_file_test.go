@@ -119,16 +119,16 @@ func TestReadFileWithLineRange(t *testing.T) {
 			wantLines: []string{"line1", "line2", "line3"},
 		},
 		{
-			name:      "invalid negative start_line",
+			name:      "invalid negative start-line",
 			input:     ReadFileInput{Path: tmpFile, StartLine: -1},
 			wantError: true,
-			errorMsg:  "start_line must be >= 0",
+			errorMsg:  "start-line must be >= 0",
 		},
 		{
-			name:      "invalid negative num_lines",
+			name:      "invalid negative num-lines",
 			input:     ReadFileInput{Path: tmpFile, NumLines: -1},
 			wantError: true,
-			errorMsg:  "num_lines must be >= 0",
+			errorMsg:  "num-lines must be >= 0",
 		},
 	}
 
@@ -327,7 +327,7 @@ func TestReadFileLargeWithLineRange(t *testing.T) {
 // arbitrarily large file into the context and into memory at once.
 //
 // The second half is what makes paging usable: the header names the next
-// start_line, and reading from it continues exactly where the previous reply
+// start-line, and reading from it continues exactly where the previous reply
 // stopped — no gap and no second copy of a line. A header that named the wrong
 // number would be the same bug in a quieter shape.
 func TestReadFileRangePagesAtTheTextBudget(t *testing.T) {
@@ -359,17 +359,17 @@ func TestReadFileRangePagesAtTheTextBudget(t *testing.T) {
 		t.Errorf("a range read returned %d bytes for a %d byte budget", len(first), maxToolTextBytes)
 	}
 
-	const cutAt = "the read stopped at the 64KB text budget; pass start_line="
+	const cutAt = "the read stopped at the 64KB text budget; pass start-line="
 	idx := strings.Index(first, cutAt)
 	if idx < 0 {
 		t.Fatalf("range read did not say the budget cut it: %.200q…", first)
 	}
 	var next int
 	if _, err := fmt.Sscanf(first[idx+len(cutAt):], "%d", &next); err != nil {
-		t.Fatalf("the cut header names no usable start_line: %.200q…", first)
+		t.Fatalf("the cut header names no usable start-line: %.200q…", first)
 	}
 	if next < 2 || next > lineCount {
-		t.Fatalf("the cut header says start_line=%d, which is not a line of this file", next)
+		t.Fatalf("the cut header says start-line=%d, which is not a line of this file", next)
 	}
 	// The line before the cut is the last one shown, so nothing was skipped.
 	// The joined text ends on that line without a trailing newline.
@@ -494,7 +494,7 @@ func extractFirstText(parts []llm.ContentPart) string {
 // A dangling symlink is not a missing path: the link is there, and what is missing
 // is the file it names. The OS's own "no such file or directory" about a path the
 // model can see sends it back to the same path, so the condition is named — in the
-// words write_file and edit_file use, since it is one condition.
+// words write-file and edit-file use, since it is one condition.
 func TestReadFileNamesADanglingSymlink(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(dir, "dangling.txt")
@@ -505,7 +505,7 @@ func TestReadFileNamesADanglingSymlink(t *testing.T) {
 
 	_, err := executeReadFile(context.Background(), ReadFileInput{Path: link})
 	if err == nil {
-		t.Fatal("read_file accepted a link whose target does not exist")
+		t.Fatal("read-file accepted a link whose target does not exist")
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, target) {
@@ -518,7 +518,7 @@ func TestReadFileNamesADanglingSymlink(t *testing.T) {
 func TestReadFileLeavesAPlainMissingFileToTheOS(t *testing.T) {
 	_, err := executeReadFile(context.Background(), ReadFileInput{Path: filepath.Join(t.TempDir(), "gone.txt")})
 	if err == nil {
-		t.Fatal("read_file read a file that is not there")
+		t.Fatal("read-file read a file that is not there")
 	}
 	if strings.Contains(err.Error(), "symlink") {
 		t.Errorf("error = %q, want the OS's own words for a missing file", err)

@@ -1,1 +1,1 @@
-SM{"type":"task","data":{"in_progress":true,"current_step":1,"max_steps":10,"context_tokens":0}}
+SM{"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":10,"context-tokens":0}}

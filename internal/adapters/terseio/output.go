@@ -44,7 +44,7 @@ type answerOutput struct {
 	// flushed on the true→false edge.
 	inProgress atomic.Bool
 	// taskStarted records that the session has accepted a task (its first task
-	// SM with in_progress true). It is the line between a diagnostic and a
+	// SM with in-progress true). It is the line between a diagnostic and a
 	// failure: see applySystemMsg.
 	taskStarted bool
 	// hasError is set on any SM error; drives the exit code.
@@ -221,7 +221,7 @@ func (o *answerOutput) handleTag(tag, value string) {
 		o.handleCommandOut(value)
 
 	default:
-		// tool_confirm and anything else: suppressed. tool_confirm can
+		// tool-confirm and anything else: suppressed. tool-confirm can
 		// never arrive: --tool-confirm is rejected at startup (main.go).
 	}
 }
@@ -282,7 +282,7 @@ func (o *answerOutput) bufferFinalText(id, content string) {
 //     code machinery is triggered; before that the error is a startup
 //     diagnostic and does neither.
 //   - notice: rendered to stderr (diagnostics must not pollute stdout).
-//   - task: on the in_progress true→false edge, the final answer is flushed.
+//   - task: on the in-progress true→false edge, the final answer is flushed.
 //
 // The payload is decoded by protocol as the type its envelope names, so this
 // adapter holds no copy of an SM shape: a field renamed on the session's side is
@@ -304,7 +304,7 @@ func (o *answerOutput) handleSystemFrame(value string) {
 //
 // A nil msg is a type this build does not know, which is not a failure: the SM
 // vocabulary grows without breaking readers. The types with nothing for a
-// stdout-is-only-the-answer adapter (model, theme, reasoning, tool_confirm_request, …)
+// stdout-is-only-the-answer adapter (model, theme, reasoning, tool-confirm-request, …)
 // fall through the same way.
 func (o *answerOutput) applySystemMsg(msg protocol.SystemMsg) {
 	switch m := msg.(type) {
@@ -377,7 +377,7 @@ func (o *answerOutput) applySystemMsg(msg protocol.SystemMsg) {
 
 // handleSystemMCP processes an "mcp" system message — MCP init progress.
 // Progress goes to stderr (stdout stays a pure answer channel);
-// "auth_required" starts the adapter-injected automatic OAuth flow, and
+// "auth-required" starts the adapter-injected automatic OAuth flow, and
 // "connected"/"done" stop flows that are no longer needed.
 func (o *answerOutput) handleSystemMCP(m protocol.MCPMsg) {
 	switch m.Status {
@@ -398,7 +398,7 @@ func (o *answerOutput) handleSystemMCP(m protocol.MCPMsg) {
 	case protocol.MCPStatusAuthRunning:
 		o.mcpStatus("waiting for authorization for %q…", m.Server)
 	case protocol.MCPStatusDone:
-		// Natural completion, or :mcp_skip — stop any running flow.
+		// Natural completion, or :mcp-skip — stop any running flow.
 		if o.onMCPDone != nil {
 			o.onMCPDone()
 		}

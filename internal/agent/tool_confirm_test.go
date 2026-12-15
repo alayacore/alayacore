@@ -42,8 +42,8 @@ func builtinTool(name string) llm.Tool { return llm.NewTool(name, "test tool").B
 // working configuration.
 func TestUnmatchedToolConfirmIsAnnounced(t *testing.T) {
 	s, output := readySessionWithTools(
-		[]llm.Tool{builtinTool("read_file"), builtinTool("execute_command")},
-		[]string{"execute_command", "execute_comand", "run_command"},
+		[]llm.Tool{builtinTool("read-file"), builtinTool("execute-command")},
+		[]string{"execute-command", "execute_comand", "run_command"},
 	)
 
 	s.syncState() // Initializing → Ready
@@ -52,7 +52,7 @@ func TestUnmatchedToolConfirmIsAnnounced(t *testing.T) {
 		t.Fatalf("State() = %v, want ready", s.State())
 	}
 	// The names travel inside a JSON frame, so their quotes arrive escaped;
-	// the plain name is what the assertions can look for, and "execute_command"
+	// the plain name is what the assertions can look for, and "execute-command"
 	// is not a substring of "execute_comand".
 	joined := strings.Join(output.Messages, "")
 	for _, want := range []string{"execute_comand", "run_command"} {
@@ -60,7 +60,7 @@ func TestUnmatchedToolConfirmIsAnnounced(t *testing.T) {
 			t.Errorf("notice does not name %s:\n%s", want, joined)
 		}
 	}
-	if strings.Contains(joined, "execute_command") {
+	if strings.Contains(joined, "execute-command") {
 		t.Errorf("notice names a tool the gate does match:\n%s", joined)
 	}
 	if !strings.Contains(joined, "no tool will ask for confirmation") {
@@ -72,8 +72,8 @@ func TestUnmatchedToolConfirmIsAnnounced(t *testing.T) {
 // every startup would train the reader to ignore the one that matters.
 func TestMatchedToolConfirmNamesAreSilent(t *testing.T) {
 	s, output := readySessionWithTools(
-		[]llm.Tool{builtinTool("read_file"), builtinTool("execute_command")},
-		[]string{"execute_command"},
+		[]llm.Tool{builtinTool("read-file"), builtinTool("execute-command")},
+		[]string{"execute-command"},
 	)
 
 	s.syncState()
@@ -86,7 +86,7 @@ func TestMatchedToolConfirmNamesAreSilent(t *testing.T) {
 
 // No --tool-confirm at all is the ordinary case, and it is not a finding.
 func TestNoToolConfirmNamesAreSilent(t *testing.T) {
-	s, output := readySessionWithTools([]llm.Tool{builtinTool("read_file")}, nil)
+	s, output := readySessionWithTools([]llm.Tool{builtinTool("read-file")}, nil)
 
 	s.syncState()
 
@@ -98,7 +98,7 @@ func TestNoToolConfirmNamesAreSilent(t *testing.T) {
 // The check is made once. syncState is called after every MCP event, so a
 // notice that fired per call would repeat itself for each server that connected.
 func TestUnmatchedToolConfirmNoticeIsSentOnce(t *testing.T) {
-	s, output := readySessionWithTools([]llm.Tool{builtinTool("read_file")}, []string{"nope"})
+	s, output := readySessionWithTools([]llm.Tool{builtinTool("read-file")}, []string{"nope"})
 
 	s.syncState()
 	s.syncState()
@@ -112,7 +112,7 @@ func TestUnmatchedToolConfirmNoticeIsSentOnce(t *testing.T) {
 // A repeated name in the flag is one finding, not two: parseToolConfirm does not
 // deduplicate, so the message is where it would otherwise be visible twice.
 func TestUnmatchedToolConfirmNamesAreDeduplicated(t *testing.T) {
-	s, output := readySessionWithTools([]llm.Tool{builtinTool("read_file")}, []string{"nope", "nope"})
+	s, output := readySessionWithTools([]llm.Tool{builtinTool("read-file")}, []string{"nope", "nope"})
 
 	s.syncState()
 

@@ -95,7 +95,7 @@ func TestGenerateSchema(t *testing.T) {
 
 func TestGenerateSchemaWithCommaInDescription(t *testing.T) {
 	type Input struct {
-		FileType string `json:"file_type" jsonschema_desc:"File type filter (e.g. go, python, rust)"`
+		FileType string `json:"file-type" jsonschema_desc:"File type filter (e.g. go, python, rust)"`
 		Glob     string `json:"glob" jsonschema_desc:"Glob pattern (e.g. *.go, *.{ts,tsx})"`
 	}
 
@@ -114,12 +114,12 @@ func TestGenerateSchemaWithCommaInDescription(t *testing.T) {
 		t.Fatal("properties is not an object")
 	}
 
-	ft, ok := props["file_type"].(map[string]any)
+	ft, ok := props["file-type"].(map[string]any)
 	if !ok {
-		t.Fatal("file_type property is not an object")
+		t.Fatal("file-type property is not an object")
 	}
 	if ft["description"] != "File type filter (e.g. go, python, rust)" {
-		t.Errorf("file_type description = %q, want %q", ft["description"], "File type filter (e.g. go, python, rust)")
+		t.Errorf("file-type description = %q, want %q", ft["description"], "File type filter (e.g. go, python, rust)")
 	}
 
 	g, ok := props["glob"].(map[string]any)

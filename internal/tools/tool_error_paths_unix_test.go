@@ -42,11 +42,11 @@ func TestFileToolsReportTheirTempFileAbsolutely(t *testing.T) {
 		tool string
 		run  func() error
 	}{
-		{"write_file", func() error {
+		{"write-file", func() error {
 			_, err := executeWriteFile(context.Background(), WriteFileInput{Path: "ro/new.txt", Content: "y"})
 			return err
 		}},
-		{"edit_file", func() error {
+		{"edit-file", func() error {
 			_, err := executeEditFile(context.Background(), EditFileInput{Path: "ro/exists.txt", OldString: "x", NewString: "y"})
 			return err
 		}},

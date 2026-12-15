@@ -33,7 +33,7 @@ func (s *Session) saveContentToFileWithContext(path string, contents []llm.Conte
 	reasoningLevel := 0
 	if s.modelService != nil {
 		// Atomic: this runs on the task goroutine when a mid-task summarize backs
-		// up, while run() may be applying a :reasoning_level_set the user sent.
+		// up, while run() may be applying a :reasoning-level-set the user sent.
 		reasoningLevel = s.modelService.ReasoningLevel()
 	}
 	meta := sessionMeta{

@@ -124,7 +124,7 @@ type runState struct {
 
 	// mcpService drives the entire MCP initialization lifecycle.
 	// The run() goroutine reads from its Events() channel and reacts:
-	//   "auth_required" → shows dialog, sends :mcp_authorize with the code
+	//   "auth-required" → shows dialog, sends :mcp-authorize with the code
 	//                     and the redirect_uri the browser came back with
 	//   "done"         → applies tools, marks MCP ready
 	mcpService *mcpService
@@ -187,7 +187,7 @@ type sharedState struct {
 	// decide a second time. The two are not the same event: the words a user
 	// types *in the window between ":cancel" and the canceled task unwinding*
 	// land in this same session-wide queue, and they are a fresh intent, not the
-	// canceled task's. It is set for both fates — by :cancel keep_steering too,
+	// canceled task's. It is set for both fates — by :cancel keep-steering too,
 	// where the batch is kept and the deferred discard would otherwise be the
 	// thing that destroys it. Clearing the flag in beginTask makes it per-task.
 	// See session_steering.go.

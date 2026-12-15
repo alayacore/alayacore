@@ -70,7 +70,7 @@ func openLoading(tb *testing.T) Terminal {
 }
 
 func openModal(tb *testing.T) Terminal {
-	return newTestTerminal().openConfirmTool("id-1", "read_file", `{"path":"x"}`)
+	return newTestTerminal().openConfirmTool("id-1", "read-file", `{"path":"x"}`)
 }
 
 func openAttachment(keys ...Msg) func(*testing.T) Terminal {

@@ -151,9 +151,9 @@ func TestLoadOrNewSession_UnusableFileStopsTheStart(t *testing.T) {
 		{"zero bytes", "", false, "missing frontmatter"},
 		{"whitespace only", "\n \n", false, "missing frontmatter"},
 		{"tool call with no result", `UX{"type":"text","text":"read it"}` + "\n" +
-			`AF{"call_id":"call-1","name":"read_file","input":{}}`, true, "call-1"},
+			`AF{"call-id":"call-1","name":"read-file","input":{}}`, true, "call-1"},
 		{"tool result with no call", `UX{"type":"text","text":"read it"}` + "\n" +
-			`UF{"call_id":"call-1","output":[{"type":"text","text":"ok"}]}`, true, "answers no tool call"},
+			`UF{"call-id":"call-1","output":[{"type":"text","text":"ok"}]}`, true, "answers no tool call"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -260,7 +260,7 @@ func TestSaveAndLoadSession_WithMessages(t *testing.T) {
 		&llm.ReasoningPart{Text: "User needs help...", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
 		&llm.TextPart{Text: "Let me help you.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
 		&llm.ToolInputPart{
-			ID: "call_1", Name: "read_file", Input: json.RawMessage(`{"path":"/tmp/test.txt"}`),
+			ID: "call_1", Name: "read-file", Input: json.RawMessage(`{"path":"/tmp/test.txt"}`),
 			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
 		},
 		&llm.ToolOutputPart{
@@ -312,7 +312,7 @@ func TestSaveAndLoadSession_WithMessages(t *testing.T) {
 	if tp, ok := loaded.Contents[2].(*llm.TextPart); !ok || tp.Text != "Let me help you." {
 		t.Errorf("Content[2] text mismatch: got %v", loaded.Contents[2])
 	}
-	if tc, ok := loaded.Contents[3].(*llm.ToolInputPart); !ok || tc.Name != "read_file" {
+	if tc, ok := loaded.Contents[3].(*llm.ToolInputPart); !ok || tc.Name != "read-file" {
 		t.Errorf("Content[3] should be ToolInputPart, got %T", loaded.Contents[3])
 	}
 
@@ -367,8 +367,8 @@ func TestMarkdownFormat_HumanReadable(t *testing.T) {
 	content := string(raw)
 
 	// Verify YAML frontmatter is human-readable
-	if !strings.Contains(content, "updated_at:") {
-		t.Error("Missing updated_at in frontmatter")
+	if !strings.Contains(content, "updated-at:") {
+		t.Error("Missing updated-at in frontmatter")
 	}
 
 	// Verify message content is preserved (after NUL separators)
@@ -525,13 +525,13 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 
 	joined := func() string { return strings.Join(output.Messages, "") }
 
-	// Test 1: model_set works when no task is running — and stays quiet, because
+	// Test 1: model-set works when no task is running — and stays quiet, because
 	// there is no in-flight task to warn about.
 	output.Messages = nil
-	session.handleInputMsg(inputMsg{cmd: "model_set", args: "1", isCmd: true, commandID: "t1"})
+	session.handleInputMsg(inputMsg{cmd: "model-set", args: "1", isCmd: true, commandID: "t1"})
 
 	if hasCOError(output.Messages) {
-		t.Error("model_set should succeed when no task is running, but got error")
+		t.Error("model-set should succeed when no task is running, but got error")
 	}
 	if strings.Contains(joined(), "model switched to") {
 		t.Errorf("an idle switch warned about a task in flight: %s", joined())
@@ -542,10 +542,10 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	// answer arriving is from the old model, and nothing else would say so.
 	output.Messages = nil
 	session.activeTask = &taskHandle{}
-	session.handleInputMsg(inputMsg{cmd: "model_set", args: "1", isCmd: true, commandID: "t2"})
+	session.handleInputMsg(inputMsg{cmd: "model-set", args: "1", isCmd: true, commandID: "t2"})
 
 	if hasCOError(output.Messages) {
-		t.Errorf("model_set must be accepted while a task runs, but was refused: %s", joined())
+		t.Errorf("model-set must be accepted while a task runs, but was refused: %s", joined())
 	}
 	if !strings.Contains(joined(), "model switched to") {
 		t.Errorf("a switch mid-task must say the task keeps the previous model: %s", joined())
@@ -557,10 +557,10 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	// Test 3: after the task lands it works again, and is quiet again.
 	output.Messages = nil
 	session.activeTask = nil
-	session.handleInputMsg(inputMsg{cmd: "model_set", args: "1", isCmd: true, commandID: "t3"})
+	session.handleInputMsg(inputMsg{cmd: "model-set", args: "1", isCmd: true, commandID: "t3"})
 
 	if hasCOError(output.Messages) {
-		t.Error("model_set should succeed after task completes, but got error")
+		t.Error("model-set should succeed after task completes, but got error")
 	}
 	if strings.Contains(joined(), "model switched to") {
 		t.Errorf("an idle switch warned about a task in flight: %s", joined())
@@ -568,10 +568,10 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 }
 
 // hasCOError reports whether any captured message contains a CO frame
-// with is_error=true (the command-result error marker).
+// with is-error=true (the command-result error marker).
 func hasCOError(msgs []string) bool {
 	for _, msg := range msgs {
-		if strings.Contains(msg, `"is_error":true`) {
+		if strings.Contains(msg, `"is-error":true`) {
 			return true
 		}
 	}
@@ -586,7 +586,7 @@ func TestDisplayMessagesWithToolCalls(t *testing.T) {
 		&llm.TextPart{Text: "List files", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
 		&llm.TextPart{Text: "I'll list files for you.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
 		&llm.ToolInputPart{
-			ID: "call_123", Name: "execute_command", Input: json.RawMessage(`{"command": "ls -la"}`),
+			ID: "call_123", Name: "execute-command", Input: json.RawMessage(`{"command": "ls -la"}`),
 			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
 		},
 		&llm.ToolOutputPart{
@@ -650,7 +650,7 @@ func TestDisplayMessagesWithToolCalls(t *testing.T) {
 	}
 
 	// Tool call should be in frame as FC tag
-	if !strings.Contains(outputStr, "execute_command") {
+	if !strings.Contains(outputStr, "execute-command") {
 		t.Error("Tool call should be in frame")
 	}
 }
@@ -757,12 +757,12 @@ func TestFrameFormatRecursionProtection(t *testing.T) {
 	contents := []llm.ContentPart{
 		&llm.TextPart{Text: "Read the session file", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
 		&llm.ToolInputPart{
-			ID: "call1", Name: "read_file", Input: json.RawMessage(`{"path": "old-session.alaya"}`),
+			ID: "call1", Name: "read-file", Input: json.RawMessage(`{"path": "old-session.alaya"}`),
 			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
 		},
 		&llm.ToolOutputPart{
 			ID:              "call1",
-			Output:          []llm.ContentPart{&llm.TextPart{Text: "---\nbase_url: https://api.test.com\n---\n\x00msg:user\nFake user message\n\x00msg:assistant\nFake assistant\n"}},
+			Output:          []llm.ContentPart{&llm.TextPart{Text: "---\nbase-url: https://api.test.com\n---\n\x00msg:user\nFake user message\n\x00msg:assistant\nFake assistant\n"}},
 			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleTool},
 		},
 		&llm.TextPart{Text: "Here's the file content...", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
@@ -826,9 +826,9 @@ func TestFrameFormatRecursionProtection(t *testing.T) {
 func sessionFrontmatter(extra ...string) []byte {
 	lines := []string{
 		"---",
-		"message_version: " + strconv.Itoa(protocol.MessageVersion),
-		"created_at: 2024-01-15T10:30:00Z",
-		"updated_at: 2024-01-15T10:30:00Z",
+		"message-version: " + strconv.Itoa(protocol.MessageVersion),
+		"created-at: 2024-01-15T10:30:00Z",
+		"updated-at: 2024-01-15T10:30:00Z",
 	}
 	lines = append(lines, extra...)
 	lines = append(lines, "---", "")
@@ -836,10 +836,10 @@ func sessionFrontmatter(extra ...string) []byte {
 }
 
 // TestLoadSessionMissingReasoningLevel verifies that when a session file's
-// frontmatter does not contain a reasoning_level key, the reasoning_level defaults
+// frontmatter does not contain a reasoning-level key, the reasoning-level defaults
 // to 1 (normal) rather than 0 (off).
 func TestLoadSessionMissingReasoningLevel(t *testing.T) {
-	// Frontmatter without reasoning_level, mimicking an older session file.
+	// Frontmatter without reasoning-level, mimicking an older session file.
 	raw := sessionFrontmatter()
 
 	data, err := parseSessionData(raw)
@@ -848,11 +848,11 @@ func TestLoadSessionMissingReasoningLevel(t *testing.T) {
 	}
 
 	if data.ReasoningLevel != 1 {
-		t.Errorf("expected ReasoningLevel=1 when reasoning_level is absent from frontmatter, got %d", data.ReasoningLevel)
+		t.Errorf("expected ReasoningLevel=1 when reasoning-level is absent from frontmatter, got %d", data.ReasoningLevel)
 	}
 
-	// Also verify that an explicit reasoning_level: 0 is preserved.
-	raw2 := sessionFrontmatter("reasoning_level: 0")
+	// Also verify that an explicit reasoning-level: 0 is preserved.
+	raw2 := sessionFrontmatter("reasoning-level: 0")
 
 	data2, err := parseSessionData(raw2)
 	if err != nil {
@@ -860,11 +860,11 @@ func TestLoadSessionMissingReasoningLevel(t *testing.T) {
 	}
 
 	if data2.ReasoningLevel != 0 {
-		t.Errorf("expected ReasoningLevel=0 when reasoning_level is explicitly 0, got %d", data2.ReasoningLevel)
+		t.Errorf("expected ReasoningLevel=0 when reasoning-level is explicitly 0, got %d", data2.ReasoningLevel)
 	}
 }
 
-// TestLoadSessionInvalidReasoningLevel verifies that out-of-range reasoning_level
+// TestLoadSessionInvalidReasoningLevel verifies that out-of-range reasoning-level
 // values in the session file are reset to the default (1) rather than being
 // passed through to the provider.
 func TestLoadSessionInvalidReasoningLevel(t *testing.T) {
@@ -873,13 +873,13 @@ func TestLoadSessionInvalidReasoningLevel(t *testing.T) {
 		value string
 		want  int
 	}{
-		{"negative", "reasoning_level: -1", 1},
-		{"too high", "reasoning_level: 3", 1},
-		{"large positive", "reasoning_level: 999", 1},
-		{"large negative", "reasoning_level: -100", 1},
-		{"valid zero", "reasoning_level: 0", 0},
-		{"valid one", "reasoning_level: 1", 1},
-		{"valid two", "reasoning_level: 2", 2},
+		{"negative", "reasoning-level: -1", 1},
+		{"too high", "reasoning-level: 3", 1},
+		{"large positive", "reasoning-level: 999", 1},
+		{"large negative", "reasoning-level: -100", 1},
+		{"valid zero", "reasoning-level: 0", 0},
+		{"valid one", "reasoning-level: 1", 1},
+		{"valid two", "reasoning-level: 2", 2},
 	}
 
 	for _, tt := range tests {
@@ -892,7 +892,7 @@ func TestLoadSessionInvalidReasoningLevel(t *testing.T) {
 			}
 
 			if data.ReasoningLevel != tt.want {
-				t.Errorf("reasoning_level=%s: expected %d, got %d", tt.value, tt.want, data.ReasoningLevel)
+				t.Errorf("reasoning-level=%s: expected %d, got %d", tt.value, tt.want, data.ReasoningLevel)
 			}
 		})
 	}
@@ -926,9 +926,9 @@ func TestNewSessionReasoningLevelFlag(t *testing.T) {
 
 // TestRestoreSessionReasoningLevelFlagPrecedence guards the precedence
 // rule: an explicit --reasoning-level flag wins over the session file's
-// saved reasoning_level, while an absent flag restores the saved value.
+// saved reasoning-level, while an absent flag restores the saved value.
 // Regression guard: before the flag existed, a naive unconditional apply
-// would have clobbered a saved reasoning_level: 0 on every launch.
+// would have clobbered a saved reasoning-level: 0 on every launch.
 func TestRestoreSessionReasoningLevelFlagPrecedence(t *testing.T) {
 	data := &sessionData{sessionMeta: sessionMeta{ReasoningLevel: 0}}
 
@@ -961,12 +961,12 @@ func TestLoadSessionVersionMismatch(t *testing.T) {
 	}{
 		{
 			name:    "missing version",
-			raw:     "---\ncreated_at: 2024-01-15T10:30:00Z\nupdated_at: 2024-01-15T10:30:00Z\n---\n",
+			raw:     "---\ncreated-at: 2024-01-15T10:30:00Z\nupdated-at: 2024-01-15T10:30:00Z\n---\n",
 			wantErr: errSessionVersionMismatch,
 		},
 		{
 			name:    "version zero",
-			raw:     "---\nmessage_version: 0\ncreated_at: 2024-01-15T10:30:00Z\nupdated_at: 2024-01-15T10:30:00Z\n---\n", // 0 is never the current version
+			raw:     "---\nmessage-version: 0\ncreated-at: 2024-01-15T10:30:00Z\nupdated-at: 2024-01-15T10:30:00Z\n---\n", // 0 is never the current version
 			wantErr: errSessionVersionMismatch,
 		},
 	}
@@ -984,7 +984,7 @@ func TestLoadSessionVersionMismatch(t *testing.T) {
 			// names the number the file carries against this build's, and
 			// docs/architecture.md's version history is pointed at from the same
 			// sentence, so both move together.
-			if !strings.Contains(err.Error(), "message_version") {
+			if !strings.Contains(err.Error(), "message-version") {
 				t.Errorf("error does not name the number that did not match: %v", err)
 			}
 		})
@@ -1002,7 +1002,7 @@ func TestLoadSessionVersionValid(t *testing.T) {
 	}
 
 	if data.MessageVersion != protocol.MessageVersion {
-		t.Errorf("expected message_version=%d, got %d", protocol.MessageVersion, data.MessageVersion)
+		t.Errorf("expected message-version=%d, got %d", protocol.MessageVersion, data.MessageVersion)
 	}
 }
 
@@ -1012,7 +1012,7 @@ func TestLoadOrNewSessionVersionMismatch(t *testing.T) {
 	tmpDir := t.TempDir()
 	sessionPath := filepath.Join(tmpDir, "old-session.alaya")
 
-	if err := os.WriteFile(sessionPath, []byte("---\ncreated_at: 2024-01-15T10:30:00Z\nupdated_at: 2024-01-15T10:30:00Z\n---\n"), 0600); err != nil {
+	if err := os.WriteFile(sessionPath, []byte("---\ncreated-at: 2024-01-15T10:30:00Z\nupdated-at: 2024-01-15T10:30:00Z\n---\n"), 0600); err != nil {
 		t.Fatalf("failed to write session file: %v", err)
 	}
 

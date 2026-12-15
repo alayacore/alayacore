@@ -140,7 +140,7 @@ func TestListOverlaysMarkOnlyAnArmedRow(t *testing.T) {
 			},
 		},
 		{
-			name: "help overlay", first: ":mcp_authorize",
+			name: "help overlay", first: ":mcp-authorize",
 			view: func(armed bool) string {
 				hw := NewHelpOverlay(styles).Open()
 				hw.SelectionArmed = armed

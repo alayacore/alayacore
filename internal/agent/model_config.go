@@ -11,27 +11,27 @@ import (
 
 // modelConfig represents a model configuration.
 // config tags drive model.conf parsing; json tags mirror protocol.ModelInfo so
-// the domain and the model_list broadcast cannot drift apart (see toModelInfos
+// the domain and the model-list broadcast cannot drift apart (see toModelInfos
 // and TestModelInfoAndModelConfigJSONKeysMatch). adapters decode the broadcast
 // type, never this one.
 type modelConfig struct {
 	ID           int             `json:"id" config:"-"`                                        // Runtime ID (generated, not persisted)
 	Name         string          `json:"name" config:"name"`                                   // Display name
-	ProtocolType string          `json:"protocol_type" config:"protocol_type"`                 // Wire protocol — see protocol.ProtocolTypes
-	BaseURL      string          `json:"base_url" config:"base_url"`                           // API server URL
-	APIKey       string          `json:"api_key" config:"api_key"`                             // API key
-	ModelID      string          `json:"model_id" config:"model_id"`                           // The model identifier the endpoint resolves
-	ContextLimit int             `json:"context_limit" config:"context_limit,omitempty"`       // Maximum context length (0 means unlimited)
-	MaxTokens    int             `json:"max_tokens" config:"max_tokens,omitempty"`             // Maximum output tokens (0 means use provider default)
-	Reasoning0   json.RawMessage `json:"reasoning_0,omitempty" config:"reasoning_0,omitempty"` // Raw provider-level JSON merged into request body for reasoning level 0 (empty = no fields added)
-	Reasoning1   json.RawMessage `json:"reasoning_1,omitempty" config:"reasoning_1,omitempty"` // Raw provider-level JSON merged into request body for reasoning level 1 (empty = no fields added)
-	Reasoning2   json.RawMessage `json:"reasoning_2,omitempty" config:"reasoning_2,omitempty"` // Raw provider-level JSON merged into request body for reasoning level 2 (empty = no fields added)
+	ProtocolType string          `json:"protocol-type" config:"protocol-type"`                 // Wire protocol — see protocol.ProtocolTypes
+	BaseURL      string          `json:"base-url" config:"base-url"`                           // API server URL
+	APIKey       string          `json:"api-key" config:"api-key"`                             // API key
+	ModelID      string          `json:"model-id" config:"model-id"`                           // The model identifier the endpoint resolves
+	ContextLimit int             `json:"context-limit" config:"context-limit,omitempty"`       // Maximum context length (0 means unlimited)
+	MaxTokens    int             `json:"max-tokens" config:"max-tokens,omitempty"`             // Maximum output tokens (0 means use provider default)
+	Reasoning0   json.RawMessage `json:"reasoning-0,omitempty" config:"reasoning-0,omitempty"` // Raw provider-level JSON merged into request body for reasoning level 0 (empty = no fields added)
+	Reasoning1   json.RawMessage `json:"reasoning-1,omitempty" config:"reasoning-1,omitempty"` // Raw provider-level JSON merged into request body for reasoning level 1 (empty = no fields added)
+	Reasoning2   json.RawMessage `json:"reasoning-2,omitempty" config:"reasoning-2,omitempty"` // Raw provider-level JSON merged into request body for reasoning level 2 (empty = no fields added)
 
 	// ReasoningField names the response delta key carrying reasoning text for
 	// this endpoint. Unlike reasoning_N (request body, per level) it has no
 	// level variants — a deployment picks one spelling regardless of effort.
 	// Empty means providers.DefaultReasoningField ("reasoning_content").
-	ReasoningField string `json:"reasoning_field,omitempty" config:"reasoning_field,omitempty"`
+	ReasoningField string `json:"reasoning-field,omitempty" config:"reasoning-field,omitempty"`
 
 	// SerialToolCalls runs a step's tool calls one at a time, in the order the
 	// model made them, instead of overlapping them — for models and servers
@@ -49,10 +49,10 @@ type modelConfig struct {
 	// providers/openai.go, nowhere else.
 	//
 	// The json tag has no omitempty so every JSON the domain takes part in —
-	// the :model_list broadcast — states the mode rather than leaving a
+	// the :model-list broadcast — states the mode rather than leaving a
 	// consumer to infer it; the config tag does, so an unchanged model.conf
 	// stays free of a line saying nothing.
-	SerialToolCalls bool `json:"serial_tool_calls" config:"serial_tool_calls,omitempty"`
+	SerialToolCalls bool `json:"serial-tool-calls" config:"serial-tool-calls,omitempty"`
 
 	// InputModalities declares the complete set of input modalities this model
 	// accepts, drawn from protocol.PlaneKinds(protocol.PlaneUser). It narrows
@@ -66,13 +66,13 @@ type modelConfig struct {
 	// ["text"] describe the same model.
 	//
 	// No omitempty on the json tag, on purpose: an empty list would otherwise
-	// travel as an absent field, so a consumer reading the :model_list
+	// travel as an absent field, so a consumer reading the :model-list
 	// broadcast would see "not declared" where the model said "takes no media"
 	// — two different settings spelled the same way on the wire. The config tag
 	// does have it, because nil is what an undeclared model is.
 	// Both tags sit here so the field order matches protocol.ModelInfo's, which
 	// TestToModelInfosWireCompatible compares byte for byte.
-	InputModalities []string `json:"input_modalities" config:"input_modalities,omitempty"`
+	InputModalities []string `json:"input-modalities" config:"input-modalities,omitempty"`
 
 	// invalidKeys names the keys of this block whose value could not be parsed.
 	// Unexported: it is a parse-time fact about the block, not part of the model
@@ -103,7 +103,7 @@ func (m *modelConfig) ReasoningConfigs() map[int]json.RawMessage {
 }
 
 // toModelInfos converts domain models to the wire format used in system
-// messages, so adapters can decode model_list without depending on the
+// messages, so adapters can decode model-list without depending on the
 // agent package.
 func toModelInfos(models []modelConfig) []protocol.ModelInfo {
 	infos := make([]protocol.ModelInfo, len(models))

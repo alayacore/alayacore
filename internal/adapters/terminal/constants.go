@@ -17,7 +17,7 @@ import "time"
 // token everywhere else in this product — the session frontmatter, the
 // model.conf and mcp.conf block delimiters, the SKILL.md frontmatter, a
 // markdown horizontal rule, and the file header of a unified diff
-// (`--- a/file`), which the edit_file window shows right above this very
+// (`--- a/file`), which the edit-file window shows right above this very
 // divider. A chrome line must not be spellable as content.
 //
 // The width cost is nil in the policy's terms: box drawing is waived as a
@@ -99,8 +99,8 @@ const (
 //
 // Local time with its offset, not UTC: this is the reader's own receipt clock
 // (when the window appeared in this view), not a record field. Session
-// records carry no per-message time — the frontmatter's created_at and
-// updated_at are session-level, written once, in whatever zone the session
+// records carry no per-message time — the frontmatter's created-at and
+// updated-at are session-level, written once, in whatever zone the session
 // was created in, and are nothing a per-window clock can borrow.
 //
 // Seconds, where the layout used to stop at the minute: a minute is shorter

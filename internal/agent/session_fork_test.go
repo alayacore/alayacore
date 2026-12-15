@@ -243,7 +243,7 @@ func TestForkRefusesUnrepairableHistory(t *testing.T) {
 	}
 }
 
-// ":fork <history_id> <filename>" takes everything after the id as the
+// ":fork <history-id> <filename>" takes everything after the id as the
 // filename, because a path may contain spaces. Splitting the tail on
 // whitespace instead turned ":fork 5 my report.alaya" into a write to the file
 // "my" — the path the user did not ask for, reported back in the result. The
@@ -303,7 +303,7 @@ func TestForkRequiresAFilename(t *testing.T) {
 
 	for _, args := range []string{"1", "1   ", "   ", ""} {
 		joined := runCI(t, s, commands.CommandNameFork, args)
-		if !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
+		if !strings.Contains(joined, `"code":"request-invalid-args"`) {
 			t.Errorf(":fork %q should be REFUSED, got: %s", args, joined)
 		}
 	}

@@ -92,7 +92,7 @@ func TestConsumeSessionReadyClearsStaleAuths(t *testing.T) {
 	w := NewTerminalOutput(DefaultStyles())
 
 	// An auth prompt was pending when init settled.
-	w.handleSystemFrame(`{"type":"mcp","data":{"status":"auth_required","server":"github","url":"https://example.com/auth"}}`)
+	w.handleSystemFrame(`{"type":"mcp","data":{"status":"auth-required","server":"github","url":"https://example.com/auth"}}`)
 	w.handleSystemFrame(`{"type":"session","data":{"state":"ready"}}`)
 
 	if !w.ConsumeSessionReady() {
@@ -116,7 +116,7 @@ func TestTaskStartEdgeIsOneShotPerTurn(t *testing.T) {
 		t.Fatal("ConsumeTaskStarted should be false before any task frame")
 	}
 
-	w.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":1}}`)
+	w.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1}}`)
 	if !w.ConsumeTaskStarted() {
 		t.Fatal("the start of a task did not report a start edge")
 	}
@@ -125,14 +125,14 @@ func TestTaskStartEdgeIsOneShotPerTurn(t *testing.T) {
 	}
 
 	// A later step of the same run is not a new task.
-	w.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":2}}`)
+	w.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":2}}`)
 	if w.ConsumeTaskStarted() {
 		t.Error("a running task's progress frame reported a new start")
 	}
 
 	// The next run is.
-	w.handleSystemFrame(`{"type":"task","data":{"in_progress":false}}`)
-	w.handleSystemFrame(`{"type":"task","data":{"in_progress":true,"current_step":1}}`)
+	w.handleSystemFrame(`{"type":"task","data":{"in-progress":false}}`)
+	w.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1}}`)
 	if !w.ConsumeTaskStarted() {
 		t.Error("the next task did not report a start edge")
 	}

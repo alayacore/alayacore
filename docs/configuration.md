@@ -45,21 +45,21 @@ alayacore --config-path ./my-project-config
 
 **Location**: `<config-path>/model.conf`
 
-This file defines one or more LLM models that AlayaCore can use. It is auto-created with a default covering every wire protocol on first run — the shipped text is `internal/agent/model.conf`, embedded by `embed.go` — and it is the only place models are written: edit it and send `:model_load` to apply the change to a running session.
+This file defines one or more LLM models that AlayaCore can use. It is auto-created with a default covering every wire protocol on first run — the shipped text is `internal/agent/model.conf`, embedded by `embed.go` — and it is the only place models are written: edit it and send `:model-load` to apply the change to a running session.
 
 ### Format
 
 ```
 name: "Display Name"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com/v1"
-api_key: "your-api-key"
-model_id: "model-identifier"
-context_limit: 262144
-max_tokens: 65536
-reasoning_0: {"thinking":{"type":"disabled"}}
-reasoning_1: {"thinking":{"type":"enabled"},"reasoning_effort":"high"}
-reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com/v1"
+api-key: "your-api-key"
+model-id: "model-identifier"
+context-limit: 262144
+max-tokens: 65536
+reasoning-0: {"thinking":{"type":"disabled"}}
+reasoning-1: {"thinking":{"type":"enabled"},"reasoning_effort":"high"}
+reasoning-2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 ```
 
 ### Fields
@@ -67,20 +67,20 @@ reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | Yes | Display name shown in the model selector |
-| `protocol_type` | Yes | The wire protocol: `openai-chat-completions`, `openai-responses`, `anthropic-messages` or `google-generate-content`. It names the API shape, not the vendor — the same provider can serve several shapes, and this field picks which one this entry talks to. |
-| `base_url` | Yes | API server base URL. Must be absolute and `http://` or `https://` — a bare host (`localhost:11434`) is rejected at load time rather than failing on the first request |
-| `api_key` | Yes | API key for authentication |
-| `model_id` | Yes | The model identifier the endpoint resolves — the value the API's own `model` field carries. (The block's `name` is the label you read; this is the identifier.) |
-| `context_limit` | No | Maximum context window in tokens. `0` means unlimited. Used for context display and auto-summarization. |
-| `max_tokens` | No | Maximum output tokens per response. `0` means use the default (131072), which is calibrated for a **1M context** — an eighth of it. **A model whose window is 262144 or less must set this**: at the default the prompt would be left half the window or less, and since a request is accepted only while `prompt + max_tokens` fits `context_limit` (where the provider checks it), that caps the `--auto-summarize` threshold with it. Sent as `max_tokens` for Anthropic, `max_completion_tokens` for Chat Completions, `max_output_tokens` for Responses, and `generationConfig.maxOutputTokens` for Gemini. Set it to the model's own output cap (see [context-tracking.md](context-tracking.md)). |
-| `reasoning_0` | No | Raw provider-level JSON merged into the request body when reasoning level is **0** (off). Top-level keys must match the provider's wire format. Omitted (or empty) → no reasoning-related fields are sent for that level. |
-| `reasoning_1` | No | Same as `reasoning_0` but for reasoning level **1** (normal). |
-| `reasoning_2` | No | Same as `reasoning_0` but for reasoning level **2** (max). |
-| `reasoning_field` | No | **Chat Completions only.** Which key this endpoint uses for reasoning text — read from responses and used again when replaying reasoning. Omitted (or empty) → `reasoning_content`. See below. |
-| `serial_tool_calls` | No | `false` (default) or `true`. When `true`, alayacore runs a step's tool calls one at a time in the order the model made them, and the OpenAI-protocol request (Chat Completions or Responses) asks for the same. See below. |
-| `input_modalities` | No | JSON array of the input modalities this model accepts, from `text`, `image`, `video`, `audio`, `document` — e.g. `["text","image"]`. Omitted → the protocol decides (Chat Completions: image/audio/video; Responses: image/document/audio; Anthropic: image/document; Gemini: all four media kinds). `[]` → no media (the same as `["text"]`). See below. |
+| `protocol-type` | Yes | The wire protocol: `openai-chat-completions`, `openai-responses`, `anthropic-messages` or `google-generate-content`. It names the API shape, not the vendor — the same provider can serve several shapes, and this field picks which one this entry talks to. |
+| `base-url` | Yes | API server base URL. Must be absolute and `http://` or `https://` — a bare host (`localhost:11434`) is rejected at load time rather than failing on the first request |
+| `api-key` | Yes | API key for authentication |
+| `model-id` | Yes | The model identifier the endpoint resolves — the value the API's own `model` field carries. (The block's `name` is the label you read; this is the identifier.) |
+| `context-limit` | No | Maximum context window in tokens. `0` means unlimited. Used for context display and auto-summarization. |
+| `max-tokens` | No | Maximum output tokens per response. `0` means use the default (131072), which is calibrated for a **1M context** — an eighth of it. **A model whose window is 262144 or less must set this**: at the default the prompt would be left half the window or less, and since a request is accepted only while `prompt + max-tokens` fits `context-limit` (where the provider checks it), that caps the `--auto-summarize` threshold with it. Sent as `max_tokens` for Anthropic, `max_completion_tokens` for Chat Completions, `max_output_tokens` for Responses, and `generationConfig.maxOutputTokens` for Gemini. Set it to the model's own output cap (see [context-tracking.md](context-tracking.md)). |
+| `reasoning-0` | No | Raw provider-level JSON merged into the request body when reasoning level is **0** (off). Top-level keys must match the provider's wire format. Omitted (or empty) → no reasoning-related fields are sent for that level. |
+| `reasoning-1` | No | Same as `reasoning-0` but for reasoning level **1** (normal). |
+| `reasoning-2` | No | Same as `reasoning-0` but for reasoning level **2** (max). |
+| `reasoning-field` | No | **Chat Completions only.** Which key this endpoint uses for reasoning text — read from responses and used again when replaying reasoning. Omitted (or empty) → `reasoning_content`. See below. |
+| `serial-tool-calls` | No | `false` (default) or `true`. When `true`, alayacore runs a step's tool calls one at a time in the order the model made them, and the OpenAI-protocol request (Chat Completions or Responses) asks for the same. See below. |
+| `input-modalities` | No | JSON array of the input modalities this model accepts, from `text`, `image`, `video`, `audio`, `document` — e.g. `["text","image"]`. Omitted → the protocol decides (Chat Completions: image/audio/video; Responses: image/document/audio; Anthropic: image/document; Gemini: all four media kinds). `[]` → no media (the same as `["text"]`). See below. |
 
-### Tool-calling mode (`serial_tool_calls`)
+### Tool-calling mode (`serial-tool-calls`)
 
 Many models and servers have no notion of parallel tool calls. This option is
 for them. It decides two things at once:
@@ -92,7 +92,7 @@ for them. It decides two things at once:
 
 **Why the name is negative.** Omitting the line must mean what alayacore has
 always done, and in this format an omitted key is a `false`. So the option is
-spelled for the new behavior, not the old one: `serial_tool_calls: true` is the
+spelled for the new behavior, not the old one: `serial-tool-calls: true` is the
 thing you are opting into. The positive spelling (`parallel_tool_calls: false`)
 would have described the same setting but could not have been defaulted — an
 absent line would have read as `false`, and every existing `model.conf` would
@@ -113,7 +113,7 @@ what the client is doing.
 The field exists only on the two OpenAI protocols. `anthropic-messages` and
 `google-generate-content` have no equivalent, and nothing is invented onto those
 wires — but the **execution order still applies**, since that part lives in the
-agent rather than in the protocol. Setting `serial_tool_calls: true` on an
+agent rather than in the protocol. Setting `serial-tool-calls: true` on an
 Anthropic or Gemini model is therefore meaningful, not a no-op.
 
 Ordering is by the index the model declared, not by the order argument fragments
@@ -129,16 +129,16 @@ Two consequences worth knowing:
   requested when its own task comes, so a later call will not have its window
   appear before an earlier one is answered.
 
-### Input modalities (`input_modalities`)
+### Input modalities (`input-modalities`)
 
 Declares which media this model accepts, as a JSON array. Text is not in question:
 a message is text, and there is no way to send one without it, so the declaration
 governs the four media modalities and text always flows.
 
 ```
-input_modalities: ["text", "image"]   # text and images
-input_modalities: ["text"]            # text only
-input_modalities: []                  # text only — the same thing
+input-modalities: ["text", "image"]   # text and images
+input-modalities: ["text"]            # text only
+input-modalities: []                  # text only — the same thing
 ```
 
 The accepted values, exactly spelled and case-sensitive:
@@ -152,7 +152,7 @@ The accepted values, exactly spelled and case-sensitive:
 | `document` | Documents. The catch-all: anything that is not image/video/audio, PDF and unrecognized extensions included. |
 
 A value outside that list is a configuration error and the model is skipped
-(`unknown input_modalities value "vision" (expected some of text, image, video,
+(`unknown input-modalities value "vision" (expected some of text, image, video,
 audio, document)`). The usual misses: `vision` for `image`, `pdf` or `file` for
 `document`, and `reasoning`, which is an assistant-side output kind and not an
 input modality at all.
@@ -170,7 +170,7 @@ declaration that names no media and one that names only text leave the model in
 exactly the same state. Which to write is a matter of intent, not effect.
 
 The declaration **narrows**; it never widens. What the protocol cannot encode stays
-degraded whatever is written here: `input_modalities: ["text","audio"]` on an
+degraded whatever is written here: `input-modalities: ["text","audio"]` on an
 Anthropic model does not give it audio, because the Messages API has no block for
 it. The effective set of **media** is what is declared, intersected with what the
 wire can carry.
@@ -186,7 +186,7 @@ keeps the media it was given, so redeclaring the model later shows it again.
 Declaring a value that is not one of the five is a configuration error and the
 model is skipped (see the note on unparsable values below).
 
-### Reasoning configuration (`reasoning_0` / `reasoning_1` / `reasoning_2`)
+### Reasoning configuration (`reasoning-0` / `reasoning-1` / `reasoning-2`)
 
 These three fields let the model decide exactly what thinking/reasoning
 wire fields the provider sends for each reasoning level. Their values are
@@ -195,7 +195,7 @@ of the request body. The provider merges them in verbatim, so any field
 the provider accepts can be expressed here without alayacore code
 changes. Common shapes:
 
-| Provider family | `reasoning_1` example | `reasoning_2` example |
+| Provider family | `reasoning-1` example | `reasoning-2` example |
 |-----------------|-----------------------|-----------------------|
 | Anthropic | `{"thinking":{"type":"enabled"},"output_config":{"effort":"high"}}` | `{"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}` |
 | OpenAI / DeepSeek | `{"thinking":{"type":"enabled"},"reasoning_effort":"high"}` | `{"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}` |
@@ -217,30 +217,30 @@ and 4 (`minimal`, `low`, `medium`, `high`, `xhigh`); `thinkingBudget` is Gemini
 2.5 (a token count, `0` off, `-1` dynamic). The API answers a level on a 2.5
 model with an error, and Gemini 4 cannot be turned off at all — the nearest to
 off is `minimal`, which only Gemini 3 Flash and Flash-Lite treat as such. Omit
-`reasoning_0` entirely and the server applies its own default (Gemini 4 Neon and
+`reasoning-0` entirely and the server applies its own default (Gemini 4 Neon and
 Hydrogen default to `high`).
 
 **Objects merge, scalars replace.** A key that is an object on both sides is
 merged into the body's object rather than replacing it — which is what makes the
-Gemini row above safe: `generationConfig` is also where `max_tokens` goes, as
+Gemini row above safe: `generationConfig` is also where `max-tokens` goes, as
 `maxOutputTokens`, and a shallow merge would drop the cap the moment a thinking
 level was set. Everything else (a string, a number, an array) replaces the key
 outright.
 
-If all three `reasoning_*` fields are omitted, **no thinking-related
+If all three `reasoning-*` fields are omitted, **no thinking-related
 fields appear in the request body** — the server falls back to its own
 defaults. This makes the fields purely additive: existing model.conf
 files without them keep working exactly as before.
 
 Reasoning level is independent of provider configuration. The level
-(`0`/`1`/`2`) is controlled by `:reasoning_level_set <level>` at runtime or
+(`0`/`1`/`2`) is controlled by `:reasoning-level-set <level>` at runtime or
 `--reasoning-level <level>` at startup, and is also persisted in the
-session file. Switching levels picks a different `reasoning_*` block at
+session file. Switching levels picks a different `reasoning-*` block at
 request time.
 
-### Reasoning response key (`reasoning_field`)
+### Reasoning response key (`reasoning-field`)
 
-`reasoning_0/1/2` decide which thinking fields go into the request body; this
+`reasoning-0/1/2` decide which thinking fields go into the request body; this
 decides **which key reasoning text travels under** — in the response alayacore
 reads and in the assistant messages it replays. It needs declaring at all
 because that key is not standardized either: OpenAI's `ChatCompletionStreamResponseDelta` schema has
@@ -254,9 +254,9 @@ ships reasoning invented a key for it:
 
 ```yaml
 name: "Local LLM / vLLM"
-protocol_type: "openai-chat-completions"
-base_url: "http://127.0.0.1:8000/v1"
-reasoning_field: "reasoning"
+protocol-type: "openai-chat-completions"
+base-url: "http://127.0.0.1:8000/v1"
+reasoning-field: "reasoning"
 ```
 
 Notes:
@@ -264,14 +264,14 @@ Notes:
 - **The key belongs to the deployment, not the model.** The same deepseek
   weights answer with `reasoning_content` on the DeepSeek API and `reasoning`
   on a self-hosted vLLM, so declare it per entry (each entry already carries
-  its own `base_url`).
+  its own `base-url`).
 - **A configured value is used exclusively** — nothing is read from any other
   spelling. A wrong value therefore shows up as *reasoning silently missing*,
   with text streaming normally and no error; check this field first when the
   `REASONING` window never appears.
 - **One field covers both directions.** Replayed reasoning in a tool-call
   chain is sent under the same key: unset keeps `reasoning_content` (what the
-  DeepSeek family requires), `reasoning_field: "reasoning"` sends `reasoning`
+  DeepSeek family requires), `reasoning-field: "reasoning"` sends `reasoning`
   (vLLM's canonical input field).
 - **Non-string values are ignored.** OpenRouter's `reasoning_details` is an
   array of typed blocks; reading those needs type-aware parsing, not a name, so
@@ -285,56 +285,56 @@ Separate models with `---`. The first model becomes active on startup (unless `r
 
 ```
 name: "DeepSeek Flash"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.deepseek.com"
-api_key: "sk-..."
-model_id: "deepseek-flash"
-context_limit: 1048576
-# No max_tokens, and this is the window that does not need one: the built-in
+protocol-type: "openai-chat-completions"
+base-url: "https://api.deepseek.com"
+api-key: "sk-..."
+model-id: "deepseek-flash"
+context-limit: 1048576
+# No max-tokens, and this is the window that does not need one: the built-in
 # 131072 is exactly an eighth of it, which is what it is calibrated for. A window
 # of 262144 or less has to name its own.
 ---
 name: "Qwen3.8-27B"
-protocol_type: "anthropic-messages"
-base_url: "http://127.0.0.1:11434"
-api_key: "no-key-by-default"
-model_id: "qwen3.8:27b"
-context_limit: 262144
+protocol-type: "anthropic-messages"
+base-url: "http://127.0.0.1:11434"
+api-key: "no-key-by-default"
+model-id: "qwen3.8:27b"
+context-limit: 262144
 # This one does name it: at the 131072 default the prompt would be left half of
 # the window or less, and where a provider checks the sum that is also the
 # --auto-summarize ceiling (see context-tracking.md).
-max_tokens: 65536
+max-tokens: 65536
 ```
 
 ### Validation
 
-Models are validated at load time (startup and after `:model_load`). A model is **rejected** if:
+Models are validated at load time (startup and after `:model-load`). A model is **rejected** if:
 
-- `protocol_type` is missing or is not one this build speaks (`openai-chat-completions`,
+- `protocol-type` is missing or is not one this build speaks (`openai-chat-completions`,
   `openai-responses`, `anthropic-messages`, `google-generate-content`)
-- `base_url` is missing, or is not an absolute `http://`/`https://` URL with a host.
+- `base-url` is missing, or is not an absolute `http://`/`https://` URL with a host.
   The scheme is the part that gets left out, and it cannot be guessed: a bare host
-  and port is read as a scheme of its own, so `base_url: "localhost:11434"` is a
+  and port is read as a scheme of its own, so `base-url: "localhost:11434"` is a
   URL with scheme `localhost` and no host — rejected here, and the message names
   the form that works:
 
   ```
-  model "M": invalid base_url "localhost:11434": scheme "localhost" is not http or https — for a host and port, write "https://localhost:11434" — skipped
+  model "M": invalid base-url "localhost:11434": scheme "localhost" is not http or https — for a host and port, write "https://localhost:11434" — skipped
   ```
 
-  Write `base_url: "http://localhost:11434"` instead. Without the scheme the
+  Write `base-url: "http://localhost:11434"` instead. Without the scheme the
   failure used to arrive much later, from inside a task, as
   `unsupported protocol scheme ""` — an error naming neither the file nor the line
   to fix
-- `model_id` is missing
+- `model-id` is missing
 
-Rejected models are skipped — they won't appear in the model selector. Errors are printed at startup and shown after `:model_load` as a command failure (`CO` with `is_error:true`, code `CONFIG_MODEL_INVALID`). Other valid models in the same file are unaffected.
+Rejected models are skipped — they won't appear in the model selector. Errors are printed at startup and shown after `:model-load` as a command failure (`CO` with `is-error:true`, code `config-model-invalid`). Other valid models in the same file are unaffected.
 
 If two or more models share the same `name`, the first occurrence is kept and subsequent duplicates are **rejected** with an error message. This prevents ambiguity in model selection.
 
-If a field value has the wrong type (e.g. `context_limit: abc`), an error is printed but the model is still loaded with the zero value for that field. **`input_modalities` and `reasoning_0/1/2` are the exception**: their zero value is not "unset" but a mode — "not declared, so the protocol decides" and "no reasoning fields for this level" — so a value that cannot be parsed rejects the whole block with `could not be parsed, so the model cannot be used — skipped`. Loading it with the zero value would silently undo what the user wrote: a missing modality restriction, or a level that goes quiet instead of failing.
+If a field value has the wrong type (e.g. `context-limit: abc`), an error is printed but the model is still loaded with the zero value for that field. **`input-modalities` and `reasoning-0/1/2` are the exception**: their zero value is not "unset" but a mode — "not declared, so the protocol decides" and "no reasoning fields for this level" — so a value that cannot be parsed rejects the whole block with `could not be parsed, so the model cannot be used — skipped`. Loading it with the zero value would silently undo what the user wrote: a missing modality restriction, or a level that goes quiet instead of failing.
 
-`reasoning_field` and the contents of `reasoning_0/1/2` are **not** checked against the server. They name wire-format keys, and a name is only right or wrong relative to what a given deployment emits — alayacore has no way to know, and guessing would override a deliberate declaration. A mismatch therefore loads fine and reads as empty reasoning: the `REASONING` window never appears, text streams normally, nothing logs. When reasoning seems broken on a Chat Completions model, compare this field against what the endpoint actually returns.
+`reasoning-field` and the contents of `reasoning-0/1/2` are **not** checked against the server. They name wire-format keys, and a name is only right or wrong relative to what a given deployment emits — alayacore has no way to know, and guessing would override a deliberate declaration. A mismatch therefore loads fine and reads as empty reasoning: the `REASONING` window never appears, text streams normally, nothing logs. When reasoning seems broken on a Chat Completions model, compare this field against what the endpoint actually returns.
 
 Comments (`#`) are **line-level**: a comment line may appear anywhere inside a model block — including the first line — and the rest of the block is still parsed. A block containing only comments or blank lines is skipped entirely.
 
@@ -360,8 +360,8 @@ When you select a model:
 Auto-managed by AlayaCore. Persists your active model and theme selections across sessions.
 
 ```
-active_model: "OpenAI GPT-4o"
-active_theme: "theme-dark"
+active-model: "OpenAI GPT-4o"
+active-theme: "theme-dark"
 ```
 
 The file belongs to you, not to one instance. Every AlayaCore started with the
@@ -379,12 +379,18 @@ actually keep. A link whose target is missing is reported as that and nothing is
 written — renaming over the link would break the layout you arranged, and writing
 where it points would put the settings in a file you did not name.
 
+A key this build does not read is reported at startup as a system error and the
+selection falls back as if it were absent — the first model, the default theme.
+That is what an older spelling (`active_model`) meets. The file repairs itself:
+the next switch writes it back in the current spelling, both keys at once. Two
+lines to edit by hand if you would rather not wait.
+
 ### Model Selection Priority
 
-When a session starts (or reloads via `:model_load`), the active model is resolved using this priority chain:
+When a session starts (or reloads via `:model-load`), the active model is resolved using this priority chain:
 
 1. **`--model` CLI flag** — highest priority. If specified and the name exists in `model.conf`, it overrides everything else.
-2. **Session file frontmatter** — if loading a saved session (via `--session`), the `active_model` field in the file's frontmatter is applied next.
+2. **Session file frontmatter** — if loading a saved session (via `--session`), the `active-model` field in the file's frontmatter is applied next.
 3. **Runtime config** — `<config-path>/runtime.conf`. Persisted across sessions. Updated only when switching models in sessions without a file-specified model.
 4. **First model** — if none of the above are set or match, the first model in `model.conf` is used.
 

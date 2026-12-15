@@ -64,7 +64,7 @@ func flattenDelta(delta string) string {
 
 // toolRenderer handles tool call windows that show input and optional output.
 type toolRenderer struct {
-	name      string // tool name (e.g. "read_file")
+	name      string // tool name (e.g. "read-file")
 	toolInput string // the call's arguments, formatted (complete, from AF)
 	output    string // tool execution output
 	status    ToolStatus
@@ -141,12 +141,12 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 		call = sb.String()
 	} else {
 		switch r.name {
-		case "edit_file":
-			// edit_file's input is a real diff (the model emits -/+
+		case "edit-file":
+			// edit-file's input is a real diff (the model emits -/+
 			// prefixed rows) — colored per row by RenderDiffContent.
 			call = RenderDiffContent(r.toolInput, r.name, styles)
 		default:
-			// Everything else — including write_file, whose input is the
+			// Everything else — including write-file, whose input is the
 			// RAW file content being written (not a diff; - / + prefixed
 			// lines there are literal content and must stay plain in
 			// normal mode; dimmed under overlays by styleBodyLines).
@@ -154,7 +154,7 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 		}
 	}
 
-	// (parameters/results divider; edit_file and write_file included).
+	// (parameters/results divider; edit-file and write-file included).
 	// Output rows are plain text (dim Body color under overlays); the
 	// separator keeps its muted color.
 	if r.output != "" {
@@ -173,7 +173,7 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 }
 
 // BuildFolded returns the single-line folded form for tool windows:
-// "TOOL CALL ⠋  execute_command lscpu…" — bold TOOL CALL + status
+// "TOOL CALL ⠋  execute-command lscpu…" — bold TOOL CALL + status
 // indicator (rotating spinner while streaming/executing, ✓/✗ when done,
 // the label in the label color and the indicator in the chrome register)
 // in the fixed label column, then the tool name (bold + muted) +
@@ -211,7 +211,7 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 // or the FIRST LINE of the completed input — a tool's argument block can be
 // long, so its first line is the whole of what a one-row summary can promise,
 // and that is the rule for every tool). A line a handler put below the first —
-// an execute_command annotation — is therefore drawn in the unfolded body only.
+// an execute-command annotation — is therefore drawn in the unfolded body only.
 // The second return value is true when the input was truncated and has a
 // leading "…" marker.
 func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
@@ -238,8 +238,8 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 	inputFirst := firstLine(prepareContent(r.toolInput))
 	// The input's first line is usually "name: args". The tool name is
 	// shown right after the label column, so strip the repeated prefix
-	// ("TOOL CALL ⠋ execute_command lscpu", not "execute_command:
-	// execute_command: lscpu").
+	// ("TOOL CALL ⠋ execute-command lscpu", not "execute-command:
+	// execute-command: lscpu").
 	if r.name != "" {
 		if stripped, ok := strings.CutPrefix(inputFirst, r.name+":"); ok {
 			inputFirst = strings.TrimSpace(stripped)
@@ -263,7 +263,7 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 // the line it receives has been through truncateWithSuffix since — so each one
 // goes through cut (runeBoundary) before it is used, and the name segment is
 // measured against the line rather than against `name`, which the truncation
-// may have shortened (a 32-column pane does it to "execute_command"). See
+// may have shortened (a 32-column pane does it to "execute-command"). See
 // runeBoundary for what an unaligned offset costs.
 func renderToolFoldedLine(
 	line string,
@@ -336,7 +336,7 @@ func renderToolFoldedBody(
 
 	// What follows the label column is the name only for as far as the name
 	// actually survived: the truncation can cut the name itself ("execute_
-	// comma…" where `name` still says "execute_command"), so the segment is
+	// comma…" where `name` still says "execute-command"), so the segment is
 	// measured against the line rather than against `name`.
 	nameEnd := cut(padEnd + sharedPrefixLen(line[padEnd:], name))
 	if nameEnd > padEnd {
@@ -409,7 +409,7 @@ func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
 // What it strips is exactly the framing FormatCall added — "<name>:", one
 // space, and the trailing newline — and not a byte more. TrimSpace would also
 // eat whitespace the handler meant to keep, and with it the block's line
-// structure: execute_command's annotations are read positionally (a line after
+// structure: execute-command's annotations are read positionally (a line after
 // the first, see renderToolArgLine), so a call whose command is empty would lose
 // the line its annotation sits on and stop being drawn as an annotation at all.
 func defaultToolRender(input, name string) string {
@@ -429,7 +429,7 @@ func defaultToolRender(input, name string) string {
 // renderToolArgLine renders a tool call's argument block for the unfolded window
 // body. content is the block as defaultToolRender produced it.
 //
-// execute_command's block is the command and, at most, one annotation the
+// execute-command's block is the command and, at most, one annotation the
 // handler appended on a line of its own (see ExecuteCommandHandler.FormatCall) —
 // that line is drawn bold, the first one stays plain body text.
 //
@@ -437,7 +437,7 @@ func defaultToolRender(input, name string) string {
 // is why the plain line is rendered rather than passed through: styleBodyLines
 // leaves a row that already carries SGR alone, and the annotation's row does.
 func renderToolArgLine(name, content string, styles *Styles) string {
-	if name != "execute_command" {
+	if name != "execute-command" {
 		return content
 	}
 	command, annotation, ok := strings.Cut(content, "\n")

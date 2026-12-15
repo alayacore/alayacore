@@ -716,7 +716,7 @@ func TestAgentResumeLeavesAnUnfinishedToolCallOut(t *testing.T) {
 	died := errors.New("stream vanished mid-call")
 	p := &streamScriptProvider{script: []streamScript{{
 		events: []StreamEvent{
-			ToolInputStartEvent{ID: "call-1", Name: "read_file", Key: "call-1", Position: 0},
+			ToolInputStartEvent{ID: "call-1", Name: "read-file", Key: "call-1", Position: 0},
 			ToolInputDeltaEvent{ID: "call-1", Delta: `{"pa`, Key: "call-1", Position: 0},
 		},
 		err: died,
@@ -1007,7 +1007,7 @@ func TestAgentDoesNotRetryStreamThatDiedWithAnOpenToolCall(t *testing.T) {
 	died := errors.New("stream vanished mid-call")
 	p := &streamScriptProvider{script: []streamScript{{
 		events: []StreamEvent{
-			ToolInputStartEvent{ID: "call-1", Name: "read_file", Key: "call-1", Position: 0},
+			ToolInputStartEvent{ID: "call-1", Name: "read-file", Key: "call-1", Position: 0},
 			ToolInputDeltaEvent{ID: "call-1", Delta: `{"pa`, Key: "call-1", Position: 0},
 		},
 		err: died,

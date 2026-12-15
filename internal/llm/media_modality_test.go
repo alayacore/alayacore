@@ -63,7 +63,7 @@ func TestFitInputModalitiesEmptyDeclarationDegradesEverything(t *testing.T) {
 		if !strings.Contains(note.Text, want) {
 			t.Errorf("part %d: note does not name %q: %s", i+1, want, note.Text)
 		}
-		if !strings.Contains(note.Text, "NOT delivered") || !strings.Contains(note.Text, "input_modalities") {
+		if !strings.Contains(note.Text, "NOT delivered") || !strings.Contains(note.Text, "input-modalities") {
 			t.Errorf("part %d: note must state that nothing was delivered and name the setting: %s", i+1, note.Text)
 		}
 	}
@@ -93,7 +93,7 @@ func TestFitInputModalitiesDeclaredSubset(t *testing.T) {
 }
 
 // TestFitInputModalitiesNestedToolOutput covers the path media actually takes
-// after read_file or an MCP server returns it: inside a tool result, which the
+// after read-file or an MCP server returns it: inside a tool result, which the
 // provider serializes recursively.
 func TestFitInputModalitiesNestedToolOutput(t *testing.T) {
 	img, audio, _, text := mediaFixture()

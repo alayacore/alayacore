@@ -105,12 +105,12 @@ func TestCommandOut_ErrorRenders(t *testing.T) {
 	payload, _ := json.Marshal(protocol.CmdResultMsg{
 		CommandID: "x1",
 		IsError:   true,
-		Result:    json.RawMessage(`{"code":"REQUEST_MODEL_UNKNOWN","text":"model_set: model not found: 99"}`),
+		Result:    json.RawMessage(`{"code":"request-model-unknown","text":"model-set: model not found: 99"}`),
 	})
 	o.Write(frameBytes(wire.TagCommandOut, string(payload)))
 
 	got := buf.String()
-	if !strings.Contains(got, "model_set: model not found: 99") {
+	if !strings.Contains(got, "model-set: model not found: 99") {
 		t.Errorf("output = %q, want error message", got)
 	}
 }
@@ -245,7 +245,7 @@ func TestToolCallResetsStreamPrefix(t *testing.T) {
 	// Stream some text
 	msg1 := frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "hello"))
 	// Then a tool call (resets prefix)
-	msg2 := frameBytes(wire.TagAssistantF, `{"id":"1","type":"call","name":"read_file","input":"{}"}`)
+	msg2 := frameBytes(wire.TagAssistantF, `{"id":"1","type":"call","name":"read-file","input":"{}"}`)
 	// Then more text with different prefix — should NOT get extra newline since tool call reset it
 	msg3 := frameBytes(wire.TagAssistantX, wiretest.AssistantText("2", "result"))
 
@@ -293,11 +293,11 @@ func TestUserPromptBlockFormat(t *testing.T) {
 
 	// Tool result ends with a newline → the User block gets a blank line
 	// before it.
-	o.Write(frameBytes(wire.TagUserF, wiretest.ToolOutputLegacy("3", `{"id":"c1","output":[],"is_error":false}`)))
+	o.Write(frameBytes(wire.TagUserF, wiretest.ToolOutputLegacy("3", `{"id":"c1","output":[],"is-error":false}`)))
 	o.Write(frameBytes(wire.TagUserX, wiretest.UserText("1", "hello world")))
 	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("2", "answer")))
 
-	want := wiretest.ToolOutputLegacy("3", `{"id":"c1","output":[],"is_error":false}`) + "\n\nUser: hello world\n\nanswer"
+	want := wiretest.ToolOutputLegacy("3", `{"id":"c1","output":[],"is-error":false}`) + "\n\nUser: hello world\n\nanswer"
 	if got := buf.String(); got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
@@ -335,7 +335,7 @@ func mcpSMFrame(status, server, url, errMsg string) []byte {
 // session writes and the one this adapter reads.
 //
 // The frame is built by protocol.WriteSystemMsg, not by hand. This case once
-// decoded "id" while the session wrote "call_id": every confirmation prompt was
+// decoded "id" while the session wrote "call-id": every confirmation prompt was
 // dropped in silence, and the tool blocked with nothing on screen to answer. A
 // hand-written fixture would have agreed with whichever spelling its author had
 // in mind — the producer's own writer cannot.
@@ -352,8 +352,8 @@ func TestSystemMsg_ToolConfirmRendersCallID(t *testing.T) {
 	}
 
 	got := buf.String()
-	if !strings.Contains(got, "tool_confirm") || !strings.Contains(got, "call-1") {
-		t.Errorf("output = %q, want a tool_confirm prompt naming the call id %q", got, "call-1")
+	if !strings.Contains(got, "tool-confirm") || !strings.Contains(got, "call-1") {
+		t.Errorf("output = %q, want a tool-confirm prompt naming the call id %q", got, "call-1")
 	}
 }
 
@@ -369,7 +369,7 @@ func TestSystemMsg_MCPStatusRendering(t *testing.T) {
 		{"connecting", "connecting", `[mcp: connecting "db"]`},
 		{"connected", "connected", `[mcp: connected "db"]`},
 		{"failed", "failed", `[mcp: failed "db": connection timeout]`},
-		{"auth_running", "auth_running", `[mcp: waiting for authorization for "db"…]`},
+		{"auth-running", "auth-running", `[mcp: waiting for authorization for "db"…]`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -400,10 +400,10 @@ func TestSystemMsg_MCPAuthRequiredInvokesHook(t *testing.T) {
 		},
 	}
 
-	o.Write(mcpSMFrame("auth_required", "github", "https://example.com/authorize", ""))
+	o.Write(mcpSMFrame("auth-required", "github", "https://example.com/authorize", ""))
 
 	if got := buf.String(); !strings.Contains(got, `[mcp: server "github" requires authorization]`) {
-		t.Errorf("output = %q, want auth_required status line", got)
+		t.Errorf("output = %q, want auth-required status line", got)
 	}
 	if gotServer != "github" || gotURL != "https://example.com/authorize" {
 		t.Errorf("hook = (%q, %q), want (github, https://example.com/authorize)", gotServer, gotURL)
@@ -448,7 +448,7 @@ func TestSystemMsg_MCPHookCanPrint(t *testing.T) {
 	o.mcpAuthRequired = func(server, url string) {
 		o.printLine("[hook printed for %s]\n", server)
 	}
-	o.Write(mcpSMFrame("auth_required", "github", "https://example.com", ""))
+	o.Write(mcpSMFrame("auth-required", "github", "https://example.com", ""))
 	if !strings.Contains(buf.String(), "[hook printed for github]") {
 		t.Errorf("output = %q, want hook print inside deferred hook", buf.String())
 	}
@@ -498,11 +498,11 @@ func TestOutput_PrintManualFallback(t *testing.T) {
 	if !strings.Contains(text, `timed out`) {
 		t.Errorf("output = %q, want the reason line", text)
 	}
-	wantCmd := ":mcp_authorize github <code> http://127.0.0.1:4242/callback"
+	wantCmd := ":mcp-authorize github <code> http://127.0.0.1:4242/callback"
 	if !strings.Contains(text, "\n"+wantCmd+"\n") {
 		t.Errorf("output = %q, want the confirm command bare on its own line %q", text, wantCmd)
 	}
-	if !strings.Contains(text, "[mcp: to skip this server: :mcp_decline github]") {
+	if !strings.Contains(text, "[mcp: to skip this server: :mcp-decline github]") {
 		t.Errorf("output = %q, want the decline option", text)
 	}
 	if strings.Contains(text, "<redirect_uri>") {
@@ -520,7 +520,7 @@ func TestUnresolvedPolicy(t *testing.T) {
 	if got := unresolvedPolicy(out, true)("github", "http://127.0.0.1:4242/callback", "timed out"); got != mcpauth.WaitManual {
 		t.Errorf("interactive policy = %v, want WaitManual", got)
 	}
-	if !strings.Contains(buf.String(), ":mcp_authorize github <code> http://127.0.0.1:4242/callback") {
+	if !strings.Contains(buf.String(), ":mcp-authorize github <code> http://127.0.0.1:4242/callback") {
 		t.Errorf("interactive output = %q, want manual instructions", buf.String())
 	}
 
@@ -528,7 +528,7 @@ func TestUnresolvedPolicy(t *testing.T) {
 	if got := unresolvedPolicy(out, false)("github", "http://127.0.0.1:4242/callback", "timed out"); got != mcpauth.Decline {
 		t.Errorf("non-interactive policy = %v, want Decline", got)
 	}
-	if !strings.Contains(buf.String(), "declining") || strings.Contains(buf.String(), ":mcp_authorize") {
+	if !strings.Contains(buf.String(), "declining") || strings.Contains(buf.String(), ":mcp-authorize") {
 		t.Errorf("non-interactive output = %q, want a decline notice and no manual command", buf.String())
 	}
 }

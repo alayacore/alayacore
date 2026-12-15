@@ -115,7 +115,7 @@ func TestCancelWithoutQueuedSteeringAsksOnce(t *testing.T) {
 		t.Fatal("a cancel with nothing queued must send the cancel at once")
 	}
 	runSubmit(t, cmd)
-	if got := sent.String(); !strings.Contains(got, `"name":"cancel"`) || strings.Contains(got, "keep_steering") {
+	if got := sent.String(); !strings.Contains(got, `"name":"cancel"`) || strings.Contains(got, "keep-steering") {
 		t.Fatalf("sent %q, want a bare :cancel", got)
 	}
 	if m.confirmOverlay.IsOpen() {

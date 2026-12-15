@@ -13,18 +13,18 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// EditFileInput represents the input for the edit_file tool
+// EditFileInput represents the input for the edit-file tool
 type EditFileInput struct {
 	Path      string `json:"path" jsonschema:"required" jsonschema_desc:"File path to edit"`
-	OldString string `json:"old_string" jsonschema:"required" jsonschema_desc:"Text to find and replace. Matched exactly, byte for byte, including all whitespace and indentation."`
-	NewString string `json:"new_string" jsonschema:"required" jsonschema_desc:"Replacement text"`
+	OldString string `json:"old-string" jsonschema:"required" jsonschema_desc:"Text to find and replace. Matched exactly, byte for byte, including all whitespace and indentation."`
+	NewString string `json:"new-string" jsonschema:"required" jsonschema_desc:"Replacement text"`
 }
 
 // NewEditFileTool creates a tool for editing files using search/replace
 func NewEditFileTool() llm.Tool {
 	return llm.NewTool(
-		"edit_file",
-		`Apply a string replacement to a file (not regex). old_string is matched exactly, byte for byte, including all whitespace and indentation. If old_string appears multiple times, the edit fails.`,
+		"edit-file",
+		`Apply a string replacement to a file (not regex). old-string is matched exactly, byte for byte, including all whitespace and indentation. If old-string appears multiple times, the edit fails.`,
 	).
 		WithSchema(llm.MustGenerateSchema(EditFileInput{})).
 		WithExecute(llm.TypedExecute(executeEditFile)).
@@ -73,8 +73,8 @@ func newEditSession(path string) (*editSession, error) {
 	target, err := atomicfile.Resolve(path)
 	if err != nil {
 		// A link that cannot be followed arrives here as that condition, not as a
-		// missing path: the link is there, and edit_file has nothing to fall back
-		// to — it can only edit what exists, where write_file would create the
+		// missing path: the link is there, and edit-file has nothing to fall back
+		// to — it can only edit what exists, where write-file would create the
 		// target. Saying "not found" about a path the model can see would send it
 		// back to the same path.
 		return nil, fmt.Errorf("cannot edit %s: %w", path, err)
@@ -147,7 +147,7 @@ func (s *editSession) Write(p []byte) (int, error) {
 // (it no longer exists at its original path).
 //
 // The commit itself — the source's mode, the flush, the close, the rename, and
-// the order they must keep — is atomicfile.Commit's, which write_file goes
+// the order they must keep — is atomicfile.Commit's, which write-file goes
 // through as well. Only the source's own handle is this tool's business: on
 // Windows the rename fails if the target still has one open, and everything that
 // had to be read has been read by now.
@@ -187,7 +187,7 @@ type streamEditor struct {
 // maxEditBufferCapacity caps the stream editor's initial buffer
 // pre-allocation. The capacity is only a hint — append grows the buffer as
 // needed, so correctness is unaffected by the cap — but without it a huge
-// LLM-supplied old_string would allocate 2× its length up front (a
+// LLM-supplied old-string would allocate 2× its length up front (a
 // proportional allocation, a minor DoS surface).
 const maxEditBufferCapacity = 1 << 20 // 1MB
 
@@ -216,7 +216,7 @@ func (se *streamEditor) processChunk(src io.Reader, dst io.Writer) (bool, error)
 
 	se.buffer = append(se.buffer, se.chunk[:n]...)
 
-	// Search for old_string in buffer
+	// Search for old-string in buffer
 	for {
 		idx := bytes.Index(se.buffer, se.oldBytes)
 		if idx == -1 {
@@ -225,7 +225,7 @@ func (se *streamEditor) processChunk(src io.Reader, dst io.Writer) (bool, error)
 
 		se.occurrences++
 		if se.occurrences > 1 {
-			return false, fmt.Errorf("old_string found multiple times in file. Include more surrounding context to make it unique, or use a different portion of text")
+			return false, fmt.Errorf("old-string found multiple times in file. Include more surrounding context to make it unique, or use a different portion of text")
 		}
 
 		if _, err = dst.Write(se.buffer[:idx]); err != nil {
@@ -259,7 +259,7 @@ func (se *streamEditor) flushRemaining(dst io.Writer) error {
 	return nil
 }
 
-// hasOccurrences returns true if the old_string was found (exactly once).
+// hasOccurrences returns true if the old-string was found (exactly once).
 func (se *streamEditor) hasOccurrences() bool {
 	return se.occurrences > 0
 }
@@ -273,10 +273,10 @@ func validateEditFileInput(args EditFileInput) (string, error) {
 		return "", fmt.Errorf("path is required")
 	}
 	if args.OldString == "" {
-		return "", fmt.Errorf("old_string is required")
+		return "", fmt.Errorf("old-string is required")
 	}
 	if args.OldString == args.NewString {
-		return "", fmt.Errorf("old_string and new_string are identical — no changes would be made. If you intended to modify the file, make sure new_string is different from old_string")
+		return "", fmt.Errorf("old-string and new-string are identical — no changes would be made. If you intended to modify the file, make sure new-string is different from old-string")
 	}
 	return args.Path, nil
 }
@@ -324,7 +324,7 @@ func executeEditFile(ctx context.Context, args EditFileInput) ([]llm.ContentPart
 
 	if !editor.hasOccurrences() {
 		return nil, fmt.Errorf(
-			"old_string not found in the file. It must match exactly, every byte including whitespace — read the file and copy the text from what the read returned")
+			"old-string not found in the file. It must match exactly, every byte including whitespace — read the file and copy the text from what the read returned")
 	}
 
 	if err := session.commit(); err != nil {

@@ -137,12 +137,12 @@ func TestInputFrame_CommandIn_WithStagedContent(t *testing.T) {
 	if msg.commandID != "x" {
 		t.Errorf("commandID = %q, want the id the CI carried", msg.commandID)
 	}
-	if msg.reject.Code != "REQUEST_INVALID_ARGS" {
-		t.Errorf("reject code = %q, want REQUEST_INVALID_ARGS", msg.reject.Code)
+	if msg.reject.Code != "request-invalid-args" {
+		t.Errorf("reject code = %q, want request-invalid-args", msg.reject.Code)
 	}
 }
 
-// An empty command_id is not a legal request: without it nothing can be
+// An empty command-id is not a legal request: without it nothing can be
 // correlated back, and running the command would produce a side effect the
 // adapter cannot match to anything it sent. The frame is refused on the session
 // plane, because a CO with no id is the frame this rule exists to prevent.
@@ -157,9 +157,9 @@ func TestInputFrame_CommandIn_MissingCommandID(t *testing.T) {
 
 	msg := readInputMsg(t, s)
 	if msg.err == nil {
-		t.Fatal("expected a frame-level error for a CI without command_id")
+		t.Fatal("expected a frame-level error for a CI without command-id")
 	}
-	if !strings.Contains(msg.err.Error(), "command_id") {
+	if !strings.Contains(msg.err.Error(), "command-id") {
 		t.Errorf("error should name the missing field: %v", msg.err)
 	}
 	if msg.isCmd || msg.commandID != "" {
@@ -230,14 +230,14 @@ func TestWriteCmdResult_Success(t *testing.T) {
 	s.writeCmdResult("a1b2", map[string]any{"path": "/tmp/x.alaya"}, nil)
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"command_id":"a1b2"`) {
+	if !strings.Contains(joined, `"command-id":"a1b2"`) {
 		t.Errorf("missing command id in CO: %s", joined)
 	}
 	if !strings.Contains(joined, `"path":"/tmp/x.alaya"`) {
 		t.Errorf("missing result in CO: %s", joined)
 	}
-	if strings.Contains(joined, "is_error") {
-		t.Errorf("success CO should not carry is_error: %s", joined)
+	if strings.Contains(joined, "is-error") {
+		t.Errorf("success CO should not carry is-error: %s", joined)
 	}
 }
 
@@ -250,24 +250,24 @@ func TestWriteCmdResult_SuccessNoResult(t *testing.T) {
 	if !strings.Contains(joined, `"result":null`) {
 		t.Errorf("fire-and-forget success should have result:null: %s", joined)
 	}
-	if strings.Contains(joined, "is_error") {
-		t.Errorf("success CO should not carry is_error: %s", joined)
+	if strings.Contains(joined, "is-error") {
+		t.Errorf("success CO should not carry is-error: %s", joined)
 	}
 }
 
 func TestWriteCmdResult_CmdErr(t *testing.T) {
 	s, output := newCmdOutputSession()
 
-	s.writeCmdResult("c3d4", nil, &cmdErr{Code: "REQUEST_MODEL_UNKNOWN", Message: "model_set: model not found: 99"})
+	s.writeCmdResult("c3d4", nil, &cmdErr{Code: "request-model-unknown", Message: "model-set: model not found: 99"})
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"is_error":true`) {
-		t.Errorf("missing is_error in CO: %s", joined)
+	if !strings.Contains(joined, `"is-error":true`) {
+		t.Errorf("missing is-error in CO: %s", joined)
 	}
-	if !strings.Contains(joined, `"code":"REQUEST_MODEL_UNKNOWN"`) {
+	if !strings.Contains(joined, `"code":"request-model-unknown"`) {
 		t.Errorf("missing error code in CO: %s", joined)
 	}
-	if !strings.Contains(joined, `"text":"model_set: model not found: 99"`) {
+	if !strings.Contains(joined, `"text":"model-set: model not found: 99"`) {
 		t.Errorf("missing error message in CO: %s", joined)
 	}
 }
@@ -280,11 +280,11 @@ func TestWriteCmdResult_PlainErrorDefaultsToUnclassified(t *testing.T) {
 	s.writeCmdResult("e5f6", nil, fmt.Errorf("boom"))
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"code":"INTERNAL_UNCLASSIFIED"`) {
-		t.Errorf("plain error should default to code INTERNAL_UNCLASSIFIED: %s", joined)
+	if !strings.Contains(joined, `"code":"internal-unclassified"`) {
+		t.Errorf("plain error should default to code internal-unclassified: %s", joined)
 	}
-	if !strings.Contains(joined, `"is_error":true`) {
-		t.Errorf("missing is_error in CO: %s", joined)
+	if !strings.Contains(joined, `"is-error":true`) {
+		t.Errorf("missing is-error in CO: %s", joined)
 	}
 }
 
@@ -295,10 +295,10 @@ func TestHandleInputMsg_UnknownCommand(t *testing.T) {
 	s.handleInputMsg(inputMsg{isCmd: true, cmd: "nope", commandID: "x1"})
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"code":"REQUEST_UNKNOWN_COMMAND"`) {
+	if !strings.Contains(joined, `"code":"request-unknown-command"`) {
 		t.Errorf("expected UNKNOWN_COMMAND in CO: %s", joined)
 	}
-	if !strings.Contains(joined, `"command_id":"x1"`) {
+	if !strings.Contains(joined, `"command-id":"x1"`) {
 		t.Errorf("expected echoed id in CO: %s", joined)
 	}
 }
@@ -337,11 +337,11 @@ func TestHandleInputMsg_RejectAnswersWithCOAndDoesNotRun(t *testing.T) {
 		cmd:       "save",
 		args:      path,
 		commandID: "z1",
-		reject:    &cmdErr{Code: "REQUEST_INVALID_ARGS", Message: "command can not be sent with staged content"},
+		reject:    &cmdErr{Code: "request-invalid-args", Message: "command can not be sent with staged content"},
 	})
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"command_id":"z1"`) || !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
+	if !strings.Contains(joined, `"command-id":"z1"`) || !strings.Contains(joined, `"code":"request-invalid-args"`) {
 		t.Errorf("expected a CO refusal echoing the id: %s", joined)
 	}
 	if _, err := os.Stat(path); err == nil {
@@ -353,9 +353,9 @@ func TestHandleModelLoad_ValidationErrorFails(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "model.conf")
 	badConfig := `name: "Bad Model"
-protocol_type: "unknown_type"
-base_url: ":://invalid"
-model_id: ""
+protocol-type: "unknown_type"
+base-url: ":://invalid"
+model-id: ""
 `
 	if err := os.WriteFile(configPath, []byte(badConfig), 0600); err != nil {
 		t.Fatalf("failed to write config: %v", err)
@@ -372,19 +372,19 @@ model_id: ""
 
 	_, err := s.handleModelLoad()
 	if err == nil {
-		t.Fatal("model_load with rejected model blocks must fail")
+		t.Fatal("model-load with rejected model blocks must fail")
 	}
 	var ce *cmdErr
-	if !errors.As(err, &ce) || ce.Code != "CONFIG_MODEL_INVALID" {
-		t.Errorf("expected CONFIG_MODEL_INVALID, got %+v", err)
+	if !errors.As(err, &ce) || ce.Code != "config-model-invalid" {
+		t.Errorf("expected config-model-invalid, got %+v", err)
 	}
-	if !strings.Contains(ce.Message, "unknown protocol_type") {
+	if !strings.Contains(ce.Message, "unknown protocol-type") {
 		t.Errorf("validation error should mention the rejected model: %s", ce.Message)
 	}
 }
 
 // ============================================================================
-// Async task commands (continue/summarize) — CO started + taskMsg command_id
+// Async task commands (continue/summarize) — CO started + taskMsg command-id
 // ============================================================================
 
 func TestStartTaskCommand_Success(t *testing.T) {
@@ -466,13 +466,13 @@ func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 	})
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"in_progress":true`) {
-		t.Fatalf("task start must broadcast in_progress:true: %s", joined)
+	if !strings.Contains(joined, `"in-progress":true`) {
+		t.Fatalf("task start must broadcast in-progress:true: %s", joined)
 	}
-	if !strings.Contains(joined, `"command_id":"x9"`) {
+	if !strings.Contains(joined, `"command-id":"x9"`) {
 		t.Fatalf("task start frame must carry the command id: %s", joined)
 	}
-	if strings.Contains(joined, `"step_tps":`) || strings.Contains(joined, `"ttft_ms":`) {
+	if strings.Contains(joined, `"step-tps":`) || strings.Contains(joined, `"ttft-ms":`) {
 		t.Errorf("task start frame must not carry the previous task's speed: %s", joined)
 	}
 	// The CO ack and the running-state SM are projections of the same
@@ -499,12 +499,12 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 				s.state.Store(int32(SessionReady))
 				s.quitting = true
 			},
-			wantCode: "STATE_SHUTTING_DOWN",
+			wantCode: "state-shutting-down",
 		},
 		{
 			name:     "not_ready",
 			setup:    func(s *Session) { s.state.Store(int32(SessionStarting)) },
-			wantCode: "STATE_MCP_NOT_READY",
+			wantCode: "state-mcp-not-ready",
 		},
 		{
 			name: "busy",
@@ -512,7 +512,7 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 				s.state.Store(int32(SessionReady))
 				s.activeTask = &taskHandle{}
 			},
-			wantCode: "STATE_BUSY",
+			wantCode: "state-busy",
 		},
 		{
 			name: "agent_init_failed",
@@ -521,7 +521,7 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 				// No active model: ensureAgentInitialized cannot build an agent.
 				s.modelService = newModelService(newModelManager(""), newRuntimeManager(""))
 			},
-			wantCode: "CONFIG_MISSING",
+			wantCode: "config-missing",
 		},
 	}
 
@@ -544,10 +544,10 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 			if !strings.Contains(joined, `"code":"`+tc.wantCode+`"`) {
 				t.Errorf("expected %s error in CO: %s", tc.wantCode, joined)
 			}
-			if !strings.Contains(joined, `"command_id":"x2"`) {
+			if !strings.Contains(joined, `"command-id":"x2"`) {
 				t.Errorf("expected echoed id in CO: %s", joined)
 			}
-			// No task frame at all: neither in_progress:true (the indicator must
+			// No task frame at all: neither in-progress:true (the indicator must
 			// not task for work that is not running) nor a spurious idle frame.
 			if frames := taskFrames(t, joined); len(frames) != 0 {
 				t.Errorf("a refused task must not emit a task frame: %v (%s)", frames, joined)
@@ -578,11 +578,11 @@ func TestSendTaskMsg_RunningTaskCarriesCommandID(t *testing.T) {
 	s.sendTaskMsg()
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"command_id":"x1"`) {
-		t.Errorf("running taskMsg should carry command_id: %s", joined)
+	if !strings.Contains(joined, `"command-id":"x1"`) {
+		t.Errorf("running taskMsg should carry command-id: %s", joined)
 	}
-	if !strings.Contains(joined, `"in_progress":true`) {
-		t.Errorf("running taskMsg should show in_progress:true: %s", joined)
+	if !strings.Contains(joined, `"in-progress":true`) {
+		t.Errorf("running taskMsg should show in-progress:true: %s", joined)
 	}
 }
 
@@ -602,11 +602,11 @@ func TestHandleTaskDone_CompletionTaskMsgCarriesCommandID(t *testing.T) {
 	s.handleTaskDone(nil)
 
 	joined := strings.Join(output.Messages, "")
-	if !strings.Contains(joined, `"command_id":"x1"`) {
-		t.Errorf("completion taskMsg should carry command_id: %s", joined)
+	if !strings.Contains(joined, `"command-id":"x1"`) {
+		t.Errorf("completion taskMsg should carry command-id: %s", joined)
 	}
-	if !strings.Contains(joined, `"in_progress":false`) {
-		t.Errorf("completion taskMsg should show in_progress:false: %s", joined)
+	if !strings.Contains(joined, `"in-progress":false`) {
+		t.Errorf("completion taskMsg should show in-progress:false: %s", joined)
 	}
 	if s.activeTask != nil {
 		t.Error("activeTask should be cleared after task done")
@@ -644,7 +644,7 @@ func TestCleanupConfirmChannels_RemovesAll(t *testing.T) {
 }
 
 // TestCleanupConfirmChannels_AfterResolved verifies cleanup only removes
-// leftovers: channels already answered via :tool_confirm/:tool_decline
+// leftovers: channels already answered via :tool-confirm/:tool-decline
 // are gone before cleanup runs, and nothing is double-deleted.
 func TestCleanupConfirmChannels_AfterResolved(t *testing.T) {
 	s := newSessionWithConfirmChannels()
@@ -762,10 +762,10 @@ func TestZeroArgumentCommandsRejectArguments(t *testing.T) {
 			s.handleInputMsg(inputMsg{isCmd: true, cmd: name, args: "now", commandID: "z1"})
 
 			joined := strings.Join(output.Messages, "")
-			if !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
-				t.Errorf(":%s now should be REQUEST_INVALID_ARGS, got: %s", name, joined)
+			if !strings.Contains(joined, `"code":"request-invalid-args"`) {
+				t.Errorf(":%s now should be request-invalid-args, got: %s", name, joined)
 			}
-			if !strings.Contains(joined, `"command_id":"z1"`) {
+			if !strings.Contains(joined, `"command-id":"z1"`) {
 				t.Errorf("the refusal must answer the request it refuses: %s", joined)
 			}
 			if s.activeTask != nil {
@@ -805,24 +805,24 @@ func newSettingsSession() *Session {
 
 // The four commands a running task may not be told to wait for.
 //
-// :reasoning_level_set and :video_config_set change a default that the task's next
+// :reasoning-level-set and :video-config-set change a default that the task's next
 // request, or the next video it stamps, picks up — a well-defined thing to ask
 // mid-task, and the same "from now on" the commands were documented to have.
-// :mcp_authorize and :mcp_decline hand an answer to the goroutine waiting for it,
+// :mcp-authorize and :mcp-decline hand an answer to the goroutine waiting for it,
 // and there is never a pending authorization while a task runs (Ready is what
 // lets a task start; "init in progress" is what these need), so the busy gate
 // could only replace an accurate refusal with a less accurate one.
 //
-// What the test pins is the STATE_BUSY that must not appear: with the gate in
+// What the test pins is the state-busy that must not appear: with the gate in
 // place, all four were refused for a reason that had nothing to do with why they
 // could not run.
 func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
-	t.Run("reasoning_level_set applies", func(t *testing.T) {
+	t.Run("reasoning-level-set applies", func(t *testing.T) {
 		s := newSettingsSession()
 		s.activeTask = &taskHandle{}
 
 		joined := runCI(t, s, commands.CommandNameReasoningLevelSet, "2")
-		if strings.Contains(joined, `"code":"STATE_BUSY"`) {
+		if strings.Contains(joined, `"code":"state-busy"`) {
 			t.Fatalf(":r was refused while a task runs: %s", joined)
 		}
 		if got := s.modelService.ReasoningLevel(); got != config.ReasoningLevelMax {
@@ -833,13 +833,13 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 		}
 	})
 
-	t.Run("video_config applies", func(t *testing.T) {
+	t.Run("video-config applies", func(t *testing.T) {
 		s := newSettingsSession()
 		s.activeTask = &taskHandle{}
 
 		joined := runCI(t, s, commands.CommandNameVideoConfigSet, "5 1")
-		if strings.Contains(joined, `"code":"STATE_BUSY"`) {
-			t.Fatalf(":video_config_set was refused while a task runs: %s", joined)
+		if strings.Contains(joined, `"code":"state-busy"`) {
+			t.Fatalf(":video-config-set was refused while a task runs: %s", joined)
 		}
 		if v := s.modelService.VideoConfig(); v.FPS != 5 || v.Res != 1 {
 			t.Errorf("video default = %d/%d, want 5/1 — the command takes effect at once", v.FPS, v.Res)
@@ -848,39 +848,39 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 
 	// No MCP servers configured: the refusal must be about MCP, not about the
 	// task being in flight.
-	t.Run("mcp_authorize answers about MCP, not about being busy", func(t *testing.T) {
+	t.Run("mcp-authorize answers about MCP, not about being busy", func(t *testing.T) {
 		s := newSettingsSession()
 		s.activeTask = &taskHandle{}
 
 		joined := runCI(t, s, commands.CommandNameMCPAuthorize, "github code http://127.0.0.1/cb")
-		if strings.Contains(joined, `"code":"STATE_BUSY"`) {
-			t.Fatalf(":mcp_authorize was refused as busy: %s", joined)
+		if strings.Contains(joined, `"code":"state-busy"`) {
+			t.Fatalf(":mcp-authorize was refused as busy: %s", joined)
 		}
-		if !strings.Contains(joined, `"code":"CONFIG_MISSING"`) {
-			t.Errorf("want CONFIG_MISSING (no MCP servers configured), got: %s", joined)
+		if !strings.Contains(joined, `"code":"config-missing"`) {
+			t.Errorf("want config-missing (no MCP servers configured), got: %s", joined)
 		}
 	})
 
-	t.Run("mcp_decline answers about MCP, not about being busy", func(t *testing.T) {
+	t.Run("mcp-decline answers about MCP, not about being busy", func(t *testing.T) {
 		s := newSettingsSession()
 		s.activeTask = &taskHandle{}
 
 		joined := runCI(t, s, commands.CommandNameMCPDecline, "github")
-		if strings.Contains(joined, `"code":"STATE_BUSY"`) {
-			t.Fatalf(":mcp_decline was refused as busy: %s", joined)
+		if strings.Contains(joined, `"code":"state-busy"`) {
+			t.Fatalf(":mcp-decline was refused as busy: %s", joined)
 		}
-		if !strings.Contains(joined, `"code":"CONFIG_MISSING"`) {
-			t.Errorf("want CONFIG_MISSING (no MCP servers configured), got: %s", joined)
+		if !strings.Contains(joined, `"code":"config-missing"`) {
+			t.Errorf("want config-missing (no MCP servers configured), got: %s", joined)
 		}
 	})
 }
 
 // A command that declares arguments keeps its exact count: a third token on
-// :video_config_set used to be ignored, which turns a typo into a setting.
+// :video-config-set used to be ignored, which turns a typo into a setting.
 func TestVideoConfigRejectsExtraTokens(t *testing.T) {
 	s := newSettingsSession()
 
-	if joined := runCI(t, s, commands.CommandNameVideoConfigSet, "5 1 junk"); !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
+	if joined := runCI(t, s, commands.CommandNameVideoConfigSet, "5 1 junk"); !strings.Contains(joined, `"code":"request-invalid-args"`) {
 		t.Errorf("a third token should be REFUSED, got: %s", joined)
 	}
 
@@ -893,13 +893,13 @@ func TestVideoConfigRejectsExtraTokens(t *testing.T) {
 // A tail the declaration accepts must reach the handler as the value the
 // declaration read, whatever whitespace surrounds it. Before the dispatcher was
 // the only reader, a handler's own reading decided: two of them handed the raw
-// tail to strconv.Atoi, so ":model_set 2 " — accepted by the shape check — was
+// tail to strconv.Atoi, so ":model-set 2 " — accepted by the shape check — was
 // refused as "invalid model ID: 2 ", and the ones that split on whitespace would
 // shred a value that legitimately contains spaces.
 func TestPaddedArgumentTailReachesTheHandlerAsTheDeclaredValue(t *testing.T) {
 	// The whole tail is the one argument: the padded id is read, then looked up.
 	s := newSettingsSession()
-	if joined := runCI(t, s, commands.CommandNameModelSet, " 0 "); !strings.Contains(joined, `"code":"REQUEST_MODEL_UNKNOWN"`) {
+	if joined := runCI(t, s, commands.CommandNameModelSet, " 0 "); !strings.Contains(joined, `"code":"request-model-unknown"`) {
 		t.Errorf("a padded model id should be read as one value, got: %s", joined)
 	}
 
@@ -919,7 +919,7 @@ func TestPaddedArgumentTailReachesTheHandlerAsTheDeclaredValue(t *testing.T) {
 // :cancel's argument is a value, not free text, so both halves of the check are
 // exercised here: the shape (a second token) and the handler (a word the command
 // does not declare). Both answer with the usage line. The two accepted forms
-// reach the command itself — STATE_NOTHING_TO_CANCEL, since no task is running —
+// reach the command itself — state-nothing-to-cancel, since no task is running —
 // which is what makes the refusals a statement about the argument and not about
 // the command.
 func TestCancelRejectsAnUndeclaredSteeringFate(t *testing.T) {
@@ -931,7 +931,7 @@ func TestCancelRejectsAnUndeclaredSteeringFate(t *testing.T) {
 		code string
 	}{
 		{"bare", "", protocol.ErrCodeStateNothingToCancel},
-		{"keep_steering", commands.CancelArgKeepSteering, protocol.ErrCodeStateNothingToCancel},
+		{"keep-steering", commands.CancelArgKeepSteering, protocol.ErrCodeStateNothingToCancel},
 		{"an undeclared word", "keep", protocol.ErrCodeRequestInvalidArgs},
 		{"too many tokens", commands.CancelArgKeepSteering + " " + commands.CancelArgKeepSteering, protocol.ErrCodeRequestInvalidArgs},
 	}
@@ -946,7 +946,7 @@ func TestCancelRejectsAnUndeclaredSteeringFate(t *testing.T) {
 }
 
 // The word reaches the behavior, not just the parser: a cancel CI carrying
-// keep_steering leaves the queue alone, and the bare form — what every adapter
+// keep-steering leaves the queue alone, and the bare form — what every adapter
 // written before the argument sends — still drains it. The CO is the same null
 // either way, so the queue is what tells the two apart.
 func TestCancelSteeringArgumentReachesTheQueue(t *testing.T) {
@@ -956,7 +956,7 @@ func TestCancelSteeringArgumentReachesTheQueue(t *testing.T) {
 		kept int
 	}{
 		{"bare drains the queue", "", 0},
-		{"keep_steering keeps it", commands.CancelArgKeepSteering, 1},
+		{"keep-steering keeps it", commands.CancelArgKeepSteering, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -995,8 +995,8 @@ func TestMCPCommandsRejectTheWrongNumberOfTokens(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			joined := runCI(t, s, tc.cmd, tc.args)
-			if !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
-				t.Errorf("want REQUEST_INVALID_ARGS (not a lookup miss), got: %s", joined)
+			if !strings.Contains(joined, `"code":"request-invalid-args"`) {
+				t.Errorf("want request-invalid-args (not a lookup miss), got: %s", joined)
 			}
 		})
 	}
@@ -1021,13 +1021,13 @@ func TestEveryCommandRejectsAnUndeclaredArgumentCount(t *testing.T) {
 	for _, d := range commands.Defs {
 		t.Run(d.Name, func(t *testing.T) {
 			if d.Min() > 0 {
-				if joined := runCI(t, s, d.Name, words(d.Min()-1)); !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
+				if joined := runCI(t, s, d.Name, words(d.Min()-1)); !strings.Contains(joined, `"code":"request-invalid-args"`) {
 					t.Errorf("%d arguments for a shape needing %d should be REFUSED, got: %s",
 						d.Min()-1, d.Min(), joined)
 				}
 			}
 			if !d.EndsWithRest() {
-				if joined := runCI(t, s, d.Name, words(d.Max()+1)); !strings.Contains(joined, `"code":"REQUEST_INVALID_ARGS"`) {
+				if joined := runCI(t, s, d.Name, words(d.Max()+1)); !strings.Contains(joined, `"code":"request-invalid-args"`) {
 					t.Errorf("%d arguments for a shape allowing %d should be REFUSED, got: %s",
 						d.Max()+1, d.Max(), joined)
 				}

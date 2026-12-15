@@ -5,7 +5,7 @@
 // package performs that automatically and without user typing: it starts a
 // loopback callback server, substitutes the {{redirect_uri}}/{{state}}
 // placeholders into the authorization URL, opens the browser, and — when
-// the provider redirects back — submits the code as an :mcp_authorize CI
+// the provider redirects back — submits the code as an :mcp-authorize CI
 // frame.
 //
 // The plainio and terseio adapters share this flow. Both read their real
@@ -50,7 +50,7 @@ const (
 	// code.
 	Decline Action = iota
 	// WaitManual keeps the flow alive after printing manual instructions,
-	// for an adapter whose user can still type :mcp_authorize (plainio on a
+	// for an adapter whose user can still type :mcp-authorize (plainio on a
 	// terminal). The session completes the server when that command arrives.
 	WaitManual
 )
@@ -123,7 +123,7 @@ func (f *Flow) Start(server, authURL string) {
 }
 
 // Connected stops the flow for one server: its authorization was completed
-// by another path (manual :mcp_authorize/:mcp_decline), so the callback
+// by another path (manual :mcp-authorize/:mcp-decline), so the callback
 // server is no longer needed.
 func (f *Flow) Connected(server string) {
 	f.mu.Lock()
@@ -135,7 +135,7 @@ func (f *Flow) Connected(server string) {
 }
 
 // Abort stops every running flow. Called when MCP init completes — both
-// natural completion and :mcp_skip.
+// natural completion and :mcp-skip.
 func (f *Flow) Abort() {
 	f.mu.Lock()
 	runs := make([]*run, 0, len(f.runs))
@@ -212,7 +212,7 @@ func (f *Flow) unresolvedOrDecline(server, redirectURI, reason string) bool {
 	return false
 }
 
-// Authorize submits an authorization code as a :mcp_authorize CI frame.
+// Authorize submits an authorization code as a :mcp-authorize CI frame.
 func (f *Flow) Authorize(server, code, redirectURI, iss string) {
 	cmd := fmt.Sprintf("%s %s %s %s", commands.CommandNameMCPAuthorize, server, code, redirectURI)
 	if iss != "" {
@@ -221,7 +221,7 @@ func (f *Flow) Authorize(server, code, redirectURI, iss string) {
 	f.command(cmd)
 }
 
-// Decline skips one server as a :mcp_decline CI frame.
+// Decline skips one server as a :mcp-decline CI frame.
 func (f *Flow) Decline(server string) {
 	f.command(fmt.Sprintf("%s %s", commands.CommandNameMCPDecline, server))
 }

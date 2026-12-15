@@ -1,1 +1,1 @@
-CI{"command_id":"1","name":"cancel"}
+CI{"command-id":"1","name":"cancel"}

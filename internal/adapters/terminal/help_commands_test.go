@@ -2,7 +2,7 @@ package terminal
 
 // The help overlay's Commands section is derived from the vocabulary
 // (commands.Defs) — a hand-kept copy is how it came to disagree with the
-// registry about `:tool_confirm`'s argument and to miss the short forms. These
+// registry about `:tool-confirm`'s argument and to miss the short forms. These
 // tests pin the derivation: the section is exactly the vocabulary plus the two
 // adapter-local controls, each name appears once, and a command with a short
 // form says so.

@@ -838,25 +838,25 @@ func TestDisplayEditorFinishedWithError(t *testing.T) {
 
 func TestGetWindowContentWriteFile(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
-	content := "write_file: /path/to/file.txt\nline1\nline2\nline3"
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "test-id", Name: "write_file", Input: json.RawMessage(content)}, 0)
+	content := "write-file: /path/to/file.txt\nline1\nline2\nline3"
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "test-id", Name: "write-file", Input: json.RawMessage(content)}, 0)
 
 	result := wb.GetWindowContent(0)
 	if result != content {
-		t.Errorf("Expected write_file content with header, got: %q", result)
+		t.Errorf("Expected write-file content with header, got: %q", result)
 	}
 }
 
 func TestGetWindowContentDiff(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
 	// Simulate formatted diff content (what parseDiffFromFormatted produces)
-	content := "edit_file: /path/to/file.txt\n- old line 1\n+ new line 1\n  same line\n"
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "test-id", Name: "edit_file", Input: json.RawMessage(content)}, 0)
+	content := "edit-file: /path/to/file.txt\n- old line 1\n+ new line 1\n  same line\n"
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "test-id", Name: "edit-file", Input: json.RawMessage(content)}, 0)
 
 	result := wb.GetWindowContent(0)
 
 	// Should contain path and diff markers
-	if !strings.Contains(result, "edit_file: /path/to/file.txt") {
+	if !strings.Contains(result, "edit-file: /path/to/file.txt") {
 		t.Errorf("Expected path in diff content, got: %q", result)
 	}
 	if !strings.Contains(result, "- old line 1") {

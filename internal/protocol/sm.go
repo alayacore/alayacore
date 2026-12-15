@@ -8,7 +8,7 @@ package protocol
 // decodes it, and neither may hold its own copy of the shape. A field renamed on
 // one side then fails to compile on the other, instead of decoding to a zero
 // value that the adapter drops in silence — which is what happened when a tool
-// confirmation carried `call_id` and one adapter read `id`.
+// confirmation carried `call-id` and one adapter read `id`.
 //
 // Every type the MsgType* constants name has its payload here and a case in
 // DecodeSystemMsg, so the vocabulary and its decoder cannot disagree about what
@@ -25,34 +25,34 @@ import "encoding/json"
 // CommandID is non-empty when the task was started by a CI command
 // (continue/summarize), correlating the async completion to its request.
 //
-// Speed fields (step_tps/ttft_ms) are additive and omitempty: they are absent
+// Speed fields (step-tps/ttft-ms) are additive and omitempty: they are absent
 // until the first step completes, so an adapter that ignores unknown JSON fields
 // keeps working unchanged. They reflect the LATEST step only — a simple
 // end-to-end throughput (output tokens / round-trip duration, latency included);
 // no task-level averaging is reported.
 type TaskMsg struct {
-	InProgress    bool   `json:"in_progress"`
-	CurrentStep   int    `json:"current_step,omitempty"`
-	MaxSteps      int    `json:"max_steps,omitempty"`
-	ContextTokens int64  `json:"context_tokens"`
-	CommandID     string `json:"command_id,omitempty"`
+	InProgress    bool   `json:"in-progress"`
+	CurrentStep   int    `json:"current-step,omitempty"`
+	MaxSteps      int    `json:"max-steps,omitempty"`
+	ContextTokens int64  `json:"context-tokens"`
+	CommandID     string `json:"command-id,omitempty"`
 
-	StepTPS float64 `json:"step_tps,omitempty"` // latest step's end-to-end tok/s
-	TTFTMS  int64   `json:"ttft_ms,omitempty"`  // latest step's TTFT in ms
+	StepTPS float64 `json:"step-tps,omitempty"` // latest step's end-to-end tok/s
+	TTFTMS  int64   `json:"ttft-ms,omitempty"`  // latest step's TTFT in ms
 }
 
 func (TaskMsg) SystemMsgType() string { return string(MsgTypeTask) }
 
 // ModelMsg carries the active model (type "model").
 type ModelMsg struct {
-	ActiveModelID   int    `json:"active_id"`
-	ActiveModelName string `json:"active_name"`
-	ContextLimit    int64  `json:"context_limit"`
+	ActiveModelID   int    `json:"active-id"`
+	ActiveModelName string `json:"active-name"`
+	ContextLimit    int64  `json:"context-limit"`
 }
 
 func (ModelMsg) SystemMsgType() string { return string(MsgTypeModel) }
 
-// ModelListMsg carries the full model list (type "model_list"). Only sent when
+// ModelListMsg carries the full model list (type "model-list"). Only sent when
 // models change.
 type ModelListMsg struct {
 	Models []ModelInfo `json:"models"`
@@ -79,21 +79,21 @@ type ThemeEntry struct {
 }
 
 // ThemeListMsg carries every available theme, palettes included (type
-// "theme_list"). Sent once on startup so an adapter can cache the colors.
+// "theme-list"). Sent once on startup so an adapter can cache the colors.
 type ThemeListMsg struct {
 	Themes []ThemeEntry `json:"themes"`
 }
 
 func (ThemeListMsg) SystemMsgType() string { return string(MsgTypeThemeList) }
 
-// ReasoningLevelMsg carries the reasoning level (type "reasoning_level").
+// ReasoningLevelMsg carries the reasoning level (type "reasoning-level").
 type ReasoningLevelMsg struct {
 	Level int `json:"level"`
 }
 
 func (ReasoningLevelMsg) SystemMsgType() string { return string(MsgTypeReasoningLevel) }
 
-// VideoConfigMsg carries the session's video defaults (type "video_config").
+// VideoConfigMsg carries the session's video defaults (type "video-config").
 type VideoConfigMsg struct {
 	FPS int `json:"fps"`
 	Res int `json:"res"`
@@ -113,7 +113,7 @@ func (VideoConfigMsg) SystemMsgType() string { return string(MsgTypeVideoConfig)
 type MCPMsg struct {
 	Status string `json:"status"`
 	Server string `json:"server,omitempty"`
-	URL    string `json:"url,omitempty"`  // set for "auth_required"
+	URL    string `json:"url,omitempty"`  // set for "auth-required"
 	Text   string `json:"text,omitempty"` // the failure line, set for "failed"
 }
 
@@ -177,8 +177,8 @@ const MessageVersion = 22
 // version before reading anything else. See MessageVersion for what the number
 // means and when it moves.
 type MessageVersionMsg struct {
-	MessageVersion int    `json:"message_version"`
-	CoreVersion    string `json:"core_version"`
+	MessageVersion int    `json:"message-version"`
+	CoreVersion    string `json:"core-version"`
 }
 
 func (MessageVersionMsg) SystemMsgType() string { return string(MsgTypeVersion) }

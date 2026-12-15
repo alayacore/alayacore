@@ -141,7 +141,7 @@ so adapters treat them consistently (e.g. terseio sets exit code 1):
 
 - **Auto-save** — writing the session file when a task ends (success or failure — including after a failed step) failed (`Auto-save failed: ...`)
 - **Pre-summarize backup** — the timestamped backup written before auto-summarization failed (`Failed to create pre-summarize backup: ...`); without it the original conversation is unrecoverable after summarization
-- **Auto-summarization** — the summarization LLM call failed (`Auto-summarization failed: ...`). A reply with no summary text is asked once more before it is reported (see [context-tracking.md](context-tracking.md#when-the-model-writes-no-summary-text)); a retry that also writes no text arrives here. The task ends rather than continuing on the uncompressed history: the request that would follow is the one the threshold exists to prevent, and where the provider enforces `prompt + max_tokens` it is that request the user sees rejected a step later, with no mention of the summarize that failed to prevent it. This arrives at the start of a task or part-way through one (see [context-tracking.md](context-tracking.md)).
+- **Auto-summarization** — the summarization LLM call failed (`Auto-summarization failed: ...`). A reply with no summary text is asked once more before it is reported (see [context-tracking.md](context-tracking.md#when-the-model-writes-no-summary-text)); a retry that also writes no text arrives here. The task ends rather than continuing on the uncompressed history: the request that would follow is the one the threshold exists to prevent, and where the provider enforces `prompt + max-tokens` it is that request the user sees rejected a step later, with no mention of the summarize that failed to prevent it. This arrives at the start of a task or part-way through one (see [context-tracking.md](context-tracking.md)).
 
 ## Automatic Retry of Transient Failures
 
@@ -453,7 +453,7 @@ Errors include:
 
 The user can:
 - `:continue` — retry the last prompt
-- `:model_set` — switch to a different model, then `:continue`
+- `:model-set` — switch to a different model, then `:continue`
 - Type a new prompt — sent as a new user message; if a task is still running, it is spliced into that task at its next step boundary instead (see [architecture.md](architecture.md#steering--a-prompt-that-arrives-mid-task))
 
 The session is idle as soon as a task fails, which is what makes the two commands

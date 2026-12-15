@@ -59,10 +59,10 @@ be read as a complete one.
 The first `SM` frame of a session is the version frame:
 
 ```
-SM{"type":"version","data":{"message_version":21,"core_version":"<build-time version>"}}
+SM{"type":"version","data":{"message-version":22,"core-version":"<build-time version>"}}
 ```
 
-`message_version` identifies the wire format described in this document — the
+`message-version` identifies the wire format described in this document — the
 tags, the SM types, and the states those carry. It is the number to check before
 parsing anything else, because a core speaking a different version may use tags
 this document does not define, and an older client has no other way to learn that
@@ -75,7 +75,7 @@ It moves for additive changes too. A new tag, a new state, a new command: each i
 something an adapter may start relying on, and the number is where it finds out
 that it can.
 
-`core_version` is the alayacore build, for reporting.
+`core-version` is the alayacore build, for reporting.
 
 ## Tags
 
@@ -89,14 +89,14 @@ The vocabulary is a 2x2 over {into the model (`U`), out of the model (`A`)} x
 UX  ↔   content    User content: JSON content item {"type":"..."} (both directions)
 AX  ←   content    Assistant content: JSON content item, complete/authoritative
 Ax  ←   content    Assistant content delta: JSON content item, fragment
-AF  ←   function   Function/tool call (JSON: {"call_id":...,"name":...,"input":...})
-Af  ←   function   Function/tool argument delta (JSON: {"call_id":...,"delta":...})
-UF  ←   function   Function/tool result (JSON: {"call_id":...,"output":[...],"is_error":...})
+AF  ←   function   Function/tool call (JSON: {"call-id":...,"name":...,"input":...})
+Af  ←   function   Function/tool argument delta (JSON: {"call-id":...,"delta":...})
+UF  ←   function   Function/tool result (JSON: {"call-id":...,"output":[...],"is-error":...})
 Uf  ←   function   Function/tool result preview (ephemeral, display-only)
 UE  →   control    User message end — flushes staged content as a single message
-CI  →   command    Command input (JSON CmdMsg: {"command_id":...,"name":...,"args":...})
+CI  →   command    Command input (JSON CmdMsg: {"command-id":...,"name":...,"args":...})
 CE  →   control    Input end — no more prompts. Not a closed stream: commands may still follow
-CO  ←   command    Command output (JSON CmdResultMsg: {"command_id":...,"result":...,"is_error":...})
+CO  ←   command    Command output (JSON CmdResultMsg: {"command-id":...,"result":...,"is-error":...})
 SM  ←   system     System message (JSON: {"type":"...","data":{...}})
 ```
 
@@ -110,7 +110,7 @@ A content item is `{"type":...}` plus that kind's payload:
 
 The same shape is used at the top level and inside a tool result's `output`
 array. `fps`/`res` are a video's own settings: they are fixed when the video
-enters the conversation, so a later `:video_config_set` never rewrites it.
+enters the conversation, so a later `:video-config-set` never rewrites it.
 
 Which kinds a plane admits is fixed by the protocol, not by the shape: `UX`
 bodies and `UF.output` elements carry `text`/`image`/`video`/`audio`/`document`
@@ -190,7 +190,7 @@ the history id and the fragment:
 
 ```
 Ax ← stdout   {"id":"4","type":"text","text":"Here's what "}
-Af ← stdout   {"id":"2","call_id":"t1","delta":"{\"path\":"}
+Af ← stdout   {"id":"2","call-id":"t1","delta":"{\"path\":"}
 ```
 
 The same history id can appear multiple times — each subsequent frame is a
@@ -241,10 +241,10 @@ single user message. Other tag types use different grouping mechanisms:
 |------|-------------------|
 | UX (stdout) | **Position** — consecutive frames belong to one message; a non-`UX` tag starts the next |
 | Ax | **History id** — same id = same stream (delta concatenation) |
-| Af | **JSON `"call_id"`** — partial JSON chunk for the named tool call |
-| AF | **History id** (start+input share the same id) + **JSON `"call_id"`** — start announces name, input carries arguments |
-| UF | **JSON `"call_id"`** — matches the corresponding AF |
-| Uf | **JSON `"call_id"`** — snapshot preview for the named tool call (not concatenated; UF overwrites) |
+| Af | **JSON `"call-id"`** — partial JSON chunk for the named tool call |
+| AF | **History id** (start+input share the same id) + **JSON `"call-id"`** — start announces name, input carries arguments |
+| UF | **JSON `"call-id"`** — matches the corresponding AF |
+| Uf | **JSON `"call-id"`** — snapshot preview for the named tool call (not concatenated; UF overwrites) |
 | SM | **None** — each frame is standalone |
 
 Each user content item gets its own **unique** history id (monotonic counter).
@@ -262,35 +262,35 @@ Session writes → stdout:      UX{"id":"1","time":"...","type":"image","uri":"d
 
 ## Function Lifecycle (AF, UF)
 
-A tool call and its result are a **pair**, correlated by `call_id` — not by the
+A tool call and its result are a **pair**, correlated by `call-id` — not by the
 history id, which is present only to place the frame in the transcript. They can
 run in parallel, interleave, stream half-way, and be reordered by id.
 
 **AF** — function lifecycle (two or three frames live, one frame on replay):
-- `{"id":"2","time":"...","call_id":"t1","name":"read_file"}` — tool name announced (start frame, no input yet)
-- `{"id":"2","call_id":"t1","delta":"{\"path\":"}` — partial JSON argument (an `Af` frame, zero or more during streaming)
-- `{"id":"2","time":"...","call_id":"t1","input":{...}}` — full tool arguments (input frame, name already known, same history id as start)
+- `{"id":"2","time":"...","call-id":"t1","name":"read-file"}` — tool name announced (start frame, no input yet)
+- `{"id":"2","call-id":"t1","delta":"{\"path\":"}` — partial JSON argument (an `Af` frame, zero or more during streaming)
+- `{"id":"2","time":"...","call-id":"t1","input":{...}}` — full tool arguments (input frame, name already known, same history id as start)
 
 During live streaming `OnToolInputStart` → `AF` start, `OnToolInputDelta` → `Af` (zero or more),
 and `OnToolInputComplete` → `AF` input share the same history id (they belong to the same tool call).
 During session replay the tool call is a single AF frame with both `name` and `input`.
 
 **UF** — function result:
-- `{"id":"3","time":"...","call_id":"t1","output":[...]}` — succeeded (`is_error` omitted when `false`)
-- `{"id":"3","time":"...","call_id":"t1","output":[...],"is_error":true}` — failed
+- `{"id":"3","time":"...","call-id":"t1","output":[...]}` — succeeded (`is-error` omitted when `false`)
+- `{"id":"3","time":"...","call-id":"t1","output":[...],"is-error":true}` — failed
 
 **Uf** — ephemeral result preview (display only, optional):
-- `{"id":"2","call_id":"t1","text":" 42%"}` — live snapshot of the tool result while it runs
+- `{"id":"2","call-id":"t1","text":" 42%"}` — live snapshot of the tool result while it runs
 - `text` is a single line: the current line of the most recently written
   stream (stdout or stderr), with the other stream as fallback
-- Sent only when the tool supports streaming (e.g. `execute_command`,
-  `search_content`); zero or more frames, coalesced at ~100ms. **Never
+- Sent only when the tool supports streaming (e.g. `execute-command`,
+  `search-content`); zero or more frames, coalesced at ~100ms. **Never
   authoritative**: adapters may drop or ignore it, and the final `UF` frame
   always overwrites any preview content.
 
 A tool call (AF) without a matching UF is still in progress — while the step that
 announced it runs. A step that ends without a result for a call it opened sends
-that call's `UF` itself, with `is_error:true` and one short line of explanation
+that call's `UF` itself, with `is-error:true` and one short line of explanation
 (`tool call did not complete`): the arguments were cut off mid-stream, or the call
 was canceled, skipped, or failed. So an adapter never has to age a pending call
 out on its own, and the only AF that stays unanswered is one whose session ended
@@ -303,25 +303,25 @@ missing. Each `.txt` sample below shows one frame in this lifecycle.
 Adapter writes → stdin:       UX{"type":"text","text":"Read the file main.go"}
                                UE
 Session writes → stdout:      UX{"id":"1","time":"...","type":"text","text":"Read the file main.go"}  ← echo
-                               AF{"id":"2","time":"...","call_id":"t1","name":"read_file"}          ← non-UX tag flushes user msg
-                               Af{"id":"2","call_id":"t1","delta":"{\"path\":"}                    ← partial arg delta
-                               Af{"id":"2","call_id":"t1","delta":"\"main.go\"}"}                  ← more args
-                               AF{"id":"2","time":"...","call_id":"t1","input":{"path":"main.go"}} ← complete args
-                               Uf{"id":"2","call_id":"t1","text":"reading main.go..."}             ← ephemeral result preview (optional)
-                               UF{"id":"3","time":"...","call_id":"t1","output":[{"type":"text","text":"package main..."}]}
+                               AF{"id":"2","time":"...","call-id":"t1","name":"read-file"}          ← non-UX tag flushes user msg
+                               Af{"id":"2","call-id":"t1","delta":"{\"path\":"}                    ← partial arg delta
+                               Af{"id":"2","call-id":"t1","delta":"\"main.go\"}"}                  ← more args
+                               AF{"id":"2","time":"...","call-id":"t1","input":{"path":"main.go"}} ← complete args
+                               Uf{"id":"2","call-id":"t1","text":"reading main.go..."}             ← ephemeral result preview (optional)
+                               UF{"id":"3","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
                                Ax{"id":"4","type":"text","text":"Here's what main.go does..."}     ← streaming text delta
                                AX{"id":"4","time":"...","type":"text"}                             ← authoritative complete (empty terminator)
-                               SM{"type":"task","data":{"in_progress":false,"context_tokens":1500}}
+                               SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}
 ```
 
 ## Example: Text Prompt Flow (replay, no deltas)
 
 ```
 Session writes → stdout:      UX{"id":"1","time":"...","type":"text","text":"Read the file main.go"}
-                               AF{"id":"2","time":"...","call_id":"t1","name":"read_file","input":{"path":"main.go"}}
-                               UF{"id":"3","time":"...","call_id":"t1","output":[{"type":"text","text":"package main..."}]}
+                               AF{"id":"2","time":"...","call-id":"t1","name":"read-file","input":{"path":"main.go"}}
+                               UF{"id":"3","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
                                AX{"id":"4","time":"...","type":"text","text":"Here's what main.go does..."}
-                               SM{"type":"task","data":{"in_progress":false,"context_tokens":1500}}
+                               SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}
 ```
 
 ## Example: Image Prompt Flow
@@ -360,23 +360,23 @@ Session writes → stdout:      UX{"id":"1","time":"...","type":"image","uri":".
 All media types accept either `data:` URIs or plain URLs. Media frames and text
 can be combined in any order. The adapter accumulates them all until the first
 non-`UX` tag. A video may carry its own `fps`/`res`; if it does not, the core
-stamps the session default (from `:video_config_set`) when the video is ingested.
+stamps the session default (from `:video-config-set`) when the video is ingested.
 
 ## Example: Session Replay Flow
 
 When a saved session is loaded, all previous content is replayed on stdout.
 Each content part gets a sequential history id (rebuilt from `seqID++`).
 Startup system-info frames (version, task, model, theme, reasoning,
-video_config) are broadcast first, then the replayed content, and finally —
+video-config) are broadcast first, then the replayed content, and finally —
 once initialization completes — the session-ready frame:
 
 ```
-Session writes → stdout:      SM{"type":"task","data":{"in_progress":false,"context_tokens":1500}}  ← startup broadcast (before replay)
+Session writes → stdout:      SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}  ← startup broadcast (before replay)
                                UX{"id":"1","time":"...","type":"text","text":"Hello"}       ← user
                                AX{"id":"2","time":"...","type":"text","text":"Hi! How can I help?"}  ← assistant
                                UX{"id":"3","time":"...","type":"text","text":"Read main.go"} ← user
-                               AF{"id":"4","time":"...","call_id":"t1","name":"read_file","input":{"path":"main.go"}}
-                               UF{"id":"5","time":"...","call_id":"t1","output":[...]}
+                               AF{"id":"4","time":"...","call-id":"t1","name":"read-file","input":{"path":"main.go"}}
+                               UF{"id":"5","time":"...","call-id":"t1","output":[...]}
 ```
 
 Note: During replay, a tool call is a single AF frame with both `name` and
@@ -429,7 +429,7 @@ session that ends before it was ever ready still sends `closed`:
 |-------------|------------------------|
 | Not configured | Broadcast at the start of the session loop |
 | Initialized (`done`) | After the final `mcp` `done` frame |
-| User canceled (`:mcp_skip`) | After the `mcp` `done` frame that follows cancellation |
+| User canceled (`:mcp-skip`) | After the `mcp` `done` frame that follows cancellation |
 | Server failure (`failed`) | After the final `mcp` `done` frame — init always ends with a `done` event, even when some or all servers failed |
 | Event stream closed abnormally | After the "MCP initialization aborted unexpectedly" error frame |
 
@@ -479,9 +479,9 @@ The **semantics** of the history ID differ by tag type:
 | Tag | Same history id means | Grouping / matching |
 |-----|-----------------------|---------------------|
 | Ax | **Content continuation** (delta) — concatenate frames with the same id into one block | History id |
-| AF (start + input) | **Same tool call** — start frame announces the name, input frame carries arguments (not concatenated) | JSON `"call_id"` + history id |
-| UF | **Same tool result** (matched to AF by `call_id`, not by history id) | JSON `"call_id"` |
-| Uf | **Same tool result preview** (matched to AF by `call_id`; snapshot, not concatenated) | JSON `"call_id"` |
+| AF (start + input) | **Same tool call** — start frame announces the name, input frame carries arguments (not concatenated) | JSON `"call-id"` + history id |
+| UF | **Same tool result** (matched to AF by `call-id`, not by history id) | JSON `"call-id"` |
+| Uf | **Same tool result preview** (matched to AF by `call-id`; snapshot, not concatenated) | JSON `"call-id"` |
 | UX (stdout) | **N/A** — each echo has a unique history id | **Position** (consecutive `UX` frames → one message) |
 
 **Key rules:**
@@ -502,7 +502,7 @@ after one the transcript an adapter has accumulated is not the session's
 - **Its frame's history ID is not the stored part's ID.** The ID is assigned
   while streaming, and the compacted history then carries the summary as a fresh
   part with a fresh ID. A window keyed by the frame's ID names a part no
-  `Contents` holds, and `:fork` on it answers `REQUEST_NOT_FOUND`.
+  `Contents` holds, and `:fork` on it answers `request-not-found`.
 - **The user message that opens the compacted history is not sent as a frame.** The
   history opens on a user message (the summary request); it is never echoed, so live
   the summary appears with no user message in front of it, and a reload shows it.
@@ -520,21 +520,21 @@ after one the transcript an adapter has accumulated is not the session's
    ```
    "Cannot be loaded" is any of: unreadable; empty (a file with no frontmatter is
    not a session); a body that is not frames; a tool call with no result or a
-   result with no call; or another `message_version`. Starting without
+   result with no call; or another `message-version`. Starting without
    `--session` is the way forward when there is nothing to recover.
 
 2. **Model config errors**: At startup, model configuration errors (invalid
    fields, duplicate names, etc.) are sent to the adapter as system error
    messages:
    ```
-   SM{"type":"error","data":{"text":"model \"Bad Model\": unknown protocol_type \"foobar\" — skipped"}}
+   SM{"type":"error","data":{"text":"model \"Bad Model\": unknown protocol-type \"foobar\" — skipped"}}
    SM{"type":"error","data":{"text":"model.conf block 3: duplicate name \"Model A\" — skipped"}}
    ```
    These are informational — the session continues with whatever valid models
    are available. The adapter should display them so the user can fix their
-   `model.conf`. After `:model_load`, the same validation
+   `model.conf`. After `:model-load`, the same validation
    errors arrive differently: the command **fails** with a CO frame
-   (`code:"CONFIG_MODEL_INVALID"`, errors joined in `text`) — the user must
+   (`code:"config-model-invalid"`, errors joined in `text`) — the user must
    see them to fix the config.
 
 3. **MCP config errors**: At startup, MCP configuration errors (empty server
@@ -557,7 +557,7 @@ after one the transcript an adapter has accumulated is not the session's
    SM{"type":"error","data":{"text":"Auto-summarization failed: <error>"}}
    ```
    - **Auto-save** arrives after the task completes (before the final `task`
-     message with `in_progress:false`) — the conversation is unaffected, but
+     message with `in-progress:false`) — the conversation is unaffected, but
      the session file is stale and may be lost.
    - **Pre-summarize backup / auto-summarization** arrive during the task. A
      failed auto-summarization ends the task rather than sending the oversized
@@ -593,68 +593,68 @@ the stdout frames (agent → adapter). The first stdout frame carries the
 user's prompt echo with its assigned history id. A sample's filename names the
 tag it carries and the frame is the JSON body in the file.
 
-### read_file
+### read-file
 
 ```
 stdin:  UX-read-file.txt               UX{"type":"text","text":"Read the file main.go"}
                                        UE
 stdout: UX-echo-read-file.txt          UX{"id":"5","time":"...","type":"text","text":"Read the file main.go"}
-        AF-read-file-start.txt         AF{"id":"6","time":"...","call_id":"t1","name":"read_file"}
-        AF-read-file-input.txt         AF{"id":"6","time":"...","call_id":"t1","input":{"path":"main.go"}}   ← or AF-read-file-input-range.txt
-        UF-read-file-success.txt       UF{"id":"7","time":"...","call_id":"t1","output":[{"type":"text","text":"package main..."}]}
-        UF-read-file-failed.txt        UF{"id":"7","time":"...","call_id":"t1","output":[{"type":"text","text":"file not found"}],"is_error":true}
+        AF-read-file-start.txt         AF{"id":"6","time":"...","call-id":"t1","name":"read-file"}
+        AF-read-file-input.txt         AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go"}}   ← or AF-read-file-input-range.txt
+        UF-read-file-success.txt       UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
+        UF-read-file-failed.txt        UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"file not found"}],"is-error":true}
 ```
 
-The `AF-read-file-input-range.txt` sample is an **alternative** to `AF-read-file-input.txt` — it demonstrates the `start_line` and `num_lines` optional parameters. Only one input frame is sent per tool invocation.
+The `AF-read-file-input-range.txt` sample is an **alternative** to `AF-read-file-input.txt` — it demonstrates the `start-line` and `num-lines` optional parameters. Only one input frame is sent per tool invocation.
 
-### write_file
+### write-file
 
 ```
 stdin:  UX-write-file.txt              UX{"type":"text","text":"Write a hello world Go program to hello.go"}
                                        UE
 stdout: (echo)                         UX{"id":"9","time":"...","type":"text","text":"Write a hello world Go program to hello.go"}
-        AF-write-file-start.txt        AF{"id":"10","time":"...","call_id":"t3","name":"write_file"}
-        AF-write-file-input.txt        AF{"id":"10","time":"...","call_id":"t3","input":{"content":"package main","path":"main.go"}}
-        UF-write-file-success.txt      UF{"id":"11","time":"...","call_id":"t3","output":[{"type":"text","text":"File written successfully"}]}
-        UF-write-file-failed.txt       UF{"id":"11","time":"...","call_id":"t3","output":[{"type":"text","text":"permission denied"}],"is_error":true}
+        AF-write-file-start.txt        AF{"id":"10","time":"...","call-id":"t3","name":"write-file"}
+        AF-write-file-input.txt        AF{"id":"10","time":"...","call-id":"t3","input":{"content":"package main","path":"main.go"}}
+        UF-write-file-success.txt      UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"File written successfully"}]}
+        UF-write-file-failed.txt       UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"permission denied"}],"is-error":true}
 ```
 
-### edit_file
+### edit-file
 
 ```
 stdin:  UX-edit-file.txt               UX{"type":"text","text":"Edit main.go to fix the greeting"}
                                        UE
 stdout: (echo)                         UX{"id":"7","time":"...","type":"text","text":"Edit main.go to fix the greeting"}
-        AF-edit-file-start.txt         AF{"id":"8","time":"...","call_id":"t2","name":"edit_file"}
-        AF-edit-file-input.txt         AF{"id":"8","time":"...","call_id":"t2","input":{"new_string":"fmt.Printf","old_string":"fmt.Println","path":"main.go"}}
-        UF-edit-file-success.txt       UF{"id":"9","time":"...","call_id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
-        UF-edit-file-failed.txt        UF{"id":"9","time":"...","call_id":"t2","output":[{"type":"text","text":"old_string not found"}],"is_error":true}
+        AF-edit-file-start.txt         AF{"id":"8","time":"...","call-id":"t2","name":"edit-file"}
+        AF-edit-file-input.txt         AF{"id":"8","time":"...","call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"}}
+        UF-edit-file-success.txt       UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
+        UF-edit-file-failed.txt        UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
 ```
 
-### search_content
+### search-content
 
 ```
 stdin:  UX-search-content.txt          UX{"type":"text","text":"Search for TODO in Go files"}
                                        UE
 stdout: (echo)                         UX{"id":"11","time":"...","type":"text","text":"Search for TODO in Go files"}
-        AF-search-content-start.txt    AF{"id":"12","time":"...","call_id":"t4","name":"search_content"}
-        AF-search-content-input.txt    AF{"id":"12","time":"...","call_id":"t4","input":{"pattern":"TODO"}}
-        Uf-search-content-preview.txt  Uf{"id":"12","call_id":"t4","text":"main.go:3:// TODO: fix"}   ← ephemeral preview (optional)
-        UF-search-content-success.txt  UF{"id":"13","time":"...","call_id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
-        UF-search-content-failed.txt   UF{"id":"13","time":"...","call_id":"t4","output":[{"type":"text","text":"invalid regex"}],"is_error":true}
+        AF-search-content-start.txt    AF{"id":"12","time":"...","call-id":"t4","name":"search-content"}
+        AF-search-content-input.txt    AF{"id":"12","time":"...","call-id":"t4","input":{"pattern":"TODO"}}
+        Uf-search-content-preview.txt  Uf{"id":"12","call-id":"t4","text":"main.go:3:// TODO: fix"}   ← ephemeral preview (optional)
+        UF-search-content-success.txt  UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
+        UF-search-content-failed.txt   UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"invalid regex"}],"is-error":true}
 ```
 
-### execute_command
+### execute-command
 
 ```
 stdin:  UX-execute-command.txt         UX{"type":"text","text":"Run: ls -la"}
                                        UE
 stdout: (echo)                         UX{"id":"13","time":"...","type":"text","text":"Run: ls -la"}
-        AF-execute-command-start.txt   AF{"id":"14","time":"...","call_id":"t5","name":"execute_command"}
-        AF-execute-command-input.txt   AF{"id":"14","time":"...","call_id":"t5","input":{"command":"ls -la"}}
-        Uf-execute-command-preview.txt Uf{"id":"14","call_id":"t5","text":"total 42..."}   ← ephemeral preview (optional)
-        UF-execute-command-success.txt UF{"id":"15","time":"...","call_id":"t5","output":[{"type":"text","text":"total 42..."}]}
-        UF-execute-command-failed.txt  UF{"id":"15","time":"...","call_id":"t5","output":[{"type":"text","text":"command not found"}],"is_error":true}
+        AF-execute-command-start.txt   AF{"id":"14","time":"...","call-id":"t5","name":"execute-command"}
+        AF-execute-command-input.txt   AF{"id":"14","time":"...","call-id":"t5","input":{"command":"ls -la"}}
+        Uf-execute-command-preview.txt Uf{"id":"14","call-id":"t5","text":"total 42..."}   ← ephemeral preview (optional)
+        UF-execute-command-success.txt UF{"id":"15","time":"...","call-id":"t5","output":[{"type":"text","text":"total 42..."}]}
+        UF-execute-command-failed.txt  UF{"id":"15","time":"...","call-id":"t5","output":[{"type":"text","text":"command not found"}],"is-error":true}
 ```
 
 ### Text / Reasoning / System / Tool samples
@@ -675,9 +675,9 @@ UX-video-url.txt               UX{"type":"video","uri":"https://...","fps":5,"re
 UX-document.txt                UX{"type":"document","uri":"data:application/pdf;base64,..."}
 UE.txt                         UE                  (the tag alone — a control frame carries no value)
 CE.txt                         CE                  (the tag alone) — input end: no more prompts, commands may still follow
-CI-cancel.txt                  CI{"command_id":"1","name":"cancel"}
-CI-cancel-keep-steering.txt    CI{"command_id":"4","name":"cancel","args":"keep_steering"}
-CI-save.txt                    CI{"command_id":"2","name":"save","args":"/tmp/x.alaya"}
+CI-cancel.txt                  CI{"command-id":"1","name":"cancel"}
+CI-cancel-keep-steering.txt    CI{"command-id":"4","name":"cancel","args":"keep-steering"}
+CI-save.txt                    CI{"command-id":"2","name":"save","args":"/tmp/x.alaya"}
 ```
 
 **stdout — content (history id in `"id"`, time on authoritative frames):**
@@ -696,37 +696,37 @@ AX-complete.txt                AX{"id":"4","time":"...","type":"text","text":"He
 AX-reasoning.txt               AX{"id":"3","time":"...","type":"reasoning","text":"I need to read the file first..."} (content varies by mode)
 ```
 
-**stdout — tool frames (history id in `"id"`; matching by `"call_id"`):**
+**stdout — tool frames (history id in `"id"`; matching by `"call-id"`):**
 
 ```
-AF-read-file-start.txt         AF{"id":"6","time":"...","call_id":"t1","name":"read_file"}
-AF-read-file-input.txt         AF{"id":"6","time":"...","call_id":"t1","input":{"path":"main.go"}}
-AF-read-file-input-range.txt   AF{"id":"6","time":"...","call_id":"t1","input":{"path":"main.go","start_line":10,"num_lines":20}}
-UF-read-file-success.txt       UF{"id":"7","time":"...","call_id":"t1","output":[{"type":"text","text":"package main..."}]}
-UF-read-file-failed.txt        UF{"id":"7","time":"...","call_id":"t1","output":[{"type":"text","text":"file not found"}],"is_error":true}
-AF-edit-file-start.txt         AF{"id":"8","time":"...","call_id":"t2","name":"edit_file"}
-AF-edit-file-input.txt         AF{"id":"8","time":"...","call_id":"t2","input":{"new_string":"fmt.Printf","old_string":"fmt.Println","path":"main.go"}}
-UF-edit-file-success.txt       UF{"id":"9","time":"...","call_id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
-UF-edit-file-failed.txt        UF{"id":"9","time":"...","call_id":"t2","output":[{"type":"text","text":"old_string not found"}],"is_error":true}
-AF-write-file-start.txt        AF{"id":"10","time":"...","call_id":"t3","name":"write_file"}
-AF-write-file-input.txt        AF{"id":"10","time":"...","call_id":"t3","input":{"content":"package main","path":"main.go"}}
-UF-write-file-success.txt      UF{"id":"11","time":"...","call_id":"t3","output":[{"type":"text","text":"File written successfully"}]}
-UF-write-file-failed.txt       UF{"id":"11","time":"...","call_id":"t3","output":[{"type":"text","text":"permission denied"}],"is_error":true}
-AF-search-content-start.txt    AF{"id":"12","time":"...","call_id":"t4","name":"search_content"}
-AF-search-content-input.txt    AF{"id":"12","time":"...","call_id":"t4","input":{"pattern":"TODO"}}
-Uf-search-content-preview.txt  Uf{"id":"12","call_id":"t4","text":"main.go:3:// TODO: fix"}
-UF-search-content-success.txt  UF{"id":"13","time":"...","call_id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
-UF-search-content-failed.txt   UF{"id":"13","time":"...","call_id":"t4","output":[{"type":"text","text":"invalid regex"}],"is_error":true}
-Af-tool-delta.txt              Af{"id":"6","call_id":"t1","delta":"{\"path\":\""}
-Uf-execute-command-preview.txt Uf{"id":"14","call_id":"t5","text":"total 42..."}
+AF-read-file-start.txt         AF{"id":"6","time":"...","call-id":"t1","name":"read-file"}
+AF-read-file-input.txt         AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go"}}
+AF-read-file-input-range.txt   AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go","start-line":10,"num-lines":20}}
+UF-read-file-success.txt       UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
+UF-read-file-failed.txt        UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"file not found"}],"is-error":true}
+AF-edit-file-start.txt         AF{"id":"8","time":"...","call-id":"t2","name":"edit-file"}
+AF-edit-file-input.txt         AF{"id":"8","time":"...","call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"}}
+UF-edit-file-success.txt       UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
+UF-edit-file-failed.txt        UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
+AF-write-file-start.txt        AF{"id":"10","time":"...","call-id":"t3","name":"write-file"}
+AF-write-file-input.txt        AF{"id":"10","time":"...","call-id":"t3","input":{"content":"package main","path":"main.go"}}
+UF-write-file-success.txt      UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"File written successfully"}]}
+UF-write-file-failed.txt       UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"permission denied"}],"is-error":true}
+AF-search-content-start.txt    AF{"id":"12","time":"...","call-id":"t4","name":"search-content"}
+AF-search-content-input.txt    AF{"id":"12","time":"...","call-id":"t4","input":{"pattern":"TODO"}}
+Uf-search-content-preview.txt  Uf{"id":"12","call-id":"t4","text":"main.go:3:// TODO: fix"}
+UF-search-content-success.txt  UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
+UF-search-content-failed.txt   UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"invalid regex"}],"is-error":true}
+Af-tool-delta.txt              Af{"id":"6","call-id":"t1","delta":"{\"path\":\""}
+Uf-execute-command-preview.txt Uf{"id":"14","call-id":"t5","text":"total 42..."}
 ```
 
 **stdout — commands and system messages (no history id):**
 
 ```
-CO-save-success.txt            CO{"command_id":"2","result":{"path":"/tmp/x.alaya"}}
-CO-command-error.txt           CO{"command_id":"2","is_error":true,"result":{"code":"REQUEST_MODEL_UNKNOWN","text":"model_set: model not found: 99"}}
-CO-task-started.txt            CO{"command_id":"9","result":{"status":"started"}}
+CO-save-success.txt            CO{"command-id":"2","result":{"path":"/tmp/x.alaya"}}
+CO-command-error.txt           CO{"command-id":"2","is-error":true,"result":{"code":"request-model-unknown","text":"model-set: model not found: 99"}}
+CO-task-started.txt            CO{"command-id":"9","result":{"status":"started"}}
 ```
 
 The system-message samples follow with their schema.
@@ -735,40 +735,40 @@ The system-message samples follow with their schema.
 
 | Type | JSON Schema (data fields) | Example `.txt` |
 |------|--------------------------|----------------|
-| `version` | `message_version` (int), `core_version` (string) | `SM-message-version.txt` |
-| `model` | `active_id` (int), `active_name` (string), `context_limit` (int) | `SM-model.txt` |
-| `model_list` | `models` (array of `{id:int, name:string, protocol_type:string, base_url:string, api_key:string, model_id:string, context_limit:int, max_tokens:int, serial_tool_calls:bool, input_modalities:array of strings or null, reasoning_0/1/2:raw JSON (optional), reasoning_field:string (optional)`) | `SM-model-list.txt` |
-| `theme` | TUI only (not sent in NoTheme modes: plainio/terseio/rawio). `name` (string) — the palette travels in `theme_list`, which an adapter caches, so this frame only says which entry is active | `SM-theme.txt` |
-| `theme_list` | TUI only (not sent in NoTheme modes: plainio/terseio/rawio). `themes` (array of `{name:string, theme:{primary, dim, muted, warning, error, added, removed: string}}`) | `SM-theme-list.txt` |
-| `reasoning_level` | `level` (int: 0=off, 1=normal, 2=max) | `SM-reasoning-level.txt` |
-| `video_config` | `fps` (int), `res` (int) | `SM-video-config.txt` |
-| `task` | `in_progress` (bool), `current_step` (int, opt), `max_steps` (int, opt), `context_tokens` (int), `command_id` (string, opt — set when the task was started by `continue`/`summarize`), `step_tps` (float, opt — latest step's end-to-end throughput in tokens/sec: output tokens ÷ round-trip duration, latency included; absent until a step with output tokens completes; 0 for a step with no output tokens), `ttft_ms` (int, opt — latest step's time-to-first-token in ms) | `SM-task-start.txt`, `SM-task-step.txt`, `SM-task-end.txt` |
+| `version` | `message-version` (int), `core-version` (string) | `SM-message-version.txt` |
+| `model` | `active-id` (int), `active-name` (string), `context-limit` (int) | `SM-model.txt` |
+| `model-list` | `models` (array of `{id:int, name:string, protocol-type:string, base-url:string, api-key:string, model-id:string, context-limit:int, max-tokens:int, serial-tool-calls:bool, input-modalities:array of strings or null, reasoning-0/1/2:raw JSON (optional), reasoning-field:string (optional)`) | `SM-model-list.txt` |
+| `theme` | TUI only (not sent in NoTheme modes: plainio/terseio/rawio). `name` (string) — the palette travels in `theme-list`, which an adapter caches, so this frame only says which entry is active | `SM-theme.txt` |
+| `theme-list` | TUI only (not sent in NoTheme modes: plainio/terseio/rawio). `themes` (array of `{name:string, theme:{primary, dim, muted, warning, error, added, removed: string}}`) | `SM-theme-list.txt` |
+| `reasoning-level` | `level` (int: 0=off, 1=normal, 2=max) | `SM-reasoning-level.txt` |
+| `video-config` | `fps` (int), `res` (int) | `SM-video-config.txt` |
+| `task` | `in-progress` (bool), `current-step` (int, opt), `max-steps` (int, opt), `context-tokens` (int), `command-id` (string, opt — set when the task was started by `continue`/`summarize`), `step-tps` (float, opt — latest step's end-to-end throughput in tokens/sec: output tokens ÷ round-trip duration, latency included; absent until a step with output tokens completes; 0 for a step with no output tokens), `ttft-ms` (int, opt — latest step's time-to-first-token in ms) | `SM-task-start.txt`, `SM-task-step.txt`, `SM-task-end.txt` |
 | `error` | `text` (string) | `SM-error.txt` |
 | `notice` | `text` (string) | `SM-notice.txt` |
-| `tool_confirm_request` | `call_id` (string) — a one-way request; the user's decision is returned via the `tool_confirm` / `tool_decline` commands (CI frames), not via an SM response | `SM-tool-confirm-request.txt` |
-| `mcp` | `status` (string: one of `connecting`, `auth_required`, `auth_running`, `connected`, `failed`, `done`), `server` (string, opt), `url` (string, opt — set for `auth_required`; may contain `{{redirect_uri}}` and `{{state}}` placeholders), `text` (string, opt — the failure line, set for `failed`) | `SM-mcp-connecting.txt`, `SM-mcp-auth-required.txt`, `SM-mcp-auth-running.txt`, `SM-mcp-connected.txt`, `SM-mcp-failed.txt`, `SM-mcp-done.txt` |
+| `tool-confirm-request` | `call-id` (string) — a one-way request; the user's decision is returned via the `tool-confirm` / `tool-decline` commands (CI frames), not via an SM response | `SM-tool-confirm-request.txt` |
+| `mcp` | `status` (string: one of `connecting`, `auth-required`, `auth-running`, `connected`, `failed`, `done`), `server` (string, opt), `url` (string, opt — set for `auth-required`; may contain `{{redirect_uri}}` and `{{state}}` placeholders), `text` (string, opt — the failure line, set for `failed`) | `SM-mcp-connecting.txt`, `SM-mcp-auth-required.txt`, `SM-mcp-auth-running.txt`, `SM-mcp-connected.txt`, `SM-mcp-failed.txt`, `SM-mcp-done.txt` |
 | `session` | `state` (string: `ready` — sent **exactly once**, when initialization completes; `closed` — sent **exactly once**, as the last frame before the session exits) | `SM-session-ready.txt`, `SM-session-closed.txt` |
 | `steering` | `phase` (string: one of `queued`, `delivered`, `dropped`, `refused`), `reason` (string, opt — `canceled`, `failed` or `quit`; set only for `dropped`), `text` (string, opt — a human-readable line; `delivered` carries none) | `SM-steering-queued.txt`, `SM-steering-delivered.txt`, `SM-steering-dropped.txt`, `SM-steering-refused.txt` |
 
 Complete wire values:
 
 ```
-SM-message-version.txt         {"type":"version","data":{"message_version":21,"core_version":"(set at build time)"}}
-SM-model.txt                   {"type":"model","data":{"active_id":4,"active_name":"DeepSeek / DeepSeek-V4 Flash","context_limit":1000000}}
-SM-model-list.txt              {"type":"model_list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol_type":"anthropic-messages","base_url":"https://api.anthropic.com","api_key":"sk-ant-...","model_id":"claude-haiku-4-20260515","context_limit":200000,"max_tokens":0,"serial_tool_calls":false,"input_modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol_type":"openai-chat-completions","base_url":"https://api.deepseek.com/v1","api_key":"sk-ds-...","model_id":"deepseek-v4-flash","context_limit":1000000,"max_tokens":0,"serial_tool_calls":false,"input_modalities":null}]}}
+SM-message-version.txt         {"type":"version","data":{"message-version":22,"core-version":"(set at build time)"}}
+SM-model.txt                   {"type":"model","data":{"active-id":4,"active-name":"DeepSeek / DeepSeek-V4 Flash","context-limit":1000000}}
+SM-model-list.txt              {"type":"model-list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol-type":"anthropic-messages","base-url":"https://api.anthropic.com","api-key":"sk-ant-...","model-id":"claude-haiku-4-20260515","context-limit":200000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol-type":"openai-chat-completions","base-url":"https://api.deepseek.com/v1","api-key":"sk-ds-...","model-id":"deepseek-v4-flash","context-limit":1000000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null}]}}
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}
-SM-theme-list.txt              {"type":"theme_list","data":{"themes":[{"name":"theme-dark","theme":{"primary":"#89d4fa","dim":"#313244","muted":"#6c7086","warning":"#f77923","error":"#f38ba8","added":"#a6e3a1","removed":"#f38ba8"}},{"name":"theme-light","theme":{"primary":"#1e66f5","dim":"#ccd0da","muted":"#9ca0b0","warning":"#df8e1d","error":"#d20f39","added":"#40a02b","removed":"#d20f39"}}]}}
-SM-reasoning-level.txt         {"type":"reasoning_level","data":{"level":2}}
-SM-video-config.txt            {"type":"video_config","data":{"fps":5,"res":1}}
-SM-task-start.txt              {"type":"task","data":{"in_progress":true,"current_step":1,"max_steps":10,"context_tokens":0}}
-SM-task-step.txt               {"type":"task","data":{"in_progress":true,"current_step":2,"max_steps":10,"context_tokens":8600,"step_tps":12.5,"ttft_ms":1200}}
-SM-task-end.txt                {"type":"task","data":{"in_progress":false,"context_tokens":1500,"step_tps":12.5,"ttft_ms":1200}}
+SM-theme-list.txt              {"type":"theme-list","data":{"themes":[{"name":"theme-dark","theme":{"primary":"#89d4fa","dim":"#313244","muted":"#6c7086","warning":"#f77923","error":"#f38ba8","added":"#a6e3a1","removed":"#f38ba8"}},{"name":"theme-light","theme":{"primary":"#1e66f5","dim":"#ccd0da","muted":"#9ca0b0","warning":"#df8e1d","error":"#d20f39","added":"#40a02b","removed":"#d20f39"}}]}}
+SM-reasoning-level.txt         {"type":"reasoning-level","data":{"level":2}}
+SM-video-config.txt            {"type":"video-config","data":{"fps":5,"res":1}}
+SM-task-start.txt              {"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":10,"context-tokens":0}}
+SM-task-step.txt               {"type":"task","data":{"in-progress":true,"current-step":2,"max-steps":10,"context-tokens":8600,"step-tps":12.5,"ttft-ms":1200}}
+SM-task-end.txt                {"type":"task","data":{"in-progress":false,"context-tokens":1500,"step-tps":12.5,"ttft-ms":1200}}
 SM-error.txt                   {"type":"error","data":{"text":"something broke"}}
 SM-notice.txt                  {"type":"notice","data":{"text":"all good"}}
-SM-tool-confirm-request.txt    {"type":"tool_confirm_request","data":{"call_id":"t1"}}
+SM-tool-confirm-request.txt    {"type":"tool-confirm-request","data":{"call-id":"t1"}}
 SM-mcp-connecting.txt          {"type":"mcp","data":{"status":"connecting","server":"github"}}
-SM-mcp-auth-required.txt        {"type":"mcp","data":{"status":"auth_required","server":"github","url":"https://github.com/login/oauth/authorize?...redirect_uri={{redirect_uri}}&state={{state}}"}}
-SM-mcp-auth-running.txt        {"type":"mcp","data":{"status":"auth_running","server":"github"}}
+SM-mcp-auth-required.txt        {"type":"mcp","data":{"status":"auth-required","server":"github","url":"https://github.com/login/oauth/authorize?...redirect_uri={{redirect_uri}}&state={{state}}"}}
+SM-mcp-auth-running.txt        {"type":"mcp","data":{"status":"auth-running","server":"github"}}
 SM-mcp-connected.txt           {"type":"mcp","data":{"status":"connected","server":"github"}}
 SM-mcp-failed.txt              {"type":"mcp","data":{"status":"failed","server":"github","text":"connection timeout"}}
 SM-mcp-done.txt                {"type":"mcp","data":{"status":"done"}}
@@ -786,50 +786,50 @@ Commands are sent as **CI** (Command Input) frames — a JSON envelope with an
 adapter-generated command ID, the command name, and an argument string:
 
 ```
-CI{"command_id":"<command-id>","name":"<command>","args":"<args-string>"}
+CI{"command-id":"<command-id>","name":"<command>","args":"<args-string>"}
 ```
 
 The `args` is an opaque string whose syntax is defined by each command
-(e.g. `"/tmp/x.alaya"` for `save`, `"3"` for `model_set`). The adapter does
+(e.g. `"/tmp/x.alaya"` for `save`, `"3"` for `model-set`). The adapter does
 not need to understand command semantics — it only splits the human-facing
 text into name + args.
 
 The command vocabulary — every name, its arguments, and its result — is listed
 in [commands.md](../docs/commands.md); this chapter documents how a command
 travels, not which ones exist. For a client with no built-in adapter, two matter
-most: `cancel` stops the task in flight (with `args:"keep_steering"` it stops the
+most: `cancel` stops the task in flight (with `args:"keep-steering"` it stops the
 task but leaves the words the user steered in to run as the next prompt, so a
 client that offers that choice sends one or the other), and `quit` ends the
 session, letting a task that is already running finish first (the [session
 lifecycle signal](#session-lifecycle-signal) is what follows).
 
 Every CI frame the agent can read receives exactly one **CO** (Command Output)
-frame, echoing the same `command_id`:
+frame, echoing the same `command-id`:
 
 ```
-CO{"command_id":"<command-id>","result":<command result>}                  ← success
-CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","text":"..."}}  ← failure
+CO{"command-id":"<command-id>","result":<command result>}                  ← success
+CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..."}}  ← failure
 ```
 
 - `result` is structured JSON defined per command (may be `null` for
   fire-and-forget commands like `cancel`).
 - On failure, `result` is a **uniform error object**: `{"code":"<machine-readable>","text":"<human-readable>"}`.
-  Machine clients key off `is_error`/`code`; the `text` is for display. The
+  Machine clients key off `is-error`/`code`; the `text` is for display. The
   codes are a closed vocabulary — every one, and what a caller should make of
   it, is [the error-code table](../docs/commands.md#error-codes).
-- The `command_id` is required. A CI without one, or with JSON the agent cannot
+- The `command-id` is required. A CI without one, or with JSON the agent cannot
   parse, gets no CO at all — the answer would have no id to echo — and is
   reported as an SM `error` instead. Read the id as the correlation handle it
   is: a CO answers one CI, and only a CI that carries an id is one.
 
 **Rendering is the adapter's job:** CO carries only structured data, never
 display text. To render a result (e.g. show the file name after `save`), the
-adapter correlates the CO's `command_id` with the CI it sent (the request carries the
+adapter correlates the CO's `command-id` with the CI it sent (the request carries the
 `name`) — exactly like tool results: AF carries the tool name, UF carries
 only the `id`, and the adapter tracks the mapping. Commands whose effect is
-self-evident in the UI (e.g. `cancel`, `theme_set`) render nothing — the
+self-evident in the UI (e.g. `cancel`, `theme-set`) render nothing — the
 state change itself is the confirmation. (`save`/`fork` render their path,
-`mcp_authorize`/`mcp_decline` render a status line.)
+`mcp-authorize`/`mcp-decline` render a status line.)
 
 **Important:** Command results travel exclusively via CO. SM `error`/`notice`
 messages are reserved for non-command events (task errors, MCP status, etc.).
@@ -838,18 +838,18 @@ messages are reserved for non-command events (task errors, MCP status, etc.).
 
 These commands start a long-running task. CO replies **immediately** —
 `{"status":"started"}` on acceptance, or an error if the task cannot start
-(e.g. another task is running → `code:"STATE_BUSY"`). Task completion is reported
-via an SM `task` message carrying the same `command_id`:
+(e.g. another task is running → `code:"state-busy"`). Task completion is reported
+via an SM `task` message carrying the same `command-id`:
 
 ```
-CI{"command_id":"9","name":"continue"}
-SM{"type":"task","data":{"in_progress":true,"command_id":"9"}}      ← running
-CO{"command_id":"9","result":{"status":"started"}}                        ← accepted
-SM{"type":"task","data":{"in_progress":false,"command_id":"9"}}     ← done
+CI{"command-id":"9","name":"continue"}
+SM{"type":"task","data":{"in-progress":true,"command-id":"9"}}      ← running
+CO{"command-id":"9","result":{"status":"started"}}                        ← accepted
+SM{"type":"task","data":{"in-progress":false,"command-id":"9"}}     ← done
 ```
 
 CI/CO (the control plane) and SM (the state plane) are independent channels
-multiplexed on one stream: the CO ack and the `in_progress:true` frame are two
+multiplexed on one stream: the CO ack and the `in-progress:true` frame are two
 projections of the same acceptance, and **their relative order is not part of
 the contract** — do not depend on seeing the ack before the running state. The
 ack is still immediate; it is never deferred until the task finishes. A refused
@@ -858,25 +858,25 @@ command produces the CO error and no running frame.
 ### Example: save command
 
 ```
-stdin:  CI{"command_id":"1","name":"save","args":"/tmp/x.alaya"}
-stdout: CO{"command_id":"1","result":{"path":"/tmp/x.alaya"}}
+stdin:  CI{"command-id":"1","name":"save","args":"/tmp/x.alaya"}
+stdout: CO{"command-id":"1","result":{"path":"/tmp/x.alaya"}}
 ```
 
 ### Example: failed command
 
 ```
-stdin:  CI{"command_id":"2","name":"model_set","args":"99"}
-stdout: CO{"command_id":"2","is_error":true,"result":{"code":"REQUEST_MODEL_UNKNOWN","text":"model_set: model not found: 99"}}
+stdin:  CI{"command-id":"2","name":"model-set","args":"99"}
+stdout: CO{"command-id":"2","is-error":true,"result":{"code":"request-model-unknown","text":"model-set: model not found: 99"}}
 ```
 
 ### Tool Confirmation
 
 When the agent sends `SM-tool-confirm-request.txt`, the adapter **must** respond
-with a `tool_confirm` or `tool_decline` CI frame:
+with a `tool-confirm` or `tool-decline` CI frame:
 
 | SM Received | Adapter Action | CI Response |
 |-------------|----------------|-------------|
-| `{"type":"tool_confirm_request","data":{"call_id":"t1"}}` | Show prompt to user | `{"command_id":"...","name":"tool_confirm","args":"t1"}` or `{"command_id":"...","name":"tool_decline","args":"t1"}` |
+| `{"type":"tool-confirm-request","data":{"call-id":"t1"}}` | Show prompt to user | `{"command-id":"...","name":"tool-confirm","args":"t1"}` or `{"command-id":"...","name":"tool-decline","args":"t1"}` |
 
 ### MCP Initialization & OAuth
 
@@ -886,9 +886,9 @@ the OAuth code, then respond with the code:
 
 | SM Received | Adapter Action | CI Response |
 |-------------|----------------|-------------|
-| `{"type":"mcp","data":{"status":"auth_required","server":"github","url":"https://..."}}` | Open browser to `url` (with `{{redirect_uri}}`/`{{state}}` replaced), start callback server | `{"command_id":"...","name":"mcp_authorize","args":"github <code> <redirect_uri>"}` |
-| User declines or flow fails | Send decline command | `{"command_id":"...","name":"mcp_decline","args":"github"}` |
-| User cancels entire init | Send cancel command | `{"command_id":"...","name":"mcp_skip"}` |
+| `{"type":"mcp","data":{"status":"auth-required","server":"github","url":"https://..."}}` | Open browser to `url` (with `{{redirect_uri}}`/`{{state}}` replaced), start callback server | `{"command-id":"...","name":"mcp-authorize","args":"github <code> <redirect_uri>"}` |
+| User declines or flow fails | Send decline command | `{"command-id":"...","name":"mcp-decline","args":"github"}` |
+| User cancels entire init | Send cancel command | `{"command-id":"...","name":"mcp-skip"}` |
 
 The `url` field may contain `{{redirect_uri}}` and `{{state}}` placeholders
 that the adapter must replace with real values before opening the browser:
@@ -899,12 +899,12 @@ that the adapter must replace with real values before opening the browser:
 The terminal adapter implements this via `startMCPAuthFlow`
 (`internal/adapters/terminal/keybinds.go`): it starts
 `platform.StartCallbackServer`, opens the browser with
-`platform.OpenURL`, and writes the `mcp_authorize` CI frame on callback.
+`platform.OpenURL`, and writes the `mcp-authorize` CI frame on callback.
 The plainio and terseio adapters share the same automatic flow in
 `internal/mcpauth/mcpauth.go` (asynchronous; the URL is always printed).
 Where there is somewhere to type — plainio on a terminal — a callback that
 never arrives falls back to printing the manual
-`:mcp_authorize`/`:mcp_decline` commands; where there is not — plainio on
+`:mcp-authorize`/`:mcp-decline` commands; where there is not — plainio on
 piped stdin, and terseio always — the server is declined instead, so MCP
 init settles. rawio delegates the whole flow to the controlling process.
 
@@ -916,42 +916,42 @@ which used to post an edited array back — see
 [the wire version history](../docs/architecture.md#wire-version-history)).
 
 An adapter that lets the user edit models therefore writes `model.conf` itself
-and sends `model_load` when its editor session ends:
+and sends `model-load` when its editor session ends:
 
 | Trigger | Adapter Action | CI Response |
 |---------|----------------|-------------|
-| The adapter's model-config editor session ends | Save the edited `model.conf`, then send the command | `{"command_id":"...","name":"model_load"}` |
+| The adapter's model-config editor session ends | Save the edited `model.conf`, then send the command | `{"command-id":"...","name":"model-load"}` |
 
 The agent re-reads the file, validates every block, re-resolves the active model
 and reinitializes the provider. Blocks that fail validation are skipped and the
-command fails with `code:"CONFIG_MODEL_INVALID"` and the errors in `text`; the
+command fails with `code:"config-model-invalid"` and the errors in `text`; the
 valid ones are applied regardless, so the user can fix the file and send
-`model_load` again.
+`model-load` again.
 
 ### Full command list
 
 Command names are exact: `name` carries one of these strings and nothing else.
 The built-in interactive adapters also accept a couple of short forms a user may
-type (`:q` for `quit`, `:r` for `reasoning_level_set`) and resolve them before
+type (`:q` for `quit`, `:r` for `reasoning-level-set`) and resolve them before
 writing the frame — that is an input convenience, not a protocol alias, and a
 client speaking this protocol sends the full name.
 
 | Command | args | CO result (success) |
 |---------|------|---------------------|
 | `quit` | — | `null` |
-| `cancel` | `[keep_steering]` | `null` |
+| `cancel` | `[keep-steering]` | `null` |
 | `save` | `[filename]` | `{"path":...}` |
-| `fork` | `<history_id> <filename>` | `{"path":...,"count":...,"history_id":...}` |
-| `theme_set` | `<name>` (TUI only — `CONFIG_UNSUPPORTED` in NoTheme modes: plainio/terseio/rawio) | `{"name":...}` |
-| `tool_confirm` / `tool_decline` | `<call_id>` | `{"call_id":...}` |
-| `model_set` | `<id>` | `{"active_id":...,"active_name":...}` |
-| `model_load` | — | `{"models":[...]}` |
-| `reasoning_level_set` | `<0\|1\|2>` | `{"level":...}` |
-| `video_config_set` | `<fps> <res>` | `{"fps":...,"res":...}` — sets the session **default** for videos ingested after it; each video keeps the settings it was ingested with |
-| `mcp_authorize` | `<server> <code> <redirect_uri> [iss]` | `{"server":...}` |
-| `mcp_decline` | `<server>` | `{"server":...}` |
-| `mcp_skip` | — | `null` |
-| `continue` / `summarize` | — | `{"status":"started"}` (async; completion via SM `task` with `command_id`) |
+| `fork` | `<history-id> <filename>` | `{"path":...,"count":...,"history-id":...}` |
+| `theme-set` | `<name>` (TUI only — `config-unsupported` in NoTheme modes: plainio/terseio/rawio) | `{"name":...}` |
+| `tool-confirm` / `tool-decline` | `<call-id>` | `{"call-id":...}` |
+| `model-set` | `<id>` | `{"active-id":...,"active-name":...}` |
+| `model-load` | — | `{"models":[...]}` |
+| `reasoning-level-set` | `<0\|1\|2>` | `{"level":...}` |
+| `video-config-set` | `<fps> <res>` | `{"fps":...,"res":...}` — sets the session **default** for videos ingested after it; each video keeps the settings it was ingested with |
+| `mcp-authorize` | `<server> <code> <redirect_uri> [iss]` | `{"server":...}` |
+| `mcp-decline` | `<server>` | `{"server":...}` |
+| `mcp-skip` | — | `null` |
+| `continue` / `summarize` | — | `{"status":"started"}` (async; completion via SM `task` with `command-id`) |
 
 ## Use
 

@@ -31,7 +31,7 @@ func TestPublishedSnapshotIsReplacedNotMutated(t *testing.T) {
 		t.Fatalf("currentRuntime() = %+v, want the published first agent", rt)
 	}
 
-	// What :model_set does while that task runs.
+	// What :model-set does while that task runs.
 	s.modelService.contextLimit.Store(2000)
 	s.modelService.publishRuntime(second)
 

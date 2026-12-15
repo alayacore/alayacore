@@ -44,10 +44,10 @@ func TestRuntimeManagerKeepsAnotherInstancesChange(t *testing.T) {
 
 	cfg := readRuntimeFile(t, path)
 	if cfg.ActiveModel != "Model B" {
-		t.Errorf("active_model = %q, want %q", cfg.ActiveModel, "Model B")
+		t.Errorf("active-model = %q, want %q", cfg.ActiveModel, "Model B")
 	}
 	if cfg.ActiveTheme != "theme-light" {
-		t.Errorf("active_theme = %q, want the other instance's %q to survive", cfg.ActiveTheme, "theme-light")
+		t.Errorf("active-theme = %q, want the other instance's %q to survive", cfg.ActiveTheme, "theme-light")
 	}
 
 	// The writing process adopts what it merged, so its own next write cannot
@@ -80,10 +80,10 @@ func TestRuntimeManagerMergesRepeatedSwitches(t *testing.T) {
 
 	cfg := readRuntimeFile(t, path)
 	if cfg.ActiveModel != "Model C" {
-		t.Errorf("active_model = %q, want %q", cfg.ActiveModel, "Model C")
+		t.Errorf("active-model = %q, want %q", cfg.ActiveModel, "Model C")
 	}
 	if cfg.ActiveTheme != "theme-light" {
-		t.Errorf("active_theme = %q, want %q", cfg.ActiveTheme, "theme-light")
+		t.Errorf("active-theme = %q, want %q", cfg.ActiveTheme, "theme-light")
 	}
 }
 
@@ -94,7 +94,7 @@ func TestRuntimeManagerReplacesUnparseableFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runtime.conf")
 	rm := newRuntimeManager(path)
 
-	if err := os.WriteFile(path, []byte("active_theme theme-light\n"), 0600); err != nil {
+	if err := os.WriteFile(path, []byte("active-theme theme-light\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -104,7 +104,7 @@ func TestRuntimeManagerReplacesUnparseableFile(t *testing.T) {
 
 	cfg := readRuntimeFile(t, path)
 	if cfg.ActiveModel != "Model A" {
-		t.Errorf("active_model = %q, want %q", cfg.ActiveModel, "Model A")
+		t.Errorf("active-model = %q, want %q", cfg.ActiveModel, "Model A")
 	}
 }
 

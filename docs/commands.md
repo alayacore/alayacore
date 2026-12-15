@@ -8,14 +8,14 @@ Commands travel over a dedicated control plane, mirroring the tool control
 plane (AF/UF):
 
 ```
-CI{"command_id":"<command-id>","name":"<command>","args":"<args-string>"}   adapter → agent
-CO{"command_id":"<command-id>","result":<result>}                         agent → adapter
-CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","text":"..."}}  ← failure
+CI{"command-id":"<command-id>","name":"<command>","args":"<args-string>"}   adapter → agent
+CO{"command-id":"<command-id>","result":<result>}                         agent → adapter
+CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..."}}  ← failure
 ```
 
-- The adapter generates the `command_id` and the agent echoes it back — every
+- The adapter generates the `command-id` and the agent echoes it back — every
   CI the agent can read receives exactly one CO. It is the command plane's own
-  id: a tool call's `call_id` (the provider's `tool_call_id`) is a different
+  id: a tool call's `call-id` (the provider's `tool_call_id`) is a different
   value in a different plane, and the two are never compared.
 - The id is required, and its absence is a protocol violation, not a request:
   a CI without one, or with JSON the agent cannot read, is answered with an SM
@@ -24,7 +24,7 @@ CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","text":"..
   at all (a malformed frame, a bad content frame, an unknown tag).
 - `result` is structured JSON defined per command (see table below); on
   failure it is a uniform error object `{code, text}`. Rendering is the
-  adapter's job: CO carries no display text — adapters correlate the CO `command_id`
+  adapter's job: CO carries no display text — adapters correlate the CO `command-id`
   with the CI they sent (which carries the `name`) to render results.
 - Adapters translate the human-facing `:command args` text into CI frames;
   the agent never sees colon-text. The TUI, Plain IO, and Terse IO adapters
@@ -32,7 +32,7 @@ CO{"command_id":"<command-id>","is_error":true,"result":{"code":"...","text":"..
   with `:` is one command; see [terseio.md](terseio.md)).
 - Async commands (`:continue`, `:summarize`) reply `{"status":"started"}`
   immediately; completion is reported via the `task` SM message carrying
-  `command_id`.
+  `command-id`.
 - Command results never travel as SM `error`/`notice` — those are reserved
   for non-command events (task errors, MCP status, etc.).
 
@@ -44,13 +44,13 @@ values — it never reads, trims or splits the argument text itself. Every comma
 is one of two shapes.
 
 - **Tokens** — whitespace-separated, with an exact count. There is no quoting,
-  so a value containing a space cannot be one token: `:mcp_authorize <server> …`
-  answers `REQUEST_INVALID_ARGS` for a server name with a space in it, rather than
-  looking up the first half. Too many tokens is `REQUEST_INVALID_ARGS` too — never
+  so a value containing a space cannot be one token: `:mcp-authorize <server> …`
+  answers `request-invalid-args` for a server name with a space in it, rather than
+  looking up the first half. Too many tokens is `request-invalid-args` too — never
   silently ignored.
 - **A free-text tail** — the rest of the line, spaces included, with
-  surrounding whitespace trimmed: `:save [filename]`, `:fork <history_id>
-  <filename>`, `:theme_set <name>`. Only the last argument may be one, which is
+  surrounding whitespace trimmed: `:save [filename]`, `:fork <history-id>
+  <filename>`, `:theme-set <name>`. Only the last argument may be one, which is
   what makes it safe for a value that is itself full of spaces: a JSON payload
   (`{"name": "my model"}`) arrives byte for byte, newlines and all, and so does a
   path like `my report.alaya`. Whitespace separates *declared* arguments and
@@ -58,9 +58,9 @@ is one of two shapes.
   a new way of reading, not lean on this one.
 
 A command whose usage line is empty (`:quit`, `:summarize`, `:continue`,
-`:model_load`, `:mcp_skip`) takes no arguments at all; a stray word is
-`REQUEST_INVALID_ARGS`. `:cancel` is no longer one of them: its one optional
-token picks a behavior rather than supplying a value — `[keep_steering]`.
+`:model-load`, `:mcp-skip`) takes no arguments at all; a stray word is
+`request-invalid-args`. `:cancel` is no longer one of them: its one optional
+token picks a behavior rather than supplying a value — `[keep-steering]`.
 
 ## Error codes
 
@@ -75,32 +75,32 @@ whole string for the detail.
 
 | Prefix | What a caller can do |
 |--------|----------------------|
-| `REQUEST_` | the request cannot be satisfied as sent — change what is asked |
-| `CONFIG_` | the installation or model setup is at fault — fix the configuration |
-| `STATE_` | nothing is wrong; the session is not in a position to act — wait |
-| `IO_` | a file operation failed — check the path and permissions |
-| `INTERNAL_` | a bug: the state a command needs was never built — report it |
+| `request-` | the request cannot be satisfied as sent — change what is asked |
+| `config-` | the installation or model setup is at fault — fix the configuration |
+| `state-` | nothing is wrong; the session is not in a position to act — wait |
+| `io-` | a file operation failed — check the path and permissions |
+| `internal-` | a bug: the state a command needs was never built — report it |
 
 | Code | Meaning |
 |------|---------|
-| `REQUEST_INVALID_ARGS` | the arguments do not match the command's usage line |
-| `REQUEST_UNKNOWN_COMMAND` | the name is not a command |
-| `REQUEST_NOT_FOUND` | the thing named does not exist, or is not pending: a history id, a tool confirmation, a theme, an MCP authorization |
-| `REQUEST_MODEL_UNKNOWN` | no model has that id |
-| `REQUEST_INVALID_STATE` | the request cannot be satisfied by this history, e.g. forking across an unpaired tool call |
-| `CONFIG_MISSING` | nothing is configured to act on: no model, no MCP server, no session file |
-| `CONFIG_MODEL_INVALID` | the config parsed but models were rejected; `text` lists why |
-| `CONFIG_MODEL_FAILED` | the model subsystem failed: switching, rebuilding, or creating the provider |
-| `CONFIG_UNSUPPORTED` | the feature does not exist in this adapter mode |
-| `STATE_BUSY` | a task is already running |
-| `STATE_SHUTTING_DOWN` | the session is ending |
-| `STATE_MCP_NOT_READY` | MCP initialization or authorization is still pending |
-| `STATE_NOT_IN_PROGRESS` | nothing is in flight to act on |
-| `STATE_NOTHING_TO_CANCEL` | no task and no held prompt |
-| `IO_READ_FAILED` | a file could not be read: the model config, a theme file |
-| `IO_WRITE_FAILED` | a file could not be written: the session, the runtime settings |
-| `INTERNAL_NOT_INITIALIZED` | a subsystem that should exist does not |
-| `INTERNAL_UNCLASSIFIED` | a bug inside the session: a handler returned a bare error, or a command the registry dispatched had no declaration to read its arguments from |
+| `request-invalid-args` | the arguments do not match the command's usage line |
+| `request-unknown-command` | the name is not a command |
+| `request-not-found` | the thing named does not exist, or is not pending: a history id, a tool confirmation, a theme, an MCP authorization |
+| `request-model-unknown` | no model has that id |
+| `request-invalid-state` | the request cannot be satisfied by this history, e.g. forking across an unpaired tool call |
+| `config-missing` | nothing is configured to act on: no model, no MCP server, no session file |
+| `config-model-invalid` | the config parsed but models were rejected; `text` lists why |
+| `config-model-failed` | the model subsystem failed: switching, rebuilding, or creating the provider |
+| `config-unsupported` | the feature does not exist in this adapter mode |
+| `state-busy` | a task is already running |
+| `state-shutting-down` | the session is ending |
+| `state-mcp-not-ready` | MCP initialization or authorization is still pending |
+| `state-not-in-progress` | nothing is in flight to act on |
+| `state-nothing-to-cancel` | no task and no held prompt |
+| `io-read-failed` | a file could not be read: the model config, a theme file |
+| `io-write-failed` | a file could not be written: the session, the runtime settings |
+| `internal-not-initialized` | a subsystem that should exist does not |
+| `internal-unclassified` | a bug inside the session: a handler returned a bare error, or a command the registry dispatched had no declaration to read its arguments from |
 
 ## Commands
 
@@ -117,21 +117,21 @@ task of their own and answer asynchronously; they are under
 | Command | Action | CO result |
 |---------|--------|-----------|
 | `:quit` | End the session. A task that is already running is allowed to finish first. | `null` |
-| `:cancel [keep_steering]` | Cancel current task. The argument keeps the queued steering instead of dropping it — see below. | `null` |
+| `:cancel [keep-steering]` | Cancel current task. The argument keeps the queued steering instead of dropping it — see below. | `null` |
 | `:save [filename]` | Save session. Uses `--session` path if no filename given. | `{"path"}` |
-| `:theme_set <name>` | Switch to a different theme. TUI only — rejected with `CONFIG_UNSUPPORTED` in Plain IO, Terse IO, and Raw IO (`NoTheme`) | `{"name"}` |
-| `:fork <history_id> <filename>` | Fork session — save all content up to a history ID to a file | `{"path","count","history_id"}` |
-| `:tool_confirm <call_id>` | Confirm a pending tool execution | `{"call_id"}` |
-| `:tool_decline <call_id>` | Decline a pending tool execution | `{"call_id"}` |
-| `:reasoning_level_set <0\|1\|2>` | Set reasoning level (0=off, 1=normal, 2=max). Default: 1 — set the startup level with `--reasoning-level <0\|1\|2>` (CLI flag wins over the session file's saved `reasoning_level`) | `{"level"}` |
-| `:video_config_set <fps> <res>` | Set the default video FPS and resolution (`res`: 0=default, 1=max) applied to videos ingested after it — each video keeps the settings it was ingested with | `{"fps","res"}` |
-| `:mcp_authorize <server> <code> <redirect_uri> [iss]` | Complete the pending MCP authorization with an authorization code | `{"server"}` |
-| `:mcp_decline <server>` | Decline the pending MCP authorization | `{"server"}` |
-| `:mcp_skip` | Skip MCP server initialization | `null` |
-| `:model_set <id>` | Switch to a model by numeric ID | `{"active_id","active_name"}` |
-| `:model_load` | Reload model configs from the config file | `{"models"}` |
+| `:theme-set <name>` | Switch to a different theme. TUI only — rejected with `config-unsupported` in Plain IO, Terse IO, and Raw IO (`NoTheme`) | `{"name"}` |
+| `:fork <history-id> <filename>` | Fork session — save all content up to a history ID to a file | `{"path","count","history-id"}` |
+| `:tool-confirm <call-id>` | Confirm a pending tool execution | `{"call-id"}` |
+| `:tool-decline <call-id>` | Decline a pending tool execution | `{"call-id"}` |
+| `:reasoning-level-set <0\|1\|2>` | Set reasoning level (0=off, 1=normal, 2=max). Default: 1 — set the startup level with `--reasoning-level <0\|1\|2>` (CLI flag wins over the session file's saved `reasoning-level`) | `{"level"}` |
+| `:video-config-set <fps> <res>` | Set the default video FPS and resolution (`res`: 0=default, 1=max) applied to videos ingested after it — each video keeps the settings it was ingested with | `{"fps","res"}` |
+| `:mcp-authorize <server> <code> <redirect_uri> [iss]` | Complete the pending MCP authorization with an authorization code | `{"server"}` |
+| `:mcp-decline <server>` | Decline the pending MCP authorization | `{"server"}` |
+| `:mcp-skip` | Skip MCP server initialization | `null` |
+| `:model-set <id>` | Switch to a model by numeric ID | `{"active-id","active-name"}` |
+| `:model-load` | Reload model configs from the config file | `{"models"}` |
 
-`:reasoning_level_set` and `:video_config_set` say what happens *from now on*, so
+`:reasoning-level-set` and `:video-config-set` say what happens *from now on*, so
 they are accepted while a task runs and take effect at its next request — the
 request already being built keeps the level it was built with, and the videos
 already in the record keep the settings they were ingested with. Changing the
@@ -141,7 +141,7 @@ message prefix the provider caches is untouched (see
 authorization answers are accepted mid-task for a different reason: an
 authorization is only ever pending before the session is ready, which is also
 what stops a task from starting, so there is nothing to serialize them against —
-and what they answer when nothing is pending (`STATE_NOT_IN_PROGRESS`) is more
+and what they answer when nothing is pending (`state-not-in-progress`) is more
 informative than "busy".
 
 A model switch is a different case from both: it replaces the agent the task is
@@ -154,7 +154,7 @@ arriving from a model the user believes they already left. That is why the
 vocabulary has no "wait for the task to finish" refusal: the only command that
 ever needed one now explains itself instead.
 
-`:model_load` is the only way models get into a running session: `model.conf` is
+`:model-load` is the only way models get into a running session: `model.conf` is
 the one place they are written, and nothing on the wire replaces the list (see
 [architecture.md](architecture.md#wire-version-history)).
 
@@ -164,12 +164,12 @@ boundary, so it takes the default in effect there — not the one in effect when
 the words were typed.
 
 Two commands carry a short form a user may type instead — `:q` for `:quit` and
-`:r` for `:reasoning_level_set <0|1|2>`. An adapter resolves a short form where a
+`:r` for `:reasoning-level-set <0|1|2>`. An adapter resolves a short form where a
 typed line becomes a frame, so the session (and a Raw IO client) sees the full
 name; the wire has no aliases, and a client that sends `q` is told the command
 is unknown. A command with a keybinding does not get one: `Ctrl+S`, `Ctrl+P`,
-`Ctrl+T`, `Ctrl+G` and `Ctrl+X` already cover `:save`, `:model_set`,
-`:theme_set`, `:cancel` and `:fork`.
+`Ctrl+T`, `Ctrl+G` and `Ctrl+X` already cover `:save`, `:model-set`,
+`:theme-set`, `:cancel` and `:fork`.
 
 `:cancel` cancels the running task, and it takes the task's *queued* steering with
 it: words that have not yet been spliced into a step are dropped, with a
@@ -180,7 +180,7 @@ a cancel stops the task, it cannot unsend what the model was given. A prompt tha
 arrives *after* the cancel is a fresh intent and is delivered normally (see
 [architecture.md](architecture.md#steering--a-prompt-that-arrives-mid-task)).
 
-`:cancel keep_steering` is the one alternative, and the argument is one word
+`:cancel keep-steering` is the one alternative, and the argument is one word
 because the behavior is one thing: stop the task, and keep the queued words, so
 they run as the next prompt (the same path a leftover queue takes after a task
 that landed). The batch is then reported `delivered`,
@@ -189,7 +189,7 @@ phase. It is not the stop button that keeps going, because the user asked for
 that task by asking for its words; the bare form keeps meaning what it always
 meant. Only what is queued at the instant the cancel is processed is kept — a
 prompt typed afterwards is part of the next prompt either way. Any other word is
-`REQUEST_INVALID_ARGS`, with the usage line.
+`request-invalid-args`, with the usage line.
 
 The TUI reaches both forms from `Ctrl+G`: the confirmation dialog offers the
 keeping form only when the session reports queued steering, so the common case
@@ -201,8 +201,8 @@ These commands require LLM calls and run in a separate goroutine:
 
 | Command | Action | CO result |
 |---------|--------|-----------|
-| `:continue` | Retry the last prompt | `{"status":"started"}` (async; completion via `task` SM with `command_id`) |
-| `:summarize` | Summarize conversation to reduce token usage ⚠️ **Replaces entire conversation history with a summary** — see [context-tracking.md](context-tracking.md) | `{"status":"started"}` (async; completion via `task` SM with `command_id`) |
+| `:continue` | Retry the last prompt | `{"status":"started"}` (async; completion via `task` SM with `command-id`) |
+| `:summarize` | Summarize conversation to reduce token usage ⚠️ **Replaces entire conversation history with a summary** — see [context-tracking.md](context-tracking.md) | `{"status":"started"}` (async; completion via `task` SM with `command-id`) |
 
 ## Adapter-Specific Commands
 
@@ -213,7 +213,7 @@ the command (the TUI confirmation dialogs), or handles it entirely locally:
 | Command | TUI | Plain IO | Terse IO | Raw IO |
 |---------|-----|----------|----------|--------|
 | `:quit` / `:q` | Shows confirmation dialog, then sends `quit` and exits when the session ends | Sends `quit`, then exits (code 0) | Sends `quit`, then exits (code 0) | Not interpreted — raw CI/CO pass-through |
-| `:cancel` | Shows confirmation dialog, then forwards `:cancel` to the session — with queued steering, a second dialog decides whether the words go too (`:cancel` or `:cancel keep_steering`). Typed with the argument, it goes straight to the session: an explicit full form is the user's own answer, the way `:quit foo` is not the local quit | Sent to session | Sent to session | Not interpreted — raw CI/CO pass-through |
+| `:cancel` | Shows confirmation dialog, then forwards `:cancel` to the session — with queued steering, a second dialog decides whether the words go too (`:cancel` or `:cancel keep-steering`). Typed with the argument, it goes straight to the session: an explicit full form is the user's own answer, the way `:quit foo` is not the local quit | Sent to session | Sent to session | Not interpreted — raw CI/CO pass-through |
 | `:help` | Opens help overlay. An argument is refused by the TUI itself (`:help takes no arguments`) | Sent to session (unknown command) | Sent to session (unknown command) | Not interpreted — raw CI/CO pass-through |
 | `:suspend` | Suspends process (Ctrl+Z). An argument is refused by the TUI itself | Not supported | Not supported | Not interpreted — raw CI/CO pass-through |
 
@@ -232,7 +232,7 @@ kinds exist, and they answer differently when given one:
   lie about a command the user just used.
 - `:quit` and `:cancel` are session commands the TUI wraps, so a request that
   carries arguments is the session's, and it answers with the shape it declares
-  (`:quit foo` → `REQUEST_INVALID_ARGS` with `usage: :quit`).
+  (`:quit foo` → `request-invalid-args` with `usage: :quit`).
 
 Neither is silently ignored, and a control that later needs an argument reads it
 in its own entry — no rule about arguments has to change for it.
@@ -251,14 +251,14 @@ notes.alaya` writes `my notes.alaya`. Surrounding whitespace is trimmed from
 both (a trailing space would name a file the user cannot see), and inner
 whitespace is kept. There is no quoting: whatever follows the ID is the path,
 verbatim. `:save [filename]` takes its path the same way, and so does
-`:theme_set <name>` — a theme is named by its file (`my theme.conf` →
+`:theme-set <name>` — a theme is named by its file (`my theme.conf` →
 `my theme`), so its name may contain spaces.
 
 In the TUI, you can also press `Ctrl+X` at a window to pre-fill the `:fork` command with that window's history ID.
 
 **The cut never separates a tool call from its result.** A file ending in a `tool_use` with no matching `tool_result` loads without complaint and is rejected by the provider on the *next* prompt, so `forkEndIndex` extends the cut forward until every tool call inside the prefix has its result inside it too. Because a step's results follow all of its calls (`call1, call2, result1, result2`), forking a two-call step at the first call writes both calls and both results — the whole group moves, rather than the named entry being quietly dropped. Forking at anything that carries no tool call (a prompt, reasoning, text) cuts exactly there.
 
-The reported `count` is the number of parts written, so a group extension is visible in the command result. When a call's result does not exist anywhere in the session, widening cannot help. A trailing one — what a cancel leaves behind — is dropped, reusing the same guard the task path applies. A dangling call in the **middle** of the history cannot be dropped without inventing a rule about whose content disappears, and writing it would ship a file that only fails later, so `:fork` refuses with `REQUEST_INVALID_STATE` naming the call and writes nothing; fork at a point before that call instead.
+The reported `count` is the number of parts written, so a group extension is visible in the command result. When a call's result does not exist anywhere in the session, widening cannot help. A trailing one — what a cancel leaves behind — is dropped, reusing the same guard the task path applies. A dangling call in the **middle** of the history cannot be dropped without inventing a rule about whose content disappears, and writing it would ship a file that only fails later, so `:fork` refuses with `request-invalid-state` naming the call and writes nothing; fork at a point before that call instead.
 
 Note that a forked file stores no history IDs (see [architecture.md](architecture.md): IDs are re-issued sequentially on load), so the new file's IDs start from 1 regardless of where the fork landed.
 

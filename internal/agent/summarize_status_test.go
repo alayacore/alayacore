@@ -1,9 +1,9 @@
 package agent
 
-// The status bar's spinner is driven solely by the SM task frame's in_progress
+// The status bar's spinner is driven solely by the SM task frame's in-progress
 // flag (terminal/spinner.go, terminal/tui_status.go). These tests drive the
 // real run() loop for each task entry point and assert the session already
-// reports in_progress while the task's first request is genuinely in flight
+// reports in-progress while the task's first request is genuinely in flight
 // (parked inside the provider) — the window beginTask's announcement exists to
 // cover; see that function for why step boundaries alone do not:
 //
@@ -76,7 +76,7 @@ func (p *parkFirstProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // TestSummarizeReportsInProgressWhileInFlight covers the runTaskSummarize
 // entry point: a :summarize emits no opening step event, so only the
-// task-acceptance broadcast can flip the status bar to in_progress.
+// task-acceptance broadcast can flip the status bar to in-progress.
 func TestSummarizeReportsInProgressWhileInFlight(t *testing.T) {
 	provider := newParkFirstProvider()
 	output, w := startStatusTestSession(t, provider, SessionConfig{NoDelta: true, MaxSteps: 10}, nil, 1000, 0)
@@ -111,7 +111,7 @@ func TestTaskStartAutoSummarizeReportsInProgressWhileInFlight(t *testing.T) {
 				}
 			},
 			// A prompt was not started by a command, so no frame may carry a
-			// (possibly stale) command_id.
+			// (possibly stale) command-id.
 			wantCommandID: "",
 		},
 		{
@@ -142,7 +142,7 @@ func TestTaskStartAutoSummarizeReportsInProgressWhileInFlight(t *testing.T) {
 			waitParked(t, provider)
 			assertInProgress(t, output, true)
 
-			// command_id is the task's own: the announce frame reads it from
+			// command-id is the task's own: the announce frame reads it from
 			// activeTask (empty for a prompt), never the previous task's.
 			frames := taskFrames(t, output.String())
 			gotCommandID := ""
@@ -150,7 +150,7 @@ func TestTaskStartAutoSummarizeReportsInProgressWhileInFlight(t *testing.T) {
 				gotCommandID = frames[n-1].commandID
 			}
 			if gotCommandID != tc.wantCommandID {
-				t.Fatalf("task frames carry command_id %q, want %q; output:\n%s",
+				t.Fatalf("task frames carry command-id %q, want %q; output:\n%s",
 					gotCommandID, tc.wantCommandID, output.String())
 			}
 
@@ -232,7 +232,7 @@ func assertInProgress(t *testing.T, output *syncOutput, want bool) {
 	t.Helper()
 	frames := taskFrames(t, output.String())
 	if len(frames) == 0 || frames[len(frames)-1].inProgress != want {
-		t.Fatalf("expected in_progress:%v while in flight; task frames = %v; output:\n%s",
+		t.Fatalf("expected in-progress:%v while in flight; task frames = %v; output:\n%s",
 			want, frames, output.String())
 	}
 }
@@ -281,8 +281,8 @@ func taskFrames(t *testing.T, output string) []taskFrame {
 			continue
 		}
 		var m struct {
-			InProgress bool   `json:"in_progress"`
-			CommandID  string `json:"command_id"`
+			InProgress bool   `json:"in-progress"`
+			CommandID  string `json:"command-id"`
 		}
 		if json.Unmarshal(env.Data, &m) != nil {
 			continue

@@ -628,7 +628,7 @@ func randomSession(h *frameHarness, rng *rand.Rand) {
 				strings.Repeat("q", 1+rng.Intn(20)))
 		case 5:
 			h.m.out.Write(toolCallFrames(fmt.Sprintf("t%d", rng.Intn(6)),
-				"execute_command", sessionContent(rng, h.width), sessionContent(rng, h.width)))
+				"execute-command", sessionContent(rng, h.width), sessionContent(rng, h.width)))
 			h.m.out.FlushPendingDeltas()
 		case 6, 7, 8:
 			h.key(nav[rng.Intn(len(nav))], 0)
@@ -689,7 +689,7 @@ func toolCallFrames(id, name, input, output string) []byte {
 	b = append(b, testFrame(wire.TagAssistantF, id,
 		fmt.Sprintf(`{"id":%s,"name":%s,"input":%s}`, jsonString(id), jsonString(name), jsonString(input)))...)
 	b = append(b, testFrame(wire.TagUserF, id,
-		fmt.Sprintf(`{"id":%s,"content":[{"type":"text","text":%s}],"is_error":false}`,
+		fmt.Sprintf(`{"id":%s,"content":[{"type":"text","text":%s}],"is-error":false}`,
 			jsonString(id), jsonString(output)))...)
 	return b
 }

@@ -135,16 +135,16 @@ func TestFormatFrontmatter_NoBrokenOutput(t *testing.T) {
 
 	formatted := formatFrontmatter(&meta)
 
-	// The formatted output should have the active_model on a single line
+	// The formatted output should have the active-model on a single line
 	lines := strings.Split(formatted, "\n")
 	for _, line := range lines {
-		if strings.HasPrefix(line, "active_model:") {
+		if strings.HasPrefix(line, "active-model:") {
 			// Should be a single line, not split
 			if strings.Count(line, `"`) != 2 {
-				t.Errorf("active_model line has unexpected quotes: %q", line)
+				t.Errorf("active-model line has unexpected quotes: %q", line)
 			}
 			return
 		}
 	}
-	t.Error("active_model line not found in formatted output")
+	t.Error("active-model line not found in formatted output")
 }

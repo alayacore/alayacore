@@ -32,13 +32,13 @@ type ProviderConfig struct {
 	ReasoningLevel *llm.ReasoningLevel
 
 	// ReasoningField is the response-side delta key carrying reasoning text
-	// (model.conf `reasoning_field`). Empty means the provider default,
+	// (model.conf `reasoning-field`). Empty means the provider default,
 	// providers.DefaultReasoningField.
 	ReasoningField string
 
 	// SerialToolCalls runs a step's tool calls one at a time and asks the Chat
 	// Completions endpoint for the same. It arrives verbatim from model.conf
-	// `serial_tool_calls`, whose negative spelling is what lets its absent form
+	// `serial-tool-calls`, whose negative spelling is what lets its absent form
 	// be the behavior alayacore has always had.
 	SerialToolCalls bool
 }

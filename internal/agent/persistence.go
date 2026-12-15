@@ -127,16 +127,16 @@ func parseSessionMeta(frontmatter string) (sessionMeta, error) {
 	// says which number the file carries against this build's, and
 	// docs/architecture.md's "Wire version history" says what moved between them.
 	if meta.MessageVersion != protocol.MessageVersion {
-		return meta, fmt.Errorf("%w: got %d, expected %d — this build reads only its own message_version (docs/architecture.md, \"Wire version history\", says what each generation moved)",
+		return meta, fmt.Errorf("%w: got %d, expected %d — this build reads only its own message-version (docs/architecture.md, \"Wire version history\", says what each generation moved)",
 			errSessionVersionMismatch, meta.MessageVersion, protocol.MessageVersion)
 	}
 
-	// Default reasoning_level to 1 (normal) when the key is absent.
-	if !strings.Contains(frontmatter, "reasoning_level:") {
+	// Default reasoning-level to 1 (normal) when the key is absent.
+	if !strings.Contains(frontmatter, "reasoning-level:") {
 		meta.ReasoningLevel = config.DefaultReasoningLevel
 	}
 
-	// Validate reasoning_level range.
+	// Validate reasoning-level range.
 	if meta.ReasoningLevel < config.ReasoningLevelOff || meta.ReasoningLevel > config.ReasoningLevelMax {
 		meta.ReasoningLevel = config.DefaultReasoningLevel
 	}

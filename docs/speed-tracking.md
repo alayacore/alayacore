@@ -68,18 +68,18 @@ wire protocols do not expose them.
 
 ## Why short steps (tool calls) show low values
 
-Tool-call steps report noticeably lower `step_tps` than long text
+Tool-call steps report noticeably lower `step-tps` than long text
 answers. This is a mathematical property of the end-to-end formula, not a
 measurement bug:
 
 ```
-step_tps = N / (TTFT + N/v)
+step-tps = N / (TTFT + N/v)
 ```
 
 where N is the step's output tokens, v the server's decode speed, and
-TTFT the first-token latency. As N grows, `step_tps` approaches v (long
+TTFT the first-token latency. As N grows, `step-tps` approaches v (long
 answers match the decode speed); as N shrinks, TTFT dominates and
-`step_tps` approaches N/TTFT — which is tiny for a 20–50 token tool call
+`step-tps` approaches N/TTFT — which is tiny for a 20–50 token tool call
 behind a multi-second prefill. The value is still *real*: the request did
 take that long to deliver those few tokens; the time went into latency
 (prefill), not generation.
@@ -90,7 +90,7 @@ have the fewest output tokens, so end-to-end understates them; and their
 arguments are generated in a burst, so subtracting TTFT would *inflate*
 them (the ~6× overstatement above). Throughput is simply not a
 meaningful metric for a 30-token step — TTFT is the number that matters
-for tool calls, and it is always shown alongside `step_tps`.
+for tool calls, and it is always shown alongside `step-tps`.
 
 ## Data Flow
 
@@ -101,7 +101,7 @@ Agent.Stream (step start → time.Now)
       → OnStepStats(StepStats) callback
         → Session.handleStepStats → stepStatsEvent (taskEventCh)
           → run() stores lastStepTPS/lastTTFTMS
-            → protocol.TaskMsg broadcast (SM "task"): step_tps, ttft_ms
+            → protocol.TaskMsg broadcast (SM "task"): step-tps, ttft-ms
               → terminal sessionState (mutex-protected) → status bar
 ```
 
@@ -112,8 +112,8 @@ first step with output tokens completes; older adapters ignore them):
 
 | Field | Type | Meaning |
 |-------|------|---------|
-| `step_tps` | float | Latest step's end-to-end tok/s. `0` for a step with no output tokens (e.g. tool-only step) — clears the display. |
-| `ttft_ms` | int | Latest step's TTFT in ms. |
+| `step-tps` | float | Latest step's end-to-end tok/s. `0` for a step with no output tokens (e.g. tool-only step) — clears the display. |
+| `ttft-ms` | int | Latest step's TTFT in ms. |
 
 The values reflect the **latest step only** — no task-level averaging is
 reported. Speed persists across task completion (final step's speed stays
@@ -125,7 +125,7 @@ no stale data is broadcast from the task-acceptance frame onward).
 - Shown right after the context segment, before the steps segment.
 - Visible whenever the latest step had output tokens, including after
   task completion (final step speed) until the next task starts.
-- A step with no output tokens carries `step_tps: 0` and clears the
+- A step with no output tokens carries `step-tps: 0` and clears the
   segment (nothing to measure; TTFT still shown).
 
 ## See Also

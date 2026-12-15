@@ -65,11 +65,11 @@ func TestContentFrameRejectsAKindOnTheWrongSide(t *testing.T) {
 		{"reasoning under AX", wire.TagAssistantX, `{"type":"reasoning","text":"x"}`, false},
 		{"text under AX", wire.TagAssistantX, `{"type":"text","text":"x"}`, false},
 		{"reasoning in a tool result", wire.TagUserF,
-			`{"call_id":"t1","output":[{"type":"reasoning","text":"x"}]}`, true},
+			`{"call-id":"t1","output":[{"type":"reasoning","text":"x"}]}`, true},
 		{"image in a tool result", wire.TagUserF,
-			`{"call_id":"t1","output":[{"type":"image","uri":"x"}]}`, false},
+			`{"call-id":"t1","output":[{"type":"image","uri":"x"}]}`, false},
 		{"text in a tool result", wire.TagUserF,
-			`{"call_id":"t1","output":[{"type":"text","text":"x"}]}`, false},
+			`{"call-id":"t1","output":[{"type":"text","text":"x"}]}`, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestContentFrameRejectsAnUnknownKind(t *testing.T) {
 		{"unknown kind under UX", wire.TagUserX, `{"type":"holo","text":"x"}`},
 		{"unknown kind under AX", wire.TagAssistantX, `{"type":"holo","text":"x"}`},
 		{"unknown kind in a tool result", wire.TagUserF,
-			`{"call_id":"t1","output":[{"type":"holo"}]}`},
+			`{"call-id":"t1","output":[{"type":"holo"}]}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

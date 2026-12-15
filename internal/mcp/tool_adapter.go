@@ -37,13 +37,13 @@ func ToolsToAgentTools(serverTools map[string][]Tool, manager *Manager) []llm.To
 
 // dedupeToolNames ensures every tool name in the list is unique. The first
 // occurrence keeps its plain name; later duplicates get a stable numeric
-// suffix ("_2", "_3", ...).
+// suffix ("-2", "-3", ...).
 //
 // A server's own tools and the injected ones live in two namespaces that
 // cannot overlap (buildToolName, injectedToolName), so what is left is the two
 // cases no naming scheme can prevent: a server that lists one tool name twice,
 // and two configured server names that sanitizeName maps to the same prefix
-// ("a/b" vs "a_b") — the latter a configuration mistake that would otherwise
+// ("a/b" vs "a-b") — the latter a configuration mistake that would otherwise
 // put two servers' tools in one prefix and hand the provider two definitions
 // under one name. Order in the input slice decides who keeps the plain name,
 // and the mapping is deterministic across runs — important for saved sessions
@@ -57,7 +57,7 @@ func dedupeToolNames(tools []llm.Tool) []llm.Tool {
 			continue
 		}
 		for n := 2; ; n++ {
-			suffix := fmt.Sprintf("_%d", n)
+			suffix := fmt.Sprintf("-%d", n)
 			candidate := name + suffix
 			if len(candidate) > maxToolNameLen {
 				// A name already at the limit has no room for the suffix: cut
@@ -94,39 +94,56 @@ func adaptTool(serverName string, tool Tool, manager *Manager) (llm.Tool, error)
 		Build(), nil
 }
 
-// buildToolName names one of the server's own tools: "{server}__{tool}",
-// double underscore. This namespace belongs to the server: what follows the
-// prefix is the name the server gave the tool, unsanitized — shortened only when
-// the whole would not fit the provider's limit (see composeToolName).
+// buildToolName names one of the server's own tools: "{server}--{tool}", a
+// double hyphen. This namespace belongs to the server: what follows the prefix is
+// the name the server gave the tool, unsanitized — shortened only when the whole
+// would not fit the provider's limit (see composeToolName).
 //
-// The double underscore is the whole point. sanitizeName never emits "__", so
-// a name containing one can only have come from here — which is what keeps a
-// server's tool, whatever it is called, out of the injected namespace below.
+// The double hyphen is the whole point. sanitizeName never emits "--", so a name
+// containing one can only have come from here — which is what keeps a server's
+// tool, whatever it is called, out of the injected namespace below.
 func buildToolName(serverName, toolName string) string {
-	return composeToolName(sanitizeName(serverName), "__", toolName)
+	return composeToolName(sanitizeName(serverName), "--", toolName)
 }
 
 // injectedToolName names a tool this client adds on top of a server's own
-// tools (the resource and prompt catalogs): "{server}_{verb}", one underscore.
+// tools (the resource and prompt catalogs): "{server}-{verb}", one hyphen.
 //
-// The verb is the protocol's own method name with "/" turned into "_":
+// The verb is the protocol's own method name with "/" turned into "-":
 // resources/list, resources/read, prompts/list, prompts/get. So the four names are
-// predictable from the spec, and the asymmetry in them is the spec's — get_prompt
-// answers with a prompt rendered from its arguments, where read_resource answers
-// with the contents stored at a URI.
+// predictable from the spec, and the asymmetry in them is the spec's —
+// get-prompt answers with a prompt rendered from its arguments, where
+// read-resource answers with the contents stored at a URI.
 //
-// The verbs are a closed set, none contains "__", and sanitizeName emits none
-// either — so an injected name never contains a double underscore. A server's
-// tool therefore cannot spell an injected name however it is called:
-// "list_resources", "_list_resources" and "__list_resources" land in the
-// server's namespace as "db__list_resources", "db___list_resources" and
-// "db____list_resources". The model can tell which side a name belongs to from
-// the name alone, and dedupeToolNames is never what keeps the two apart.
-// Shortening a name keeps this: what it appends is a tag of hex digits, and it
-// trims the underscore a cut might leave (see shortened).
+// The verbs are a closed set, none contains "--", and sanitizeName emits none
+// either — so an injected name never contains a double hyphen. A server's tool
+// therefore cannot spell an injected name however it is called: "list-resources",
+// "-list-resources" and "--list-resources" land in the server's namespace as
+// "db--list-resources", "db---list-resources" and "db----list-resources". The
+// model can tell which side a name belongs to from the name alone, and
+// dedupeToolNames is never what keeps the two apart. Shortening a name keeps
+// this: what it appends is a tag of hex digits, and it trims the hyphen a cut
+// might leave (see shortened).
 func injectedToolName(serverName, verb string) string {
-	return composeToolName(sanitizeName(serverName), "_", verb)
+	return composeToolName(sanitizeName(serverName), "-", verb)
 }
+
+// The four verbs this client adds on top of a server's own tools. The names are
+// this project's, so they are spelled the way docs/vocabulary.md says every name
+// we choose is, and they live here once: the constructors below, the naming
+// check in internal/agent and docs/mcp.md's Injected Tools table all read this
+// list rather than a copy of it.
+const (
+	verbListResources = "list-resources"
+	verbReadResource  = "read-resource"
+	verbListPrompts   = "list-prompts"
+	verbGetPrompt     = "get-prompt"
+)
+
+// InjectedVerbs is the closed set above, for the checks that read it from
+// outside this package. A fifth injected tool adds its name here and nowhere
+// else; the test over the constructors fails if the two drift apart.
+var InjectedVerbs = []string{verbListResources, verbReadResource, verbListPrompts, verbGetPrompt}
 
 const (
 	// maxToolNameLen is the cap on a tool name: the OpenAI protocols and
@@ -140,7 +157,7 @@ const (
 	// server picks the tool name, and the limit applies to the two joined.
 	maxToolNameLen = 64
 
-	// nameTagLen is what shortening appends to stay unique: "_" and 8 hex
+	// nameTagLen is what shortening appends to stay unique: "-" and 8 hex
 	// characters of a hash of the whole name.
 	nameTagLen = 9
 
@@ -178,9 +195,9 @@ func composeToolName(prefix, sep, tail string) string {
 // long names that share a beginning stay two names — the alternative, cutting
 // both and letting the model sort out the duplicate, hands it one tool's answer
 // for another tool's call. It is deterministic, because saved sessions refer to
-// tool names. And it trims the cut of trailing underscores, so a shortened
-// prefix cannot supply a "__" of its own and the namespaces stay apart after
-// shortening as before it.
+// tool names. And it trims the cut of trailing hyphens, so a shortened prefix
+// cannot supply a "--" of its own and the namespaces stay apart after shortening
+// as before it.
 func shortened(s string, budget int) string {
 	if len(s) <= budget {
 		return s // nothing to cut, so nothing to tag
@@ -189,7 +206,7 @@ func shortened(s string, budget int) string {
 		budget = 0
 	}
 	sum := sha256.Sum256([]byte(s))
-	return strings.TrimRight(s[:budget], "_") + "_" + hex.EncodeToString(sum[:4])
+	return strings.TrimRight(s[:budget], "-") + "-" + hex.EncodeToString(sum[:4])
 }
 
 // buildDescription formats the tool description including origin info
@@ -254,17 +271,19 @@ type nameRune int
 
 const (
 	nameRuneKeep   nameRune = iota // a tool name can hold it
-	nameRuneFold                   // a separator: it becomes "_"
+	nameRuneFold                   // a separator: it becomes "-"
 	nameRuneReject                 // nothing can be made of it
 )
 
 func classifyNameRune(r rune) nameRune {
 	switch {
-	case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-':
+	case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_':
+		// "_" is a character a tool name can hold, so it stays as it comes: it
+		// is not a separator, and "my_db" and "my-db" are two servers.
 		return nameRuneKeep
-	case r == '_' || r == ' ' || r == '.' || r == '/' || r == ':':
-		// "_" is a separator too, not a character to keep as it comes: a run of
-		// them has to collapse, or a prefix could carry the "__" that means
+	case r == '-' || r == ' ' || r == '.' || r == '/' || r == ':':
+		// "-" is a separator too, not a character to keep as it comes: a run of
+		// them has to collapse, or a prefix could carry the "--" that means
 		// "the server's own namespace" and the two namespaces would meet.
 		return nameRuneFold
 	}
@@ -305,13 +324,13 @@ func unusableNameRunes(name string) []rune {
 // built from.
 //
 // Beyond replacing characters that are problematic in a tool name, it holds the
-// invariant the two namespaces rest on: the result contains no "__" and ends in
-// neither "_" nor a separator. That is what makes "{server}_{verb}" and
-// "{server}__{tool}" disjoint for every possible tool name — see buildToolName.
-// Runs of separators collapse to one underscore ("a  b" and "a__b" both become
-// "a_b", so neither can smuggle a double underscore into a prefix), and
-// trailing separators are dropped so a prefix can never end in "_" and so
-// produce a "__" when the single-underscore divider is appended.
+// invariant the two namespaces rest on: the result contains no "--" and neither
+// begins nor ends in a "-". That is what makes "{server}-{verb}" and
+// "{server}--{tool}" disjoint for every possible tool name — see buildToolName.
+// Runs of separators collapse to one hyphen ("a  b" and "a--b" both become
+// "a-b", so neither can smuggle a double hyphen into a prefix), and a leading or
+// trailing separator is dropped so a prefix can never end in "-" and so produce a
+// "--" when the single-hyphen divider is appended.
 //
 // It drops nameRuneReject characters, which is why a configured name is checked
 // for them before it gets here: dropping is the one thing this function does
@@ -319,31 +338,31 @@ func unusableNameRunes(name string) []rune {
 func sanitizeName(name string) string {
 	var b strings.Builder
 	b.Grow(len(name))
-	lastUnderscore := false
+	lastHyphen := true // a leading separator is dropped like a trailing one
 	put := func(r rune) {
 		b.WriteRune(r)
-		lastUnderscore = r == '_'
+		lastHyphen = r == '-'
 	}
 	for _, r := range name {
 		switch classifyNameRune(r) {
 		case nameRuneKeep:
 			put(r)
 		case nameRuneFold:
-			if !lastUnderscore {
-				put('_')
+			if !lastHyphen {
+				put('-')
 			}
-			// A run of separators is one underscore.
+			// A run of separators is one hyphen.
 		}
 		// nameRuneReject characters are dropped.
 	}
-	return strings.TrimRight(b.String(), "_")
+	return strings.TrimRight(b.String(), "-")
 }
 
 // executeMCPTool routes execution to the MCP server and converts results.
 // Error wrapping is done by client.CallTool (which adds server + tool name),
 // so this function passes through errors as-is.
 // maxToolResultText is how much text one MCP tool call may put in the
-// conversation. It is the same context budget read_file applies to a file
+// conversation. It is the same context budget read-file applies to a file
 // (internal/tools' maxToolTextBytes, unexported): 64KB, roughly 16K tokens.
 //
 // The cap has to exist here rather than only in the built-in tools because the
@@ -526,9 +545,9 @@ func convertResourceLinkContent(content ToolContent, serverName string) llm.Cont
 // newReadResourceTool creates a read_resource tool for a server that
 // supports the Resource capability.
 func newReadResourceTool(serverName string, manager *Manager) llm.Tool {
-	name := injectedToolName(serverName, "read_resource")
+	name := injectedToolName(serverName, verbReadResource)
 	description := fmt.Sprintf("Read a resource from MCP server %q by URI. "+
-		"Call %s first when you do not already know which URIs exist.", serverName, injectedToolName(serverName, "list_resources"))
+		"Call %s first when you do not already know which URIs exist.", serverName, injectedToolName(serverName, verbListResources))
 	schema := json.RawMessage(`{"type":"object","properties":{"uri":{"type":"string","description":"Resource URI to read"}},"required":["uri"]}`)
 
 	return llm.NewTool(name, description).
@@ -559,10 +578,10 @@ const catalogEntries = 200
 // it — both answer "what can I read", and a second tool for the second half would
 // be a step with no decision in it.
 func newListResourcesTool(serverName string, manager *Manager) llm.Tool {
-	name := injectedToolName(serverName, "list_resources")
+	name := injectedToolName(serverName, verbListResources)
 	description := fmt.Sprintf("List the resources and resource templates MCP server %q exposes. "+
 		"Call this before %s when you need a resource whose URI you do not know.",
-		serverName, injectedToolName(serverName, "read_resource"))
+		serverName, injectedToolName(serverName, verbReadResource))
 
 	return llm.NewTool(name, description).
 		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
@@ -623,10 +642,10 @@ func renderResourceCatalog(resources []Resource, templates []ResourceTemplate) s
 // newListPromptsTool creates a list_prompts tool for a server that declares the
 // Prompt capability.
 func newListPromptsTool(serverName string, manager *Manager) llm.Tool {
-	name := injectedToolName(serverName, "list_prompts")
+	name := injectedToolName(serverName, verbListPrompts)
 	description := fmt.Sprintf("List the prompts MCP server %q exposes, with their arguments. "+
 		"Call this before %s when you need a prompt whose name you do not know.",
-		serverName, injectedToolName(serverName, "get_prompt"))
+		serverName, injectedToolName(serverName, verbGetPrompt))
 
 	return llm.NewTool(name, description).
 		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
@@ -714,10 +733,10 @@ func executeReadResource(ctx context.Context, manager *Manager, serverName, uri 
 // newGetPromptTool creates a get_prompt tool for a server that supports
 // the Prompt capability.
 func newGetPromptTool(serverName string, manager *Manager) llm.Tool {
-	name := injectedToolName(serverName, "get_prompt")
+	name := injectedToolName(serverName, verbGetPrompt)
 	description := fmt.Sprintf("Get a prompt from MCP server %q by name. "+
 		"Prompts are templated message sequences that can be injected into the conversation. "+
-		"Call %s first when you do not already know which names exist.", serverName, injectedToolName(serverName, "list_prompts"))
+		"Call %s first when you do not already know which names exist.", serverName, injectedToolName(serverName, verbListPrompts))
 	schema := json.RawMessage(`{
 		"type":"object",
 		"properties":{

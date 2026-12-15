@@ -224,7 +224,7 @@ func TestWriteFileRefusesADanglingSymlink(t *testing.T) {
 
 	_, err := executeWriteFile(context.Background(), WriteFileInput{Path: link, Content: "x"})
 	if err == nil {
-		t.Fatal("write_file followed a link whose target does not exist")
+		t.Fatal("write-file followed a link whose target does not exist")
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, missing) {
@@ -260,7 +260,7 @@ func TestWriteFileNamesADanglingDirectoryLink(t *testing.T) {
 		Content: "x",
 	})
 	if err == nil {
-		t.Fatal("write_file accepted a path below a link that points nowhere")
+		t.Fatal("write-file accepted a path below a link that points nowhere")
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, missing) {
@@ -273,7 +273,7 @@ func TestWriteFileNamesADanglingDirectoryLink(t *testing.T) {
 
 // TestWriteFileOverwritePreservesMode locks in the overwrite semantics:
 // replacing an existing file must NOT reset its permissions (a 0755
-// script stays executable). This matches edit_file's mode preservation.
+// script stays executable). This matches edit-file's mode preservation.
 func TestWriteFileOverwritePreservesMode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "script.sh")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nold\n"), 0755); err != nil {

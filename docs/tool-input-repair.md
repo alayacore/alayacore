@@ -66,9 +66,9 @@ distracted by reasoning, or when the schema involves deeply nested arrays
 The model sends `null` for an optional field instead of omitting it entirely.
 
 ```json
-// Schema: "start_line" is optional (not in "required")
+// Schema: "start-line" is optional (not in "required")
 // Model sends:
-{"path": "/foo", "start_line": null}
+{"path": "/foo", "start-line": null}
 // Repaired:
 {"path": "/foo"}
 ```
@@ -94,14 +94,14 @@ empty object placeholders (`{}`) inside an array.
 ```json
 // Schema: "tools" is "array" of objects with required field "name"
 // Model sends (bare object):
-{"tools": {"name": "read_file", "arguments": {"path": "/foo"}}}
+{"tools": {"name": "read-file", "arguments": {"path": "/foo"}}}
 // Repaired:
-{"tools": [{"name": "read_file", "arguments": {"path": "/foo"}}]}
+{"tools": [{"name": "read-file", "arguments": {"path": "/foo"}}]}
 
 // Model sends (empty placeholder in array):
-{"tools": [{"name": "read_file", ...}, {}]}
+{"tools": [{"name": "read-file", ...}, {}]}
 // Repaired (empty object removed when item schema has required fields):
-{"tools": [{"name": "read_file", ...}]}
+{"tools": [{"name": "read-file", ...}]}
 ```
 
 ### 4. Bare string where array expected

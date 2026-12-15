@@ -1,1 +1,1 @@
-CO{"command_id":"2","result":{"code":"REQUEST_MODEL_UNKNOWN","text":"model_set: model not found: 99"},"is_error":true}
+CO{"command-id":"2","result":{"code":"request-model-unknown","text":"model-set: model not found: 99"},"is-error":true}

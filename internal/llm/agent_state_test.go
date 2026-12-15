@@ -109,14 +109,14 @@ func TestStateForBlockNeverOpenedIsRefused(t *testing.T) {
 func TestToolCallKeepsStateInEitherOrder(t *testing.T) {
 	state := &ProtocolState{Protocol: "google-generate-content", Data: json.RawMessage(`"sig"`)}
 	readFile := Tool{
-		Definition: ToolDefinition{Name: "read_file"},
+		Definition: ToolDefinition{Name: "read-file"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
 			return []ContentPart{&TextPart{Text: "package main"}}, nil
 		},
 	}
 	for _, stateFirst := range []bool{true, false} {
 		parts := stepRecord(t, func(yield func(StreamEvent, error) bool) {
-			yield(ToolInputStartEvent{ID: "c1", Name: "read_file", Key: "tool:c1"}, nil)
+			yield(ToolInputStartEvent{ID: "c1", Name: "read-file", Key: "tool:c1"}, nil)
 			if stateFirst {
 				yield(BlockStateEvent{Key: "tool:c1", State: state}, nil)
 			}

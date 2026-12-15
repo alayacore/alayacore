@@ -33,10 +33,10 @@ func makeFoldedSession() *WindowBuffer {
 	// Folded tool windows: input line + long-ish output (command results).
 	for i := 0; i < 80; i++ {
 		id := fmt.Sprintf("call-%03d", i)
-		input := fmt.Sprintf("execute_command: grep -rn \"fontWeight\\|font-weight\" src-elm/src src-elm/*.js 2>/dev/null | grep -v style.css | head -20 (step %d)", i)
+		input := fmt.Sprintf("execute-command: grep -rn \"fontWeight\\|font-weight\" src-elm/src src-elm/*.js 2>/dev/null | grep -v style.css | head -20 (step %d)", i)
 		wb.HandleToolInputEvent(protocol.ToolInputData{
 			CallID: id,
-			Name:   "execute_command",
+			Name:   "execute-command",
 			Input:  json.RawMessage(input),
 		}, uint64(i))
 		// Command output — a few lines.
@@ -115,7 +115,7 @@ func BenchmarkFoldedToolStreamingDelta(b *testing.B) {
 	// The currently-streaming tool window.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "call-live",
-		Name:   "write_file",
+		Name:   "write-file",
 	}, 0)
 
 	b.ResetTimer()

@@ -179,6 +179,11 @@ allowed=" $(printf '%s\n' "$flags" | tr '\n' ' ')help "
 # #steering--a-prompt-…, whose two hyphens are an em dash, not a flag.
 strip_targets() { sed -E 's/\]\([^)]*\)//g'; }
 
+# And keep a tool name out of it: the MCP namespace is "<server>--<tool>", so
+# `db--query` carries two hyphens that are a separator, not a flag. A flag's
+# own `--` never follows a word character, so that is what tells them apart.
+strip_toolnames() { sed -E 's/[A-Za-z0-9_]--[a-z][a-z0-9_-]*/ /g'; }
+
 # flag_lines prints the lines a flag mention is read from, numbered: every
 # un-fenced line, and every line of a fenced block that names alayacore (an
 # example of running it, continuations included).
@@ -234,7 +239,7 @@ while IFS= read -r f; do
 	# grep says 1 for "no mention", which is a clean file, and 2 for a failure,
 	# which is not: only the second one may pass for a result.
 	flag_scan_status=0
-	{ flag_lines "$f" | strip_targets | grep -E -e '--[a-z][a-z0-9-]*'; } >"$flaglines" ||
+	{ flag_lines "$f" | strip_targets | strip_toolnames | grep -E -e '--[a-z][a-z0-9-]*'; } >"$flaglines" ||
 		flag_scan_status=$?
 	if [ "$flag_scan_status" -gt 1 ]; then
 		echo "the flag scan failed on $f (status $flag_scan_status) — flags were not checked" >&2

@@ -124,15 +124,15 @@ func TestParseKeyValueWithErrors_FloatField(t *testing.T) {
 
 func TestParseKeyValueWithErrors_TimeField(t *testing.T) {
 	type C struct {
-		CreatedAt time.Time `config:"created_at"`
+		CreatedAt time.Time `config:"created-at"`
 	}
 	tests := []struct {
 		name    string
 		input   string
 		wantErr bool
 	}{
-		{"valid time", "created_at: 2024-01-15T10:30:00Z", false},
-		{"invalid time", "created_at: not-a-time", true},
+		{"valid time", "created-at: 2024-01-15T10:30:00Z", false},
+		{"invalid time", "created-at: not-a-time", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

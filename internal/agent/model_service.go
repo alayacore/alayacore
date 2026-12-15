@@ -8,8 +8,8 @@ package agent
 // the one piece of state a switch and a running step share — see the field's
 // comment in the struct.
 //
-// The two settings a running task must see change (:reasoning_level_set,
-// :video_config_set) are held atomically too — see the fields below.
+// The two settings a running task must see change (:reasoning-level-set,
+// :video-config-set) are held atomically too — see the fields below.
 
 import (
 	"fmt"
@@ -59,7 +59,7 @@ type modelService struct {
 	// Settings read by a task while it runs.
 	//
 	// These two are written while a task may be running
-	// (:reasoning_level_set, :video_config_set): the task keeps going, and the change
+	// (:reasoning-level-set, :video-config-set): the task keeps going, and the change
 	// has to be visible to it from its next request on.
 	//
 	// reasoningLevel is shared, not copied: this is the one instance, and the
@@ -245,7 +245,7 @@ func (ms *modelService) currentRuntime() *modelRuntime { return ms.runtime.Load(
 //
 // Each failure carries the code a client acts on: nothing configured, nothing
 // initialized, or the model subsystem refusing to build. Returning them bare
-// would put the command plane's INTERNAL_UNCLASSIFIED fallback on the wire, which tells
+// would put the command plane's internal-unclassified fallback on the wire, which tells
 // a caller nothing about whether to fix its config or its provider.
 func (ms *modelService) EnsureInitialized(baseTools []llm.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
 	if rt := ms.currentRuntime(); rt != nil && rt.agent != nil && ms.provider != nil {
@@ -276,7 +276,7 @@ func (ms *modelService) Reset() {
 
 // SetReasoningLevel sets the reasoning level.
 //
-// Callable from run() while a task runs (:reasoning_level_set can arrive mid-task). One
+// Callable from run() while a task runs (:reasoning-level-set can arrive mid-task). One
 // store reaches every reader: the provider, which builds the next request body
 // from this object, and the session's own consumers — the SM reasoning frame and
 // the session file's metadata, the latter written from the task goroutine. A
@@ -310,7 +310,7 @@ type videoConfig struct {
 // rewrites a message already in the record. Nothing is pushed to the provider —
 // there is no global video state to push (see llm.VideoPart).
 //
-// Callable from run() while a task runs (:video_config_set can arrive mid-task): the task
+// Callable from run() while a task runs (:video-config-set can arrive mid-task): the task
 // goroutine stamps the video it is producing with whichever snapshot it loads,
 // and the next video stamped gets this one.
 func (ms *modelService) SetVideoConfig(fps int, resolution int) {

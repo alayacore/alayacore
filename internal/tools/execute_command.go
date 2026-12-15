@@ -17,7 +17,7 @@ import (
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
-// ExecuteCommandInput is the input of the execute_command tool. It is exported
+// ExecuteCommandInput is the input of the execute-command tool. It is exported
 // because the terminal adapter formats a tool call from it.
 type ExecuteCommandInput struct {
 	Command string `json:"command" jsonschema:"required" jsonschema_desc:"Command to execute"`
@@ -26,7 +26,7 @@ type ExecuteCommandInput struct {
 
 func NewExecuteCommandTool() llm.Tool {
 	return llm.NewTool(
-		"execute_command",
+		"execute-command",
 		// The description is the shell's syntax fragment and nothing else on
 		// purpose: it is prompt prefix, so anything that varies with a startup
 		// flag here would invalidate the provider's cache. The command timeout
@@ -90,7 +90,7 @@ func runCommand(ctx context.Context, args ExecuteCommandInput, dir string, stdou
 	// otherwise run `bash -c ""`, get a cheerful "Command completed successfully
 	// (no output)", and believe its command ran while nothing happened.
 	if strings.TrimSpace(args.Command) == "" {
-		return 0, fmt.Errorf("execute_command: the `command` argument is required (it was empty; an empty command is not run)")
+		return 0, fmt.Errorf("execute-command: the `command` argument is required (it was empty; an empty command is not run)")
 	}
 
 	detectedShell := shell.Detect()
@@ -281,7 +281,7 @@ func (ls *lineSnapshot) text() string {
 
 // streamingWriter captures tool output for the authoritative result
 // (UF) while emitting ephemeral preview snapshots via onDelta (Uf).
-// Shared by execute_command and search_content.
+// Shared by execute-command and search-content.
 // The preview is a single line: the current line of the most recently
 // written stream (stdout or stderr), falling back to the other stream.
 // Write/WriteErr are called concurrently from exec's stdout/stderr copy
@@ -477,7 +477,7 @@ func commandHeader(exitCode int, execErr error) string {
 // the provider's cached prefix a full re-write whenever it changed, and bought
 // the model a limit it could not yet apply. Stated at the stop, it is exactly
 // what the model needs to decide its next move — retry smaller, or accept the
-// limit. search_content reports the same suffix through its error text, so the
+// limit. search-content reports the same suffix through its error text, so the
 // limit reads the same whichever tool it stopped.
 func timeoutSuffix() string {
 	if shell.DefaultCommandTimeout <= 0 {
@@ -527,7 +527,7 @@ func inlineCommandOutput(output string, execErr error) ([]llm.ContentPart, error
 // The message is built from the same header the file opens with, so a model
 // that reads the file instead of the message is told why the command stopped
 // in the same words — which is the case that matters, since it is the large
-// output the model has to read back through read_file.
+// output the model has to read back through read-file.
 func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr error) ([]llm.ContentPart, error) {
 	filePath, err := saveCommandOutput(stdout, stderr, header)
 	if err != nil {
@@ -542,7 +542,7 @@ func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr er
 
 	msg := header
 	msg += fmt.Sprintf(
-		"Output (%d lines, %s) saved to: %s\nUse read_file to access specific sections.",
+		"Output (%d lines, %s) saved to: %s\nUse read-file to access specific sections.",
 		totalLines, describeSize(stdout.size()+stderr.size()), filePath,
 	)
 	if stdout.truncated() || stderr.truncated() {

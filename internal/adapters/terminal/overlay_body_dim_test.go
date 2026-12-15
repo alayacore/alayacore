@@ -37,7 +37,7 @@ func TestBodyNormalKeepsPlain(t *testing.T) {
 	// toolRenderer (plain input/output rows). The "───" separator keeps
 	// its System color even in normal mode — only the body rows must be
 	// ANSI-free.
-	tool := &toolRenderer{name: "execute_command", toolInput: "ls -la", output: "tool output"}
+	tool := &toolRenderer{name: "execute-command", toolInput: "ls -la", output: "tool output"}
 	for _, l := range mustLines(t, tool, styles) {
 		body := stripANSI(l.Text)
 		if body == "ls -la" || body == "tool output" {
@@ -79,7 +79,7 @@ func TestBodyDimmedUnderOverlay(t *testing.T) {
 	}
 
 	// toolRenderer: plain input row + output row, separator stays styled.
-	tool := &toolRenderer{name: "execute_command", toolInput: "ls -la", output: "tool output"}
+	tool := &toolRenderer{name: "execute-command", toolInput: "ls -la", output: "tool output"}
 	lines := mustLines(t, tool, styles)
 	joined := joinVisualLines(lines)
 	if got := stripANSI(joined); !strings.Contains(got, "ls -la") || !strings.Contains(got, "tool output") {
@@ -122,9 +122,9 @@ func TestBodyDimmedIncrementalAppend(t *testing.T) {
 func TestBodyDimmedStyledRowsNotDoubleWrapped(t *testing.T) {
 	styles := DefaultStyles().Dimmed()
 
-	// edit_file diff: +/- rows are styled (DiffAdd/DiffRemove → dim);
+	// edit-file diff: +/- rows are styled (DiffAdd/DiffRemove → dim);
 	// context rows are plain and must get the Body dim.
-	tr := &toolRenderer{name: "edit_file", toolInput: "edit_file: /tmp/x\n- old\n+ new\n  ctx"}
+	tr := &toolRenderer{name: "edit-file", toolInput: "edit-file: /tmp/x\n- old\n+ new\n  ctx"}
 	lines := mustLines(t, tr, styles)
 	for _, l := range lines {
 		if l.Text == "" {

@@ -89,7 +89,7 @@ type AgentConfig struct {
 
 	// SerialToolCalls runs the tool calls of one step one at a time, in the
 	// order the model made them, instead of starting a goroutine per call.
-	// Source: model.conf `serial_tool_calls`, carried through unchanged.
+	// Source: model.conf `serial-tool-calls`, carried through unchanged.
 	//
 	// The field is negative on purpose: its zero value (false) must equal the
 	// historical behavior, because AgentConfig is built as a struct literal all
@@ -99,7 +99,7 @@ type AgentConfig struct {
 	SerialToolCalls bool
 
 	// InputModalities is the active model's declared input modalities
-	// (model.conf `input_modalities`), applied once per request before the
+	// (model.conf `input-modalities`), applied once per request before the
 	// provider serializes anything — see FitInputModalities.
 	//
 	// nil means "not declared", which leaves the protocol's own matrix in

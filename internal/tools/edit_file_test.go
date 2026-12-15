@@ -56,7 +56,7 @@ func TestEditFile(t *testing.T) {
 			errorMsg:    "not found",
 		},
 		{
-			name: "old_string not found in file",
+			name: "old-string not found in file",
 			setup: func() error {
 				return os.WriteFile(testFile, []byte("hello world"), 0644)
 			},
@@ -79,7 +79,7 @@ func TestEditFile(t *testing.T) {
 			errorMsg:    "required",
 		},
 		{
-			name: "old_string required",
+			name: "old-string required",
 			input: EditFileInput{
 				Path:      testFile,
 				OldString: "",
@@ -129,16 +129,16 @@ func TestEditFile(t *testing.T) {
 
 // TestStreamEditorBufferCapacity verifies the initial buffer pre-allocation
 // is capped: normal old_strings keep the 2× + chunk hint, but a huge
-// LLM-supplied old_string cannot trigger a proportional allocation.
+// LLM-supplied old-string cannot trigger a proportional allocation.
 func TestStreamEditorBufferCapacity(t *testing.T) {
-	// Normal old_string — the 2× + chunk hint applies (no cap hit).
+	// Normal old-string — the 2× + chunk hint applies (no cap hit).
 	small := newStreamEditor("abc", "x")
 	want := 2*len("abc") + 4096
 	if cap(small.buffer) != want {
 		t.Errorf("small buffer capacity = %d, want %d", cap(small.buffer), want)
 	}
 
-	// Huge old_string — the pre-allocation is capped, not proportional.
+	// Huge old-string — the pre-allocation is capped, not proportional.
 	huge := strings.Repeat("a", 2*maxEditBufferCapacity)
 	big := newStreamEditor(huge, "x")
 	if cap(big.buffer) > maxEditBufferCapacity {
@@ -156,7 +156,7 @@ func TestEditFileEdgeCases(t *testing.T) {
 		errorMsg    string
 	}{
 		{
-			name:        "old_string not found",
+			name:        "old-string not found",
 			content:     "hello world",
 			oldString:   "not found",
 			newString:   "replacement",
@@ -164,7 +164,7 @@ func TestEditFileEdgeCases(t *testing.T) {
 			errorMsg:    "not found",
 		},
 		{
-			name:        "old_string appears multiple times",
+			name:        "old-string appears multiple times",
 			content:     "foo bar foo",
 			oldString:   "foo",
 			newString:   "baz",
@@ -179,7 +179,7 @@ func TestEditFileEdgeCases(t *testing.T) {
 			shouldError: false,
 		},
 		{
-			name:        "empty new_string (deletion)",
+			name:        "empty new-string (deletion)",
 			content:     "hello world",
 			oldString:   " world",
 			newString:   "",

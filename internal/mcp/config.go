@@ -58,7 +58,7 @@ type parsedBlock struct {
 // dedupeServers keeps the first occurrence of each server name, reports
 // subsequent duplicates as errors, and reports names that share a tool-name
 // prefix — because what that produces is a tool list in which the two servers'
-// tools differ only by a "_2" suffix, which is exactly what a user reading it
+// tools differ only by a "-2" suffix, which is exactly what a user reading it
 // will not know how to explain.
 func dedupeServers(parsed []parsedBlock, file string, errs []string) ([]ServerConfig, []string) {
 	seenNames := make(map[string]bool)
@@ -78,7 +78,7 @@ func dedupeServers(parsed []parsedBlock, file string, errs []string) ([]ServerCo
 		// refuses it, since nothing can be built from it at all.
 		prefix := sanitizeName(pb.srv.Name)
 		if prev, taken := prefixes[prefix]; taken {
-			errs = append(errs, fmt.Sprintf("%s block %d: server name %q shares the tool-name prefix %q with %q — rename one, or the tools of the later server are suffixed _2 and cannot be told apart", file, pb.blockNo, pb.srv.Name, prefix, prev))
+			errs = append(errs, fmt.Sprintf("%s block %d: server name %q shares the tool-name prefix %q with %q — rename one, or the tools of the later server are suffixed -2 and cannot be told apart", file, pb.blockNo, pb.srv.Name, prefix, prev))
 		} else {
 			prefixes[prefix] = pb.srv.Name
 		}
@@ -135,7 +135,7 @@ func parseServerBlock(block string, blockIdx int, file string) (ServerConfig, []
 	// characters nothing can be made of ("db数据库", "müller"), and a name made
 	// of nothing but separators, which sanitize leaves empty.
 	if bad := unusableNameRunes(fileCfg.Server); len(bad) > 0 {
-		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: a tool name cannot hold %s — keep letters, digits, %q, %q, or the separators space . / : which become %q", file, blockIdx+1, fileCfg.Server, quoteRunes(bad), "_", "-", "_"))
+		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: a tool name cannot hold %s — keep letters, digits, %q, or the separators space . / : which become %q", file, blockIdx+1, fileCfg.Server, quoteRunes(bad), "_", "-"))
 		return ServerConfig{}, errs, false
 	}
 	prefix := sanitizeName(fileCfg.Server)
@@ -145,7 +145,7 @@ func parseServerBlock(block string, blockIdx int, file string) (ServerConfig, []
 	}
 	// The prefix opens every tool name the server gets, so its first character
 	// is the first character of each — and Gemini's FunctionDeclaration.name has
-	// to begin with a letter or "_". A prefix that cannot ("3d", "-db") would
+	// to begin with a letter or "_". A prefix that cannot ("3d") would
 	// reach the wire and take the whole request down with it: the tool array is
 	// one field, so the refusal is of every tool the session sends, not of the
 	// one name. Refused here, then, where the name can be rewritten.

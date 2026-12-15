@@ -57,7 +57,7 @@ func NewHelpOverlay(styles *Styles) HelpOverlay {
 
 // commandHelpItems is the Commands section of the help list, derived from the
 // tables rather than written out here: a hand-kept copy is how this list came to
-// disagree with the registry about `:tool_confirm`'s argument and to miss the
+// disagree with the registry about `:tool-confirm`'s argument and to miss the
 // short forms. The session's vocabulary comes first (commands.Defs), then the
 // controls only this adapter has (localCommands) — one table each, so the list
 // cannot advertise a command the TUI does not have, and a command that has a

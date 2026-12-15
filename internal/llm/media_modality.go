@@ -27,7 +27,7 @@ import "strings"
 // FitInputModalities replaces every media part the model does not declare with a
 // text note, at the top level and nested inside a tool result.
 //
-// declared is the model's own list (model.conf input_modalities). nil means "not
+// declared is the model's own list (model.conf input-modalities). nil means "not
 // declared" and returns the parts untouched — the protocol decides, which is what
 // every model.conf written without the key means. An empty non-nil list is a
 // declaration too, so every media part is degraded: a model that takes no media.
@@ -142,7 +142,7 @@ func undeclaredMediaNote(kind, uri string) string {
 			desc += " at " + uri
 		}
 	}
-	return "[" + desc + ": this model's input_modalities does not include " + kind +
+	return "[" + desc + ": this model's input-modalities does not include " + kind +
 		" input, so the content was NOT delivered to you and you have not perceived it." +
 		" Do not describe or quote it.]"
 }

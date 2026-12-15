@@ -34,7 +34,7 @@ func TestSaveAndLoadReissuesHistoryIDsInRecordOrder(t *testing.T) {
 				&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
 				&llm.ReasoningPart{Text: "think", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 3}},
 				&llm.TextPart{Text: "Answer.", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 4}},
-				&llm.ToolInputPart{ID: "c1", Name: "read_file", Input: json.RawMessage(`{}`),
+				&llm.ToolInputPart{ID: "c1", Name: "read-file", Input: json.RawMessage(`{}`),
 					ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 2}},
 				&llm.ToolOutputPart{ID: "c1", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
 					ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, HistoryID: 5}},

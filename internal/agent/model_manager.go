@@ -68,7 +68,7 @@ func newModelManager(configPath string) *modelManager {
 
 // getLoadErrors returns validation messages from the last loadFromFile call.
 // These include both parse errors (e.g. non-numeric value for an int field)
-// and model errors (e.g. unknown protocol_type, missing required fields).
+// and model errors (e.g. unknown protocol-type, missing required fields).
 func (mm *modelManager) getLoadErrors() []string {
 	return mm.loadErrors
 }
@@ -79,10 +79,10 @@ func (mm *modelManager) getLoadErrors() []string {
 // File format:
 //
 //	name: "Model Name"
-//	protocol_type: "openai-chat-completions"
-//	base_url: "https://api.example.com/v1"
-//	api_key: "your-api-key"
-//	model_id: "gpt-4o"
+//	protocol-type: "openai-chat-completions"
+//	base-url: "https://api.example.com/v1"
+//	api-key: "your-api-key"
+//	model-id: "gpt-4o"
 //	---
 //	name: "Another Model"
 //	...
@@ -184,15 +184,15 @@ func parseModelConfig(content string, file string) ([]modelConfig, []string) {
 // Everywhere else an unparsable value is reported and the field keeps its zero
 // value, leaving the model usable — docs/configuration.md tells the user so.
 // These are the keys whose zero is not "unset" but a mode: an unreadable
-// input_modalities widens the model back to everything the protocol carries, so
+// input-modalities widens the model back to everything the protocol carries, so
 // a restriction the user wrote disappears, and an unreadable reasoning_N leaves
 // that level silently without fields. Naming them here rather than making the
 // rule global keeps `max_tokens: abc` behaving exactly as it always has.
 var fatalParseKeys = map[string]bool{
-	"input_modalities": true,
-	"reasoning_0":      true,
-	"reasoning_1":      true,
-	"reasoning_2":      true,
+	"input-modalities": true,
+	"reasoning-0":      true,
+	"reasoning-1":      true,
+	"reasoning-2":      true,
 }
 
 // validateModel checks required fields and returns errors for any issues found.
@@ -207,20 +207,20 @@ func validateModel(m modelConfig) []string {
 	}
 
 	if m.ProtocolType == "" {
-		errs = append(errs, fmt.Sprintf("model %q: missing required field protocol_type — skipped", m.Name))
+		errs = append(errs, fmt.Sprintf("model %q: missing required field protocol-type — skipped", m.Name))
 	} else if !protocol.KnownProtocolType(m.ProtocolType) {
-		errs = append(errs, fmt.Sprintf("model %q: unknown protocol_type %q (expected one of %s) — skipped",
+		errs = append(errs, fmt.Sprintf("model %q: unknown protocol-type %q (expected one of %s) — skipped",
 			m.Name, m.ProtocolType, strings.Join(protocol.ProtocolTypes, ", ")))
 	}
 
 	if m.BaseURL == "" {
-		errs = append(errs, fmt.Sprintf("model %q: missing required field base_url — skipped", m.Name))
+		errs = append(errs, fmt.Sprintf("model %q: missing required field base-url — skipped", m.Name))
 	} else if problem := baseURLProblem(m.BaseURL); problem != "" {
-		errs = append(errs, fmt.Sprintf("model %q: invalid base_url %q: %s — skipped", m.Name, m.BaseURL, problem))
+		errs = append(errs, fmt.Sprintf("model %q: invalid base-url %q: %s — skipped", m.Name, m.BaseURL, problem))
 	}
 
 	if m.ModelID == "" {
-		errs = append(errs, fmt.Sprintf("model %q: missing required field model_id — skipped", m.Name))
+		errs = append(errs, fmt.Sprintf("model %q: missing required field model-id — skipped", m.Name))
 	}
 
 	// The vocabulary is protocol.PlaneKinds's, not a copy: a kind added to the
@@ -229,7 +229,7 @@ func validateModel(m modelConfig) []string {
 	// it is a legal declaration ("no media"), not a typo.
 	for _, modality := range m.InputModalities {
 		if !protocol.KindAllowed(protocol.PlaneUser, modality) {
-			errs = append(errs, fmt.Sprintf("model %q: unknown input_modalities value %q (expected some of %s) — skipped",
+			errs = append(errs, fmt.Sprintf("model %q: unknown input-modalities value %q (expected some of %s) — skipped",
 				m.Name, modality, strings.Join(protocol.PlaneKinds(protocol.PlaneUser), ", ")))
 		}
 	}
@@ -237,12 +237,12 @@ func validateModel(m modelConfig) []string {
 	return errs
 }
 
-// baseURLProblem explains why a configured base_url cannot be a request target,
+// baseURLProblem explains why a configured base-url cannot be a request target,
 // or returns "" when it can.
 //
 // url.Parse on its own is not a check: it accepts nearly every string, because a
 // bare word is a valid *relative reference*. "localhost:11434" and
-// "api.example.com/v1" both parse without complaint, so a base_url missing its
+// "api.example.com/v1" both parse without complaint, so a base-url missing its
 // scheme used to pass validation and resurface much later, from inside a task,
 // as "unsupported protocol scheme """ — an error that names neither the file nor
 // the line to fix. The three questions here are the ones a request will ask
@@ -304,7 +304,7 @@ func (mm *modelManager) setActive(id int) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("model_set: model not found: %d", id)
+	return fmt.Errorf("model-set: model not found: %d", id)
 }
 
 // Returns false if there are no models.
@@ -347,7 +347,7 @@ func (mm *modelManager) findModelByName(name string) int {
 func (mm *modelManager) setActiveByName(name string) error {
 	id := mm.findModelByName(name)
 	if id == 0 {
-		return fmt.Errorf("model_set: model not found: %q", name)
+		return fmt.Errorf("model-set: model not found: %q", name)
 	}
 	return mm.setActive(id)
 }

@@ -97,8 +97,8 @@ func TestScreenMatchesATerminalUnderTmux(t *testing.T) {
 	h.step("ill-formed bytes")
 	for i, tc := range []struct{ name, input string }{
 		{"ls", "ls -la"},
-		{"execute_command", "cd /home/wallace/playground/alayacore && go test ./internal/adapters/terminal/ -run Test -v"},
-		{"search_content", "pattern"},
+		{"execute-command", "cd /home/wallace/playground/alayacore && go test ./internal/adapters/terminal/ -run Test -v"},
+		{"search-content", "pattern"},
 	} {
 		h.m.out.Write(toolCallFrames(fmt.Sprintf("t%d", i), tc.name, tc.input, "ok"))
 		h.m.out.FlushPendingDeltas()

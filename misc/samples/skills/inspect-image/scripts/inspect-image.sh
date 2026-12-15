@@ -47,9 +47,9 @@ if ! command -v alayacore >/dev/null 2>&1; then
 	exit 1
 fi
 
-# --builtin-tools read_file keeps the *builtin* set to what looking at an image
-# needs: no execute_command, no write_file, no edit_file. It does not keep the
-# nested instance to read_file alone — MCP tools are appended to the builtin set
+# --builtin-tools read-file keeps the *builtin* set to what looking at an image
+# needs: no execute-command, no write-file, no edit-file. It does not keep the
+# nested instance to read-file alone — MCP tools are appended to the builtin set
 # whatever it is (agent/session_loop.go), and the servers come from mcp.conf in
 # the config directory. That is why the documented setup points
 # INSPECT_IMAGE_CONFIG at a directory without one.
@@ -60,8 +60,8 @@ fi
 #
 # --max-steps bounds the run. The default is no limit, and a nested instance
 # that is looping is billing with nobody watching it.
-set -- --terseio --builtin-tools read_file --max-steps 8 \
-	--system 'You are looking at images on behalf of another agent that cannot see them. Read every image path named in the request with read_file before you answer. Answer only from what the images show; if a path cannot be read, say so plainly. Reply with the answer itself and nothing else — no preamble, no restating of the request, no offer to help further.'
+set -- --terseio --builtin-tools read-file --max-steps 8 \
+	--system 'You are looking at images on behalf of another agent that cannot see them. Read every image path named in the request with read-file before you answer. Answer only from what the images show; if a path cannot be read, say so plainly. Reply with the answer itself and nothing else — no preamble, no restating of the request, no offer to help further.'
 
 if [ -n "${INSPECT_IMAGE_CONFIG:-}" ]; then
 	set -- "$@" --config-path "$INSPECT_IMAGE_CONFIG"

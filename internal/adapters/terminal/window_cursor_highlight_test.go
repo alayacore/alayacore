@@ -260,7 +260,7 @@ func styleRun(row, token string) string {
 // equal" — by requiring that the name does not carry the cursor's color and
 // that the label beside it does.
 func TestToolNameIsIdenticalFoldedAndUnfolded(t *testing.T) {
-	const width, name = 80, "execute_command"
+	const width, name = 80, "execute-command"
 	styles := DefaultStyles()
 	wb := NewWindowBuffer(width, styles)
 	wb.AppendOrUpdate(tagAssistantText, "at-1", "x") // the tool row is not row 0

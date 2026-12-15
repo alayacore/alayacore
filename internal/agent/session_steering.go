@@ -51,7 +51,7 @@ import (
 //     start a task on its own the moment the canceled one unwound — a stop
 //     button that keeps going. A cancel may therefore drop the queue
 //     (dropQueuedSteering, what a bare :cancel does), or — only when the user
-//     says so, with :cancel keep_steering — keep it, in which case this same
+//     says so, with :cancel keep-steering — keep it, in which case this same
 //     branch promotes it: the words are the user's next request, and the task
 //     that would run them is one the user asked for. The distinction is not a
 //     mode of the queue but who decided: a button that keeps going on its own is
@@ -104,7 +104,7 @@ import (
 // maxSteeringParts bounds the queue. A prompt arriving with a task in flight is
 // accepted only while there is room, so a client that sends without reading
 // cannot grow the session's memory without limit; past the bound the prompt is
-// refused with the same `STATE_BUSY` error a busy session has always returned. The
+// refused with the same `state-busy` error a busy session has always returned. The
 // bound is on parts, not messages, because that is what the queue stores — an
 // attachment-heavy prompt occupies more of it than a sentence.
 const maxSteeringParts = 16
@@ -179,7 +179,7 @@ const (
 	dropQueuedSteering steeringOnCancel = iota
 
 	// keepQueuedSteering leaves the queue for deliverLeftoverSteering, which
-	// promotes it to the next prompt (:cancel keep_steering). The user asked
+	// promotes it to the next prompt (:cancel keep-steering). The user asked
 	// for that task by asking for the words.
 	keepQueuedSteering
 )
@@ -219,7 +219,7 @@ func (s *Session) cancelSteering(fate steeringOnCancel) bool {
 // task's last step boundary — and the task either landed (so it is the user's
 // next request, typed while the last answer was still streaming), failed (in
 // which case processPrompt already drained the queue), or was canceled (drained
-// by cancelTask, unless the cancel kept it: :cancel keep_steering, whose whole
+// by cancelTask, unless the cancel kept it: :cancel keep-steering, whose whole
 // meaning is that this function gets the batch and promotes it). Either way what
 // is left here is intent the user stands behind, and it is delivered rather than
 // held: this is the case that makes "type the next thing while it is working"

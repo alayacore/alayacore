@@ -25,11 +25,11 @@ func TestFileToolsPreserveSetuid(t *testing.T) {
 		name  string
 		write func(path string) error
 	}{
-		{"write_file", func(path string) error {
+		{"write-file", func(path string) error {
 			_, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "echo new\n"})
 			return err
 		}},
-		{"edit_file", func(path string) error {
+		{"edit-file", func(path string) error {
 			_, err := executeEditFile(context.Background(), EditFileInput{Path: path, OldString: "old", NewString: "new"})
 			return err
 		}},

@@ -66,7 +66,7 @@ it — spinner frame and all — on every tick (idle keeps the cache).
   for the presentation layer to mutate under the buffer lock — this
   coupling is deliberate.
 - **Why not a session-side heartbeat (periodic `Uf`)?** It would only
-  cover the streaming tools (`execute_command`, `search_content`) that own
+  cover the streaming tools (`execute-command`, `search-content`) that own
   a `streamingWriter`; MCP calls and any future non-streaming tool would
   still freeze. It also needs a per-command ticker goroutine and a
   `lastSent`-dedup bypass. The TUI-side fix covers **every** tool with a
@@ -128,7 +128,7 @@ window shows ✗ before the retry notice that explains the wait.
 A `UF` frame can also be lost entirely — a malformed input frame, a dropped
 write, an adapter restart mid-task — and no step-level rule can answer a frame
 that never arrived. `WindowBuffer.SettleUnfinishedTools()` covers that: when the
-task completion frame arrives (`in_progress` true→false, detected by
+task completion frame arrives (`in-progress` true→false, detected by
 `sessionState.updateTask`'s completion edge and handled in
 `outputWriter.handleSystemTask`), every tool window still in the running states
 (`ToolStatusNone`/`ToolStatusPending`) is settled to `ToolStatusError` (✗) with an

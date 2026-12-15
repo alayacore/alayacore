@@ -403,12 +403,12 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 		t.Fatalf("write UE: %v", err)
 	}
 
-	// Wait for the step 2 start marker: run() writes the current_step=2
+	// Wait for the step 2 start marker: run() writes the current-step=2
 	// task frame AFTER applying the step 1 delta (handleTaskEvent appends
 	// NewParts before sendSystemInfo) and BEFORE the provider blocks in
 	// step 2. So once this frame appears, a :save is guaranteed to
 	// include step 1 and exclude step 2.
-	waitFor(t, func() bool { return strings.Contains(output.String(), `"current_step":2`) }, "step 1 delta applied (step 2 start marker)")
+	waitFor(t, func() bool { return strings.Contains(output.String(), `"current-step":2`) }, "step 1 delta applied (step 2 start marker)")
 
 	// :save mid-task → the file must contain the user prompt and step 1,
 	// but NOT step 2 (the task is still running and blocked).

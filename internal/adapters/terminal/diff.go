@@ -1,7 +1,7 @@
 package terminal
 
-// Line-level diff for the edit_file window: the model's old_string and
-// new_string are split into lines, matched with an LCS, and drawn as rows — the
+// Line-level diff for the edit-file window: the model's old-string and
+// new-string are split into lines, matched with an LCS, and drawn as rows — the
 // change, its context, and one chrome row for every stretch the block does not
 // draw.
 
@@ -26,8 +26,8 @@ type diffRowKind uint8
 
 const (
 	rowContext         diffRowKind = iota // a line both inputs have, drawn
-	rowRemoved                            // a line only old_string has
-	rowAdded                              // a line only new_string has
+	rowRemoved                            // a line only old-string has
+	rowAdded                              // a line only new-string has
 	rowElidedUnchanged                    // unchanged lines, not drawn
 	rowElidedTooLarge                     // the arguments undiffed: too large to diff
 )
@@ -88,7 +88,7 @@ func (r diffRow) spell() string { return r.marker() + r.text() }
 // window.
 const diffContext = 3
 
-// maxDiffLines caps the LCS table for edit_file diffs. The old/new strings come
+// maxDiffLines caps the LCS table for edit-file diffs. The old/new strings come
 // from the model's tool-call arguments and can be arbitrarily large — an
 // unbounded m×n table would exhaust memory on huge inputs (10k × 10k lines =
 // 800MB of cells, which OOM'd a session once). Above this cap computeDiff
@@ -100,7 +100,7 @@ const diffContext = 3
 // so a large block that changed in one place is still diffed.
 const maxDiffLines = 2000
 
-// computeDiff returns the rows the edit_file block draws for the two arguments:
+// computeDiff returns the rows the edit-file block draws for the two arguments:
 // the change with its context, and a chrome row for every stretch it does not
 // draw. What the block shows is a decision, not a transcript of the inputs, and
 // these are the three terms of it:

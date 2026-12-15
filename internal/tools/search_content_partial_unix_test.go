@@ -63,9 +63,9 @@ func TestSearchContentKeepsMatchesWhenRipgrepReportsErrors(t *testing.T) {
 }
 
 // The warning has to reach the file, not just the summary. The file is what a
-// model reads back through read_file — now, or after the summary has scrolled out
+// model reads back through read-file — now, or after the summary has scrolled out
 // of its context — and a results list that omits why it is short is the same
-// false negative one level down. execute_command writes its stop reason into the
+// false negative one level down. execute-command writes its stop reason into the
 // saved file for the same reason.
 func TestSearchContentIncompleteWarningReachesTheSavedFile(t *testing.T) {
 	requireRipgrep(t)
@@ -93,7 +93,7 @@ func TestSearchContentIncompleteWarningReachesTheSavedFile(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
-	// max_lines below the match count forces the save-to-file path.
+	// max-lines below the match count forces the save-to-file path.
 	parts, err := executeSearchContent(context.Background(), SearchContentInput{
 		Pattern:  "needle",
 		Path:     dir,

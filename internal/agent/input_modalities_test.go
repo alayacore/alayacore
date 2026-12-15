@@ -12,10 +12,10 @@ import (
 // modelHead is a block that passes validateModel, so a test can vary one line
 // and attribute what happens to that line.
 const modelHead = `name: "m"
-protocol_type: "openai-chat-completions"
-base_url: "https://api.example.com"
-api_key: "k"
-model_id: "m"
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+api-key: "k"
+model-id: "m"
 `
 
 // TestInputModalitiesVocabulary pins the accepted values to the input planes'
@@ -37,7 +37,7 @@ func TestInputModalitiesVocabulary(t *testing.T) {
 		if len(errs) != 1 {
 			t.Fatalf("%q must be rejected, got %v", bad, errs)
 		}
-		if !strings.Contains(errs[0], "unknown input_modalities value") {
+		if !strings.Contains(errs[0], "unknown input-modalities value") {
 			t.Errorf("%q: error does not name the field: %s", bad, errs[0])
 		}
 	}
@@ -58,8 +58,8 @@ func TestInputModalitiesEmptyIsADeclaration(t *testing.T) {
 // running with the mode silently changed.
 func TestUnparsableFatalKeysSkipTheModel(t *testing.T) {
 	cases := []struct{ name, line string }{
-		{"input_modalities is not JSON", `input_modalities: [text, image]`},
-		{"reasoning_0 is not JSON", `reasoning_0: {thinking:{"type":"disabled"}}`},
+		{"input-modalities is not JSON", `input-modalities: [text, image]`},
+		{"reasoning-0 is not JSON", `reasoning-0: {thinking:{"type":"disabled"}}`},
 	}
 
 	for _, tt := range cases {
@@ -81,7 +81,7 @@ func TestUnparsableFatalKeysSkipTheModel(t *testing.T) {
 // field, unchanged: the error is reported, the field keeps its zero value, and
 // the model still loads (docs/configuration.md).
 func TestUnparsableOtherKeyKeepsTheModel(t *testing.T) {
-	models, msgs := parseModelConfig(modelHead+"max_tokens: abc\n", "model.conf")
+	models, msgs := parseModelConfig(modelHead+"max-tokens: abc\n", "model.conf")
 
 	if len(models) != 1 {
 		t.Fatalf("a bad scalar must not drop the model, got %d", len(models))
@@ -96,11 +96,11 @@ func TestUnparsableOtherKeyKeepsTheModel(t *testing.T) {
 
 // TestInputModalitiesAbsentAndEmptyStayApart is the property the whole option
 // rests on: nil is "not declared" (the protocol decides) and an empty list is
-// "takes no media". Both the file format and the model_list broadcast have to
+// "takes no media". Both the file format and the model-list broadcast have to
 // keep them apart, or a consumer reading the wire cannot tell a model that
 // refuses media from one that never said.
 func TestInputModalitiesAbsentAndEmptyStayApart(t *testing.T) {
-	const head = "name: m\nprotocol_type: openai-chat-completions\nbase_url: https://x\napi_key: k\nmodel_id: m\n"
+	const head = "name: m\nprotocol-type: openai-chat-completions\nbase-url: https://x\napi-key: k\nmodel-id: m\n"
 
 	for _, tc := range []struct {
 		name       string
@@ -108,7 +108,7 @@ func TestInputModalitiesAbsentAndEmptyStayApart(t *testing.T) {
 		undeclared bool
 	}{
 		{"not declared", "", true},
-		{"takes no media", "input_modalities: []\n", false},
+		{"takes no media", "input-modalities: []\n", false},
 	} {
 		back, msgs := parseModelConfig(head+tc.line, "model.conf")
 		if len(msgs) > 0 {
@@ -126,9 +126,9 @@ func TestInputModalitiesAbsentAndEmptyStayApart(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: marshal: %v", tc.name, err)
 		}
-		want := `"input_modalities":null`
+		want := `"input-modalities":null`
 		if !tc.undeclared {
-			want = `"input_modalities":[]`
+			want = `"input-modalities":[]`
 		}
 		if !strings.Contains(string(broadcast), want) {
 			t.Errorf("%s: broadcast %s, want %s", tc.name, broadcast, want)
@@ -140,11 +140,11 @@ func TestInputModalitiesAbsentAndEmptyStayApart(t *testing.T) {
 // file and the wire, order included.
 func TestInputModalitiesRoundTripValues(t *testing.T) {
 	const content = `name: m
-protocol_type: openai-chat-completions
-base_url: https://x
-api_key: k
-model_id: m
-input_modalities: ["text", "image", "video"]
+protocol-type: openai-chat-completions
+base-url: https://x
+api-key: k
+model-id: m
+input-modalities: ["text", "image", "video"]
 `
 	want := []string{"text", "image", "video"}
 

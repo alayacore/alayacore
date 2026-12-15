@@ -11,7 +11,7 @@ import (
 
 func TestBuildToolName(t *testing.T) {
 	got := buildToolName("my server", "do_something")
-	want := "my_server__do_something"
+	want := "my-server--do_something"
 	if got != want {
 		t.Errorf("buildToolName() = %q, want %q", got, want)
 	}
@@ -19,18 +19,47 @@ func TestBuildToolName(t *testing.T) {
 
 func TestInjectedToolName(t *testing.T) {
 	got := injectedToolName("my server", "list_resources")
-	want := "my_server_list_resources"
+	want := "my-server-list_resources"
 	if got != want {
 		t.Errorf("injectedToolName() = %q, want %q", got, want)
 	}
 }
 
+// TestInjectedConstructorsUseTheDeclaredVerbs: the four verbs are a list in one
+// place, and the tools the client actually offers are four constructors. This
+// ties the list to the constructors — a verb added to InjectedVerbs with no
+// constructor behind it, or a constructor whose name was left as a literal that
+// drifted from the list, fails here rather than at the model reading a name the
+// docs do not have.
+func TestInjectedConstructorsUseTheDeclaredVerbs(t *testing.T) {
+	ctors := map[string]func(string, *Manager) llm.Tool{
+		verbReadResource:  newReadResourceTool,
+		verbListResources: newListResourcesTool,
+		verbListPrompts:   newListPromptsTool,
+		verbGetPrompt:     newGetPromptTool,
+	}
+	if len(ctors) != len(InjectedVerbs) {
+		t.Fatalf("%d constructors for %d declared verbs — a verb with no constructor, or one the list forgot", len(ctors), len(InjectedVerbs))
+	}
+	for _, verb := range InjectedVerbs {
+		ctor, ok := ctors[verb]
+		if !ok {
+			t.Errorf("InjectedVerbs names %q, which has no constructor", verb)
+			continue
+		}
+		got := ctor("db", nil).Definition.Name
+		if want := "db-" + verb; got != want {
+			t.Errorf("the constructor for %q builds a tool named %q, want %q", verb, got, want)
+		}
+	}
+}
+
 // TestNamespacesAreDisjoint is the property the two naming schemes exist for:
 // no name a server can give its own tool ever equals an injected tool's name.
-// It holds because sanitizeName never emits "__" and no injected verb contains
-// one — so a server's tool name always has a double underscore and an injected
+// It holds because sanitizeName never emits "--" and no injected verb contains
+// one — so a server's tool name always has a double hyphen and an injected
 // name never does. The hostile names below are the ones that break a scheme
-// where both sides share the "{server}_" prefix.
+// where both sides share the "{server}-" prefix.
 //
 // Some of these server names are refused long before a server starts
 // (parseServerBlock) and some tool names no real server would send. They are
@@ -42,17 +71,17 @@ func TestNamespacesAreDisjoint(t *testing.T) {
 	servers := []string{"db", "my server", "a/b", "a  b", "a__b", "db_", "a.b:c", "数据库", "", long, long + "_x"}
 	tools := []string{
 		"list_resources", "read_resource", "get_prompt", "list_prompts",
-		"_list_resources", "__list_resources", "_read_resource", "_get_prompt",
-		"", "_", "__", "x", long, "_" + long,
+		"-list_resources", "--list_resources", "-read_resource", "-get_prompt",
+		"", "-", "--", "x", long, "-" + long,
 	}
-	injectedVerbs := []string{"read_resource", "list_resources", "get_prompt", "list_prompts"}
+	injectedVerbs := InjectedVerbs
 
 	for _, server := range servers {
 		injected := make(map[string]string, len(injectedVerbs))
 		for _, verb := range injectedVerbs {
 			name := injectedToolName(server, verb)
-			if strings.Contains(name, "__") {
-				t.Errorf("injectedToolName(%q, %q) = %q: an injected name must not contain %q", server, verb, name, "__")
+			if strings.Contains(name, "--") {
+				t.Errorf("injectedToolName(%q, %q) = %q: an injected name must not contain %q", server, verb, name, "--")
 			}
 			if prev, dup := injected[name]; dup {
 				t.Errorf("injectedToolName(%q, %q) and (%q) both = %q", server, prev, verb, name)
@@ -65,8 +94,8 @@ func TestNamespacesAreDisjoint(t *testing.T) {
 				t.Errorf("server %q's own tool %q is named %q, which is also the injected %q tool",
 					server, tool, name, verb)
 			}
-			if !strings.Contains(name, "__") {
-				t.Errorf("buildToolName(%q, %q) = %q: a server tool name must contain the %q marker", server, tool, name, "__")
+			if !strings.Contains(name, "--") {
+				t.Errorf("buildToolName(%q, %q) = %q: a server tool name must contain the %q marker", server, tool, name, "--")
 			}
 		}
 	}
@@ -85,7 +114,7 @@ func TestNamesAreWithinTheProviderLimit(t *testing.T) {
 					len(server), len(tool), len(name), name)
 			}
 		}
-		for _, verb := range []string{"read_resource", "list_resources", "get_prompt", "list_prompts"} {
+		for _, verb := range InjectedVerbs {
 			if name := injectedToolName(server, verb); len(name) > maxToolNameLen {
 				t.Errorf("injectedToolName(%d-byte server, %q) = %d bytes: %q",
 					len(server), verb, len(name), name)
@@ -109,17 +138,17 @@ func TestShortenedNamesStayDistinctAndStable(t *testing.T) {
 		t.Errorf("buildToolName is not deterministic: %q then %q", a, buildToolName("db", shared+"one"))
 	}
 	// The marker survives the cut, so which namespace a name is in is still
-	// readable, and a shortened injected name is still free of "__".
-	if !strings.Contains(a, "__") {
+	// readable, and a shortened injected name is still free of "--".
+	if !strings.Contains(a, "--") {
 		t.Errorf("%q: the server namespace marker did not survive shortening", a)
 	}
-	if n := injectedToolName(shared, "list_resources"); strings.Contains(n, "__") {
-		t.Errorf("%q: a shortened injected name contains %q", n, "__")
+	if n := injectedToolName(shared, verbListResources); strings.Contains(n, "--") {
+		t.Errorf("%q: a shortened injected name contains %q", n, "--")
 	}
 }
 
 // TestDedupeToolNamesRespectsTheLimit: a name already at the cap has no room
-// for the "_2" a collision adds, so the suffix path has to make room itself.
+// for the "-2" a collision adds, so the suffix path has to make room itself.
 func TestDedupeToolNamesRespectsTheLimit(t *testing.T) {
 	name := buildToolName(strings.Repeat("s", 40), strings.Repeat("t", 22))
 	if len(name) != maxToolNameLen {
@@ -140,41 +169,46 @@ func TestDedupeToolNamesRespectsTheLimit(t *testing.T) {
 	if len(second) > maxToolNameLen {
 		t.Errorf("renamed tool is %d bytes, over the limit: %q", len(second), second)
 	}
-	if !strings.HasSuffix(second, "_2") {
-		t.Errorf("renamed tool = %q, want it to end in _2", second)
+	if !strings.HasSuffix(second, "-2") {
+		t.Errorf("renamed tool = %q, want it to end in -2", second)
 	}
 }
 
 // TestSanitizeNameHoldsTheInvariant pins what the disjointness above rests on:
-// a prefix contains no "__" and does not end in "_", so appending the
-// single-underscore divider cannot produce the server namespace's double
-// underscore, nor the divider a second one.
+// a prefix contains no "--" and neither begins nor ends in "-", so appending the
+// single-hyphen divider cannot produce the server namespace's double hyphen,
+// nor the divider a second one.
 //
 // The non-ASCII cases are unreachable from mcp.conf — parseServerBlock refuses
 // those names — and are here to keep sanitizeName total: whatever it is handed,
 // it hands back something the invariant holds for.
 func TestSanitizeNameHoldsTheInvariant(t *testing.T) {
 	cases := map[string]string{
-		"my server": "my_server",
-		"a/b":       "a_b",
-		"a  b":      "a_b",
-		"a__b":      "a_b",
-		"db_":       "db",
-		"db _":      "db",
-		"a.b:c":     "a_b_c",
+		"my server": "my-server",
+		"a/b":       "a-b",
+		"a  b":      "a-b",
+		"a--b":      "a-b",
+		"db-":       "db",
+		"db -":      "db",
+		"-db":       "db",
+		"a.b:c":     "a-b-c",
 		"数据库":       "",
-		"a 日 b":     "a_b",
+		"a 日 b":     "a-b",
+		"a__b":      "a__b", // "_" is a character a tool name holds, not a separator
 	}
 	for in, want := range cases {
 		got := sanitizeName(in)
 		if got != want {
 			t.Errorf("sanitizeName(%q) = %q, want %q", in, got, want)
 		}
-		if strings.Contains(got, "__") {
-			t.Errorf("sanitizeName(%q) = %q, contains %q", in, got, "__")
+		if strings.Contains(got, "--") {
+			t.Errorf("sanitizeName(%q) = %q, contains %q", in, got, "--")
 		}
-		if strings.HasSuffix(got, "_") {
-			t.Errorf("sanitizeName(%q) = %q, ends in %q", in, got, "_")
+		if strings.HasPrefix(got, "-") {
+			t.Errorf("sanitizeName(%q) = %q, begins with %q", in, got, "-")
+		}
+		if strings.HasSuffix(got, "_") == false && strings.HasSuffix(got, "-") {
+			t.Errorf("sanitizeName(%q) = %q, ends in %q", in, got, "-")
 		}
 	}
 }
@@ -186,7 +220,7 @@ func TestSanitizeNameHoldsTheInvariant(t *testing.T) {
 // two functions can be held to it: the classifier decides what is refused, and
 // what is not refused has to survive.
 func TestSanitizeNameLosesNothingButSeparators(t *testing.T) {
-	separators := " . / :_"
+	separators := " . / :-"
 	strip := func(s string) string {
 		return strings.Map(func(r rune) rune {
 			if strings.ContainsRune(separators, r) {
@@ -197,7 +231,7 @@ func TestSanitizeNameLosesNothingButSeparators(t *testing.T) {
 	}
 
 	for _, name := range []string{
-		"db", "my server", "a.b:c/d", " a ", "a  b", "a__b", "a-b", "DB_1", "db.",
+		"db", "my server", "a.b:c/d", " a ", "a  b", "a--b", "a-b", "DB_1", "db.",
 	} {
 		if bad := unusableNameRunes(name); len(bad) != 0 {
 			t.Fatalf("unusableNameRunes(%q) = %q, want none: this name is meant to load", name, string(bad))
@@ -223,12 +257,12 @@ func TestDedupeToolNames(t *testing.T) {
 
 	// The namespaces keep a server's own tools apart from the injected ones,
 	// so what is left is one source: sanitized server names mapping to the
-	// same prefix ("a/b" and "a_b").
+	// same prefix ("a/b" and "a-b").
 	tools := dedupeToolNames([]llm.Tool{
-		mk("a_b__query"),          // server "a/b", tool "query"
-		mk("a_b__query"),          // server "a_b", tool "query" → collides
-		mk("git__list_resources"), // server "git" own tool, same verb as injected
-		mk("git_list_resources"),  // injected catalog tool → no collision by design
+		mk("a-b--query"),          // server "a/b", tool "query"
+		mk("a-b--query"),          // server "a-b", tool "query" → collides
+		mk("git--list_resources"), // server "git" own tool, same verb as injected
+		mk("git-list_resources"),  // injected catalog tool → no collision by design
 		mk("unique"),
 	})
 
@@ -236,7 +270,7 @@ func TestDedupeToolNames(t *testing.T) {
 	for i := range tools {
 		got[i] = tools[i].Definition.Name
 	}
-	want := []string{"a_b__query", "a_b__query_2", "git__list_resources", "git_list_resources", "unique"}
+	want := []string{"a-b--query", "a-b--query-2", "git--list_resources", "git-list_resources", "unique"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("dedupeToolNames() = %v, want %v", got, want)
 	}
@@ -248,16 +282,16 @@ func TestDedupeToolNamesTripleCollision(t *testing.T) {
 	}
 
 	tools := dedupeToolNames([]llm.Tool{
-		mk("x_t"),
-		mk("x_t"),
-		mk("x_t"),
+		mk("x-t"),
+		mk("x-t"),
+		mk("x-t"),
 	})
 
 	got := make([]string, len(tools))
 	for i := range tools {
 		got[i] = tools[i].Definition.Name
 	}
-	want := []string{"x_t", "x_t_2", "x_t_3"}
+	want := []string{"x-t", "x-t-2", "x-t-3"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("dedupeToolNames() = %v, want %v", got, want)
 	}
@@ -316,7 +350,7 @@ func TestBuildDescription(t *testing.T) {
 
 func TestToolJSON(t *testing.T) {
 	tool := Tool{
-		Name:        "read_file",
+		Name:        "read-file",
 		Description: "Read contents of a file",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}

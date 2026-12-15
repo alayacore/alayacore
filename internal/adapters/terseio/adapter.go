@@ -44,7 +44,7 @@ func NewAdapter(cfg *app.Config) *Adapter {
 //
 // stdout receives ONLY the final assistant text; errors and notifications
 // go to stderr. --tool-confirm is rejected at startup (see main.go), so no
-// tool_confirm frames can arrive and no interactive channel is needed.
+// tool-confirm frames can arrive and no interactive channel is needed.
 //
 // MCP OAuth is handled automatically: the adapter starts the callback
 // server, opens the browser, and submits the code itself (mcpauth). A

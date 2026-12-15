@@ -678,7 +678,7 @@ func replaceFirstLine(s, first string) string {
 }
 
 // windowLabel returns the header label for the window type, e.g.
-// "TOOL CALL edit_file", "REASONING", "ASSISTANT", "USER PROMPT", "SYS NOTICE",
+// "TOOL CALL edit-file", "REASONING", "ASSISTANT", "USER PROMPT", "SYS NOTICE",
 // "SYS ERROR", or
 // "UNKNOWN <tag>" for a frame tag this adapter does not know.
 //
@@ -830,7 +830,7 @@ func (w *Window) timeStamp() string {
 //
 // Tool windows keep the folded line's layout — bold "TOOL CALL" + a space
 // + the status indicator in the fixed label column, then the tool name:
-// "- TOOL CALL ⠋  execute_command". The indicator is a mark about the row's
+// "- TOOL CALL ⠋  execute-command". The indicator is a mark about the row's
 // state and takes chromeStyle; the bold name is the semantic payload.
 // Other windows use their plain label ("ASSISTANT", "SYS NOTICE",
 // "USER PROMPT", …).

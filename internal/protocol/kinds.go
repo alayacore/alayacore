@@ -16,7 +16,7 @@ type Plane string
 const (
 	PlaneUser       Plane = "user"        // the body of a UX frame
 	PlaneAssistant  Plane = "assistant"   // the body of an AX frame
-	PlaneToolResult Plane = "tool_result" // the elements of a UF frame's output
+	PlaneToolResult Plane = "tool-result" // the elements of a UF frame's output
 )
 
 // planeKinds lists, per plane, the content kinds the protocol admits. Order is
@@ -40,7 +40,7 @@ var planeKinds = map[Plane][]string{
 // domain's ContentPart is a sealed set (llm/types.go), so there is deliberately
 // no UnknownPart to hold one. On the live input path this surfaces as an error
 // message to the adapter; in a session file it fails the load — a file is
-// already gated on message_version, so an unknown kind there is corruption or a
+// already gated on message-version, so an unknown kind there is corruption or a
 // same-version bug, never a file from a newer build.
 //
 // An adapter, which only draws what it is handed, degrades instead: it skips a

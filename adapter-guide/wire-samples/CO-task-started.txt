@@ -1,1 +1,1 @@
-CO{"command_id":"9","result":{"status":"started"}}
+CO{"command-id":"9","result":{"status":"started"}}

@@ -62,7 +62,7 @@ type ContentPart interface {
 // arrived from a user or a tool carries none.
 type ProtocolState struct {
 	// Protocol is a protocol type — the same vocabulary model.conf's
-	// protocol_type and the factory's dispatch use, so a provider's name and
+	// protocol-type and the factory's dispatch use, so a provider's name and
 	// the tag on its state cannot drift apart.
 	Protocol string `json:"protocol"`
 	// Data is that protocol's own encoding: what the protocol needs back, and

@@ -27,12 +27,12 @@ const (
 	MsgTypeNotice             SystemMsgType = "notice"
 	MsgTypeTask               SystemMsgType = "task"
 	MsgTypeModel              SystemMsgType = "model"
-	MsgTypeModelList          SystemMsgType = "model_list"
+	MsgTypeModelList          SystemMsgType = "model-list"
 	MsgTypeTheme              SystemMsgType = "theme"
-	MsgTypeThemeList          SystemMsgType = "theme_list"
-	MsgTypeReasoningLevel     SystemMsgType = "reasoning_level"
-	MsgTypeVideoConfig        SystemMsgType = "video_config"
-	MsgTypeToolConfirmRequest SystemMsgType = "tool_confirm_request"
+	MsgTypeThemeList          SystemMsgType = "theme-list"
+	MsgTypeReasoningLevel     SystemMsgType = "reasoning-level"
+	MsgTypeVideoConfig        SystemMsgType = "video-config"
+	MsgTypeToolConfirmRequest SystemMsgType = "tool-confirm-request"
 	MsgTypeMCP                SystemMsgType = "mcp"
 	MsgTypeSession            SystemMsgType = "session"
 	MsgTypeVersion            SystemMsgType = "version"
@@ -61,8 +61,8 @@ const (
 	MCPStatusConnecting   = "connecting"
 	MCPStatusConnected    = "connected"
 	MCPStatusFailed       = "failed"
-	MCPStatusAuthRequired = "auth_required"
-	MCPStatusAuthRunning  = "auth_running"
+	MCPStatusAuthRequired = "auth-required"
+	MCPStatusAuthRunning  = "auth-running"
 	MCPStatusDone         = "done"
 )
 
@@ -130,7 +130,7 @@ func WriteSystemMsg(w io.Writer, msg SystemMsg) error {
 	return wire.WriteFrame(w, wire.TagSystemMsg, string(env))
 }
 
-// ModelInfo is the wire format for a model in system messages (model_list).
+// ModelInfo is the wire format for a model in system messages (model-list).
 // It mirrors the agent's ModelConfig JSON tags exactly (including the
 // absence of omitempty on core fields) so the wire bytes stay identical
 // to the previous format for backward compatibility.
@@ -144,28 +144,28 @@ func WriteSystemMsg(w io.Writer, msg SystemMsg) error {
 type ModelInfo struct {
 	ID             int             `json:"id"`
 	Name           string          `json:"name"`
-	ProtocolType   string          `json:"protocol_type"`
-	BaseURL        string          `json:"base_url"`
-	APIKey         string          `json:"api_key"`
-	ModelID        string          `json:"model_id"`
-	ContextLimit   int64           `json:"context_limit"`
-	MaxTokens      int             `json:"max_tokens"`
-	Reasoning0     json.RawMessage `json:"reasoning_0,omitempty"`
-	Reasoning1     json.RawMessage `json:"reasoning_1,omitempty"`
-	Reasoning2     json.RawMessage `json:"reasoning_2,omitempty"`
-	ReasoningField string          `json:"reasoning_field,omitempty"`
+	ProtocolType   string          `json:"protocol-type"`
+	BaseURL        string          `json:"base-url"`
+	APIKey         string          `json:"api-key"`
+	ModelID        string          `json:"model-id"`
+	ContextLimit   int64           `json:"context-limit"`
+	MaxTokens      int             `json:"max-tokens"`
+	Reasoning0     json.RawMessage `json:"reasoning-0,omitempty"`
+	Reasoning1     json.RawMessage `json:"reasoning-1,omitempty"`
+	Reasoning2     json.RawMessage `json:"reasoning-2,omitempty"`
+	ReasoningField string          `json:"reasoning-field,omitempty"`
 
 	// SerialToolCalls mirrors modelConfig's json tag exactly. No omitempty: a
 	// consumer that renders the model list has nothing to infer a default from,
 	// so the broadcast states the mode rather than leaving it out.
-	SerialToolCalls bool `json:"serial_tool_calls"`
+	SerialToolCalls bool `json:"serial-tool-calls"`
 
 	// InputModalities mirrors modelConfig's json tag for the same reason, and
 	// the omission would be worse here: with omitempty an empty list ("this
 	// model takes no media") would leave as an absent field and read as the
 	// other setting — two values on the wire, one spelling. Null (nil) is the
 	// undeclared value and travels as such.
-	InputModalities []string `json:"input_modalities"`
+	InputModalities []string `json:"input-modalities"`
 }
 
 // Content kind values carried by a content item's "type" field. The
@@ -211,7 +211,7 @@ type PartState struct {
 	Data     json.RawMessage `json:"data"`
 }
 
-// Protocol types — the model.conf `protocol_type` vocabulary, and the tag
+// Protocol types — the model.conf `protocol-type` vocabulary, and the tag
 // ProtocolState.Protocol carries. One set of names because four things have to
 // agree: the factory dispatches on them, the model config validates against
 // them, the state in a session file is tagged with the one that wrote it, and an
@@ -275,9 +275,9 @@ type ContentData struct {
 //
 // CallID is the tool_call_id — the value that pairs an AF with its UF. It is
 // NOT the history id (the two coexist: the history id places the frame in the
-// transcript, call_id pairs the call with its result).
+// transcript, call-id pairs the call with its result).
 type ToolInputData struct {
-	CallID string          `json:"call_id"`
+	CallID string          `json:"call-id"`
 	Name   string          `json:"name,omitempty"`
 	Input  json.RawMessage `json:"input,omitempty"`
 	ContentMeta
@@ -287,16 +287,16 @@ type ToolInputData struct {
 // Output is an array of content items (text, image, etc.).
 // IsError indicates whether the tool completed with an error.
 type ToolOutputData struct {
-	CallID  string        `json:"call_id"`
+	CallID  string        `json:"call-id"`
 	Output  []ContentItem `json:"output"`
-	IsError bool          `json:"is_error,omitempty"`
+	IsError bool          `json:"is-error,omitempty"`
 	ContentMeta
 }
 
 // ToolInputDeltaData is the JSON payload for TagAssistantFDelta (Af).
 // Carries a partial JSON chunk of tool arguments during streaming.
 type ToolInputDeltaData struct {
-	CallID string `json:"call_id"`
+	CallID string `json:"call-id"`
 	Delta  string `json:"delta"`
 	ContentMeta
 }
@@ -306,7 +306,7 @@ type ToolInputDeltaData struct {
 // frames may be dropped, coalesced, or ignored by adapters. The
 // authoritative tool result always arrives via TagUserF (UF).
 type ToolOutputDeltaData struct {
-	CallID string `json:"call_id"`
+	CallID string `json:"call-id"`
 	Text   string `json:"text"`
 	ContentMeta
 }
@@ -331,13 +331,13 @@ const (
 // planes agree on what a request carries, not on how it is spelled.
 //
 // CommandID is generated by the adapter and echoed back in the matching
-// CmdResultMsg. It is NOT a call_id: that name belongs to the tool plane,
+// CmdResultMsg. It is NOT a call-id: that name belongs to the tool plane,
 // where it is the provider's tool_call_id (the value a model sees and an
 // adapter matches AF to UF by). A command request has no provider behind it,
-// and the same value already travels as "command_id" in the task SM, so one
+// and the same value already travels as "command-id" in the task SM, so one
 // value has one name on the wire.
 type CmdMsg struct {
-	CommandID string `json:"command_id"`
+	CommandID string `json:"command-id"`
 	Name      string `json:"name"`           // command name, no ":" prefix (e.g. "save")
 	Args      string `json:"args,omitempty"` // argument string, command-defined syntax
 }
@@ -355,9 +355,9 @@ type CmdMsg struct {
 //     per command; may be null for fire-and-forget commands).
 //   - IsError=true:  Result is a CmdError object (uniform error schema).
 type CmdResultMsg struct {
-	CommandID string          `json:"command_id"`
+	CommandID string          `json:"command-id"`
 	Result    json.RawMessage `json:"result"`
-	IsError   bool            `json:"is_error,omitempty"`
+	IsError   bool            `json:"is-error,omitempty"`
 }
 
 // CmdError is the uniform error object carried in CmdResultMsg.Result when
@@ -379,38 +379,38 @@ type CmdError struct {
 // the coarse answer, or the whole string for the detail — so the vocabulary can
 // grow a cause without teaching every client a new branch.
 //
-//	REQUEST_  the request cannot be satisfied as sent  → change what is asked
-//	CONFIG_   the installation or model setup is at fault → fix the configuration
-//	STATE_    nothing is wrong; the session is not in a position to act → wait
-//	IO_       a file operation failed → check the path and permissions
-//	INTERNAL_ a bug: the state a command needs was never built → report it
+//	request-  the request cannot be satisfied as sent  → change what is asked
+//	config-   the installation or model setup is at fault → fix the configuration
+//	state-    nothing is wrong; the session is not in a position to act → wait
+//	io-       a file operation failed → check the path and permissions
+//	internal- a bug: the state a command needs was never built → report it
 const (
-	ErrCodeRequestInvalidArgs    = "REQUEST_INVALID_ARGS"    // the arguments do not match the usage line
-	ErrCodeRequestUnknownCommand = "REQUEST_UNKNOWN_COMMAND" // the name is not a command
-	ErrCodeRequestNotFound       = "REQUEST_NOT_FOUND"       // the thing named does not exist, or is not pending
-	ErrCodeRequestModelUnknown   = "REQUEST_MODEL_UNKNOWN"   // no model has that id
-	ErrCodeRequestInvalidState   = "REQUEST_INVALID_STATE"   // the request cannot be satisfied by this history (e.g. forking across an unpaired tool call)
+	ErrCodeRequestInvalidArgs    = "request-invalid-args"    // the arguments do not match the usage line
+	ErrCodeRequestUnknownCommand = "request-unknown-command" // the name is not a command
+	ErrCodeRequestNotFound       = "request-not-found"       // the thing named does not exist, or is not pending
+	ErrCodeRequestModelUnknown   = "request-model-unknown"   // no model has that id
+	ErrCodeRequestInvalidState   = "request-invalid-state"   // the request cannot be satisfied by this history (e.g. forking across an unpaired tool call)
 
-	ErrCodeConfigMissing      = "CONFIG_MISSING"       // nothing is configured to act on: no model, no MCP server, no session file
-	ErrCodeConfigModelInvalid = "CONFIG_MODEL_INVALID" // the config parsed but models were rejected
-	ErrCodeConfigModelFailed  = "CONFIG_MODEL_FAILED"  // the model subsystem failed: switching, rebuilding, or creating the provider
-	ErrCodeConfigUnsupported  = "CONFIG_UNSUPPORTED"   // the feature does not exist in this adapter mode
+	ErrCodeConfigMissing      = "config-missing"       // nothing is configured to act on: no model, no MCP server, no session file
+	ErrCodeConfigModelInvalid = "config-model-invalid" // the config parsed but models were rejected
+	ErrCodeConfigModelFailed  = "config-model-failed"  // the model subsystem failed: switching, rebuilding, or creating the provider
+	ErrCodeConfigUnsupported  = "config-unsupported"   // the feature does not exist in this adapter mode
 
-	ErrCodeStateBusy            = "STATE_BUSY"              // a task is already running
-	ErrCodeStateShuttingDown    = "STATE_SHUTTING_DOWN"     // the session is ending
-	ErrCodeStateMCPNotReady     = "STATE_MCP_NOT_READY"     // MCP initialization or authorization is pending
-	ErrCodeStateNotInProgress   = "STATE_NOT_IN_PROGRESS"   // nothing is in flight to act on
-	ErrCodeStateNothingToCancel = "STATE_NOTHING_TO_CANCEL" // no task and no held prompt
+	ErrCodeStateBusy            = "state-busy"              // a task is already running
+	ErrCodeStateShuttingDown    = "state-shutting-down"     // the session is ending
+	ErrCodeStateMCPNotReady     = "state-mcp-not-ready"     // MCP initialization or authorization is pending
+	ErrCodeStateNotInProgress   = "state-not-in-progress"   // nothing is in flight to act on
+	ErrCodeStateNothingToCancel = "state-nothing-to-cancel" // no task and no held prompt
 
-	ErrCodeIOReadFailed  = "IO_READ_FAILED"  // a file could not be read: the model config, a theme file
-	ErrCodeIOWriteFailed = "IO_WRITE_FAILED" // a file could not be written: the session, the runtime settings
+	ErrCodeIOReadFailed  = "io-read-failed"  // a file could not be read: the model config, a theme file
+	ErrCodeIOWriteFailed = "io-write-failed" // a file could not be written: the session, the runtime settings
 
-	ErrCodeInternalNotInitialized = "INTERNAL_NOT_INITIALIZED" // a subsystem that should exist does not
+	ErrCodeInternalNotInitialized = "internal-not-initialized" // a subsystem that should exist does not
 	// ErrCodeInternalUnclassified names a bug inside the session: a handler that
 	// returned a bare error, or a command the registry dispatched with no
 	// declaration to read its arguments from. Every refusal above exists so that
 	// a client can act on the cause; this one tells it nothing.
-	ErrCodeInternalUnclassified = "INTERNAL_UNCLASSIFIED"
+	ErrCodeInternalUnclassified = "internal-unclassified"
 )
 
 // CmdErrorCodes is every code above, for the docs table's check. The list and
@@ -453,14 +453,14 @@ type NoticeMsg struct {
 func (NoticeMsg) SystemMsgType() string { return string(MsgTypeNotice) }
 
 // ToolConfirmMsg is sent when a tool call needs user confirmation (type
-// "tool_confirm_request"). It is a one-way request: the user's decision is
-// returned via the :tool_confirm / :tool_decline commands (CI frames), not via
+// "tool-confirm-request"). It is a one-way request: the user's decision is
+// returned via the :tool-confirm / :tool-decline commands (CI frames), not via
 // an SM response. The request and the answer are different speech acts, so they
 // do not share a wire string: the SM asks, the command answers.
 //
 // CallID is the tool_call_id being confirmed (the same value AF carries).
 type ToolConfirmMsg struct {
-	CallID string `json:"call_id"`
+	CallID string `json:"call-id"`
 }
 
 func (ToolConfirmMsg) SystemMsgType() string { return string(MsgTypeToolConfirmRequest) }

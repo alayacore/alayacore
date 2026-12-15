@@ -1,15 +1,15 @@
 # Tool Execution: Concurrent or Serial, with Per-Tool Confirmation
 
 AlayaCore runs tool calls in one of two modes, chosen per model by
-`serial_tool_calls` in `model.conf` (see
-[configuration.md](configuration.md#tool-calling-mode-serial_tool_calls)).
+`serial-tool-calls` in `model.conf` (see
+[configuration.md](configuration.md#tool-calling-mode-serial-tool-calls)).
 Both modes share one implementation of what a tool call does; they differ only
 in when calls start.
 
 | Mode | Selected by | Calls run |
 |---|---|---|
-| **Concurrent** (default) | `serial_tool_calls` omitted or `false` | Each starts as soon as its arguments complete, so calls overlap |
-| **Serial** | `serial_tool_calls: true` | One at a time, in the order the model made them, after the stream has ended |
+| **Concurrent** (default) | `serial-tool-calls` omitted or `false` | Each starts as soon as its arguments complete, so calls overlap |
+| **Serial** | `serial-tool-calls: true` | One at a time, in the order the model made them, after the stream has ended |
 
 Serial mode exists because a great many models and servers have no notion of
 parallel tool calls: their side effects have to land in the sequence the model
@@ -91,25 +91,25 @@ mode check at all), and `internal/llm/agent_execution.go` → `toolRunner`,
 ## Writes Exclude All Access, and Order Nothing
 
 Concurrent mode launches a goroutine per call, so a model that emits two
-`edit_file` calls for the same file in one step runs them at once. Both are
+`edit-file` calls for the same file in one step runs them at once. Both are
 read-modify-write operations that end in a rename, so the second rename would
 silently discard the first edit — a lost update neither the model nor the user
 is told about, and one the user cannot prevent, since the model chose to emit
 the pair.
 
-That is fixed in the tools, not in a driver: `edit_file` and `write_file` take a
+That is fixed in the tools, not in a driver: `edit-file` and `write-file` take a
 single package-level read-write mutex (`fileMutationMu`) around their whole
 mutation, so at most one in-process file mutation runs at a time — against any
-reader as well as against another writer. `write_file` is in the same lock
-chiefly to protect `edit_file`: a full write that landed between an edit's read
+reader as well as against another writer. `write-file` is in the same lock
+chiefly to protect `edit-file`: a full write that landed between an edit's read
 and its rename would be swallowed by that rename. The runner is unchanged and
 stays concurrent; only the file writes exclude anything, and they are a few
 syscalls, so nothing that matters loses parallelism.
 
-`read_file` takes the read side of that lock for the length of its read, for a
-reason the writers do not have. Against `edit_file` a reader would need no lock
+`read-file` takes the read side of that lock for the length of its read, for a
+reason the writers do not have. Against `edit-file` a reader would need no lock
 at all: the commit is a rename, so it sees the old file or the new one, never a
-torn one. `write_file`'s in-place fallback is not atomic — it is
+torn one. `write-file`'s in-place fallback is not atomic — it is
 `internal/atomicfile`'s `WriteBestEffort`, the variant that truncates the target
 when the directory cannot hold a temp file, so a read inside that window returns
 a prefix of the new content as if it were the whole file: shorter, plausible, and
@@ -123,10 +123,10 @@ The lock is an `RWMutex`, and reads take the read side, because excluding reads
 from a write is the entire requirement and excluding reads from each other is
 not part of it. A model that reads eight files in one step still reads them in
 parallel; only a writer waits for them all. Measured on this machine with eight
-concurrent `read_file` calls, the alternative — one mutex for all three tools —
+concurrent `read-file` calls, the alternative — one mutex for all three tools —
 cost 2.2x on 8x8MB (21ms vs 9.7ms) and 2.4x on 8x2KB (160µs vs 67µs), all of it
 pure loss. Go's `RWMutex` prefers a waiting writer over newly arriving readers,
-so a run of reads cannot starve an `edit_file`.
+so a run of reads cannot starve an `edit-file`.
 
 The price of the read side is that a read which blocks — a FIFO, a slow network
 mount — holds it while it blocks, and every mutation queues behind it (other
@@ -141,20 +141,20 @@ lines") instead of reading the rest to learn it.
 It is one coarse lock rather than a map keyed by path because a path is not a
 sound file identity (hard links and case-insensitive filesystems both map two
 paths to one file), and the critical sections — a few syscalls for a write, one
-file's worth of reads for `read_file` — have nothing to gain from finer
+file's worth of reads for `read-file` — have nothing to gain from finer
 granularity.
 
 **The lock removes interleaving; it does not impose order.** Two calls that take
 it run one at a time, but which goes first is whichever the scheduler reaches
 first, and a mutex has no way to say "the order the model made them in". For two
-edits the gap is usually audible — when one's `old_string` lives in what the
+edits the gap is usually audible — when one's `old-string` lives in what the
 other introduced, the one that ran too early fails, and the model is told. For a
-`write_file` followed by an `edit_file` on the same file it is silent: the edit
+`write-file` followed by an `edit-file` on the same file it is silent: the edit
 reads and rewrites the pre-write content, the write then replaces the whole
 file, and both calls report success while the file holds neither result. Order
-is a mode, not a lock — only `serial_tool_calls: true` runs a step's calls in
+is a mode, not a lock — only `serial-tool-calls: true` runs a step's calls in
 the order the model declared them (see
-[configuration.md](configuration.md#tool-calling-mode-serial_tool_calls)).
+[configuration.md](configuration.md#tool-calling-mode-serial-tool-calls)).
 
 The system prompt therefore states the order contract the model can act on:
 calls made together may run concurrently and in any order, and a call that needs
@@ -163,7 +163,7 @@ another's result belongs in a later step (`systemPromptBase` in
 `model.conf` satisfies — and deliberately not the serial one, even though serial
 mode would make a stronger statement true. The prompt is one string, built once
 at startup and handed unchanged to whichever model the session switches to, so
-a promise written for serial mode would be broken by `:model_set` to a model
+a promise written for serial mode would be broken by `:model-set` to a model
 that does not set the option, and the history carries the consequences of that
 reliance across the switch. The cost of the weak wording is bounded and one-way:
 a serial-mode model that would have chained a dependent call inside a single
@@ -174,8 +174,8 @@ that one call per step is what "may run in any order" wants.
 
 Scope: this serializes access **within this process** only. A competing write
 from outside it — another instance, an editor, `git`, a sync client, ripgrep
-under `search_content` — is not detected and still wins last, exactly as it
-would for any editor. Neither is a shell command run by `execute_command` that
+under `search-content` — is not detected and still wins last, exactly as it
+would for any editor. Neither is a shell command run by `execute-command` that
 writes the same file, which the lock cannot cover. Detecting those would need a
 compare-and-swap at commit time.
 
@@ -191,7 +191,7 @@ compare-and-swap at commit time.
 
 ## Confirmation
 
-`ToolNeedsConfirm` filters which tools need user approval. When a tool needs confirmation, `OnToolConfirm` is called **per tool** and returns a per-tool channel. The caller blocks on this channel — a per-tool goroutine in concurrent mode, the serial driver itself in serial mode. The session stores the channel in a map keyed by tool call ID. When the user responds via `:tool_confirm <call_id>` or `:tool_decline <call_id>`, the session looks up the channel in the map and writes the response, unblocking the waiter which then executes the tool.
+`ToolNeedsConfirm` filters which tools need user approval. When a tool needs confirmation, `OnToolConfirm` is called **per tool** and returns a per-tool channel. The caller blocks on this channel — a per-tool goroutine in concurrent mode, the serial driver itself in serial mode. The session stores the channel in a map keyed by tool call ID. When the user responds via `:tool-confirm <call-id>` or `:tool-decline <call-id>`, the session looks up the channel in the map and writes the response, unblocking the waiter which then executes the tool.
 
 `--tool-confirm` names the tools, and it is matched by name alone — which makes a
 typo the one way this gate fails without a symptom: `--tool-confirm
@@ -222,11 +222,11 @@ Tool goroutines run under a **per-stream context** and are tracked with a
 failure, reorder failure), `streamEvents` cancels that context and **waits
 for all in-flight tool goroutines to terminate before returning**:
 
-- A tool that is still executing (e.g. `execute_command`, `search_content`)
+- A tool that is still executing (e.g. `execute-command`, `search-content`)
   is canceled via its context — no tool keeps running and no side effects
   happen after the stream has errored.
 - A tool awaiting user confirmation is unblocked by the cancellation — a
-  late `:tool_confirm` response can no longer execute the tool against a
+  late `:tool-confirm` response can no longer execute the tool against a
   stale context, and the tool produces no result (it never executed).
 - Results of tools that already **executed** are **salvaged**: `streamEvents`
   pairs each delivered result with its tool call and folds the
@@ -267,7 +267,7 @@ concurrent collector does.
 
 ## What the Model Sees When a Tool Fails
 
-A tool result reaches the model as text plus an error flag: `is_error` in the
+A tool result reaches the model as text plus an error flag: `is-error` in the
 `UF` payload, Anthropic's native `tool_result.is_error`, Gemini's `error` key
 inside the `functionResponse` object, and — on the two OpenAI protocols, whose
 tool-result shapes have no such field — an inline `Error: ` at the start of the
@@ -277,29 +277,29 @@ question decides where a tool puts it: does the tool produce output of its own?
 
 - **A tool that fails with nothing else to say returns `(nil, err)`**, and its
   error string becomes the result text (`newToolOutput` in
-  `internal/llm/agent_execution.go`). `read_file`, `edit_file`, `write_file`,
-  `search_content` and the MCP tools all take this path, so whatever they report
+  `internal/llm/agent_execution.go`). `read-file`, `edit-file`, `write-file`,
+  `search-content` and the MCP tools all take this path, so whatever they report
   reaches the model as the error's own words — `timed out (30s): context
   deadline exceeded` for a stop they classify with a sentinel, `context
-  canceled` for `read_file`'s raw context error, `file not found: x` for
-  `edit_file` — without any of them writing that text a second time. The
+  canceled` for `read-file`'s raw context error, `file not found: x` for
+  `edit-file` — without any of them writing that text a second time. The
   substitution is a fallback for that case, not a general error channel: it
   fires only when the result is empty, because nothing at that layer can tell
   which part of a non-empty result is output and which is the reason.
 - **A tool that produces text of its own must say why it stopped in that text.**
-  `execute_command` is the only one. A command may have printed half its output
+  `execute-command` is the only one. A command may have printed half its output
   before it was stopped, and that output has to be shown, so its result is never
   empty and the fallback above never applies to it. It states the reason in the
   header `commandHeader` builds, because the exit status cannot: a command this
   tool stops surfaces as an ordinary signal kill (128+signal on Unix, 1 on
   Windows), indistinguishable from any other kill. The same header is written
   into the saved file when the output is large, so a model that has to read the
-  full output back through `read_file` is told the same thing in the same words
-  (see [truncation.md](truncation.md#execute_command)).
+  full output back through `read-file` is told the same thing in the same words
+  (see [truncation.md](truncation.md#execute-command)).
 
 Both paths deliver the same fact through the same channel — the text — from
-whichever layer knows it. The wording is deliberately not shared: `search_content`
-surfaces the error string, `execute_command` writes a sentence, and neither is
+whichever layer knows it. The wording is deliberately not shared: `search-content`
+surfaces the error string, `execute-command` writes a sentence, and neither is
 asked to imitate the other. What they do share is the fact itself, in one
 spelling: `shell.FormatDuration` renders `--command-timeout` as `30s` / `5m`, and
 both the header and the error text say it that way.
@@ -329,8 +329,8 @@ One rule keeps it honest: **name what failed, say what the caller cannot derive,
 and nothing else.**
 
 - **Nothing the caller sent comes back.** The arguments are in the model's own
-  history, so echoing them adds bytes without adding information. `edit_file`
-  used to append the whole `old_string` to a failed match — re-sending, escaped,
+  history, so echoing them adds bytes without adding information. `edit-file`
+  used to append the whole `old-string` to a failed match — re-sending, escaped,
   a payload the model had just written, in a message whose only reader already
   knew its contents. The rule is about payloads: a single path is the exception,
   because it is what the message is *about* (see below).
@@ -343,16 +343,16 @@ and nothing else.**
   stands — a temp file's location exists only as the tool made it, and a
   symlink's target is stored relative to the link's own directory, so echoing it
   raw names a path that resolves from nowhere. What must be *stated*, rather than
-  echoed, is the part of a result the caller cannot derive: `search_content` says
+  echoed, is the part of a result the caller cannot derive: `search-content` says
   which files ripgrep's defaults left out, because "No matches found" over a tree
   that was not read in full is a false negative the model has no way to detect.
   The tools that take a path likewise tell a dangling symlink apart from a missing
-  file rather than reporting "not found" for a path that exists: `read_file`,
-  `edit_file`, `write_file` and `search_content` say it in the same words, because
+  file rather than reporting "not found" for a path that exists: `read-file`,
+  `edit-file`, `write-file` and `search-content` say it in the same words, because
   each reads the condition from `internal/atomicfile`'s `Resolve` rather than
   deciding for itself. Only the verb is the tool's own — "cannot read", "cannot
   edit", "cannot write", "cannot search".
-- **A next step is not a diagnosis.** `old_string not found` has several causes —
+- **A next step is not a diagnosis.** `old-string not found` has several causes —
   a stale read, a mis-transcription, differing whitespace — and every one of them
   has the same remedy, so the message states the remedy (read the file, copy from
   what came back) instead of guessing at a cause. A guess that is wrong sends the
@@ -361,6 +361,6 @@ and nothing else.**
   error and kept going — an unreadable subdirectory beside readable ones — with
   the permission complaint on stderr and every match it could read on stdout.
   Reporting that as the whole answer would discard matches the model can check
-  for one it cannot: `search_content` delivers the output with the warning beside
+  for one it cannot: `search-content` delivers the output with the warning beside
   it and reserves the error for a run that has nothing to show. The same rule is
-  why `execute_command` prints a partial stream and a reason rather than nothing.
+  why `execute-command` prints a partial stream and a reason rather than nothing.
