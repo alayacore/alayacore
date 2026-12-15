@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/config"
+	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 // A config file that exists but cannot be read is reported through the same
@@ -52,6 +55,31 @@ func TestModelManagerMissingFileIsCreated(t *testing.T) {
 	}
 	if errs := mm.getLoadErrors(); len(errs) != 0 {
 		t.Errorf("creating the file reported errors: %v", errs)
+	}
+
+	// The default is the first config a new user sees, so every block it
+	// holds must survive validation: a rejected block reads as a broken
+	// install. It names one entry per protocol and three reasoning levels on
+	// each, and both claims are checked here rather than trusted.
+	models := mm.getModels()
+	if len(models) != len(protocol.ProtocolTypes) {
+		t.Errorf("created default yielded %d models, want one per protocol (%d)",
+			len(models), len(protocol.ProtocolTypes))
+	}
+	seen := make(map[string]bool, len(models))
+	for _, m := range models {
+		seen[m.ProtocolType] = true
+		rc := m.ReasoningConfigs()
+		for _, level := range []int{config.ReasoningLevelOff, config.ReasoningLevelNormal, config.ReasoningLevelMax} {
+			if len(rc[level]) == 0 {
+				t.Errorf("model %q has no reasoning_%d block", m.Name, level)
+			}
+		}
+	}
+	for _, p := range protocol.ProtocolTypes {
+		if !seen[p] {
+			t.Errorf("created default names no %s entry", p)
+		}
 	}
 }
 

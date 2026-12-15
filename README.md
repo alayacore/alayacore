@@ -53,7 +53,7 @@ go install github.com/alayacore/alayacore@latest
 
 Then run `alayacore`.
 
-On first run, AlayaCore auto-creates a default model config at `~/.alayacore/model.conf` configured for Ollama. Edit it to point at your preferred provider.
+On first run, AlayaCore auto-creates a default model config at `~/.alayacore/model.conf` with one entry per wire protocol and placeholder API keys. Edit it to point at your preferred provider.
 
 For scripts and pipes — one prompt in, only the final answer out:
 
@@ -70,7 +70,7 @@ echo "what is 2+2?" | alayacore --terseio
 - 🤖 **Autonomous tool-calling loop** — The LLM plans, calls tools, and iterates until the task is done (no step limit by default; optionally bounded with `--max-steps`).
 - 🛠️ **Five built-in tools** — `read_file`, `edit_file`, `write_file`, `execute_command`, `search_content`. Controlled via `--builtin-tools` (default: all enabled).
 - 🌐 **Cross-platform** — Runs on Linux, macOS, and Windows. The `execute_command` tool auto-detects the shell (bash/zsh/sh on Unix, PowerShell/cmd on Windows). The TUI writes ANSI escape sequences; on Windows the app asks the console to process them, so both Windows Terminal and `cmd`/PowerShell on Windows 10+ work, with [documented differences](docs/tui.md#windows-consoles).
-- 🧠 **Any LLM provider** — OpenAI (Chat Completions and Responses), Anthropic, Gemini, DeepSeek, Qwen, Ollama, LM Studio. Multiple models in one config, switch at runtime.
+- 🧠 **Any LLM provider** — through the four wire protocols: Chat Completions, Responses, Anthropic and Gemini. Multiple models in one config, switch at runtime.
 - 🔗 **MCP support** — Connect to external [Model Context Protocol](https://modelcontextprotocol.io) servers for database queries, API access, code analysis, and more via `mcp.conf`.
 - 💾 **Session persistence** — Save and resume conversations automatically when `--session` is specified; `:save` at any time — even mid-task — snapshots all completed steps.
 - ✂️ **Auto-summarization** — When the context approaches the model's limit, older tasks are compressed automatically so long sessions stay within the window (`--auto-summarize <percent>`).
@@ -126,7 +126,7 @@ them instead (see [Development Principles](docs/development-principles.md#a-skip
 
 ## Anthropic API Note
 
-AlayaCore does **not** send Anthropic-specific `cache_control` in the request body. This project targets anthropic-compatible providers (DeepSeek, MiniMax, MiMo, Ollama, LM Studio, etc.) that handle caching transparently.
+AlayaCore does **not** send Anthropic-specific `cache_control` in the request body. This project targets anthropic-compatible endpoints that handle caching transparently.
 
 If you connect directly to the Anthropic API and want prompt caching, place a proxy between AlayaCore and Anthropic that injects `"cache_control":{"type":"ephemeral"}` into the JSON request body. Tools like [mitmproxy](https://mitmproxy.org/), OpenResty (nginx + Lua), or a small custom script all work well for this.
 

@@ -12,12 +12,12 @@ import (
 // docs/markdown-rendering.md. Keep in sync with that document: a marker naming
 // an absent source fails the test below.
 var docExampleSources = map[string]string{
-	"models": "| Model | Context | Price |\n|---|---|---|\n| qwen3:32b | 128K | local |\n| llama3.1 | 8K | local |\n| gpt-4o | 128K | $2.50/M |",
+	"models": "| Model | Context | Price |\n|---|---|---|\n| model-a | 128K | local |\n| model-b | 8K | local |\n| model-c | 128K | $2.50/M |",
 	"df": "| Filesystem | Mounted on | Type | Size | Used |\n|---|---|---|---|---|\n" +
 		"| /dev/nvme0n1p2 | /home/wallace/projects/alayacore | ext4 | 916G | 703G |\n" +
 		"| tmpfs | /run/user/1000/doc | tmpfs | 16G | 2.1G |",
 	"cjk": "| 模型 | 上下文 | 说明 |\n|---|---:|---|\n" +
-		"| qwen3:32b | 128K | 本地跑，需要 20G 显存，工具调用稳定 |\n| llama3.1 | 8K | 只适合短任务 |",
+		"| model-a | 128K | 本地跑，需要 20G 显存，工具调用稳定 |\n| model-b | 8K | 只适合短任务 |",
 	"pipes_ascii": `| cmd | out |
 |---|---|
 | a\|b | ok |`,

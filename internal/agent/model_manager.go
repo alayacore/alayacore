@@ -33,26 +33,6 @@ type modelManager struct {
 	allRejected bool     // true when model blocks were present but ALL were rejected (no usable models remain)
 }
 
-// defaultModelConfig is the default model configuration written when config
-// file is empty. The model is a small one on purpose: a first run has to work on
-// a machine with no GPU and nothing pulled yet, and a default the user has to
-// plan a download around is not a default.
-//
-// max_tokens is the model's own output cap, and it must not exceed it: a
-// provider that validates rejects the request outright, and this is the config a
-// first run sends. Setting it also decides how much of the window a prompt may
-// use — the 131072 default would reserve half of this 262144 window and leave
-// the --auto-summarize threshold nowhere above 50%, where this leaves it at 75%
-// (docs/context-tracking.md).
-const defaultModelConfig = `name: "Ollama (127.0.0.1) / MiniCPM-V 4.6"
-protocol_type: "anthropic-messages"
-base_url: "http://127.0.0.1:11434"
-api_key: "no-key-by-default"
-model_id: "minicpm-v4.6"
-context_limit: 262144
-max_tokens: 65536
-`
-
 // NoModelsErrorMessage returns a formatted error message for when no usable models
 // are available. If models were found but all rejected, the message reflects that.
 func NoModelsErrorMessage(configPath string, allRejected bool) string {

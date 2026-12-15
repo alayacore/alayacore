@@ -13,7 +13,7 @@
 #
 # INSPECT_IMAGE_CONFIG — a config directory to run the nested instance with.
 # Passed as --config-path only when set. A directory without a model.conf is
-# not left alone: AlayaCore writes its default (an Ollama model) there. So an
+# not left alone: AlayaCore writes its default model config there. So an
 # unset variable has to mean "use the caller's own configuration", never
 # "point the nested run at an empty directory".
 

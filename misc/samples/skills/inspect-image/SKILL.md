@@ -64,7 +64,8 @@ empty one, or one beginning with `:`).
 variable is set**. An unset variable must mean "use the caller's own
 configuration" rather than "point the nested run at an empty directory": a
 config directory with no `model.conf` is not left empty — AlayaCore writes a
-default Ollama model into it, and the nested run then talks to `127.0.0.1`.
+default model config into it, and the nested run then speaks to the endpoint
+that file names.
 
 Setting it is worth doing for two reasons beyond choosing a model:
 

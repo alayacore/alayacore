@@ -43,7 +43,7 @@ separately via `taskResultCh` on task completion, which replaces `Contents`
 wholesale (per-step deltas are self-corrected by that final replacement).
 
 - **Overwrite (`Store`), not accumulate (`Add`).** Each API call's `InputTokens` already represents the *entire conversation history* sent in that request. Accumulating would double-count. `OutputTokens` is included because the model's `context_limit` is a combined input+output window, and the latest output is part of the conversation that will be sent in the next request.
-- **Guard against zero reports.** Some OpenAI-compatible providers (e.g. GLM-5.1) may omit the `usage` field from SSE chunks entirely — they simply never send a chunk containing `"usage": {"prompt_tokens": N, ...}`. Go's `json.Unmarshal` leaves absent fields at their zero values, so the parsed `Usage` struct arrives as all zeros. Without the guard, this would reset `ContextTokens` to 0, breaking auto-summarization and the status bar display. The `if newContext > 0` check preserves the last known good value.
+- **Guard against zero reports.** Some OpenAI-compatible providers may omit the `usage` field from SSE chunks entirely — they simply never send a chunk containing `"usage": {"prompt_tokens": N, ...}`. Go's `json.Unmarshal` leaves absent fields at their zero values, so the parsed `Usage` struct arrives as all zeros. Without the guard, this would reset `ContextTokens` to 0, breaking auto-summarization and the status bar display. The `if newContext > 0` check preserves the last known good value.
 - **Only the last step's value matters.** For multi-step tool call loops, each step re-sends the full history (plus new messages). The last step has the most complete count.
 - **Cross-goroutine communication.** The task goroutine sends usage via typed events on `taskEventCh`; the `run()` goroutine owns the authoritative `ContextTokens` and updates it via `handleTaskEvent`. The task-start check (`shouldAutoSummarize`) reads that copy, which is safe because the `taskEventCh` drain in `handleTaskDone` commits all pending events before the next task starts. The **mid-task** check does not read it: `processPrompt` keeps a task-local copy fed by the same step callbacks and never touches `s.ContextTokens`, which `run()` is concurrently rewriting. Both feed the one predicate `exceedsAutoSummarizeThreshold`.
 - **Cache tokens are additive.** Anthropic reports `InputTokens` as the non-cached portion; `CacheReadTokens` and `CacheCreationTokens` are separate. The sum gives the true context size. Responses and Gemini report a total that already includes the cached count, so each provider subtracts it before storing (see "Provider Differences") — the four buckets stay disjoint either way, which is what makes the sum one total rather than a double count.
@@ -71,7 +71,7 @@ Reports usage across multiple SSE events (`message_start`, `message_delta`, `mes
 
 Reports usage in a **single SSE chunk** with `prompt_tokens` (full context, cache already included) and `completion_tokens`. No separate cache fields.
 
-**This is a single point of failure.** If the provider never sends a chunk containing `"usage"`, the parsed `Usage` struct stays at all zeros. Some providers (e.g. GLM-5.1) intermittently omit the usage chunk. The `newContext > 0` guard in `handleTaskEvent` prevents resetting `ContextTokens` to 0.
+**This is a single point of failure.** If the provider never sends a chunk containing `"usage"`, the parsed `Usage` struct stays at all zeros. Some providers intermittently omit the usage chunk. The `newContext > 0` guard in `handleTaskEvent` prevents resetting `ContextTokens` to 0.
 
 ### Responses Protocol
 
@@ -87,13 +87,13 @@ When switching models (e.g. Anthropic → OpenAI), the reported context size may
 
 ### Example
 
-| Step | Provider | ContextTokens | API Reported (input, output, cache) |
+| Step | Protocol | ContextTokens | API Reported (input, output, cache) |
 |------|----------|--------------|-------------|
-| Prompt 1, Step 1 (tool) | Anthropic/llama.cpp | 1199 | input=4, output=50, cache_read=1145 |
-| Prompt 1, Step 2 (answer) | Anthropic/llama.cpp | 2218 | input=973, output=100, cache_read=1145 |
-| Model switch | → OpenAI/glm-5.1 | *(unchanged)* | — |
-| Prompt 2, Step 1 (tool) | OpenAI/glm-5.1 | 2123 | prompt_tokens=2073, completion_tokens=50 |
-| Prompt 2, Step 2 (answer) | OpenAI/glm-5.1 | 2417 | prompt_tokens=2317, completion_tokens=100 |
+| Prompt 1, Step 1 (tool) | `anthropic-messages` | 1199 | input=4, output=50, cache_read=1145 |
+| Prompt 1, Step 2 (answer) | `anthropic-messages` | 2218 | input=973, output=100, cache_read=1145 |
+| Model switch | → `openai-chat-completions` | *(unchanged)* | — |
+| Prompt 2, Step 1 (tool) | `openai-chat-completions` | 2123 | prompt_tokens=2073, completion_tokens=50 |
+| Prompt 2, Step 2 (answer) | `openai-chat-completions` | 2417 | prompt_tokens=2317, completion_tokens=100 |
 
 The apparent "drop" from 2218 to 2123 after model switch is the difference in tokenization between the two models. The full conversation was sent correctly.
 
@@ -211,10 +211,10 @@ whitespace alone is not a summary.
   instead of truncating it, which is what fails the summarize request itself —
   the request can be sent only while the context stays under
   `context_limit - max_tokens` — with the default model config
-  (`context_limit: 262144`, `max_tokens: 65536`) that ceiling is 75%, so a
-  threshold of 75 has no room for the overshoot above and every summarize fails
-  with a 400 (`prompt + max_tokens exceeds the context`). Keep the threshold
-  below `(context_limit - max_tokens) / context_limit`.
+  (`context_limit: 1048576`, no `max_tokens`, so the built-in 131072) that
+  ceiling is 87.5%, so a threshold of 90 has no room for the overshoot above
+  and every summarize fails with a 400 (`prompt + max_tokens exceeds the
+  context`). Keep the threshold below `(context_limit - max_tokens) / context_limit`.
 - A window of **262144 or less must name its own `max_tokens`**: the built-in
   131072 is calibrated for a 1M context, and on a smaller window it takes half or
   more of the room the prompt needs, putting the ceiling above within reach of

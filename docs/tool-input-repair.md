@@ -6,7 +6,7 @@ execution or is persisted to history.
 
 ## Motivation
 
-Several popular LLMs (DeepSeek, GLM, Qwen) produce structurally valid JSON
+Several popular LLMs produce structurally valid JSON
 that nevertheless deviates from the tool's JSON Schema in predictable ways.
 These deviations cause tool execution failures, API errors on history replay,
 and inconsistent persisted state.

@@ -6,19 +6,7 @@
 alayacore
 ```
 
-On first run, AlayaCore auto-creates a default model config at `~/.alayacore/model.conf` configured for Ollama:
-
-```
-name: "Ollama (127.0.0.1) / MiniCPM-V 4.6"
-protocol_type: "anthropic-messages"
-base_url: "http://127.0.0.1:11434"
-api_key: "no-key-by-default"
-model_id: "minicpm-v4.6"
-context_limit: 262144
-max_tokens: 65536
-```
-
-To use other providers, edit the config file directly. See [configuration.md](configuration.md) for the full format.
+On first run, AlayaCore auto-creates a default model config at `~/.alayacore/model.conf`: one entry per wire protocol — Chat Completions, Responses, Anthropic and Gemini — each with the `reasoning_0/1/2` blocks its provider takes, and placeholder API keys. Open the file and replace a key with your own, or edit it to point at your preferred provider; see [configuration.md](configuration.md) for the full format.
 
 ## First Steps
 

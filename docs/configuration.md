@@ -45,7 +45,7 @@ alayacore --config-path ./my-project-config
 
 **Location**: `<config-path>/model.conf`
 
-This file defines one or more LLM models that AlayaCore can use. It is auto-created with a default Ollama configuration on first run, and it is the only place models are written: edit it and send `:model_load` to apply the change to a running session.
+This file defines one or more LLM models that AlayaCore can use. It is auto-created with a default covering every wire protocol on first run — the shipped text is `internal/agent/model.conf`, embedded by `embed.go` — and it is the only place models are written: edit it and send `:model_load` to apply the change to a running session.
 
 ### Format
 
@@ -67,7 +67,7 @@ reasoning_2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | Yes | Display name shown in the model selector |
-| `protocol_type` | Yes | The wire protocol: `openai-chat-completions`, `openai-responses`, `anthropic-messages` or `google-generate-content`. It names the API shape, not the vendor — a DeepSeek or Ollama endpoint serves one of the OpenAI shapes or the Anthropic one. |
+| `protocol_type` | Yes | The wire protocol: `openai-chat-completions`, `openai-responses`, `anthropic-messages` or `google-generate-content`. It names the API shape, not the vendor — the same provider can serve several shapes, and this field picks which one this entry talks to. |
 | `base_url` | Yes | API server base URL. Must be absolute and `http://` or `https://` — a bare host (`localhost:11434`) is rejected at load time rather than failing on the first request |
 | `api_key` | Yes | API key for authentication |
 | `model_id` | Yes | The model identifier the endpoint resolves — the value the API's own `model` field carries. (The block's `name` is the label you read; this is the identifier.) |

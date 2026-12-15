@@ -48,7 +48,7 @@ is excluded.
 ## Why end-to-end, not "decode speed"
 
 `TokensPerSec` is deliberately the simple end-to-end throughput — NOT the
-server-side decode speed (e.g. llama.cpp's `eval time`). The client
+server-side decode speed (the server's own eval timing). The client
 cannot observe the server's decode rate exactly: streaming servers batch
 output into chunks, and the first chunk may hide several tokens'
 generation time inside TTFT. Any client-side estimate that subtracts TTFT
@@ -60,12 +60,11 @@ delivered over 70ms reports ~1400 tok/s against a real ~240 tok/s — a
   the display never blanks out (no reliability gates);
 - Is **stable and reproducible** — no heuristic thresholds to maintain;
 - **Understates** the server's decode speed (latency included), so
-  compare with llama.cpp logs knowing this value is lower, not higher.
+  compare with the server's own logs knowing this value is lower, not higher.
 
 The trade-off is intentional: simple and stable beats precise-but-flaky.
-For exact server-side numbers, read the server's own logs/timings (e.g.
-Ollama's native `eval_count`/`eval_duration`), which the OpenAI/Anthropic
-wire protocols do not expose.
+For exact server-side numbers, read the server's own logs/timings — the
+wire protocols do not expose them.
 
 ## Why short steps (tool calls) show low values
 

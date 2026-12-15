@@ -53,7 +53,7 @@ go install github.com/alayacore/alayacore@latest
 
 然后运行 `alayacore`。
 
-首次运行时，AlayaCore 会自动在 `~/.alayacore/model.conf` 创建默认模型配置，预配置为 Ollama。你可以编辑该文件以指向你偏好的提供商。
+首次运行时，AlayaCore 会自动在 `~/.alayacore/model.conf` 创建默认模型配置，为每种协议各预置一个条目（API key 为占位值）。你可以编辑该文件以指向你偏好的提供商。
 
 脚本和管道用法——一个 prompt 进，只有最终答案出：
 
@@ -70,7 +70,7 @@ echo "what is 2+2?" | alayacore --terseio
 - 🤖 **自主工具调用循环** — LLM 规划、调用工具并迭代，直到任务完成（默认无步骤限制，可通过 `--max-steps` 可选设限）。
 - 🛠️ **五种内置工具** — `read_file`、`edit_file`、`write_file`、`execute_command`、`search_content`。通过 `--builtin-tools` 控制（默认全部启用）。
 - 🌐 **跨平台** — 支持 Linux、macOS 和 Windows。`execute_command` 工具可自动检测 shell（Unix 上为 bash/zsh/sh，Windows 上为 PowerShell/cmd）。TUI 通过 ANSI 转义序列渲染；在 Windows 上程序会主动向控制台申请启用该能力，因此 Windows Terminal 与 Windows 10+ 的 `cmd`/PowerShell 均可运行，行为差异见[文档](docs/tui.md#windows-consoles)。
-- 🧠 **支持任何 LLM 提供商** — OpenAI（Chat Completions 与 Responses）、Anthropic、Gemini、DeepSeek、Qwen、Ollama、LM Studio。一个配置文件支持多个模型，运行时可切换。
+- 🧠 **支持任何 LLM 提供商** — 通过四种线路协议接入：Chat Completions、Responses、Anthropic、Gemini。一个配置文件支持多个模型，运行时可切换。
 - 🔗 **MCP 支持** — 通过 `mcp.conf` 连接外部 [Model Context Protocol](https://modelcontextprotocol.io) 服务器，扩展数据库查询、API 访问、代码分析等能力。
 - 💾 **会话持久化** — 使用 `--session` 时自动保存和恢复对话；随时 `:save`（任务进行中也行）都会快照所有已完成的步骤。
 - ✂️ **自动摘要** — 当上下文接近模型上限时，自动压缩较早的对话轮次，让长会话保持在上下文窗口内（`--auto-summarize <百分比>`）。
@@ -124,7 +124,7 @@ make test
 
 ## Anthropic API 说明
 
-AlayaCore **不在请求体中发送** Anthropic 专用的 `cache_control` 字段。本项目面向兼容 Anthropic 协议的提供商（DeepSeek、MiniMax、MiMo、Ollama、LM Studio 等），这些提供商透明地处理缓存。
+AlayaCore **不在请求体中发送** Anthropic 专用的 `cache_control` 字段。本项目面向兼容 Anthropic 协议、透明处理缓存的端点。
 
 如果你直接连接 Anthropic API 并希望使用提示缓存，请在 AlayaCore 与 Anthropic 之间放置一个代理，在 JSON 请求体中注入 `"cache_control":{"type":"ephemeral"}`。可使用 [mitmproxy](https://mitmproxy.org/)、OpenResty（nginx + Lua）或自行编写小型脚本等方式实现。
 
