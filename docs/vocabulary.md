@@ -76,7 +76,7 @@ means the screen or an overlay.
 Frame tags, command names, session-file keys and CLI flags are contracts:
 `UX`, `:continue`, `in_progress`, `--terseio`. Renaming one of them is a
 protocol or format change, not a clarity change, so it travels with a version
-bump and a migration (`internal/sessionmigrate`) — never as a rename alone.
+bump — never as a rename alone.
 Their meaning is already single, which is why they are not on the list of
 defects this page exists to prevent.
 

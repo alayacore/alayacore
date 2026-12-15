@@ -765,7 +765,7 @@ func userTag(tag string) bool {
 // applyWireTime stamps a window's CreatedAt from a frame's "time" field, when
 // one is present and parses. v14 puts the message time on authoritative
 // content/function frames, so a replayed message renders when it was actually
-// sent; frames without one (deltas; a part migrated from a v13 file) keep the
+// sent; frames without one (deltas; a part from an older file) keep the
 // receipt clock. id is the window's id — the history id for content, the
 // call_id for a tool window.
 func (to *outputWriter) applyWireTime(id, wireTime string) {

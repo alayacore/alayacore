@@ -190,8 +190,8 @@ type Window struct {
 	// message time on authoritative content/function frames ("time"), so a
 	// replayed message shows when it was actually sent; the window is
 	// stamped from that field when it arrives, and falls back to the
-	// adapter's receipt clock otherwise (deltas never carry a time, and a
-	// part migrated from a v13 file has none). It is read once when set and
+	// adapter's receipt clock otherwise (deltas never carry a time, and an
+	// older file gives a part none). It is read once when set and
 	// then stored — a clock read inside Render would make the output a
 	// function of the moment, uncacheable and untestable.
 	//

@@ -45,7 +45,7 @@ func rfc3339(t time.Time) string {
 }
 
 // parseWireTime parses a wire time; "" or a malformed value yields the zero
-// time (an old, migrated file carries no per-part time).
+// time (an older file carries no per-part time).
 func parseWireTime(s string) time.Time {
 	if s == "" {
 		return time.Time{}
