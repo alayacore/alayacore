@@ -52,7 +52,6 @@ func smPayloads() map[string]any {
 		string(protocol.MsgTypeTheme):              protocol.ThemeMsg{},
 		string(protocol.MsgTypeThemeList):          protocol.ThemeListMsg{},
 		string(protocol.MsgTypeReasoningLevel):     protocol.ReasoningLevelMsg{},
-		string(protocol.MsgTypeVideoConfig):        protocol.VideoConfigMsg{},
 		string(protocol.MsgTypeTask):               protocol.TaskMsg{},
 		string(protocol.MsgTypeError):              protocol.ErrorMsg{},
 		string(protocol.MsgTypeNotice):             protocol.NoticeMsg{},
@@ -333,7 +332,7 @@ func TestSMPayloadsAnnounceDeclaredTypes(t *testing.T) {
 		string(protocol.MsgTypeError), string(protocol.MsgTypeNotice), string(protocol.MsgTypeTask),
 		string(protocol.MsgTypeModel), string(protocol.MsgTypeModelList), string(protocol.MsgTypeTheme),
 		string(protocol.MsgTypeThemeList), string(protocol.MsgTypeReasoningLevel),
-		string(protocol.MsgTypeVideoConfig), string(protocol.MsgTypeToolConfirmRequest),
+		string(protocol.MsgTypeToolConfirmRequest),
 		string(protocol.MsgTypeMCP), string(protocol.MsgTypeSession), string(protocol.MsgTypeVersion),
 		string(protocol.MsgTypeSteering),
 	} {

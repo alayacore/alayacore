@@ -93,14 +93,6 @@ type ReasoningLevelMsg struct {
 
 func (ReasoningLevelMsg) SystemMsgType() string { return string(MsgTypeReasoningLevel) }
 
-// VideoConfigMsg carries the session's video defaults (type "video-config").
-type VideoConfigMsg struct {
-	FPS int `json:"fps"`
-	Res int `json:"res"`
-}
-
-func (VideoConfigMsg) SystemMsgType() string { return string(MsgTypeVideoConfig) }
-
 // MCPMsg reports MCP initialization progress (type "mcp").
 //
 // The adapter uses these messages to show init progress; overlay closure is
@@ -213,8 +205,6 @@ func DecodeSystemMsg(env SystemMsgEnvelope) (SystemMsg, error) {
 		return decodeSystemPayload[ThemeListMsg](env.Data)
 	case MsgTypeReasoningLevel:
 		return decodeSystemPayload[ReasoningLevelMsg](env.Data)
-	case MsgTypeVideoConfig:
-		return decodeSystemPayload[VideoConfigMsg](env.Data)
 	case MsgTypeToolConfirmRequest:
 		return decodeSystemPayload[ToolConfirmMsg](env.Data)
 	case MsgTypeMCP:

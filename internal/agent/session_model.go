@@ -138,12 +138,6 @@ func (s *Session) SetReasoningLevel(level int) {
 	s.sendSystemInfo(systemInfoReasoning)
 }
 
-// SetVideoConfig sets the default video FPS and resolution.
-func (s *Session) SetVideoConfig(fps int, resolution int) {
-	s.modelService.SetVideoConfig(fps, resolution)
-	s.sendSystemInfo(systemInfoVideoConfig)
-}
-
 // ============================================================================
 // Accessors (for task goroutine)
 // ============================================================================

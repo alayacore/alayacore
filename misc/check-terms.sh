@@ -165,11 +165,11 @@ report "$hits" 'a retired CO error code in prose — docs/commands.md has the ta
 # Protocol v20 renamed :mcp_confirm to :mcp-authorize: the command carries the
 # authorization code the browser produced, and "confirm" in this vocabulary
 # already means answering a pending tool call (:tool-confirm). Protocol v21
-# renamed :video_config to :video-config-set, matching the other setters and no
-# longer sharing its string with the video-config SM. Nothing should spell
-# either old name — a literal sends a command the core answers with
-# request-unknown-command, and a comment teaches a name the wire no longer has.
-# The colon form is matched, so the video-config SM keeps its name.
+# renamed :video_config to :video-config-set, matching the other setters.
+# Nothing should spell either old name — a literal sends a command the core
+# answers with request-unknown-command, and a comment teaches a name the wire
+# no longer has. The colon form is matched because that is how a command is
+# invoked; a bare snake_case `video_config` is 7c's.
 # docs/architecture.md is exempt because its version history is where a retired
 # name belongs: it is the record of the rename, not a reader's instruction.
 retired_cmds='\bmcp_confirm\b|:video_config\b'
@@ -202,6 +202,18 @@ retired_v22='"(protocol_type|base_url|api_key|model_id|context_limit|reasoning_f
 hits=$(grep -rnE "$retired_v22" --include=*.go . 2>/dev/null |
 	grep -v '^\./misc/' | grep -v '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
 report "$hits" 'a v22-retired snake_case spelling in a Go literal — the kebab-case name is the one this build reads'
+
+# ── 7d. The video-config SM type ───────────────────────────────────────────
+# The session's video default has one writer (:video-config-set, sent by the
+# adapter that would have received the frame) and no reader in any adapter: a
+# video carries its own fps/res, and the command's CO result reports the value
+# already. The frame was an echo, so the type is gone — matched as the envelope
+# literal, the only shape it could take on the wire. No protocol version bump:
+# no tag, state, payload or command changes shape, and the value the frame
+# carried was one the adapter had just set itself.
+retired_video_sm='"type":"video-config"'
+hits=$(grep -rnE "$retired_video_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/')
+report "$hits" 'the video-config SM is gone — :video-config-set answers with a CO result'
 
 # ── 6. One spelling for English, everywhere ───────────────────────────────
 # The British form of each pair; the American one is the tree's. Two deliberate

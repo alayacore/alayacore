@@ -766,7 +766,7 @@ func (s *Session) handleVideoConfig(values []string) (any, error) {
 	if err != nil || res < 0 || res > 1 {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: usage}
 	}
-	s.SetVideoConfig(fps, res)
+	s.modelService.SetVideoConfig(fps, res)
 	return map[string]any{"fps": fps, "res": res}, nil
 }
 

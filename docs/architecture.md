@@ -195,7 +195,7 @@ generation may ship a script for — v22 renamed its keys and
   an Anthropic `tool_result`) and the environment variable `ALAYACORE_SHELL`,
   which cannot hold a hyphen. docs/vocabulary.md states the rule.
   Every value the protocol itself names is spelled the same way: the SM types
-  `model-list`, `theme-list`, `video-config`, `tool-confirm-request` and
+  `model-list`, `theme-list`, `tool-confirm-request` and
   `reasoning-level`; the commands `:model-set`, `:model-load`, `:theme-set`,
   `:reasoning-level-set`, `:tool-confirm`, `:tool-decline`, `:video-config-set`,
   `:mcp-authorize`, `:mcp-decline` and `:mcp-skip`; `:cancel`'s `keep-steering`

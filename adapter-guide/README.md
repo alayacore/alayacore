@@ -366,8 +366,8 @@ stamps the session default (from `:video-config-set`) when the video is ingested
 
 When a saved session is loaded, all previous content is replayed on stdout.
 Each content part gets a sequential history id (rebuilt from `seqID++`).
-Startup system-info frames (version, task, model, theme, reasoning,
-video-config) are broadcast first, then the replayed content, and finally —
+Startup system-info frames (version, task, model, theme, reasoning) are
+broadcast first, then the replayed content, and finally —
 once initialization completes — the session-ready frame:
 
 ```
@@ -741,7 +741,6 @@ The system-message samples follow with their schema.
 | `theme` | TUI only (not sent in NoTheme modes: plainio/terseio/rawio). `name` (string) — the palette travels in `theme-list`, which an adapter caches, so this frame only says which entry is active | `SM-theme.txt` |
 | `theme-list` | TUI only (not sent in NoTheme modes: plainio/terseio/rawio). `themes` (array of `{name:string, theme:{primary, dim, muted, warning, error, added, removed: string}}`) | `SM-theme-list.txt` |
 | `reasoning-level` | `level` (int: 0=off, 1=normal, 2=max) | `SM-reasoning-level.txt` |
-| `video-config` | `fps` (int), `res` (int) | `SM-video-config.txt` |
 | `task` | `in-progress` (bool), `current-step` (int, opt), `max-steps` (int, opt), `context-tokens` (int), `command-id` (string, opt — set when the task was started by `continue`/`summarize`), `step-tps` (float, opt — latest step's end-to-end throughput in tokens/sec: output tokens ÷ round-trip duration, latency included; absent until a step with output tokens completes; 0 for a step with no output tokens), `ttft-ms` (int, opt — latest step's time-to-first-token in ms) | `SM-task-start.txt`, `SM-task-step.txt`, `SM-task-end.txt` |
 | `error` | `text` (string) | `SM-error.txt` |
 | `notice` | `text` (string) | `SM-notice.txt` |
@@ -759,7 +758,6 @@ SM-model-list.txt              {"type":"model-list","data":{"models":[{"id":0,"n
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}
 SM-theme-list.txt              {"type":"theme-list","data":{"themes":[{"name":"theme-dark","theme":{"primary":"#89d4fa","dim":"#313244","muted":"#6c7086","warning":"#f77923","error":"#f38ba8","added":"#a6e3a1","removed":"#f38ba8"}},{"name":"theme-light","theme":{"primary":"#1e66f5","dim":"#ccd0da","muted":"#9ca0b0","warning":"#df8e1d","error":"#d20f39","added":"#40a02b","removed":"#d20f39"}}]}}
 SM-reasoning-level.txt         {"type":"reasoning-level","data":{"level":2}}
-SM-video-config.txt            {"type":"video-config","data":{"fps":5,"res":1}}
 SM-task-start.txt              {"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":10,"context-tokens":0}}
 SM-task-step.txt               {"type":"task","data":{"in-progress":true,"current-step":2,"max-steps":10,"context-tokens":8600,"step-tps":12.5,"ttft-ms":1200}}
 SM-task-end.txt                {"type":"task","data":{"in-progress":false,"context-tokens":1500,"step-tps":12.5,"ttft-ms":1200}}
@@ -829,7 +827,8 @@ adapter correlates the CO's `command-id` with the CI it sent (the request carrie
 only the `id`, and the adapter tracks the mapping. Commands whose effect is
 self-evident in the UI (e.g. `cancel`, `theme-set`) render nothing — the
 state change itself is the confirmation. (`save`/`fork` render their path,
-`mcp-authorize`/`mcp-decline` render a status line.)
+`video-config-set` renders the default it set, `mcp-authorize`/`mcp-decline`
+render a status line.)
 
 **Important:** Command results travel exclusively via CO. SM `error`/`notice`
 messages are reserved for non-command events (task errors, MCP status, etc.).

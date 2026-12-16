@@ -82,7 +82,7 @@ func statusRightSegment(model string, reasoningLevel int) string {
 // Layout: an indicator column opens the row — the still braille cell (⠿)
 // when idle, the shared spinner while a task runs (statusIdleGlyph,
 // spinner.go) — then the live
-// status segments (context, speed, steps, video). The right group — the
+// status segments (context, speed, steps). The right group — the
 // active model name with the reasoning level fused to it ("DeepSeek Flash
 // | R2"), or the bare level when no model is set — is placed by a single
 // threshold (see assembleStatusLeft): with ample space it floats
@@ -101,7 +101,7 @@ func statusRightSegment(model string, reasoningLevel int) string {
 //
 // The result is truncated to at most the terminal width so a runaway
 // status string — e.g. a session with a long token count + many steps
-// + video config + a long model name — does not soft-wrap
+// + a long model name — does not soft-wrap
 // onto a second row in raw passthrough mode. Two status rows would push
 // the input box's rendered content against the bottom rule and overlap
 // the prompt area, even though the input box is now drawn with an
@@ -449,7 +449,7 @@ func formatTokenCount(n int64) string {
 //
 // The status snapshot carries a monotonic Version that increments on every
 // status-affecting session update (task progress, model change, MCP phase,
-// theme, video config). The tick handler invokes updateStatus 4×/sec, but
+// theme). The tick handler invokes updateStatus 4×/sec, but
 // the underlying data only changes a handful of times per task — without
 // the version check, updateStatus would rebuild every segment from
 // scratch on every tick, allocating strings the renderer then drops on
@@ -518,11 +518,6 @@ func (m Terminal) updateStatus() Terminal {
 	if stepVal := statusStepsSegment(snap.InProgress, snap.CurrentStep, snap.MaxSteps,
 		snap.LastCurrentStep, snap.LastMaxSteps); stepVal != "" {
 		segments = append(segments, stepVal)
-	}
-
-	// Video config segment (last)
-	if fps := snap.VideoFPS; fps > 0 {
-		segments = append(segments, fmt.Sprintf("V:%d,%d", fps, snap.VideoRes))
 	}
 
 	m.statusLeft = strings.Join(segments, " | ")

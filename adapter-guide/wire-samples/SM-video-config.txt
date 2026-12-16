@@ -1,1 +1,0 @@
-SM{"type":"video-config","data":{"fps":5,"res":1}}

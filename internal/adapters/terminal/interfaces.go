@@ -31,8 +31,6 @@ type StatusSnapshot struct {
 	ActiveModel     string // active model name; fused with ReasoningLevel into the status bar's right group
 	ActiveTheme     string
 	ActiveThemeData *theme.Theme
-	VideoFPS        int
-	VideoRes        int
 
 	// Provider speed metrics (0 until the first step completes): the
 	// latest step's simple end-to-end throughput (output tokens /

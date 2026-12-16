@@ -15,7 +15,6 @@ package agent
 //     handleTaskDone()                 → Contents final replacement + auto-save + sendSystemInfo(systemInfoTask) — task completion
 //     handleModelSet/ModelLoad         → sendSystemInfo(systemInfoModel) — model switch
 //     SetReasoningLevel()              → sendSystemInfo(systemInfoReasoning)
-//     SetVideoConfig()                 → sendSystemInfo(systemInfoVideoConfig)
 //     handleThemeSet()                 → sendSystemInfo(systemInfoTheme)
 //
 // All state reads in sendSystemInfo are from fields owned by run()
@@ -39,12 +38,11 @@ import (
 type systemInfoKind int
 
 const (
-	systemInfoAll         systemInfoKind = iota // all state
-	systemInfoTask                              // task progress (step, in-progress)
-	systemInfoModel                             // active model
-	systemInfoTheme                             // active theme
-	systemInfoReasoning                         // reasoning level
-	systemInfoVideoConfig                       // video FPS/resolution
+	systemInfoAll       systemInfoKind = iota // all state
+	systemInfoTask                            // task progress (step, in-progress)
+	systemInfoModel                           // active model
+	systemInfoTheme                           // active theme
+	systemInfoReasoning                       // reasoning level
 )
 
 // ============================================================================
@@ -171,7 +169,6 @@ func (s *Session) sendSystemInfo(kind systemInfoKind) {
 			s.sendThemeMsg()
 		}
 		s.sendReasoningMsg()
-		s.sendVideoConfigMsg()
 	case systemInfoTask:
 		s.sendTaskMsg()
 	case systemInfoModel:
@@ -182,8 +179,6 @@ func (s *Session) sendSystemInfo(kind systemInfoKind) {
 		}
 	case systemInfoReasoning:
 		s.sendReasoningMsg()
-	case systemInfoVideoConfig:
-		s.sendVideoConfigMsg()
 	}
 }
 
@@ -300,9 +295,4 @@ func (s *Session) sendThemeListMsg() {
 
 func (s *Session) sendReasoningMsg() {
 	s.writeSystemMsg(protocol.ReasoningLevelMsg{Level: s.modelService.ReasoningLevel()})
-}
-
-func (s *Session) sendVideoConfigMsg() {
-	video := s.modelService.VideoConfig()
-	s.writeSystemMsg(protocol.VideoConfigMsg{FPS: video.FPS, Res: video.Res})
 }

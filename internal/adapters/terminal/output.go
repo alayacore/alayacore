@@ -519,8 +519,6 @@ func (to *outputWriter) applySystemMsg(msg protocol.SystemMsg) {
 		to.handleSystemThemeList(m)
 	case protocol.ReasoningLevelMsg:
 		to.status.updateReasoningLevel(m.Level)
-	case protocol.VideoConfigMsg:
-		to.status.updateVideoConfig(m.FPS, m.Res)
 	case protocol.ToolConfirmMsg:
 		to.handleSystemToolConfirm(m.CallID)
 	case protocol.MCPMsg:

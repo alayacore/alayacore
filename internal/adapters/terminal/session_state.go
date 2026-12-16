@@ -51,14 +51,10 @@ type sessionState struct {
 	lastCurrentStep int
 	lastMaxSteps    int // 0 = unlimited (--max-steps not set)
 
-	// Video config
-	videoFPS int
-	videoRes int
-
 	// statusVersion increments on every status-affecting update. The
 	// Terminal caches the last-seen version and skips the status-bar
 	// rebuild when nothing has changed since the last snapshot — the
-	// status bar (steps, tokens, MCP, theme, video, model, reasoning
+	// status bar (steps, tokens, MCP, theme, model, reasoning
 	// level) only changes a few times per task, but the tick handler
 	// rebuilds it 4×/sec regardless.
 	statusVersion uint64
@@ -260,15 +256,6 @@ func (s *sessionState) updateReasoningLevel(level int) {
 	s.mu.Unlock()
 }
 
-// updateVideoConfig atomically updates the video FPS and resolution.
-func (s *sessionState) updateVideoConfig(fps, res int) {
-	s.mu.Lock()
-	s.videoFPS = fps
-	s.videoRes = res
-	s.statusVersion++
-	s.mu.Unlock()
-}
-
 // updateMCPProgress atomically updates MCP init progress.
 // Called when the session sends an "mcp" system message with status
 // "connecting", "connected", "failed", "auth-required", "auth-running",
@@ -439,8 +426,6 @@ func (s *sessionState) snapshotStatus() StatusSnapshot {
 		ActiveModel:     s.activeModelName,
 		ActiveTheme:     s.activeTheme,
 		ActiveThemeData: s.activeThemeData,
-		VideoFPS:        s.videoFPS,
-		VideoRes:        s.videoRes,
 		StepTPS:         s.stepTPS,
 		TTFTMS:          s.ttftMS,
 		MCPStatus:       s.mcpStatus,

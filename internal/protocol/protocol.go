@@ -31,7 +31,6 @@ const (
 	MsgTypeTheme              SystemMsgType = "theme"
 	MsgTypeThemeList          SystemMsgType = "theme-list"
 	MsgTypeReasoningLevel     SystemMsgType = "reasoning-level"
-	MsgTypeVideoConfig        SystemMsgType = "video-config"
 	MsgTypeToolConfirmRequest SystemMsgType = "tool-confirm-request"
 	MsgTypeMCP                SystemMsgType = "mcp"
 	MsgTypeSession            SystemMsgType = "session"

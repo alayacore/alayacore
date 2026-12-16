@@ -18,12 +18,17 @@ import (
 //
 // A command with no entry renders nothing: its effect (a task stopped, a setting
 // changed) is visible on its own, and a generic confirmation would put a line on
-// screen that says less than the absence of one.
+// screen that says less than the absence of one. `:video-config-set` is the
+// exception among the setters: it changes no visible surface — the videos it
+// applies to have not been read yet, and each carries the settings it was read
+// with — so the result is the only place its effect can be seen.
 func RenderResult(name string, result json.RawMessage) string {
 	var data struct {
 		Path      string `json:"path"`
 		HistoryID uint64 `json:"history-id"`
 		Server    string `json:"server"`
+		FPS       int    `json:"fps"`
+		Res       int    `json:"res"`
 	}
 	_ = json.Unmarshal(result, &data) // best-effort: a zero field renders as it is
 	switch name {
@@ -31,6 +36,12 @@ func RenderResult(name string, result json.RawMessage) string {
 		return "Session saved to " + data.Path
 	case CommandNameFork:
 		return fmt.Sprintf("Session forked to %s (up to content ID %d)", data.Path, data.HistoryID)
+	case CommandNameVideoConfigSet:
+		res := "default"
+		if data.Res == 1 {
+			res = "max"
+		}
+		return fmt.Sprintf("Video default: %d fps, resolution %s", data.FPS, res)
 	case CommandNameMCPAuthorize:
 		return fmt.Sprintf("MCP auth code received for %q.", data.Server)
 	case CommandNameMCPDecline:
