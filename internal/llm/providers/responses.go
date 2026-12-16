@@ -13,9 +13,10 @@ package providers
 //    issued — id plus encrypted_content — sent back on the next request. That
 //    item rides the record as the part's protocol state; its display channels
 //    (summary, content) are what the part already holds as its text and are not
-//    stored a second time (responsesItemState). A reasoning part without the
-//    state is not sendable at all (the wire has no "reasoning text" input item)
-//    and is left out.
+//    stored a second time (responsesItemState). A reasoning part with no state
+//    is left out of the request: the item is the server's opaque object (the
+//    only thing the API renders as earlier reasoning), and the text the part
+//    holds is its display summary, not a replay of it.
 //
 // 3. A TOOL CALL HAS TWO IDS: `id` names the item, `call_id` pairs the call with
 //    its output. Only `call_id` is the correlation — the same rule Chat
@@ -275,9 +276,10 @@ func (p *ResponsesProvider) SetReasoningConfigs(configs map[int]json.RawMessage)
 // A run of user parts becomes one message carrying its content items, a run of
 // tool results becomes one function_call_output each, and an assistant run
 // becomes, in order, whatever each part is: a reasoning item (only when the part
-// carries the state the API issued — the wire has no input item for reasoning
-// text, so a part without one cannot be sent and is left out), a message for the
-// text, a function_call for a tool call.
+// carries the state the API issued — a reasoning item is the server's opaque
+// object, and the part's text is display, so a part with no state has nothing to
+// send and is left out), a message for the text, a function_call for a tool
+// call.
 func responsesConvertContents(contents []llm.ContentPart) []any {
 	items := make([]any, 0, len(contents))
 	var userContent []responsesContentItem
@@ -481,7 +483,8 @@ func responsesReplayItem(item json.RawMessage) json.RawMessage {
 // What the state holds is what goes back, byte for byte: the item was trimmed
 // once, when it arrived (responsesItemState), and nothing here decides what to
 // send. A part whose state is absent, or was written by another protocol, has
-// nothing to send — there is no input item that carries reasoning text alone.
+// nothing to send: a reasoning item is the server's opaque object, and the text
+// the part holds is its display summary, not a replay of it.
 func responsesReasoningItem(part llm.ContentPart) json.RawMessage {
 	st := part.GetState()
 	if st == nil || st.Protocol != protocol.ProtocolOpenAIResponses {

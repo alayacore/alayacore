@@ -353,6 +353,20 @@ When you select a model:
 - **Sessions loaded from a file** (`--session`) store the switch in the session file's frontmatter on next `:save`. The global `runtime.conf` is left untouched — each session keeps its own preference.
 - **Sessions without a file** update `runtime.conf` so the choice persists across sessions.
 
+**A switch changes the wire, not the record.** Every part keeps the protocol
+state its issuer handed out, and a provider reads only its own — so a model on
+another protocol gets what its wire can carry (the part's text, or nothing where
+the wire has no place for another protocol's reasoning) and the session
+continues. Two models on the same protocol replay the state as issued, and the
+service decides what to do with an item it did not issue: an `openai-responses`
+reasoning item whose model family does not match is dropped by the API, and
+carried to another organization it has been reported as a `400
+invalid_encrypted_content`; a Gemini `thoughtSignature` from another project or
+model family is omitted and the request still succeeds. See
+[data-mapping.md](internal/data-mapping.md) → "Protocol state", and
+[providers.md](providers.md) → "The item is the issuer's" and "The signature is
+the issuer's".
+
 ## Runtime Config
 
 **Location**: `<config-path>/runtime.conf`

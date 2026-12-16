@@ -176,7 +176,7 @@ type ProtocolState struct {
 | Protocol | Rides on | `Data` | Without it |
 |---|---|---|---|
 | `anthropic-messages` | a reasoning part (a `thinking` block's signature; a `redacted_thinking` block's whole body) | `{"kind":"signature"\|"redacted","value":"…"}` | the API refuses a thinking block with no signature; a redacted block is not replayed at all |
-| `openai-responses` | a reasoning part (the reasoning item the API returned, `id` and `encrypted_content` with it) | the item with its display channels dropped — `content` removed, `summary` emptied, everything else as issued; the item untouched when it has no complete replay payload | no error: the wire has no input item carrying reasoning text, so the part is left out of the request |
+| `openai-responses` | a reasoning part (the reasoning item the API returned, `id` and `encrypted_content` with it) | the item with its display channels dropped — `content` removed, `summary` emptied, everything else as issued; the item untouched when it has no complete replay payload | no error: a reasoning item is the server's opaque object and the part's text is its display summary, so the part is left out of the request |
 | `google-generate-content` | whichever part the API attached it to — usually a `functionCall`, and any part of a model response may carry one | the signature as a JSON string | the API refuses a function-calling step whose first `functionCall` has none (400); the provider sends its documented placeholder instead |
 
 The field is deliberately protocol-shaped rather than signature-shaped because
@@ -190,6 +190,18 @@ Rules, all of them checked at a boundary rather than trusted:
 - **One protocol per part.** A part is produced by one model response, so it belongs
   to one protocol's state; a provider reads only its own and ignores the rest, which
   is what makes switching models or protocols mid-session work.
+- **State is scoped to its issuer, and the tag names a protocol, not an
+  account.** An `openai-responses` item's `encrypted_content` decrypts only for
+  the organization and model family that issued it, a `google-generate-content`
+  `thoughtSignature` only for its project and model family — and the tag records
+  neither. So a state replayed to its own protocol in another account is still
+  sent as issued, and the service decides: OpenAI removes a reasoning item whose
+  organization, user or model family does not match (the response's
+  `input_transformations` says which reason — `organization_mismatch`,
+  `model_mismatch`, `end_user_mismatch`, `prefix_mismatch`, `turn_boundary`),
+  and an item carried to a different organization has been reported as a 400
+  `invalid_encrypted_content`; Gemini omits a mismatched thought and the request
+  still succeeds.
 - **The file only.** A frame is display, so no frame carries state — an adapter has
   no use for a signature. The `id` argument to `contentPartJSON` is what tells the
   two media apart, and it holds both rules at once: a live history id never reaches

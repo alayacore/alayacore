@@ -38,7 +38,10 @@ Sleep 1s
 Ctrl+P
 Sleep 1s
 Type "flash"
-Sleep 1s
+Sleep 200ms
+Tab
+Type "j"
+Sleep 500ms
 Enter
 
 # ── Task ────────────────────────────────────────────────────────────

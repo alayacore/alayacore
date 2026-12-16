@@ -368,26 +368,38 @@ its own item, and a tool result carries content items rather than a string.
   always present.
 - **The reasoning item is the state.** With the server not storing, the only way
   the model's own thinking comes back is the reasoning item it was issued (`id`
-  plus `encrypted_content`), sent back on the next request — which is what
-  `include: ["reasoning.encrypted_content"]` asks for. The item rides the part as
-  its protocol state (see [data-mapping.md](internal/data-mapping.md) → "Protocol
-  state"); a reasoning part without one is not sendable, because this wire has no
-  input item that carries reasoning text, and is left out of the request. Its
-  display channels (`summary`, `content`) are the text the part already holds, so
-  the state drops them and the record stores the thinking once; an item with no
-  complete replay payload (no `id`, no `encrypted_content`) is kept as issued,
-  because there the text is all it has to send. The
-  reasoning text the record shows arrives on one of two channels, and the first to
-  speak for an item owns it: the summary (`reasoning_summary_text` deltas) is what
-  a **request has to ask for** — `reasoning: {"summary": "auto"}` — and the raw
-  reasoning text (`reasoning_text` deltas) is what some endpoints send instead.
-  Reading both would draw the same thinking twice, so one item is drawn once.
-  This is the one place where a thinking window can be silent on this protocol
-  and loud on the other two: DeepSeek's Chat Completions endpoint returns
-  `reasoning_content` unasked, and Anthropic turns thinking on with `thinking` in
-  `reasoning_N`, while a Responses request that sets only an effort gets no
-  summary text at all. If the `REASONING` window never appears on a Responses
-  model, check that `reasoning_N` carries `summary`.
+  plus `encrypted_content`), sent back on the next request. (`include:
+  ["reasoning.encrypted_content"]` is sent with every request; stateless mode now
+  returns the field by default, and the API accepts the value for compatibility.)
+  The item rides the part as its protocol state (see
+  [data-mapping.md](internal/data-mapping.md) → "Protocol state"); a reasoning
+  part without one is left out of the request — a reasoning item is the server's
+  opaque object, and the API renders reasoning from the item, not from the
+  summary text the part holds. Its display channels (`summary`, `content`) are
+  the text the part already holds, so the state drops them and the record stores
+  the thinking once; an item with no complete replay payload (no `id`, no
+  `encrypted_content`) is kept as issued, because there the text is all it has to
+  send. The reasoning text the record shows arrives on one of two channels, and
+  the first to speak for an item owns it: the summary (`reasoning_summary_text`
+  deltas) is what a **request has to ask for** —
+  `reasoning: {"summary": "auto"}` — and the raw reasoning text
+  (`reasoning_text` deltas) is what some endpoints send instead. Reading both
+  would draw the same thinking twice, so one item is drawn once. This is the one
+  place where a thinking window can be silent on this protocol and loud on the
+  other two: DeepSeek's Chat Completions endpoint returns `reasoning_content`
+  unasked, and Anthropic turns thinking on with `thinking` in `reasoning_N`,
+  while a Responses request that sets only an effort gets no summary text at
+  all. If the `REASONING` window never appears on a Responses model, check that
+  `reasoning_N` carries `summary`.
+- **The item is the issuer's.** `encrypted_content` decrypts only for the
+  organization and compatible model family that issued it. OpenAI removes a
+  reasoning item whose organization, user, `safety_identifier`, prefix or model
+  family does not match — the response's `input_transformations` names the
+  reason — and an item carried to a different organization has been reported as
+  a 400 `invalid_encrypted_content`. Earlier-turn reasoning is rendered only
+  where `reasoning.context` allows it: `all_turns` on the GPT-5.6 family (its
+  default), `current_turn` before it (which renders no earlier turn anyway); set
+  it in `reasoning_N` beside the effort.
 - **A tool call has two ids.** `id` names the item; `call_id` is the correlation,
   and it is what the `function_call_output` answers. Same rule as Chat
   Completions' `tool_call_id`.
@@ -421,9 +433,9 @@ the path this provider builds, which is why the field is an identifier and not a
 name.
 
 - **The signature goes back on the part it came on.** A model response may carry
-  a `thoughtSignature` on any part, and for function calling on the newest models
-  it is mandatory: the API refuses a step whose first `functionCall` has none
-  (400), and since every later task re-sends the history that would end the
+  a `thoughtSignature` on any part, and for function calling on Gemini 3 and
+  later it is mandatory: the API refuses a step whose first `functionCall` has
+  none (400), and since every later task re-sends the history that would end the
   session rather than one request. It is the part's protocol state — stored on the
   part it arrived on and replayed there, never moved to another part and never
   merged (the API says a merged signature breaks its positional context). A
@@ -432,6 +444,16 @@ name.
   `skip_thought_signature_validator`, the placeholder the API documents for
   exactly that case. It is a sentinel the server recognizes ("skip validation"),
   not a signature the client invents, and the record never stores it.
+- **The signature is the issuer's.** A `thoughtSignature` is compatible only
+  with the model family and tier that issued it, and belongs to the Google Cloud
+  project it was issued in; a signature from an incompatible model or project is
+  *omitted* by the service and the request still succeeds (visible text and tool
+  calls are kept), where a truncated or corrupted one is a 400
+  (`INVALID_ARGUMENT`). A signature replayed from a different backend (Vertex
+  and Antigravity among them) has been reported to answer such a 400 — the
+  reason is the issuer's, not the protocol's. They do not expire, and from
+  Gemini 3 on they are issued to every thinking response — thinking cannot be
+  turned off — while on Gemini 2.5 returning one is optional.
 - **The newest exchange is the one validated.** The API checks only the
   function calls after the newest user message that carries ordinary content, so
   a missing signature in older history is not an error. That is also why the

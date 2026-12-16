@@ -311,9 +311,10 @@ func TestResponsesReasoningStateKeepsAnIncompleteItemAsIssued(t *testing.T) {
 	}
 }
 
-// A reasoning part with no state of this protocol's is not sendable: the wire
-// has no input item that carries reasoning text alone. It is left out rather
-// than turned into text the model never said.
+// A reasoning part with no state of this protocol's is not sendable: a reasoning
+// item is the server's opaque object, and the part's text is its display
+// summary, not a replay. It is left out rather than turned into text the model
+// never said.
 func TestResponsesSkipsReasoningWithoutItsState(t *testing.T) {
 	foreign := &llm.ReasoningPart{Text: "another protocol's thinking", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	foreign.SetState(&llm.ProtocolState{Protocol: protocol.ProtocolAnthropicMessages, Data: json.RawMessage(`{"kind":"signature","value":"x"}`)})

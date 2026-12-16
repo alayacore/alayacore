@@ -154,6 +154,21 @@ arriving from a model the user believes they already left. That is why the
 vocabulary has no "wait for the task to finish" refusal: the only command that
 ever needed one now explains itself instead.
 
+A switch to an `openai-responses` or `google-generate-content` model while the
+conversation still carries that protocol's state gets a `notice` of its own: the
+record tags state with the protocol that issued it, not with the account, so
+the target may not be able to use it. For `openai-responses` the scope is the
+organization and model family — an incompatible family drops the reasoning, and
+another organization has been reported to answer 400 `invalid_encrypted_content`
+(see [providers.md](providers.md#responses-api)); for `google-generate-content`
+it is the model family and project — an incompatible one has the service omit
+the thoughts, and a signature from another backend has been reported to answer
+400 (see [providers.md](providers.md#gemini-generatecontent)).
+`anthropic-messages` needs no such notice: its signature is documented as
+compatible across platforms, and the few account-bound models drop blocks the
+account cannot use without an error. Selecting the model already active, or a
+`:model-load` that kept it, is not a move to another target and says nothing.
+
 `:model-load` is the only way models get into a running session: `model.conf` is
 the one place they are written, and nothing on the wire replaces the list (see
 [architecture.md](architecture.md#wire-version-history)).

@@ -29,7 +29,7 @@ Enter
 Sleep 500ms
 Show
 
-Type 'printf "UX{\"type\":\"text\",\"text\":\"current time\"}\nUE\n" | ./alayacore --rawio --config-path ./misc/samples/config/'
+Type 'printf "UX{\"type\":\"text\",\"text\":\"current time\"}\nUE\n" | ./alayacore --rawio --config-path ~/.alayacore-local'
 
 Enter
 
