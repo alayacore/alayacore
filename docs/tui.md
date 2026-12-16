@@ -623,7 +623,8 @@ what are these?
 ```
 
 Nothing divides those two rows. The media block is header material — the
-terminal's default color, bold, one of four fixed labels — and the text under
+terminal's default color, bold, a label per kind and, for a video, the settings
+that video was read with — and the text under
 it is plain body: same color, told apart by weight. So the boundary is already
 drawn; the `───` rule is reserved
 for the joins that would otherwise read as one continuous run, which is two
@@ -633,11 +634,23 @@ way, and grows upward rather than downward: its top rule is anchored from the
 bottom of the screen, so attaching a file costs the transcript a row and never
 moves the caret.
 
+A video's badge carries its `fps`/`res` in a parenthesis after the label —
+`🎬 Video (5 fps, max)`. They are the part's own: the core stamps them when the
+video enters the record, so two videos in one message can differ, and
+`:video-config-set` — a default for videos ingested after it — never changes
+what an earlier badge says. The resolution is named as the provider's wire
+names it (`default`/`max`), not by its number. A video the record holds no
+settings for (0/0) draws the bare label: what the provider falls back to then
+is the provider's, not the video's. The prompt box's pending attachments stay
+bare for the same reason — the settings are decided when the message is
+ingested, not when the file is picked.
+
 Folded (`Space`), the same window keeps the attachments as a compact badge
 summary and shows the text tail after it — two images and one audio here. The
 badges keep the register they hold unfolded (bold, in the terminal's default
 color — deliberately not the window line's muted color, which would make them
-read as part of the tag): folding a window restyles nothing. When the row is
+read as part of the tag): folding a window restyles nothing. The summary counts
+kinds, so a video's settings unfold with its badge. When the row is
 too narrow and truncation
 cuts into the summary itself, the whole thing stays in the plain content color
 rather than painting half a bold badge:

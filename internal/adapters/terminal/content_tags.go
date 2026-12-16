@@ -1,6 +1,8 @@
 package terminal
 
 import (
+	"fmt"
+
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -83,6 +85,29 @@ func mediaLabel(displayTag string) string {
 		return wire.MediaLabel(wire.KindAudio)
 	case tagUserDoc:
 		return wire.MediaLabel(wire.KindDocument)
+	}
+	return ""
+}
+
+// mediaDetail is the parenthesis a media badge draws after its label: the
+// settings the content item carries of its own. Only a video carries any, and
+// the resolution is named as the wire names it (media_resolution's
+// "default"/"max"), not by its number. Why the parenthesis is the video's own
+// and why 0/0 draws none is mediaBadge's (user_renderer.go).
+func mediaDetail(item protocol.ContentItem) string {
+	if item.Type != protocol.TypeVideo {
+		return ""
+	}
+	res := "default"
+	if item.Res == 1 {
+		res = "max"
+	}
+	switch {
+	case item.FPS > 0:
+		return fmt.Sprintf("%d fps, %s", item.FPS, res)
+	case item.Res != 0:
+		// A resolution with no fps beside it: the one setting the part carries.
+		return res
 	}
 	return ""
 }

@@ -16,26 +16,52 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
-// compactMediaSummary renders attachment labels as a compact single-line
+// mediaBadge is one attachment as a user window draws it: the kind label every
+// media part carries ("🎬 Video"), and the settings the part itself carries
+// ("5 fps, max") when it carries any.
+//
+// The detail is the part's own. A video's fps/res are stamped onto it when the
+// video enters the record (llm.VideoPart), so two videos in one message can
+// carry different ones and a later :video-config-set never changes what an
+// earlier badge says — it only sets the default for videos ingested after it.
+// Detail is "" for a part that carries none (0/0, "the provider decides"): the
+// parenthesis is absent then, never filled with the fallback the provider would
+// apply.
+type mediaBadge struct {
+	Label  string // the kind label, wire.MediaLabel(kind)
+	Detail string // "5 fps, max"; "" when the part carries no settings of its own
+}
+
+// Text is the badge as drawn: the label, and the detail in parentheses.
+func (b mediaBadge) Text() string {
+	if b.Detail == "" {
+		return b.Label
+	}
+	return b.Label + " (" + b.Detail + ")"
+}
+
+// compactMediaSummary renders attachment badges as a compact single-line
 // summary. Duplicate media types are counted (for example, "📷1 🎵1") so a
 // folded window does not hide the fact that more than one attachment is
 // present.
-func compactMediaSummary(mediaParts []string) string {
+//
+// The count is the badge's label, never its detail: two videos read with
+// different settings are two videos, and the folded row says so ("🎬2") — the
+// settings are a property of one attachment, and folding is where a window
+// stops drawing those.
+func compactMediaSummary(mediaParts []mediaBadge) string {
 	counts := make(map[string]int, len(mediaParts))
 	order := make([]string, 0, len(mediaParts))
-	seen := make(map[string]struct{}, len(mediaParts))
 
-	for _, label := range mediaParts {
+	for _, badge := range mediaParts {
+		label := badge.Label
 		if label == "" {
 			continue
 		}
-		if _, ok := seen[label]; ok {
-			counts[label]++
-			continue
+		if _, ok := counts[label]; !ok {
+			order = append(order, label)
 		}
-		seen[label] = struct{}{}
-		counts[label] = 1
-		order = append(order, label)
+		counts[label]++
 	}
 
 	parts := make([]string, 0, len(order))
@@ -69,10 +95,10 @@ func compactMediaIcon(label string) string {
 // ============================================================================
 
 // userRenderer handles user messages that may include media attachments.
-// Text parts and media labels are stored separately and combined at render time.
+// Text parts and media badges are stored separately and combined at render time.
 type userRenderer struct {
-	textParts  []string // user text, in order
-	mediaParts []string // media labels, in order
+	textParts  []string     // user text, in order
+	mediaParts []mediaBadge // media badges, in order
 	contentLen int
 }
 
@@ -80,6 +106,10 @@ func (r *userRenderer) Tag() string { return tagUserText }
 
 func (r *userRenderer) ToolInfo() *ToolInfo { return nil }
 
+// AppendFromFrame feeds one frame to the message. For a media tag, value is the
+// detail the badge draws in parentheses — the video's own fps/res as the core
+// stamped them on the part, "" for the kinds that carry none — and the label
+// comes from the tag.
 func (r *userRenderer) AppendFromFrame(tag string, value string) {
 	value = sanitizeUTF8(value)
 	switch tag {
@@ -88,7 +118,7 @@ func (r *userRenderer) AppendFromFrame(tag string, value string) {
 			r.textParts = append(r.textParts, value)
 		}
 	case tagUserImage, tagUserVideo, tagUserAudio, tagUserDoc:
-		r.mediaParts = append(r.mediaParts, mediaLabel(tag))
+		r.mediaParts = append(r.mediaParts, mediaBadge{Label: mediaLabel(tag), Detail: value})
 	}
 	r.contentLen += len(value)
 }
@@ -99,7 +129,8 @@ func (r *userRenderer) Invalidate() {}
 // first (on top), then text below. This matches the natural content
 // order: media parts precede the text part. The two need no divider
 // between them — the media block is the window's own header material
-// (default color, bold, four fixed labels), the text under it is plain,
+// (default color, bold, a label per kind and, for a video, the settings the
+// part carries), the text under it is plain,
 // and the window's line above already opened the block; a rule there would
 // delimit a boundary nobody mistakes. Multiple text parts ARE separated
 // with "───" (Separator) in System color, because two text parts carry
@@ -118,9 +149,15 @@ func (r *userRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 
 	var parts []string
 
-	// Media portion — rendered first (on top)
+	// Media portion — rendered first (on top). Each badge is drawn whole — the
+	// label and the settings it carries — so wrapLabels breaks between badges
+	// and never inside one: half a parenthesis is not worth a row.
 	if len(r.mediaParts) > 0 {
-		mediaBlockStr := wrapLabels(r.mediaParts, innerWidth, styles.Attachment)
+		labels := make([]string, len(r.mediaParts))
+		for i, b := range r.mediaParts {
+			labels[i] = b.Text()
+		}
+		mediaBlockStr := wrapLabels(labels, innerWidth, styles.Attachment)
 		parts = append(parts, mediaBlockStr)
 	}
 

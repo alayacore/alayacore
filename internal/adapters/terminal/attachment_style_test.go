@@ -47,7 +47,7 @@ func TestAttachmentBadgesNeverDrawWithTheAlertColor(t *testing.T) {
 	}
 
 	media := []string{wire.MediaLabel(wire.KindImage), wire.MediaLabel(wire.KindAudio)}
-	ur := &userRenderer{textParts: []string{"what are these?"}, mediaParts: media}
+	ur := &userRenderer{textParts: []string{"what are these?"}, mediaParts: mediaBadges(wire.KindImage, wire.KindAudio)}
 
 	lines, _ := ur.BuildInner(80, false, st)
 	surfaces := map[string]string{
@@ -65,8 +65,7 @@ func TestAttachmentBadgesNeverDrawWithTheAlertColor(t *testing.T) {
 
 func TestAttachmentBadgesKeepTheirRegisterAcrossFold(t *testing.T) {
 	st := DefaultStyles()
-	media := []string{wire.MediaLabel(wire.KindImage), wire.MediaLabel(wire.KindAudio)}
-	ur := &userRenderer{textParts: []string{"what are these?"}, mediaParts: media}
+	ur := &userRenderer{textParts: []string{"what are these?"}, mediaParts: mediaBadges(wire.KindImage, wire.KindAudio)}
 
 	lines, _ := ur.BuildInner(80, false, st)
 	want := st.Attachment.Render("📷 Image  🎵 Audio")
@@ -95,10 +94,10 @@ func TestFoldedBadgesFallBackWhenTheCutLandsInsideThem(t *testing.T) {
 	st := DefaultStyles()
 	ur := &userRenderer{
 		textParts: []string{strings.Repeat("analyze ", 8) + "this"},
-		mediaParts: []string{
-			wire.MediaLabel(wire.KindImage), wire.MediaLabel(wire.KindVideo),
-			wire.MediaLabel(wire.KindAudio), wire.MediaLabel(wire.KindDocument),
-		},
+		mediaParts: mediaBadges(
+			wire.KindImage, wire.KindVideo,
+			wire.KindAudio, wire.KindDocument,
+		),
 	}
 	line := foldOf(t, ur, st, 24)
 	if w := cellWidth(stripANSI(line)); w > 24 {

@@ -7,10 +7,21 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
+// mediaBadges builds one badge per kind with no detail: the form every media
+// kind but a video takes, and the form a video takes when it carries no
+// settings of its own.
+func mediaBadges(kinds ...string) []mediaBadge {
+	badges := make([]mediaBadge, len(kinds))
+	for i, kind := range kinds {
+		badges[i] = mediaBadge{Label: wire.MediaLabel(kind)}
+	}
+	return badges
+}
+
 // TestUserPromptMediaAndTextHaveNoDividerRow pins the media/text boundary:
 // the badge block sits DIRECTLY above the user's text with no "───" row
-// between them. The block is header material (default color, bold, one of four
-// labels) and the text is plain body, so the boundary already reads without
+// between them. The block is header material (default color, bold, a label per
+// kind) and the text is plain body, so the boundary already reads without
 // a rule; the divider stays reserved for joins that would otherwise read as
 // one continuous run (two text parts, a tool window's arguments versus its
 // result).
@@ -19,7 +30,7 @@ import (
 // BEFORE the first non-empty text part was found, so an all-blank text block
 // under media rendered a rule with nothing under it.
 func TestUserPromptMediaAndTextHaveNoDividerRow(t *testing.T) {
-	media := []string{wire.MediaLabel(wire.KindImage), wire.MediaLabel(wire.KindAudio)}
+	media := mediaBadges(wire.KindImage, wire.KindAudio)
 
 	ur := &userRenderer{textParts: []string{"what are these?"}, mediaParts: media}
 	lines, count := ur.BuildInner(80, false, DefaultStyles())
@@ -38,7 +49,7 @@ func TestUserPromptMediaAndTextHaveNoDividerRow(t *testing.T) {
 	// transcript empty is something the reader can see and ask about. What the
 	// boundary above is about still holds — the FIRST text part carries no rule
 	// before it, so the badges are not separated from their own message.
-	blank := &userRenderer{textParts: []string{"   "}, mediaParts: []string{wire.MediaLabel(wire.KindImage)}}
+	blank := &userRenderer{textParts: []string{"   "}, mediaParts: mediaBadges(wire.KindImage)}
 	lines, _ = blank.BuildInner(80, false, DefaultStyles())
 	if got, want := stripANSI(joinVisualLines(lines)), wire.MediaLabel(wire.KindImage)+"\n   "; got != want {
 		t.Errorf("media + blank text:\n  got  %q\n  want %q", got, want)
@@ -186,13 +197,13 @@ func TestSoftWrappedWindowEndsOnAHardRowBoundary(t *testing.T) {
 }
 
 func TestCompactMediaSummary(t *testing.T) {
-	labels := []string{
-		wire.MediaLabel(wire.KindImage),
-		wire.MediaLabel(wire.KindAudio),
-		wire.MediaLabel(wire.KindImage),
-		wire.MediaLabel(wire.KindDocument),
-		wire.MediaLabel(wire.KindAudio),
-	}
+	labels := mediaBadges(
+		wire.KindImage,
+		wire.KindAudio,
+		wire.KindImage,
+		wire.KindDocument,
+		wire.KindAudio,
+	)
 
 	got := compactMediaSummary(labels)
 	want := "📷2 🎵2 📄1"
@@ -205,11 +216,11 @@ func TestUserPromptFoldedMediaSummary(t *testing.T) {
 	styles := DefaultStyles()
 	ur := &userRenderer{
 		textParts: []string{"analyze this"},
-		mediaParts: []string{
-			wire.MediaLabel(wire.KindImage),
-			wire.MediaLabel(wire.KindAudio),
-			wire.MediaLabel(wire.KindImage),
-		},
+		mediaParts: mediaBadges(
+			wire.KindImage,
+			wire.KindAudio,
+			wire.KindImage,
+		),
 	}
 
 	line, cells := ur.BuildFolded(100, styles)
@@ -244,12 +255,12 @@ func TestUserPromptFoldedKeepsItsIndentation(t *testing.T) {
 
 func TestUserPromptFoldedMediaOnlySummary(t *testing.T) {
 	ur := &userRenderer{
-		mediaParts: []string{
-			wire.MediaLabel(wire.KindImage),
-			wire.MediaLabel(wire.KindAudio),
-			wire.MediaLabel(wire.KindImage),
-			wire.MediaLabel(wire.KindVideo),
-		},
+		mediaParts: mediaBadges(
+			wire.KindImage,
+			wire.KindAudio,
+			wire.KindImage,
+			wire.KindVideo,
+		),
 	}
 
 	line, _ := ur.BuildFolded(30, DefaultStyles())
@@ -265,12 +276,12 @@ func TestUserPromptFoldedMediaOnlySummary(t *testing.T) {
 func TestUserPromptFoldedMediaSummaryFitsAndPrioritizesMedia(t *testing.T) {
 	ur := &userRenderer{
 		textParts: []string{strings.Repeat("long text ", 10)},
-		mediaParts: []string{
-			wire.MediaLabel(wire.KindImage),
-			wire.MediaLabel(wire.KindVideo),
-			wire.MediaLabel(wire.KindAudio),
-			wire.MediaLabel(wire.KindDocument),
-		},
+		mediaParts: mediaBadges(
+			wire.KindImage,
+			wire.KindVideo,
+			wire.KindAudio,
+			wire.KindDocument,
+		),
 	}
 
 	line, _ := ur.BuildFolded(34, DefaultStyles())

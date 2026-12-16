@@ -137,7 +137,7 @@ func TestBodyDimmedStyledRowsNotDoubleWrapped(t *testing.T) {
 	}
 
 	// userRenderer: media badge row is styled once.
-	ur := &userRenderer{mediaParts: []string{"image.png"}, textParts: []string{"see above"}}
+	ur := &userRenderer{mediaParts: []mediaBadge{{Label: "image.png"}}, textParts: []string{"see above"}}
 	for _, l := range mustLines(t, ur, styles) {
 		if n := strings.Count(l.Text, "\x1b["); n > 2 {
 			t.Fatalf("media row double-wrapped: %d SGR escapes in %q", n, l.Text)

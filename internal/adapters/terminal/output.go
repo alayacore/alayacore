@@ -222,7 +222,9 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		if d.Type == protocol.TypeText {
 			to.bufferUserContent(d.ID, d.Text, displayTag)
 		} else {
-			to.bufferUserContent(d.ID, mediaLabel(displayTag), displayTag)
+			// A media part arrives as its badge and, when it carries settings of
+			// its own (a video's fps/res), the parenthesis that goes after it.
+			to.bufferUserContent(d.ID, mediaDetail(d.ContentItem), displayTag)
 		}
 		to.applyWireTime(to.activeUserWindowID, d.Time)
 
@@ -781,7 +783,11 @@ func (to *outputWriter) applyWireTime(id, wireTime string) {
 // On the first frame, creates a new window. On subsequent frames,
 // updates the existing window incrementally via AppendFromFrame.
 // Always marks dirty so the next tick renders the latest state.
-func (to *outputWriter) bufferUserContent(id, content string, tag string) {
+//
+// value is what the frame contributed: the text of a text part, or — for a
+// media part — the detail its badge draws after the label (a video's own
+// fps/res; "" for the kinds that carry none).
+func (to *outputWriter) bufferUserContent(id, value string, tag string) {
 	if to.activeUserWindowID == "" {
 		// First frame — create the window
 		to.activeUserWindowID = id
@@ -795,7 +801,7 @@ func (to *outputWriter) bufferUserContent(id, content string, tag string) {
 	}
 
 	// Feed the frame to the window's userRenderer via safe method
-	to.windowBuffer.AppendUserContent(to.activeUserWindowID, tag, content)
+	to.windowBuffer.AppendUserContent(to.activeUserWindowID, tag, value)
 	to.dirty.Store(true)
 }
 
