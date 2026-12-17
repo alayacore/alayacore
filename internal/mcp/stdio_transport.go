@@ -50,8 +50,9 @@ type StdioTransport struct {
 	// readErr records why the response reader stopped. A request whose
 	// channel is closed by readLoop reports this instead of a bare EOF, so a
 	// line longer than maxMessageBytes reads as "line too long" rather than
-	// as the server vanishing. Guarded by pendingMu (written before the
-	// pending channels are closed, read after one is observed closed).
+	// as the server vanishing. Written and read under pendingMu: a waiter on
+	// the <-t.done path (process exit) has no closed pending channel to
+	// order the write behind it.
 	readErr  error
 	readerWg sync.WaitGroup
 
@@ -196,9 +197,14 @@ func (t *StdioTransport) readLoop() {
 		if err != nil {
 			// EOF is the server closing its end; anything else is why it stopped.
 			// Record it first: a closed pending channel alone reports only EOF, and
-			// a line over maxMessageBytes is the failure most worth naming.
+			// a line over maxMessageBytes is the failure most worth naming. The
+			// write takes pendingMu, the lock readError holds: the waiter can be
+			// on the <-t.done path (process exit), which has no close of a pending
+			// channel to order this write behind it.
 			if !errors.Is(err, io.EOF) {
+				t.pendingMu.Lock()
 				t.readErr = fmt.Errorf("read MCP response: %w", err)
+				t.pendingMu.Unlock()
 				if t.debugWriter != nil {
 					fmt.Fprintf(t.debugWriter, "MCP: response reader stopped: %v\n", err)
 				}

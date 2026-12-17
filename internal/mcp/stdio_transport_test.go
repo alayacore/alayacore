@@ -907,6 +907,40 @@ func TestStdioTransport_ScanErrorIsSurfaced(t *testing.T) {
 	}
 }
 
+// The scan failure is recorded under the lock its readers take. A waiter can
+// observe a dead transport through <-t.done (process exit) rather than a closed
+// pending channel, and that path carries no happens-before edge for a plain
+// write — under -race the reader and the loop raced, and the reader could miss
+// the reason altogether.
+func TestStdioTransport_ReadErrorIsWrittenAndReadUnderOneLock(t *testing.T) {
+	transport := &StdioTransport{
+		reader:  lines.NewReader(strings.NewReader(strings.Repeat("x", 4096)+"\n"), 32),
+		done:    make(chan struct{}),
+		pending: make(map[requestID]chan<- jsonrpcResponse),
+	}
+	finished := make(chan struct{})
+	transport.readerWg.Add(1)
+	go func() {
+		defer close(finished)
+		transport.readLoop()
+	}()
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case <-finished:
+			if err := transport.readError(); err == nil {
+				t.Fatal("readError() = nil, want the scanner failure")
+			}
+			return
+		case <-deadline:
+			t.Fatal("readLoop did not finish")
+		default:
+			_ = transport.readError()
+		}
+	}
+}
+
 // A write into a pipe nobody reads blocks with no deadline — a server busy in a
 // tool handler is not reading its stdin — and that used to make the tool call
 // uncancellable: `:cancel` aborted a context the transport had discarded, the
