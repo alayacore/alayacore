@@ -10,11 +10,13 @@ package terminal
 import (
 	"bytes"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 func TestResizeClearsBeforeRepaint(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 	s.Resize(60, 8)
 
 	// Frame 1: full-screen, 8 rows.

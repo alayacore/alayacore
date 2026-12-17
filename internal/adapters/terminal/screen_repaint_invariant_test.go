@@ -31,6 +31,8 @@ import (
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // frameHarness drives a real Terminal model and a real Screen, keeping the
@@ -39,7 +41,7 @@ type frameHarness struct {
 	t             *testing.T
 	width, height int
 	m             Terminal
-	screen        *Screen
+	screen        *screen.Screen
 	sink          *bytes.Buffer
 	grid          *grid
 
@@ -79,7 +81,8 @@ func newFrameHarness(t *testing.T, width, height int) *frameHarness {
 	m.out.SetScreenWidth(width)
 	mm, _ := m.Update(ScreenSizeMsg{Width: width, Height: height})
 	h.m = mm.(Terminal)
-	h.screen = &Screen{out: h.sink, width: width, height: height}
+	h.screen = screen.New(h.sink)
+	h.screen.Resize(width, height)
 	h.grid = newGrid(width, height)
 	return h
 }
@@ -112,7 +115,7 @@ func (h *frameHarness) render(label string) {
 	v := h.m.View()
 	if h.lastView != nil &&
 		h.lastView.Content == v.Content &&
-		screenCursorsEqual(h.lastView.ScreenCursor, v.ScreenCursor) &&
+		screen.SameCursor(h.lastView.ScreenCursor, v.ScreenCursor) &&
 		h.lastView.AltScreen == v.AltScreen &&
 		h.lastView.Raw == v.Raw &&
 		h.lastView.FullScreen == v.FullScreen {
@@ -152,7 +155,8 @@ func (h *frameHarness) render(label string) {
 // the ED2 + home + content path.
 func (h *frameHarness) repaint(content string) *grid {
 	var b bytes.Buffer
-	s := &Screen{out: &b, width: h.width, height: h.height}
+	s := screen.New(&b)
+	s.Resize(h.width, h.height)
 	_ = s.Render(content, nil, true)
 	g := newGrid(h.width, h.height)
 	g.write(b.Bytes())
@@ -181,12 +185,12 @@ func (h *frameHarness) assertFrame(v View, label string) {
 // drew the row.
 func (h *frameHarness) assertOverlayRowsAreOneRowTall(v View, label string) {
 	h.t.Helper()
-	for _, r := range positionedRows(v.Content, h.width) {
-		if r.base || r.terminalRows == 1 {
+	for _, r := range screen.PositionedRows(v.Content, h.width) {
+		if r.Base || r.TerminalRows == 1 {
 			continue
 		}
 		h.fail(label, fmt.Sprintf("an overlay row is %d terminal rows tall on a %d-column screen, "+
-			"so its tail wraps onto the row below: %q", r.terminalRows, h.width, r.frameRow.text))
+			"so its tail wraps onto the row below: %q", r.TerminalRows, h.width, r.FrameRow.Text))
 	}
 }
 
@@ -202,19 +206,19 @@ func lastFrame(written [][]byte) []byte {
 // transcript region: the live edge, the input box and the status bar (tui.go →
 // View). They are the rows a host's width disagreement must never be visible on.
 func chromeRows(content string, width int) []int {
-	rows := positionedRows(content, width)
+	rows := screen.PositionedRows(content, width)
 	baseEnd := 0
 	for _, r := range rows {
-		if r.base {
-			baseEnd = max(baseEnd, r.frameRow.row+r.terminalRows)
+		if r.Base {
+			baseEnd = max(baseEnd, r.FrameRow.Row+r.TerminalRows)
 		}
 	}
 	var out []int
 	for _, r := range rows {
-		if r.base || r.frameRow.col != 0 || r.frameRow.row < baseEnd {
+		if r.Base || r.FrameRow.Col != 0 || r.FrameRow.Row < baseEnd {
 			continue
 		}
-		for row := r.frameRow.row; row < r.frameRow.row+r.terminalRows; row++ {
+		for row := r.FrameRow.Row; row < r.FrameRow.Row+r.TerminalRows; row++ {
 			out = append(out, row)
 		}
 	}
@@ -284,7 +288,7 @@ func rowsWritten(frame []byte, height int) map[int]bool {
 			j++
 		}
 		if j < len(frame) && frame[j] == 'H' {
-			if row, _, ok := parseCUP(string(frame[i+1 : j+1])); ok {
+			if row, _, ok := screen.ParseCUP(string(frame[i+1 : j+1])); ok {
 				out[row] = true
 			}
 			i = j
@@ -323,15 +327,15 @@ func (h *frameHarness) assertChrome(v View, label string) {
 // first CUP-anchored row (the live edge) begins, and inside the screen.
 func (h *frameHarness) assertFillsScreen(v View, label string) {
 	h.t.Helper()
-	rows := positionedRows(v.Content, h.width)
+	rows := screen.PositionedRows(v.Content, h.width)
 	baseEnd, firstCUP := 0, -1
 	for _, r := range rows {
-		if r.base {
-			baseEnd = max(baseEnd, r.frameRow.row+r.terminalRows)
+		if r.Base {
+			baseEnd = max(baseEnd, r.FrameRow.Row+r.TerminalRows)
 			continue
 		}
 		if firstCUP < 0 {
-			firstCUP = r.frameRow.row
+			firstCUP = r.FrameRow.Row
 		}
 	}
 	if firstCUP >= 0 && baseEnd > firstCUP {
@@ -348,18 +352,18 @@ func (h *frameHarness) assertFillsScreen(v View, label string) {
 
 // rowDump lists the rows around the boundary a frame overran, so a failure
 // names the row that did it instead of only the count.
-func rowDump(rows []positionedRow, around int) string {
+func rowDump(rows []screen.PositionedRow, around int) string {
 	var b strings.Builder
 	for _, r := range rows {
-		if r.frameRow.row+r.terminalRows < around-2 || r.frameRow.row > around+2 {
+		if r.FrameRow.Row+r.TerminalRows < around-2 || r.FrameRow.Row > around+2 {
 			continue
 		}
 		kind := "base"
-		if !r.base {
+		if !r.Base {
 			kind = "CUP "
 		}
 		fmt.Fprintf(&b, "    %s row=%d span=%d col=%d cells=%d %q\n",
-			kind, r.frameRow.row, r.terminalRows, r.frameRow.col, cellwidth.Width(r.frameRow.text), r.frameRow.text)
+			kind, r.FrameRow.Row, r.TerminalRows, r.FrameRow.Col, cellwidth.Width(r.FrameRow.Text), r.FrameRow.Text)
 	}
 	return b.String()
 }
@@ -529,17 +533,17 @@ func TestOverlayRowFitsTheScreen(t *testing.T) {
 	}, "\n")
 	for _, screenWidth := range []int{12, 20, 28, 34, 80} {
 		frame := renderOverlay("base", box, screenWidth, 24, 0)
-		for _, r := range positionedRows(frame, screenWidth) {
-			if r.base {
+		for _, r := range screen.PositionedRows(frame, screenWidth) {
+			if r.Base {
 				continue
 			}
-			if w := cellwidth.Width(r.frameRow.text); w > screenWidth {
+			if w := cellwidth.Width(r.FrameRow.Text); w > screenWidth {
 				t.Errorf("screen %d wide: overlay row is %d cells and would soft-wrap: %q",
-					screenWidth, w, r.frameRow.text)
+					screenWidth, w, r.FrameRow.Text)
 			}
-			if r.terminalRows != 1 {
+			if r.TerminalRows != 1 {
 				t.Errorf("screen %d wide: overlay row spans %d terminal rows, want 1",
-					screenWidth, r.terminalRows)
+					screenWidth, r.TerminalRows)
 			}
 		}
 	}

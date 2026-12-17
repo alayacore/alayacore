@@ -12,6 +12,7 @@ import (
 
 	ansi "github.com/charmbracelet/x/ansi"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -979,7 +980,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 			// still exactly true.
 			row, cells := w.pinnedLine0(startLine-winStart, windowCursorIndex == i)
 			sb.WriteString(row)
-			sb.WriteString(eraseTailAfterCells(cells, wb.width))
+			sb.WriteString(screen.EraseTailAfterCells(cells, wb.width))
 			emittedRows++
 		}
 		// The pin ends its own row, so the newline under it separates it from
@@ -1025,7 +1026,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 				// would otherwise leave residue. A row that already reaches
 				// the last column has no tail, and an EL there would erase
 				// the cell this row just drew (fillsLastColumn).
-				sb.WriteString(eraseTailAfterCells(int(vl.Cells), wb.width))
+				sb.WriteString(screen.EraseTailAfterCells(int(vl.Cells), wb.width))
 			}
 		}
 		// Clear the fragment's last row to the end of the line: it is not
@@ -1037,7 +1038,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 		// just drew — the folded summary and the window's own line both end
 		// up exactly the width (fillsLastColumn).
 		if n := len(lines); n > 0 {
-			sb.WriteString(eraseTailAfterCells(int(lines[n-1].Cells), wb.width))
+			sb.WriteString(screen.EraseTailAfterCells(int(lines[n-1].Cells), wb.width))
 		} else {
 			sb.WriteString(ansi.EraseLine(0))
 		}

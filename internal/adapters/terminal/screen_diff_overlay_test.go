@@ -9,6 +9,7 @@ import (
 
 	ansi "github.com/charmbracelet/x/ansi"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/theme"
@@ -33,7 +34,7 @@ func TestOverlayCloseRestoresWrappedLine(t *testing.T) {
 		rule + ansi.EraseLine(0)
 
 	// Simulate the transition overlay-open -> overlay-closed (base unchanged).
-	diff := string(diffFrameRows(overlayOpen, base, width))
+	diff := string(screen.DiffFrameRows(overlayOpen, base, width))
 	// The vanished overlay rows must trigger a whole-line restore: the full
 	// line text written at its start row, no CUP to the continuation rows.
 	if !strings.Contains(diff, line) {
@@ -82,25 +83,26 @@ func TestDiffRepaintsEveryOverlappingOverlayRun(t *testing.T) {
 	// Confirm the fixture is what the test claims: both rows wrap, and their
 	// spans overlap. A fixture that stopped wrapping would silently stop
 	// testing anything.
-	rows := positionedRows(after, width)
+	rows := screen.PositionedRows(after, width)
 	if len(rows) != 2 {
 		t.Fatalf("fixture: got %d overlay rows, want 2", len(rows))
 	}
 	for i, r := range rows {
-		if r.base || r.terminalRows != 2 {
+		if r.Base || r.TerminalRows != 2 {
 			t.Fatalf("fixture: row %d base=%v spans %d terminal rows, want an overlay spanning 2",
-				i, r.base, r.terminalRows)
+				i, r.Base, r.TerminalRows)
 		}
 	}
-	if rows[0].frameRow.row+1 != rows[1].frameRow.row {
+	if rows[0].FrameRow.Row+1 != rows[1].FrameRow.Row {
 		t.Fatalf("fixture: the runs do not start on consecutive rows (%d, %d), so they cannot overlap",
-			rows[0].frameRow.row, rows[1].frameRow.row)
+			rows[0].FrameRow.Row, rows[1].FrameRow.Row)
 	}
 
 	// Paint the first frame, then the second through the same Screen, so the
 	// second goes down the diff path.
 	var sink bytes.Buffer
-	scr := &Screen{out: &sink, width: width, height: height}
+	scr := screen.New(&sink)
+	scr.Resize(width, height)
 	grid := newGrid(width, height)
 	if err := scr.Render(before, nil, true); err != nil {
 		t.Fatal(err)
@@ -123,7 +125,8 @@ func TestDiffRepaintsEveryOverlappingOverlayRun(t *testing.T) {
 
 	// And the screen must be the one a full repaint of the same frame leaves.
 	var full bytes.Buffer
-	fresh := &Screen{out: &full, width: width, height: height}
+	fresh := screen.New(&full)
+	fresh.Resize(width, height)
 	if err := fresh.Render(after, nil, true); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +172,7 @@ func TestOverlayKeystrokeDoesNotRepaintChrome(t *testing.T) {
 	before := tm.View().Content
 	mm, _ = tm.Update(KeyPressMsg(Key{Code: 'a'}))
 	tm = mm.(Terminal)
-	diff := string(diffFrameRows(before, tm.View().Content, w))
+	diff := string(screen.DiffFrameRows(before, tm.View().Content, w))
 
 	rows := cupTargetRows(diff)
 	if len(rows) == 0 {

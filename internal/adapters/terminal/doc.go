@@ -35,10 +35,11 @@
 //
 //	One flat directory. Start at tui.go (the root model) and program.go (the
 //	event loop); everything else groups by concern rather than by file, so a
-//	new file rarely needs a line here. The cell arithmetic — the one width
-//	table, its cutters and its breakers — is the exception below it:
-//	internal/cellwidth, which this package imports and nothing here
-//	re-implements:
+//	new file rarely needs a line here. Two layers have been taken out of it,
+//	below this package and imported by it: internal/cellwidth (the one width
+//	table, its cutters and its breakers) and screen/ (the terminal surface —
+//	alt screen, cursor, the raw frame renderer). Neither is re-implemented
+//	here:
 //
 //	  - input     — bytes → keys (key_parser.go, console_events.go), then
 //	                the bindings and the dispatch stack (keys.go,
@@ -47,7 +48,7 @@
 //	                window_buffer.go, wrap.go, display.go, scroll_view.go,
 //	                live_edge.go), the renderers (window_renderer.go names the
 //	                file each of them lives in), and the terminal surface
-//	                under it (screen.go)
+//	                under it (screen/, its own package)
 //	  - surfaces  — prompt_input.go / input_field.go, overlay.go, the
 //	                selectors (model_selector.go, theme_selector.go,
 //	                help_overlay.go, attachment_overlay.go),

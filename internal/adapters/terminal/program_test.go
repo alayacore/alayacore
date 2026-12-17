@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // fakeModel is a minimal Model for driving the event loop in tests.
@@ -43,7 +45,7 @@ func newTestProgram(msgs chan Msg) (*Program, *bytes.Buffer) {
 	var buf bytes.Buffer
 	return &Program{
 		msgs:   msgs,
-		screen: &Screen{out: &buf},
+		screen: screen.New(&buf),
 	}, &buf
 }
 

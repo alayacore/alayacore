@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/theme"
 	"github.com/alayacore/alayacore/internal/wire"
@@ -89,11 +90,11 @@ func TestRealAppWrappedLineContinuity(t *testing.T) {
 	// terminal span > 1 — the fragment joins the wrapped rows without '\n'.
 	for name, f := range map[string]string{"frame1": frame1, "frame2": frame2} {
 		found := false
-		for _, r := range positionedRows(f, width) {
-			if r.base && strings.Contains(r.frameRow.text, "internal/adapters/terminal/") {
+		for _, r := range screen.PositionedRows(f, width) {
+			if r.Base && strings.Contains(r.FrameRow.Text, "internal/adapters/terminal/") {
 				found = true
-				if r.terminalRows <= 1 {
-					t.Errorf("%s: wrapped line is a single-terminal-row base row (len %d), want >1", name, len(r.frameRow.text))
+				if r.TerminalRows <= 1 {
+					t.Errorf("%s: wrapped line is a single-terminal-row base row (len %d), want >1", name, len(r.FrameRow.Text))
 				}
 			}
 		}
@@ -105,25 +106,25 @@ func TestRealAppWrappedLineContinuity(t *testing.T) {
 	// (2) The diff must repaint the wrapped line whole: one CUP to its
 	// start row followed by the full line text — and NO CUP to any of its
 	// continuation rows (that would split the terminal's logical line).
-	diff := string(diffFrameRows(frame1, frame2, width))
-	var line positionedRow
-	for _, r := range positionedRows(frame2, width) {
-		if r.base && strings.Contains(r.frameRow.text, "internal/adapters/terminal/") {
+	diff := string(screen.DiffFrameRows(frame1, frame2, width))
+	var line screen.PositionedRow
+	for _, r := range screen.PositionedRows(frame2, width) {
+		if r.Base && strings.Contains(r.FrameRow.Text, "internal/adapters/terminal/") {
 			line = r
 			break
 		}
 	}
-	if line.terminalRows <= 1 {
+	if line.TerminalRows <= 1 {
 		t.Fatalf("test setup: wrapped line must span >1 terminal rows")
 	}
-	start := ansiCursorPosition(1, line.frameRow.row+1)
+	start := ansiCursorPosition(1, line.FrameRow.Row+1)
 	if !strings.HasPrefix(diff, start) {
-		t.Fatalf("diff should start with CUP to the wrapped line's start row %d, got %q", line.frameRow.row+1, diff[:min(len(diff), 40)])
+		t.Fatalf("diff should start with CUP to the wrapped line's start row %d, got %q", line.FrameRow.Row+1, diff[:min(len(diff), 40)])
 	}
-	if !strings.HasPrefix(diff, start+line.frameRow.text) {
+	if !strings.HasPrefix(diff, start+line.FrameRow.Text) {
 		t.Errorf("diff must write the full wrapped line immediately after the start CUP (no per-row CUP between segments): %q", diff)
 	}
-	for r := line.frameRow.row + 1; r < line.frameRow.row+line.terminalRows; r++ {
+	for r := line.FrameRow.Row + 1; r < line.FrameRow.Row+line.TerminalRows; r++ {
 		if strings.Contains(diff, ansiCursorPosition(1, r+1)) {
 			t.Errorf("diff must not CUP-write wrapped continuation row %d separately (splits the logical line): %q", r+1, diff)
 		}

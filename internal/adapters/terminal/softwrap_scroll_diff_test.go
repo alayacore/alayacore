@@ -15,6 +15,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // lineAt returns the textual content of grid row i (trimmed of trailing
@@ -46,7 +48,7 @@ func TestScrollDiffSoftWrapAlignment(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 	s.Resize(W, H) // row diff needs the terminal width (production sets it)
 
 	var grid [][]rune

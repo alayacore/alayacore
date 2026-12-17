@@ -28,6 +28,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
@@ -53,7 +54,7 @@ func cupEmissions(t *testing.T, frame string) [][2]int {
 			j++
 		}
 		if j < len(frame) && frame[j] == 'H' {
-			if row, col, ok := parseCUP(frame[i+1 : j+1]); ok {
+			if row, col, ok := screen.ParseCUP(frame[i+1 : j+1]); ok {
 				out = append(out, [2]int{row + 1, col + 1})
 			}
 			i = j
@@ -74,7 +75,7 @@ func TestTailEraseNeverPositionsPastTheLastCell(t *testing.T) {
 		for _, height := range []int{6, 24} {
 			t.Run(fmt.Sprintf("%dx%d", width, height), func(t *testing.T) {
 				var buf bytes.Buffer
-				s := &Screen{out: &buf}
+				s := screen.New(&buf)
 				s.Resize(width, height)
 
 				// Every frame below ends on a row that is exactly `width`
@@ -125,7 +126,7 @@ func TestTailEraseLeavesAFullWidthLastRowIntact(t *testing.T) {
 	row2 := fullWidthRow(width, "R2")
 
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 	s.Resize(width, height)
 
 	if err := s.Render("body\n"+row1, nil, true); err != nil {
@@ -154,7 +155,7 @@ func TestTailEraseLeavesAFullWidthLastRowIntact(t *testing.T) {
 func TestTailEraseStartsOnTheTailWhenThereIsOne(t *testing.T) {
 	const width, height = 20, 6
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 	s.Resize(width, height)
 
 	if err := s.Render("body\nshort row here", nil, true); err != nil {
@@ -192,7 +193,7 @@ func TestFillsLastColumn(t *testing.T) {
 		{81, 80, false, "the wrap moved it: the last row has a tail"},
 		{5, 0, false, "unknown width: there is no boundary to be past"},
 	} {
-		if got := fillsLastColumn(tc.cells, tc.width); got != tc.want {
+		if got := screen.FillsLastColumn(tc.cells, tc.width); got != tc.want {
 			t.Errorf("fillsLastColumn(%d, %d) = %v, want %v (%s)",
 				tc.cells, tc.width, got, tc.want, tc.why)
 		}
@@ -206,16 +207,16 @@ func TestEraseTailAfterMeasuresOnlyTheLastRow(t *testing.T) {
 	const width = 20
 	full := strings.Repeat("─", width)
 
-	if got := eraseTailAfter("short row", width); got != "\x1b[K" {
+	if got := screen.EraseTailAfter("short row", width); got != "\x1b[K" {
 		t.Errorf("eraseTailAfter on a short row = %q, want an EL", got)
 	}
-	if got := eraseTailAfter(full, width); got != "" {
+	if got := screen.EraseTailAfter(full, width); got != "" {
 		t.Errorf("eraseTailAfter on a full row = %q, want nothing", got)
 	}
-	if got := eraseTailAfter("short row\n"+full, width); got != "" {
+	if got := screen.EraseTailAfter("short row\n"+full, width); got != "" {
 		t.Errorf("eraseTailAfter with a full LAST row = %q, want nothing", got)
 	}
-	if got := eraseTailAfter(full+"\nshort", width); got != "\x1b[K" {
+	if got := screen.EraseTailAfter(full+"\nshort", width); got != "\x1b[K" {
 		t.Errorf("eraseTailAfter with a short LAST row = %q, want an EL", got)
 	}
 }
@@ -235,15 +236,15 @@ func TestTheFrameKeepsEveryFullRowsLastCharacter(t *testing.T) {
 	m.statusRight = "DeepSeek / DeepSeek-Flash | R1"
 	content := m.View().Content
 
-	// The host's own newline handling, as Screen.Render does for a full frame.
+	// The host's own newline handling, as screen.Screen.Render does for a full frame.
 	grid := applyFrame(nil, strings.ReplaceAll(content, "\n", "\r\n"), width)
 
 	checked := 0
-	for _, r := range positionedRows(content, width) {
-		if r.cells != width || r.frameRow.row >= len(grid) {
+	for _, r := range screen.PositionedRows(content, width) {
+		if r.Cells != width || r.FrameRow.Row >= len(grid) {
 			continue
 		}
-		plain := stripANSI(r.frameRow.text)
+		plain := stripANSI(r.FrameRow.Text)
 		runes := []rune(plain)
 		if len(runes) == 0 {
 			continue
@@ -252,9 +253,9 @@ func TestTheFrameKeepsEveryFullRowsLastCharacter(t *testing.T) {
 		if want == ' ' {
 			continue // a padded row: nothing at its end to lose
 		}
-		if got := grid[r.frameRow.row][width-1]; got != want {
+		if got := grid[r.FrameRow.Row][width-1]; got != want {
 			t.Errorf("row %d is %d cells wide and ends with %q, but the last column holds %q after painting:\n  %q",
-				r.frameRow.row, r.cells, string(want), string(got), plain)
+				r.FrameRow.Row, r.Cells, string(want), string(got), plain)
 		}
 		checked++
 	}

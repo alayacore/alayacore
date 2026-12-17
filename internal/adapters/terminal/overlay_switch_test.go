@@ -11,6 +11,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 func TestOverlaySwitchDifferentColumn(t *testing.T) {
@@ -21,19 +23,20 @@ func TestOverlaySwitchDifferentColumn(t *testing.T) {
 	// Frame 2: wider overlay box centered at col 20, same row 2.
 	frame2 := base + "\n\x1b[5;1HINPUT\n\x1b[3;21HNEW-BOX"
 
-	s := &Screen{out: &bytes.Buffer{}}
+	var buf bytes.Buffer
+	s := screen.New(&buf)
 	s.Resize(W, 8)
 
 	if err := s.Render(frame1, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid := applyFrame(nil, s.out.(*bytes.Buffer).String(), W)
+	grid := applyFrame(nil, buf.String(), W)
 
-	s.out.(*bytes.Buffer).Reset()
+	buf.Reset()
 	if err := s.Render(frame2, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid = applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+	grid = applyFrame(grid, buf.String(), W)
 
 	got := lineAt(grid, 2)
 	// The new overlay row must be visible (the vanished-row cleanup used to

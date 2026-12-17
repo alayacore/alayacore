@@ -1,4 +1,4 @@
-package terminal
+package screen
 
 // Terminal screen management: alt screen, cursor, and the raw passthrough
 // renderer. This is module 4 of the self-built TUI stack (see
@@ -37,7 +37,7 @@ type Screen struct {
 	height           int
 	started          bool
 	lastContent      string
-	lastScreenCursor *ScreenCursor
+	lastScreenCursor *Cursor
 
 	// Frame-state tracking for the overlay-free render path:
 	// lastFullScreen records the previous frame's fill mode (a change must
@@ -48,9 +48,15 @@ type Screen struct {
 	lastHadOverlay bool
 }
 
-// NewScreen creates a Screen writing to out.
-func NewScreen(out *os.File) *Screen {
-	return &Screen{out: out, sizeFile: out}
+// New creates a Screen writing to out. A real *os.File is also where Size asks
+// the terminal how large it is; any other writer (a test's buffer) leaves Size
+// answering with what Resize recorded.
+func New(out io.Writer) *Screen {
+	s := &Screen{out: out}
+	if f, ok := out.(*os.File); ok {
+		s.sizeFile = f
+	}
+	return s
 }
 
 // writeAll writes buf to the terminal in full. A writer that accepts only part
@@ -70,7 +76,7 @@ func (s *Screen) writeAll(buf []byte) error {
 	return nil
 }
 
-// mouseReportingOff turns off every mouse-tracking encoding a host might be
+// MouseReportingOff turns off every mouse-tracking encoding a host might be
 // using. This UI has no mouse handling at all — console_events.go drops a mouse
 // event, and key_parser.go consumes a report's bytes in both encodings — so it
 // must also make sure the terminal is not *reporting* the mouse, rather than only
@@ -93,7 +99,7 @@ func (s *Screen) writeAll(buf []byte) error {
 // Shift+drag only). Every mode is reset, not just the one that was observed:
 // the point is to stop being told about the mouse in any encoding, and a
 // terminal that never had the mode set ignores the reset.
-const mouseReportingOff = ansi.ResetModeMouseX10 +
+const MouseReportingOff = ansi.ResetModeMouseX10 +
 	ansi.ResetModeMouseNormal +
 	ansi.ResetModeMouseHighlight +
 	ansi.ResetModeMouseButtonEvent +
@@ -125,7 +131,7 @@ func (s *Screen) Start() error {
 	buf = append(buf, ansi.SetModeAltScreenSaveCursor...)
 	buf = append(buf, ansi.SetModeBracketedPaste...)
 	buf = append(buf, ansi.SetModeFocusEvent...)
-	buf = append(buf, mouseReportingOff...)
+	buf = append(buf, MouseReportingOff...)
 	buf = append(buf, ansi.ResetModeSynchronizedOutput...)
 	buf = append(buf, ansi.ResetModeTextCursorEnable...)
 	if err := s.writeAll(buf); err != nil {
@@ -194,7 +200,7 @@ func (s *Screen) Stop() error {
 	// turned it on and exited without clearing it would otherwise hand the
 	// shell a terminal that keeps reporting the mouse, and the shell's own
 	// line editor would be the next thing to receive `35;60;10M` as typing.
-	buf = append(buf, mouseReportingOff...)
+	buf = append(buf, MouseReportingOff...)
 	buf = append(buf, ansi.SetModeTextCursorEnable...)
 	buf = append(buf, ansi.ResetModeAltScreenSaveCursor...)
 	buf = append(buf, ansi.RestoreCurrentCursorPosition...)
@@ -231,12 +237,12 @@ func (s *Screen) Stop() error {
 // selection copies the rendered screen, not the emitted bytes).
 //
 //nolint:gocyclo // clear-mode decision + cursor encoding branches
-func (s *Screen) Render(content string, cur *ScreenCursor, fullScreen bool) error {
+func (s *Screen) Render(content string, cur *Cursor, fullScreen bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	sameContent := content == s.lastContent
-	sameScreenCursor := screenCursorsEqual(s.lastScreenCursor, cur)
+	sameScreenCursor := SameCursor(s.lastScreenCursor, cur)
 	if sameContent && sameScreenCursor && s.lastFullScreen == fullScreen {
 		return nil
 	}
@@ -291,7 +297,7 @@ func (s *Screen) Render(content string, cur *ScreenCursor, fullScreen bool) erro
 		// in. With the cursor hidden first and only changed rows written,
 		// small changes repaint a few rows in place.
 		buf = append(buf, ansi.ResetModeTextCursorEnable...)
-		buf = append(buf, diffFrameRows(s.lastContent, content, s.width)...)
+		buf = append(buf, DiffFrameRows(s.lastContent, content, s.width)...)
 		// Non-overlay frames: the last base row is where the frame ends, so
 		// whatever the previous frame left to the right of it — or below it,
 		// when the frame shrank — has to go. tailErase says where that starts;
@@ -321,7 +327,7 @@ func (s *Screen) Render(content string, cur *ScreenCursor, fullScreen bool) erro
 		buf = append(buf, ansi.CursorPosition(cur.X+1, cur.Y+1)...)
 		buf = append(buf, ansi.SetModeTextCursorEnable...)
 		if cur.Color != nil {
-			if hex, ok := colorHex(cur.Color); ok {
+			if hex, ok := ColorHex(cur.Color); ok {
 				buf = append(buf, ansi.SetCursorColor(hex)...)
 			}
 		}
@@ -348,14 +354,14 @@ func (s *Screen) Render(content string, cur *ScreenCursor, fullScreen bool) erro
 	return nil
 }
 
-// frameRow is one row of a rendered frame at an absolute screen position:
+// FrameRow is one row of a rendered frame at an absolute screen position:
 // the base rows are sequential from (0,0) (base=true); overlay rows carry
 // explicit CUP coordinates (base=false). text is the row content verbatim
 // (SGR and EL codes intact).
-type frameRow struct {
-	row, col int
-	base     bool // true = sequential base row, false = CUP-positioned overlay row
-	text     string
+type FrameRow struct {
+	Row, Col int
+	Base     bool // true = sequential base row, false = CUP-positioned overlay row
+	Text     string
 }
 
 // parseFrameRows splits raw frame content into positioned rows. Base rows
@@ -364,15 +370,15 @@ type frameRow struct {
 // All other escape sequences (SGR, EL, …) are part of the row text.
 //
 //nolint:gocyclo // byte-level CSI scanner (position jumps + text flushing)
-func parseFrameRows(content string) []frameRow {
-	var rows []frameRow
+func parseFrameRows(content string) []FrameRow {
+	var rows []FrameRow
 	row, col := 0, 0
 	base := true
 	sawCUP := false
 	start := 0
 	flush := func(end int) {
 		if end > start {
-			rows = append(rows, frameRow{row: row, col: col, base: base, text: content[start:end]})
+			rows = append(rows, FrameRow{Row: row, Col: col, Base: base, Text: content[start:end]})
 		}
 	}
 	i := 0
@@ -398,7 +404,7 @@ func parseFrameRows(content string) []frameRow {
 					j++
 				}
 				if j < len(content) && content[j] == 'H' {
-					if r, c, ok := parseCUP(content[i+1 : j+1]); ok {
+					if r, c, ok := ParseCUP(content[i+1 : j+1]); ok {
 						// CUP (or home): flush the current row, jump.
 						flush(i)
 						start = j + 1
@@ -419,12 +425,12 @@ func parseFrameRows(content string) []frameRow {
 	return rows
 }
 
-// parseCUP parses a CSI absolute-cursor-positioning sequence of the form
+// ParseCUP parses a CSI absolute-cursor-positioning sequence of the form
 // "[" inner "H" (e.g. "[5;10H") and returns 0-indexed (row, col).
 // The bare "[H" form returns (0, 0, true) (home position). A single
 // argument ("[5H") defaults col to 1 (xterm convention), so it returns
 // (row-1, 0, true). Anything else returns (0, 0, false).
-func parseCUP(seq string) (row, col int, ok bool) {
+func ParseCUP(seq string) (row, col int, ok bool) {
 	if len(seq) < 2 || seq[0] != '[' || seq[len(seq)-1] != 'H' {
 		return 0, 0, false
 	}
@@ -451,25 +457,25 @@ func parseCUP(seq string) (row, col int, ok bool) {
 	return row, col, true
 }
 
-// positionedRow is a parsed frame row with its terminal position. Base
+// PositionedRow is a parsed frame row with its terminal position. Base
 // rows are positioned at their soft-wrapped terminal row (the accumulated
 // wrap count from (0,0)); overlay rows keep their absolute CUP
 // coordinates. terminalRows is the soft-wrap count of a base row: 1 for
 // rows that fit the terminal width, >1 for over-long rows the terminal
 // soft-wraps to several terminal rows.
-type positionedRow struct {
-	frameRow
-	terminalRows int
+type PositionedRow struct {
+	FrameRow
+	TerminalRows int
 
 	// cells is the row's display width, measured by the same call that decided
 	// terminalRows. It is kept rather than recomputed because the question the
 	// row diff asks of it — does an EL after this write land on a cell the frame
-	// just drew (fillsLastColumn) — would otherwise cost a second measure of the
+	// just drew (FillsLastColumn) — would otherwise cost a second measure of the
 	// same text, and for a soft-wrapped logical line that is the whole message.
-	cells int
+	Cells int
 }
 
-// positionedRows parses a frame and assigns every base row its TERMINAL
+// PositionedRows parses a frame and assigns every base row its TERMINAL
 // row — the row where the terminal actually renders it after soft-wrap.
 // Base rows flow sequentially from (0,0), and a logical row whose display
 // width exceeds the terminal width occupies several terminal rows, so the
@@ -488,20 +494,20 @@ type positionedRow struct {
 // the live edge caps its ASCII marker to the width (renderLiveEdge), and
 // renderOverlay bounds every box row to the columns the box has on screen, so
 // in practice only the deliberate run above ever spans more than one row.
-func positionedRows(content string, width int) []positionedRow {
+func PositionedRows(content string, width int) []PositionedRow {
 	rows := parseFrameRows(content)
-	out := make([]positionedRow, 0, len(rows))
+	out := make([]PositionedRow, 0, len(rows))
 	term := 0
 	for _, r := range rows {
-		pr := positionedRow{frameRow: r, terminalRows: 1}
-		if r.base {
-			pr.frameRow.row = term
-			pr.cells = cellwidth.Width(r.text)
-			pr.terminalRows = rowsForCells(pr.cells, width)
-			term += pr.terminalRows
+		pr := PositionedRow{FrameRow: r, TerminalRows: 1}
+		if r.Base {
+			pr.FrameRow.Row = term
+			pr.Cells = cellwidth.Width(r.Text)
+			pr.TerminalRows = rowsForCells(pr.Cells, width)
+			term += pr.TerminalRows
 		} else {
-			pr.cells = cellwidth.Width(r.text)
-			pr.terminalRows = rowsForCells(pr.cells, width)
+			pr.Cells = cellwidth.Width(r.Text)
+			pr.TerminalRows = rowsForCells(pr.Cells, width)
 		}
 		out = append(out, pr)
 	}
@@ -515,7 +521,7 @@ func positionedRows(content string, width int) []positionedRow {
 // (rows that fit are 1:1).
 //
 // It takes the count rather than the text because its one caller measures it
-// anyway, to answer the other question about the same row (fillsLastColumn).
+// anyway, to answer the other question about the same row (FillsLastColumn).
 func rowsForCells(cells, width int) int {
 	if width <= 0 || cells <= 0 {
 		return 1
@@ -527,26 +533,26 @@ func rowsForCells(cells, width int) int {
 // its LAST terminal row (soft-wrap aware — a logical row may wrap to
 // several terminal rows, so the tail erase must start at the row it
 // actually ends on, not the newline index or the wrap start).
-func lastBaseTerminalRow(content string, width int) (frameRow, bool) {
-	rows := positionedRows(content, width)
-	var last frameRow
+func lastBaseTerminalRow(content string, width int) (FrameRow, bool) {
+	rows := PositionedRows(content, width)
+	var last FrameRow
 	found := false
 	for _, r := range rows {
-		if r.base {
-			last = r.frameRow
-			last.row = r.frameRow.row + r.terminalRows - 1
+		if r.Base {
+			last = r.FrameRow
+			last.Row = r.FrameRow.Row + r.TerminalRows - 1
 			found = true
 		}
 	}
 	return last, found
 }
 
-// diffFrameRows emits CUP + row for every row whose text changed or is
+// DiffFrameRows emits CUP + row for every row whose text changed or is
 // new, and clears (EL) overlay rows that disappeared. Base rows that
 // disappeared are handled by the caller's tail erase.
 //
 // Positions are TERMINAL rows: base rows are keyed and positioned by
-// their soft-wrapped position (positionedRows), so a logical row that
+// their soft-wrapped position (PositionedRows), so a logical row that
 // wraps to several terminal rows does not shift the CUP coordinates of
 // the rows below it — the starting position is the accumulated wrap
 // count, not the newline index. Without this, any frame containing a row
@@ -566,25 +572,25 @@ func lastBaseTerminalRow(content string, width int) (frameRow, bool) {
 //
 // A full-width overlay row may itself be a soft-wrap RUN spanning
 // several terminal rows (a dialog's long-line preview): its span is
-// tracked like a soft-wrapped base line's (positionedRows/terminalRows),
+// tracked like a soft-wrapped base line's (PositionedRows/terminalRows),
 // and a changed run is repainted WHOLE from its start row as one
 // continuous write — per-row segments would split the run and leave
 // stale text on its wrapped continuation when the run shrinks or the
 // overlay closes.
 //
 //nolint:gocyclo // changed-row collection + composite repaint branches
-func diffFrameRows(oldContent, newContent string, width int) []byte {
-	oldRows := positionedRows(oldContent, width)
-	newRows := positionedRows(newContent, width)
+func DiffFrameRows(oldContent, newContent string, width int) []byte {
+	oldRows := PositionedRows(oldContent, width)
+	newRows := PositionedRows(newContent, width)
 
-	key := func(r frameRow) [3]int { return [3]int{r.row, r.col, boolInt(r.base)} }
+	key := func(r FrameRow) [3]int { return [3]int{r.Row, r.Col, boolInt(r.Base)} }
 	oldMap := make(map[[3]int]string, len(oldRows))
 	for _, r := range oldRows {
-		oldMap[key(r.frameRow)] = r.frameRow.text
+		oldMap[key(r.FrameRow)] = r.FrameRow.Text
 	}
 	newMap := make(map[[3]int]bool, len(newRows))
 	for _, r := range newRows {
-		newMap[key(r.frameRow)] = true
+		newMap[key(r.FrameRow)] = true
 	}
 
 	var buf []byte
@@ -610,12 +616,12 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 	// "black block") until a manual full redraw.
 	changed := make(map[int]bool)
 	for _, r := range oldRows {
-		if !r.base && !newMap[key(r.frameRow)] {
+		if !r.Base && !newMap[key(r.FrameRow)] {
 			// A vanished overlay row may have soft-wrapped to several
 			// terminal rows — every one of them must be repainted, or
 			// the wrapped continuation stays on screen after the overlay
 			// closes.
-			for row := r.frameRow.row; row < r.frameRow.row+r.terminalRows; row++ {
+			for row := r.FrameRow.Row; row < r.FrameRow.Row+r.TerminalRows; row++ {
 				changed[row] = true
 			}
 		}
@@ -629,23 +635,23 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 	changedBase := make(map[int]bool)
 	changedOverlay := make(map[int]bool)
 	for _, r := range newRows {
-		if oldText, ok := oldMap[key(r.frameRow)]; !ok || oldText != r.frameRow.text {
-			if r.base {
+		if oldText, ok := oldMap[key(r.FrameRow)]; !ok || oldText != r.FrameRow.Text {
+			if r.Base {
 				// A changed base row may soft-wrap to several terminal
 				// rows — every one of them must be repainted, not just
 				// the row the logical line starts on (the continuation
 				// rows would keep the old frame's text).
-				changedBase[r.frameRow.row] = true
-				for row := r.frameRow.row; row < r.frameRow.row+r.terminalRows; row++ {
+				changedBase[r.FrameRow.Row] = true
+				for row := r.FrameRow.Row; row < r.FrameRow.Row+r.TerminalRows; row++ {
 					changed[row] = true
 				}
 			} else {
-				for row := r.frameRow.row; row < r.frameRow.row+r.terminalRows; row++ {
+				for row := r.FrameRow.Row; row < r.FrameRow.Row+r.TerminalRows; row++ {
 					changed[row] = true
 					changedOverlay[row] = true
 				}
-				if r.terminalRows > 1 {
-					wrappedChanged[r.frameRow.row] = true
+				if r.TerminalRows > 1 {
+					wrappedChanged[r.FrameRow.Row] = true
 				}
 			}
 		}
@@ -686,7 +692,7 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 	// rather than never. It stays in the transcript region either way.
 	present := make(map[int]bool, len(newRows))
 	for _, r := range newRows {
-		for row := r.frameRow.row; row < r.frameRow.row+r.terminalRows; row++ {
+		for row := r.FrameRow.Row; row < r.FrameRow.Row+r.TerminalRows; row++ {
 			present[row] = true
 		}
 	}
@@ -701,7 +707,7 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 	// successors below are the ones the write actually implies.
 	for row := range changedBase {
 		if base, ok := baseRowAt(newRows, row); ok {
-			if next := base.frameRow.row + base.terminalRows; present[next] {
+			if next := base.FrameRow.Row + base.TerminalRows; present[next] {
 				changed[next] = true
 			}
 		}
@@ -719,26 +725,26 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 	}
 	if firstWrittenBase >= 0 {
 		for _, r := range newRows {
-			if r.base || r.frameRow.row <= firstWrittenBase {
+			if r.Base || r.FrameRow.Row <= firstWrittenBase {
 				continue
 			}
 			// A wrapped overlay run is repainted whole from its start row (see
 			// below); mark that row so it takes that path rather than having a
 			// segment of it written out of context.
-			changed[r.frameRow.row] = true
-			if r.terminalRows > 1 {
-				wrappedChanged[r.frameRow.row] = true
+			changed[r.FrameRow.Row] = true
+			if r.TerminalRows > 1 {
+				wrappedChanged[r.FrameRow.Row] = true
 			}
 		}
 	}
-	overlaysByRow := make(map[int][]positionedRow)
+	overlaysByRow := make(map[int][]PositionedRow)
 	overlayStarts := make(map[int]bool, len(newRows))
 	for _, r := range newRows {
-		if r.base {
+		if r.Base {
 			continue
 		}
-		overlayStarts[r.frameRow.row] = true
-		for row := r.frameRow.row; row < r.frameRow.row+r.terminalRows; row++ {
+		overlayStarts[r.FrameRow.Row] = true
+		for row := r.FrameRow.Row; row < r.FrameRow.Row+r.TerminalRows; row++ {
 			overlaysByRow[row] = append(overlaysByRow[row], r)
 		}
 	}
@@ -749,7 +755,7 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 	sort.Ints(rows)
 	for i := 0; i < len(rows); i++ {
 		row := rows[i]
-		if base, ok := baseRowAt(newRows, row); ok && base.terminalRows > 1 {
+		if base, ok := baseRowAt(newRows, row); ok && base.TerminalRows > 1 {
 			// A changed row of a SOFT-WRAPPED base line: repaint the WHOLE
 			// logical line at its start row as one continuous write. The
 			// terminal auto-wraps it, so it stays ONE logical line — a
@@ -759,21 +765,21 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 			// The line's own text already carries the continuation
 			// padding, so the terminal wraps at exactly the visual row
 			// boundaries, like the full-render path does.
-			buf = append(buf, ansi.CursorPosition(1, base.frameRow.row+1)...)
-			buf = append(buf, base.frameRow.text...)
+			buf = append(buf, ansi.CursorPosition(1, base.FrameRow.Row+1)...)
+			buf = append(buf, base.FrameRow.Text...)
 			// The run's last row is the one an EL would land on; a run whose
-			// rows are all full has no tail to clear (fillsLastColumn).
-			if !fillsLastColumn(base.cells, width) {
+			// rows are all full has no tail to clear (FillsLastColumn).
+			if !FillsLastColumn(base.Cells, width) {
 				buf = append(buf, ansi.EraseLine(0)...)
 			}
 			// Draw the line's overlay layers (frame order, later on top).
-			for r := base.frameRow.row; r < base.frameRow.row+base.terminalRows; r++ {
+			for r := base.FrameRow.Row; r < base.FrameRow.Row+base.TerminalRows; r++ {
 				for _, ov := range overlaysByRow[r] {
-					buf = append(buf, ansi.CursorPosition(ov.frameRow.col+1, r+1)...)
+					buf = append(buf, ansi.CursorPosition(ov.FrameRow.Col+1, r+1)...)
 					buf = append(buf, overlayTextAt(ov, width, r)...)
 				}
 			}
-			end := base.frameRow.row + base.terminalRows
+			end := base.FrameRow.Row + base.TerminalRows
 			for i < len(rows) && rows[i] < end {
 				i++
 			}
@@ -789,10 +795,10 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 			// the wrapped continuation behind. The run is full-width, so
 			// the base beneath it is not visible and needs no restore.
 			ov, ok := wrappedOverlayAt(newRows, row)
-			if ok && ov.frameRow.col == 0 {
-				buf = append(buf, ansi.CursorPosition(1, ov.frameRow.row+1)...)
-				buf = append(buf, ov.frameRow.text...)
-				if !fillsLastColumn(ov.cells, width) {
+			if ok && ov.FrameRow.Col == 0 {
+				buf = append(buf, ansi.CursorPosition(1, ov.FrameRow.Row+1)...)
+				buf = append(buf, ov.FrameRow.Text...)
+				if !FillsLastColumn(ov.Cells, width) {
 					buf = append(buf, ansi.EraseLine(0)...)
 				}
 				// Skip the run's own terminal rows — but not one where a
@@ -805,7 +811,7 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 				// box, the previous frame's tail surviving a shorter row)
 				// until a full redraw. Painting them in ascending order
 				// reproduces the frame's own layering.
-				end := ov.frameRow.row + ov.terminalRows
+				end := ov.FrameRow.Row + ov.TerminalRows
 				i++ // this row is the run's own start; it is the one just painted
 				for i < len(rows) && rows[i] < end && !overlayStarts[rows[i]] {
 					i++
@@ -824,76 +830,76 @@ func diffFrameRows(oldContent, newContent string, width int) []byte {
 			// so a base covering this row is one visual row: its own count is
 			// the count of what was just written.
 			if base, ok := baseRowAt(newRows, row); ok {
-				cells = base.cells
+				cells = base.Cells
 			}
 		}
-		if !fillsLastColumn(cells, width) {
+		if !FillsLastColumn(cells, width) {
 			buf = append(buf, ansi.EraseLine(0)...)
 		}
 		// Draw the row's overlay layers in frame order (later on top).
 		for _, r := range overlaysByRow[row] {
-			buf = append(buf, ansi.CursorPosition(r.frameRow.col+1, row+1)...)
+			buf = append(buf, ansi.CursorPosition(r.FrameRow.Col+1, row+1)...)
 			buf = append(buf, overlayTextAt(r, width, row)...)
 		}
 	}
 	return buf
 }
 
-// baseRowAt returns the base positionedRow whose terminal-row span covers
+// baseRowAt returns the base PositionedRow whose terminal-row span covers
 // termRow (the soft-wrapped logical line rendered there). ok is false when
 // no base row covers the terminal row (a pure overlay/blank row).
-func baseRowAt(rows []positionedRow, termRow int) (positionedRow, bool) {
+func baseRowAt(rows []PositionedRow, termRow int) (PositionedRow, bool) {
 	for _, r := range rows {
-		if !r.base {
+		if !r.Base {
 			continue
 		}
-		if termRow < r.frameRow.row || termRow >= r.frameRow.row+r.terminalRows {
+		if termRow < r.FrameRow.Row || termRow >= r.FrameRow.Row+r.TerminalRows {
 			continue
 		}
 		return r, true
 	}
-	return positionedRow{}, false
+	return PositionedRow{}, false
 }
 
-// wrappedOverlayAt returns the overlay positionedRow whose soft-wrap span
+// wrappedOverlayAt returns the overlay PositionedRow whose soft-wrap span
 // STARTS at the given terminal row (a CUP-anchored row wider than the
 // terminal, e.g. a dialog's long-line preview). ok is false when no
 // wrapped overlay row starts there.
-func wrappedOverlayAt(rows []positionedRow, termRow int) (positionedRow, bool) {
+func wrappedOverlayAt(rows []PositionedRow, termRow int) (PositionedRow, bool) {
 	for _, r := range rows {
-		if r.base || r.terminalRows <= 1 || r.frameRow.row != termRow {
+		if r.Base || r.TerminalRows <= 1 || r.FrameRow.Row != termRow {
 			continue
 		}
 		return r, true
 	}
-	return positionedRow{}, false
+	return PositionedRow{}, false
 }
 
 // overlayTextAt returns the text of overlay row ov to draw on the given
 // terminal row of its span: the whole text for a single-row overlay, or
 // the row's segment for a soft-wrapped overlay run (ANSI preserved).
-func overlayTextAt(ov positionedRow, width, termRow int) string {
-	if ov.terminalRows <= 1 {
-		return ov.frameRow.text
+func overlayTextAt(ov PositionedRow, width, termRow int) string {
+	if ov.TerminalRows <= 1 {
+		return ov.FrameRow.Text
 	}
-	start := (termRow - ov.frameRow.row) * width
-	return cellwidth.Cut(ov.frameRow.text, start, start+width)
+	start := (termRow - ov.FrameRow.Row) * width
+	return cellwidth.Cut(ov.FrameRow.Text, start, start+width)
 }
 
 // baseRowTextAt returns the text that renders on the given terminal row
 // from the frame's base rows — the covering base row's segment at that
 // soft-wrapped row (ANSI preserved). ok is false when no base row covers
 // the terminal row (the vanished overlay row is simply erased).
-func baseRowTextAt(rows []positionedRow, width, termRow int) (string, bool) {
+func baseRowTextAt(rows []PositionedRow, width, termRow int) (string, bool) {
 	r, ok := baseRowAt(rows, termRow)
 	if !ok {
 		return "", false
 	}
-	if r.terminalRows <= 1 {
-		return r.frameRow.text, true
+	if r.TerminalRows <= 1 {
+		return r.FrameRow.Text, true
 	}
-	start := (termRow - r.frameRow.row) * width
-	return cellwidth.Cut(r.frameRow.text, start, start+width), true
+	start := (termRow - r.FrameRow.Row) * width
+	return cellwidth.Cut(r.FrameRow.Text, start, start+width), true
 }
 
 // boolInt converts a bool to an int (0/1) for use in map keys.
@@ -917,10 +923,10 @@ func needTailErase(oldContent, newContent string, width int) bool {
 	if !oldOK || !newOK {
 		return newOK
 	}
-	if newLast.row < oldLast.row {
+	if newLast.Row < oldLast.Row {
 		return true
 	}
-	if newLast.row == oldLast.row && newLast.text != oldLast.text {
+	if newLast.Row == oldLast.Row && newLast.Text != oldLast.Text {
 		return true
 	}
 	return false
@@ -950,17 +956,17 @@ func needTailErase(oldContent, newContent string, width int) bool {
 // which only a Screen built by hand in a test has) clears nothing below rather
 // than guessing: leaving residue is repaired by the next full redraw, erasing a
 // row that is still in use is not.
-func tailErase(lr frameRow, width, height int) string {
-	if col := cellwidth.Width(lr.text) + 1; col <= width {
-		return ansi.CursorPosition(col, lr.row+1) + ansi.EraseDisplay(0)
+func tailErase(lr FrameRow, width, height int) string {
+	if col := cellwidth.Width(lr.Text) + 1; col <= width {
+		return ansi.CursorPosition(col, lr.Row+1) + ansi.EraseDisplay(0)
 	}
-	if height > 0 && lr.row+2 <= height {
-		return ansi.CursorPosition(1, lr.row+2) + ansi.EraseDisplay(0)
+	if height > 0 && lr.Row+2 <= height {
+		return ansi.CursorPosition(1, lr.Row+2) + ansi.EraseDisplay(0)
 	}
 	return ""
 }
 
-// fillsLastColumn reports whether `cells` cells written from a row's first column
+// FillsLastColumn reports whether `cells` cells written from a row's first column
 // end on its last one.
 //
 // It is the test every EL that follows a written row has to pass, and the reason
@@ -975,31 +981,31 @@ func tailErase(lr frameRow, width, height int) string {
 // cells == 0 is not a full row: an empty row is cleared FROM its first column, so
 // the EL erases it, which is what a row with no base text wants. A width of 0 (a
 // Screen a test built by hand) keeps the EL: there is no boundary to be past.
-func fillsLastColumn(cells, width int) bool {
+func FillsLastColumn(cells, width int) bool {
 	return width > 0 && cells > 0 && cells%width == 0
 }
 
-// eraseTailAfter returns the EL that clears what a written block does not cover —
+// EraseTailAfter returns the EL that clears what a written block does not cover —
 // or nothing, when its last row already reaches the last column (see
-// fillsLastColumn). block is the text just written, escapes included; a block of
+// FillsLastColumn). block is the text just written, escapes included; a block of
 // several rows is measured by its LAST row, which is the one the EL would land on.
 //
 // The measurement is one strip of at most a screen width, and it is for the rows a
 // frame anchors itself with — a live edge, a box rule, a status bar — which are
 // built once and written once. A row that comes with its cell count
-// (wrap.go → visualLine.Cells) goes to eraseTailAfterCells instead, because
+// (wrap.go → visualLine.Cells) goes to EraseTailAfterCells instead, because
 // measuring such a row per frame is what made this the most expensive thing a
 // frame did (a styled row costs 380ns to measure and allocates three times).
-func eraseTailAfter(block string, width int) string {
+func EraseTailAfter(block string, width int) string {
 	if i := strings.LastIndexByte(block, '\n'); i >= 0 {
 		block = block[i+1:]
 	}
-	return eraseTailAfterCells(cellwidth.Width(block), width)
+	return EraseTailAfterCells(cellwidth.Width(block), width)
 }
 
-// eraseTailAfterCells is eraseTailAfter for a row whose width is already known.
-func eraseTailAfterCells(cells, width int) string {
-	if fillsLastColumn(cells, width) {
+// EraseTailAfterCells is EraseTailAfter for a row whose width is already known.
+func EraseTailAfterCells(cells, width int) string {
+	if FillsLastColumn(cells, width) {
 		return ""
 	}
 	return ansi.EraseLine(0)
@@ -1017,7 +1023,7 @@ func containsCUP(s string) bool {
 			j++
 		}
 		if j < len(s) && s[j] == 'H' {
-			if _, _, ok := parseCUP(s[i+1 : j+1]); ok {
+			if _, _, ok := ParseCUP(s[i+1 : j+1]); ok {
 				return true
 			}
 			i = j
@@ -1069,16 +1075,16 @@ func (s *Screen) Size() (int, int) {
 	return w, h
 }
 
-// screenCursorsEqual reports whether two cursors render identically.
-func screenCursorsEqual(a, b *ScreenCursor) bool {
+// SameCursor reports whether two cursors render identically.
+func SameCursor(a, b *Cursor) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
 	return a.X == b.X && a.Y == b.Y && a.Shape == b.Shape && a.Blink == b.Blink
 }
 
-// colorHex converts an image/color.Color to "#rrggbb".
-func colorHex(c color.Color) (string, bool) {
+// ColorHex converts an image/color.Color to "#rrggbb".
+func ColorHex(c color.Color) (string, bool) {
 	if c == nil {
 		return "", false
 	}
@@ -1089,7 +1095,7 @@ func colorHex(c color.Color) (string, bool) {
 
 // encodeCursorStyle returns the DECSCUSR parameter for the given cursor
 // shape and blink state (same mapping as bubbletea's renderer).
-func encodeCursorStyle(shape ScreenCursorShape, blink bool) int {
+func encodeCursorStyle(shape CursorShape, blink bool) int {
 	// DECSCUSR parameter: (shape*2)+1, +1 more when steady (non-blink).
 	style := (int(shape) * 2) + 1
 	if !blink {

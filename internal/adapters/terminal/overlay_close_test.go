@@ -16,6 +16,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // TestOverlayCloseRepaintsBaseRows builds two frames — base content plus
@@ -30,14 +32,15 @@ func TestOverlayCloseRepaintsBaseRows(t *testing.T) {
 	anchor := "\n\x1b[10;1HINPUT-BOX"
 	overlay := "\x1b[3;1HOVERLAY-1\x1b[K\n\x1b[4;1HOVERLAY-2\x1b[K\n\x1b[5;1HOVERLAY-3\x1b[K"
 
-	s := &Screen{out: &bytes.Buffer{}}
+	var buf bytes.Buffer
+	s := screen.New(&buf)
 	s.Resize(W, 10)
 
 	// Frame 1: base + overlay covering terminal rows 2,3,4 (+ anchor).
 	if err := s.Render(base+overlay+anchor, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid := applyFrame(nil, s.out.(*bytes.Buffer).String(), W)
+	grid := applyFrame(nil, buf.String(), W)
 	for r := 2; r <= 4; r++ {
 		if got := lineAt(grid, r); got != "OVERLAY-"+string(rune('0'+r-1)) {
 			t.Fatalf("frame1 row %d = %q, want overlay content", r, got)
@@ -46,11 +49,11 @@ func TestOverlayCloseRepaintsBaseRows(t *testing.T) {
 
 	// Frame 2: overlay closed — same base + anchor, no overlay rows.
 	// Both frames contain CUP, so this is a steady row-diff frame.
-	s.out.(*bytes.Buffer).Reset()
+	buf.Reset()
 	if err := s.Render(base+anchor, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid = applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+	grid = applyFrame(grid, buf.String(), W)
 
 	// The rows under the overlay must show the base content again, not a
 	// blank block.
@@ -86,22 +89,23 @@ func TestOverlayCloseRepaintsWrappedBaseRow(t *testing.T) {
 	// Overlay covers terminal row 2 (the third segment of the fragment).
 	overlay := "\x1b[3;1HOVERLAY\x1b[K"
 
-	s := &Screen{out: &bytes.Buffer{}}
+	var buf bytes.Buffer
+	s := screen.New(&buf)
 	s.Resize(W, 10)
 
 	if err := s.Render(base+overlay+anchor, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid := applyFrame(nil, s.out.(*bytes.Buffer).String(), W)
+	grid := applyFrame(nil, buf.String(), W)
 	if got := lineAt(grid, 2); got != "OVERLAY" {
 		t.Fatalf("frame1 row 2 = %q, want overlay", got)
 	}
 
-	s.out.(*bytes.Buffer).Reset()
+	buf.Reset()
 	if err := s.Render(base+anchor, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid = applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+	grid = applyFrame(grid, buf.String(), W)
 
 	// The covered terminal row must show the fragment's third segment.
 	want := long[40:60]

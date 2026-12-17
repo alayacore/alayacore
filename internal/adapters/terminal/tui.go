@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/protocol"
@@ -974,7 +975,7 @@ func (m Terminal) View() View {
 		sb.WriteString(ansi.CursorPosition(1, inputBoxY)) // row inputBoxY-1
 		edge := m.renderLiveEdge()
 		sb.WriteString(edge)
-		sb.WriteString(eraseTailAfter(edge, m.screenWidth))
+		sb.WriteString(screen.EraseTailAfter(edge, m.screenWidth))
 	}
 
 	if m.screenHeight > 0 {
@@ -988,7 +989,7 @@ func (m Terminal) View() View {
 		// hard newlines, so a host that bills one of them a different width
 		// cannot merge two of them — the rows below the first are positioned by
 		// the newline and re-anchored by the status bar's CUP.
-		sb.WriteString(eraseTailAfter(box, m.screenWidth))
+		sb.WriteString(screen.EraseTailAfter(box, m.screenWidth))
 		sb.WriteString("\n")
 		// Status bar: hard anchor to the last row, cleared to its end for the
 		// same reason. renderStatusBar lays the row out against what a host may
@@ -999,7 +1000,7 @@ func (m Terminal) View() View {
 		sb.WriteString(ansi.CursorPosition(1, m.screenHeight))
 		bar := m.renderStatusBar()
 		sb.WriteString(bar)
-		sb.WriteString(eraseTailAfter(bar, m.screenWidth))
+		sb.WriteString(screen.EraseTailAfter(bar, m.screenWidth))
 	}
 
 	baseContent := sb.String()
@@ -1058,9 +1059,9 @@ func (m Terminal) View() View {
 // left unset — the terminal emulator renders the OS-level cursor in its
 // default color. Set cur.Color to a color.Color to override via OSC 12
 // (Change Text ScreenCursor Color) when supported.
-func (m Terminal) newScreenCursor(x, y int) *ScreenCursor {
-	cur := NewScreenCursor(x, y)
-	cur.Shape = ScreenCursorBlock
+func (m Terminal) newScreenCursor(x, y int) *screen.Cursor {
+	cur := screen.NewCursor(x, y)
+	cur.Shape = screen.CursorBlock
 	cur.Blink = false
 	return cur
 }

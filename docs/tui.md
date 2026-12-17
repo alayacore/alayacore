@@ -128,7 +128,7 @@ rows that are hidden.
 
 The arrows are bound to the viewport rather than copied onto `j`/`k` because of
 the mouse wheel. While this program owns the alternate screen it asks for no
-mouse reports (`screen.go` → `mouseReportingOff`), which is also what leaves
+mouse reports (`screen.go` → `MouseReportingOff`), which is also what leaves
 click-and-drag text selection with the terminal — the trade this UI refuses to
 make. A host that lets the wheel reach the application at all in that state does
 it by writing the arrow keys' own bytes, `ESC [ A` and `ESC [ B`, into the input
@@ -1299,7 +1299,7 @@ agree on every one of them.
 What that costs, and what the frame does about it: a row the layout counted as
 one terminal row is one cell wider to such a host, which wraps it onto the row
 below. The frame cannot prevent that — the host's table is the host's — so it is
-**contained** instead, by two rules in `screen.go` → `diffFrameRows` that are
+**contained** instead, by two rules in `screen.go` → `DiffFrameRows` that are
 properties of a write rather than guesses at the host's table. The write set
 reaches the terminal row below every row it writes (a write's footprint can reach
 exactly there: the cell that does not fit, and the EL that ends the write, land
@@ -1346,8 +1346,8 @@ full-width last row survives being repainted with one character different).
 The same rule reaches the other erase the frame writes, from the other side: an
 **`EL` that ends a written row** erases from the *cursor*, and after a row that
 fills the width the cursor is not past the text — it is on the row's last cell,
-held there by the deferred wrap. So `screen.go` → `fillsLastColumn` /
-`eraseTailAfter` write that `EL` only when the row has a tail to erase, and a row
+held there by the deferred wrap. So `screen.go` → `FillsLastColumn` /
+`EraseTailAfter` write that `EL` only when the row has a tail to erase, and a row
 that already reaches the last column gets none. This one is not theoretical
 either: on the same Windows console the prompt box's bottom rule (a row of
 `─`) came back with its last cell blank while the box's top rule — no `EL` after

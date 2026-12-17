@@ -9,6 +9,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // liveEdgeFixture returns a terminal with enough transcript to scroll, at
@@ -340,15 +342,16 @@ func TestLiveEdgeRepaintLeavesNoResidue(t *testing.T) {
 
 	paint := func(t *testing.T, frames ...Terminal) [][]rune {
 		t.Helper()
-		s := &Screen{out: &bytes.Buffer{}}
+		var buf bytes.Buffer
+		s := screen.New(&buf)
 		s.Resize(W, m.screenHeight)
 		var grid [][]rune
 		for i, f := range frames {
-			s.out.(*bytes.Buffer).Reset()
+			buf.Reset()
 			if err := s.Render(f.View().Content, nil, true); err != nil {
 				t.Fatalf("frame %d: %v", i, err)
 			}
-			grid = applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+			grid = applyFrame(grid, buf.String(), W)
 		}
 		return grid
 	}

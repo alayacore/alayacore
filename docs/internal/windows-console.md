@@ -47,7 +47,7 @@ teardown in `Run` closed the TTY's input file. The process therefore could not
 exit, and cmd and PowerShell print their prompt after the process exits. The
 keystroke that "fixed" it was the keystroke that finished the abandoned read.
 `screen.go`'s teardown order was reworked while this was being chased
-(`screen_teardown_test.go` records that) and did not cure it, because the
+(`screen/teardown_test.go` records that) and did not cure it, because the
 sequence we wrote last was never the part that was waiting.
 
 The fix is therefore not in the teardown bytes at all. It is that a read must be
@@ -169,7 +169,7 @@ Nothing here ever sets it, which is the reason it has to be cleared: any program
 that ran earlier in the same terminal (an editor, a pager, a TUI the agent ran
 through a tool, a previous session) can leave one on, and a terminal keeps reporting
 until someone turns it off. So `Screen.Start` resets every mouse-tracking encoding
-(`screen.go` → `mouseReportingOff`), `Stop` resets them too, so the shell is not
+(`screen.go` → `MouseReportingOff`), `Stop` resets them too, so the shell is not
 handed a terminal that keeps reporting, and because `Start` is re-run on re-acquire
 the reset also reaches a mode a child left behind.
 
@@ -476,7 +476,7 @@ onto a path no runner can exercise, so these are not academic:
       its last one) — and the box's TOP rule, the one row of that box with no `EL`
       behind it, kept every cell, which is what identified the write form. The
       frame now writes an `EL` only after a row with a tail
-      (`screen.go` → `fillsLastColumn`), so this is the check that it is not
+      (`screen.go` → `FillsLastColumn`), so this is the check that it is not
       depending on what a host does with an erase at the pending-wrap position:
       conhost erases the cell the cursor is on, tmux and xterm/VTE erase nothing.
 - [ ] **Nothing depends on an out-of-range cursor position.** The tail erase names
@@ -487,7 +487,7 @@ onto a path no runner can exercise, so these are not academic:
 - [ ] Minimizing the window and restoring it, with a mouse-tracking mode set (left
       by a pager or editor that ran before, or by a child this program started):
       nothing of the report reaches the prompt, because `Screen.Start` clears the
-      mode. This is the report `mouseReportingOff` answers, and the one a runner
+      mode. This is the report `MouseReportingOff` answers, and the one a runner
       cannot stage.
 - [ ] Focus in and out of the window: the dim and restore that
       `FocusMsg`/`BlurMsg` drive, if `FOCUS_EVENT_RECORD` reaches a legacy console

@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"math/rand"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // buildProbeFrame builds a frame from base rows plus a set of CUP rows:
@@ -84,19 +86,20 @@ func TestDiffMatchesFullRepaint(t *testing.T) {
 		frame1 := buildProbeFrame(base1, cups1)
 		frame2 := buildProbeFrame(base2, cups2)
 
-		s := &Screen{out: &bytes.Buffer{}}
+		var buf bytes.Buffer
+		s := screen.New(&buf)
 		s.Resize(W, 8)
 
 		if err := s.Render(frame1, nil, true); err != nil {
 			t.Fatal(err)
 		}
-		grid := applyFrame(nil, s.out.(*bytes.Buffer).String(), W)
-		s.out.(*bytes.Buffer).Reset()
+		grid := applyFrame(nil, buf.String(), W)
+		buf.Reset()
 
 		if err := s.Render(frame2, nil, true); err != nil {
 			t.Fatal(err)
 		}
-		gridDiff := applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+		gridDiff := applyFrame(grid, buf.String(), W)
 		gridFull := applyFrame(nil, frame2, W)
 
 		for r := 0; r < 8; r++ {

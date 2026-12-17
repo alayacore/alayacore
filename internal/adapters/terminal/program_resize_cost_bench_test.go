@@ -17,6 +17,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 	"golang.org/x/sys/unix"
 )
 
@@ -24,7 +25,7 @@ import (
 // master, with a known window size set. A terminal is the only thing
 // term.GetSize answers for, and a CI runner or a piped `go test` has no
 // console of its own.
-func benchTTY(b *testing.B) *Screen {
+func benchTTY(b *testing.B) *screen.Screen {
 	b.Helper()
 
 	// /dev/ptmx needs no helper process: the master is a real terminal fd for
@@ -39,7 +40,9 @@ func benchTTY(b *testing.B) *Screen {
 		b.Skipf("TIOCSWINSZ: %v", err)
 	}
 
-	return &Screen{out: ptmx, sizeFile: ptmx, width: 120, height: 40}
+	s := screen.New(ptmx)
+	s.Resize(120, 40)
+	return s
 }
 
 func BenchmarkScreenSizeUnchanged(b *testing.B) {

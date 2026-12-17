@@ -25,6 +25,8 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // cupRe matches a CUP cursor-position sequence "\x1b[<row>;<col>H".
@@ -323,12 +325,13 @@ func TestConfirmDialogCloseClearsBothPreviewRows(t *testing.T) {
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(W, H).OpenTool(
 		"1", "edit-file", "edit-file: "+input+"\n")
 
-	s := &Screen{out: &bytes.Buffer{}}
+	var buf bytes.Buffer
+	s := screen.New(&buf)
 	s.Resize(W, H)
 	if err := s.Render(cd.RenderOverlay(base, W, H)+anchor, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid := applyFrame(nil, s.out.(*bytes.Buffer).String(), W)
+	grid := applyFrame(nil, buf.String(), W)
 	joined := ""
 	for r := 3; r <= 12; r++ {
 		joined += lineAt(grid, r) + "\n"
@@ -339,11 +342,11 @@ func TestConfirmDialogCloseClearsBothPreviewRows(t *testing.T) {
 		t.Fatalf("dialog not fully drawn in frame 1:\n%s", joined)
 	}
 
-	s.out.(*bytes.Buffer).Reset()
+	buf.Reset()
 	if err := s.Render(base+anchor, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid = applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+	grid = applyFrame(grid, buf.String(), W)
 
 	for r := 3; r <= 12; r++ {
 		if got := lineAt(grid, r); got != strings.Repeat("B", W) {
@@ -373,14 +376,15 @@ func TestConfirmDialogRunUpdateThenCloseLeavesNoResidue(t *testing.T) {
 	descA := "server-alpha-" + strings.Repeat("a", 200)
 	descB := "server-beta-" + strings.Repeat("b", 250)
 
-	s := &Screen{out: &bytes.Buffer{}}
+	var buf bytes.Buffer
+	s := screen.New(&buf)
 	s.Resize(W, H)
 	render := func(content string, grid [][]rune) [][]rune {
-		s.out.(*bytes.Buffer).Reset()
+		buf.Reset()
 		if err := s.Render(content, nil, true); err != nil {
 			t.Fatal(err)
 		}
-		return applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+		return applyFrame(grid, buf.String(), W)
 	}
 
 	grid := render(mk(descA).RenderOverlay(base, W, H)+anchor, nil)

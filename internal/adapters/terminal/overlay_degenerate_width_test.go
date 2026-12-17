@@ -26,6 +26,8 @@ import (
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // openOverlay opens one overlay by name on a terminal of the given size.
@@ -117,19 +119,19 @@ func TestOverlaysRenderAtAnyWidth(t *testing.T) {
 				// the dialog's description run is emitted as one continuous
 				// write and the host soft-wraps it (terminalRows > 1). What
 				// it may not do is need more cells than those rows hold.
-				for _, r := range positionedRows(v.Content, w) {
-					if r.frameRow.base {
+				for _, r := range screen.PositionedRows(v.Content, w) {
+					if r.FrameRow.Base {
 						continue
 					}
-					rows := max(1, r.terminalRows)
-					avail := (w - r.frameRow.col) + (rows-1)*w
-					if cw := cellwidth.Width(stripANSI(r.frameRow.text)); cw > avail {
+					rows := max(1, r.TerminalRows)
+					avail := (w - r.FrameRow.Col) + (rows-1)*w
+					if cw := cellwidth.Width(stripANSI(r.FrameRow.Text)); cw > avail {
 						t.Errorf("row %d anchored at column %d is %d cells, %d available over %d terminal row(s) of %d columns: %q",
-							r.frameRow.row+1, r.frameRow.col+1, cw, avail, rows, w,
-							truncatedForReport(stripANSI(r.frameRow.text), 40))
+							r.FrameRow.Row+1, r.FrameRow.Col+1, cw, avail, rows, w,
+							truncatedForReport(stripANSI(r.FrameRow.Text), 40))
 					}
-					if bottom := r.frameRow.row + r.terminalRows; bottom > h {
-						t.Errorf("row %d spans to %d, past the last row %d", r.frameRow.row+1, bottom, h)
+					if bottom := r.FrameRow.Row + r.TerminalRows; bottom > h {
+						t.Errorf("row %d spans to %d, past the last row %d", r.FrameRow.Row+1, bottom, h)
 					}
 				}
 			})

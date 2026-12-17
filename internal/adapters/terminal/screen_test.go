@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // The synchronized-update markers every frame is wrapped in (Screen.Render;
@@ -42,9 +44,9 @@ func unwrapSync(t *testing.T, out string) string {
 // ED2 + home + content + absolute CUP for the cursor.
 func TestScreenRenderRaw(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 
-	cur := NewScreenCursor(3, 5)
+	cur := screen.NewCursor(3, 5)
 	err := s.Render("line1\nline2", cur, false)
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +84,7 @@ func TestScreenRenderWrapsEveryFrameInASynchronizedUpdate(t *testing.T) {
 	}{
 		{"clear first", func(t *testing.T) string {
 			var buf bytes.Buffer
-			s := &Screen{out: &buf}
+			s := screen.New(&buf)
 			if err := s.Render(overlay, nil, true); err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +92,7 @@ func TestScreenRenderWrapsEveryFrameInASynchronizedUpdate(t *testing.T) {
 		}},
 		{"steady row diff", func(t *testing.T) string {
 			var buf bytes.Buffer
-			s := &Screen{out: &buf}
+			s := screen.New(&buf)
 			if err := s.Render("base row\nmore\n", nil, true); err != nil {
 				t.Fatal(err)
 			}
@@ -105,7 +107,7 @@ func TestScreenRenderWrapsEveryFrameInASynchronizedUpdate(t *testing.T) {
 			// lastContent empty with the fill mode set — the state the
 			// no-clear default branch is reached from.
 			var buf bytes.Buffer
-			s := &Screen{out: &buf}
+			s := screen.New(&buf)
 			if err := s.Render("", nil, true); err != nil {
 				t.Fatal(err)
 			}
@@ -128,10 +130,21 @@ func TestScreenRenderWrapsEveryFrameInASynchronizedUpdate(t *testing.T) {
 }
 
 // shortWriter accepts only its first keep bytes of each write and reports no
-// error — a partial write with nothing to signal it.
-type shortWriter struct{ keep int }
+// error — a partial write with nothing to signal it. Set ok and the same
+// writer accepts whole frames into buf, which is how one Screen is carried
+// past a failed write to the retry that follows it.
+type shortWriter struct {
+	keep int
+	ok   bool
+	buf  bytes.Buffer
+}
 
-func (w shortWriter) Write(p []byte) (int, error) { return min(w.keep, len(p)), nil }
+func (w *shortWriter) Write(p []byte) (int, error) {
+	if !w.ok {
+		return min(w.keep, len(p)), nil
+	}
+	return w.buf.Write(p)
+}
 
 // TestScreenRenderShortWriteIsAnError pins the frame state against a partial
 // write. The terminal would be holding a truncated frame; if Render read that as
@@ -139,19 +152,19 @@ func (w shortWriter) Write(p []byte) (int, error) { return min(w.keep, len(p)), 
 // notice the rows that never arrived — they would stay missing until a full
 // repaint. The write is checked instead, so the frame is simply written again.
 func TestScreenRenderShortWriteIsAnError(t *testing.T) {
-	s := &Screen{out: shortWriter{keep: 4}}
+	w := &shortWriter{keep: 4}
+	s := screen.New(w)
 	if err := s.Render("content", nil, true); !errors.Is(err, io.ErrShortWrite) {
 		t.Fatalf("Render through a partial write = %v, want io.ErrShortWrite", err)
 	}
 
 	// Nothing was recorded for the failed frame, so this render is the
 	// clear-first path rather than a diff against rows the terminal never got.
-	var buf bytes.Buffer
-	s.out = &buf
+	w.ok = true
 	if err := s.Render("content", nil, true); err != nil {
 		t.Fatal(err)
 	}
-	if out := unwrapSync(t, buf.String()); !strings.HasPrefix(out, "\x1b[2J") {
+	if out := unwrapSync(t, w.buf.String()); !strings.HasPrefix(out, "\x1b[2J") {
 		t.Errorf("a frame that failed to write must not be diffed against; want a full frame, got %q", out)
 	}
 }
@@ -162,7 +175,7 @@ func TestScreenRenderShortWriteIsAnError(t *testing.T) {
 // leak through.
 func TestScreenRenderFullScreenNoClear(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 
 	// First full-screen frame: mode change from unknown → clears once.
 	if err := s.Render("row1\r\nrow2\r\n", nil, true); err != nil {
@@ -199,7 +212,7 @@ func TestScreenRenderFullScreenNoClear(t *testing.T) {
 // clear the residue.
 func TestScreenRenderOverlayResidueCleanup(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 
 	// Overlay frame: base + CUP-positioned rows.
 	overlayFrame := "base row\n\x1b[10;20Hoverlay row"
@@ -261,7 +274,7 @@ func TestScreenTabRepaintsOnlyChangedRows(t *testing.T) {
 
 	v1 := m.View()
 	buf := &bytes.Buffer{}
-	s := &Screen{out: buf}
+	s := screen.New(buf)
 	if err := s.Render(v1.Content, v1.ScreenCursor, true); err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +310,7 @@ func TestScreenTabRepaintsOnlyChangedRows(t *testing.T) {
 // written verbatim (no CRLF conversion needed).
 func TestScreenRenderNoNewlinePassthrough(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 	if err := s.Render("plain content", nil, true); err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +325,7 @@ func TestScreenRenderNoNewlinePassthrough(t *testing.T) {
 // TestScreenRenderNoCursor verifies the cursor is hidden when nil.
 func TestScreenRenderNoCursor(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 	if err := s.Render("content", nil, false); err != nil {
 		t.Fatal(err)
 	}
@@ -325,8 +338,8 @@ func TestScreenRenderNoCursor(t *testing.T) {
 // write entirely.
 func TestScreenRenderSkipIdentical(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
-	cur := NewScreenCursor(0, 0)
+	s := screen.New(&buf)
+	cur := screen.NewCursor(0, 0)
 	if err := s.Render("same", cur, true); err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +351,7 @@ func TestScreenRenderSkipIdentical(t *testing.T) {
 		t.Errorf("identical render should be skipped, got %q", buf.String()[len(first):])
 	}
 	// ScreenCursor position change must re-render.
-	cur2 := NewScreenCursor(1, 0)
+	cur2 := screen.NewCursor(1, 0)
 	if err := s.Render("same", cur2, true); err != nil {
 		t.Fatal(err)
 	}
@@ -357,10 +370,10 @@ func TestScreenRenderSkipIdentical(t *testing.T) {
 // TestScreenRenderCursorStyle verifies cursor shape/color encoding.
 func TestScreenRenderCursorStyle(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 
-	cur := NewScreenCursor(0, 0)
-	cur.Shape = ScreenCursorBlock
+	cur := screen.NewCursor(0, 0)
+	cur.Shape = screen.CursorBlock
 	cur.Blink = false
 	cur.Color = color.RGBA{R: 0x12, G: 0x34, B: 0x56, A: 0xff}
 
@@ -379,7 +392,7 @@ func TestScreenRenderCursorStyle(t *testing.T) {
 // TestScreenStartStop verifies alt screen + paste/focus mode sequences.
 func TestScreenStartStop(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +407,7 @@ func TestScreenStartStop(t *testing.T) {
 			t.Errorf("Start() missing %q, got %q", want, out)
 		}
 	}
-	if !strings.Contains(out, mouseReportingOff) {
+	if !strings.Contains(out, screen.MouseReportingOff) {
 		t.Errorf("Start() must task mouse reporting off, got %q", out)
 	}
 	buf.Reset()
@@ -412,7 +425,7 @@ func TestScreenStartStop(t *testing.T) {
 			t.Errorf("Stop() missing %q, got %q", want, out)
 		}
 	}
-	if !strings.Contains(out, mouseReportingOff) {
+	if !strings.Contains(out, screen.MouseReportingOff) {
 		t.Errorf("Stop() must leave mouse reporting off, got %q", out)
 	}
 }
@@ -434,8 +447,8 @@ func TestMouseReportingOffResetsEveryEncoding(t *testing.T) {
 		"\x1b[?1015l", // urxvt extended
 		"\x1b[?1016l", // SGR-pixel extended
 	} {
-		if !strings.Contains(mouseReportingOff, want) {
-			t.Errorf("mouseReportingOff missing %q, got %q", want, mouseReportingOff)
+		if off := screen.MouseReportingOff; !strings.Contains(off, want) {
+			t.Errorf("screen.MouseReportingOff missing %q, got %q", want, off)
 		}
 	}
 }
@@ -443,7 +456,7 @@ func TestMouseReportingOffResetsEveryEncoding(t *testing.T) {
 // TestScreenResizeForcesRedraw verifies Resize invalidates the frame.
 func TestScreenResizeForcesRedraw(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := screen.New(&buf)
 	if err := s.Render("same", nil, true); err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +472,7 @@ func TestScreenResizeForcesRedraw(t *testing.T) {
 
 // TestColorHex verifies the image/color → #rrggbb conversion.
 func TestColorHex(t *testing.T) {
-	hex, ok := colorHex(color.RGBA{R: 0xab, G: 0xcd, B: 0xef, A: 0xff})
+	hex, ok := screen.ColorHex(color.RGBA{R: 0xab, G: 0xcd, B: 0xef, A: 0xff})
 	if !ok || hex != "#abcdef" {
 		t.Errorf("colorHex = %q, %v; want #abcdef, true", hex, ok)
 	}

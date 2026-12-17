@@ -22,7 +22,9 @@ package terminal
 //
 // Extracted from tui.go.
 
-import "fmt"
+import (
+	"fmt"
+)
 
 // toggleFocus switches between display and input windows.
 func (m Terminal) toggleFocus() Terminal {

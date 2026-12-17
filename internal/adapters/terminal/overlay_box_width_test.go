@@ -12,6 +12,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // TestOverlayBoxSpansTerminalWidth locks the design: overlay boxes span
@@ -63,7 +65,7 @@ func TestTabKeepsOverlayAtWideTerminal(t *testing.T) {
 
 	tab := KeyPressMsg(Key{Code: KeyTab})
 	buf := &bytes.Buffer{}
-	s := &Screen{out: buf}
+	s := screen.New(buf)
 	grid := make([][]rune, 50)
 	for i := range grid {
 		grid[i] = make([]rune, W)
@@ -117,7 +119,7 @@ func TestTabKeepsOverlayNarrowTerminal(t *testing.T) {
 
 	tab := KeyPressMsg(Key{Code: KeyTab})
 	buf := &bytes.Buffer{}
-	s := &Screen{out: buf}
+	s := screen.New(buf)
 	grid := make([][]rune, 20)
 	for i := range grid {
 		grid[i] = make([]rune, W)

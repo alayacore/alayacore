@@ -76,7 +76,7 @@ sees (`misc/check-terms.sh` fails on one).
 | **window cursor** | `windowCursor`, `WithWindowCursor`, `EnsureWindowCursorVisible` | Which window the keyboard is on, and its highlight. | bare `cursor` |
 | **caret** | `caret`, `CaretCell`, `WithCaretPos` | The insertion point inside a text field (the prompt box, a filter box). | bare `cursor` |
 | **screen** | `Screen`, `screenWidth`, `ScreenSizeMsg` | The terminal surface and its size. | `window` for the size |
-| **screen cursor** | `ScreenCursor`, `NewScreenCursor` | The host terminal's own cursor, drawn where the caret is. | bare `cursor` at a file boundary |
+| **screen cursor** | `screen.Cursor`, `screen.NewCursor` | The host terminal's own cursor, drawn where the caret is. | bare `cursor` at a file boundary |
 | **prompt box** | `PromptInput`, `Terminal.promptBox` | The box the user types in. | `input box`, `prompt input`, `input field` (`InputField` is the generic text field it embeds) |
 | **keys** | `KeyParser`, `keySource`, `readKeys` | Bytes read from the host, and their parsing. | `input` for the host side |
 | **session pipe** | `Terminal.sessionPipe` | The writer a prompt or command leaves the TUI through. | `streamInput`, `stdin` |
@@ -86,7 +86,7 @@ sees (`misc/check-terms.sh` fails on one).
 
 Three layer-local shortcuts are allowed because the file owns the word:
 
-- inside `screen.go` / `program.go`, `cursor` is the **screen cursor** (the
+- inside the screen package and `program.go`, `cursor` is the **screen cursor** (the
   terminal's own term — `DECSCUSR` is "cursor style");
 - inside `display.go` / `window.go` / `window_buffer.go`, `cursor` is the
   **window cursor**;
@@ -110,5 +110,5 @@ defects this page exists to prevent.
 |------|----------------|
 | `userPrompt` / `summarizeCall` | Two kinds of task, not two units: one publishes its progress, keeps the conversation and takes steering; the other does none of that. Both are tasks, and neither is called anything else. |
 | `retry` / `resume` | Both make the step's request again, and they differ in what the next request is built on. A retry re-sends an attempt that delivered nothing, byte for byte. A resume carries the salvage forward — it is a step of its own, the automatic `:continue` — and applies only where a stream was cut after it delivered content. |
-| `frame` (wire) / `frame` (screen) | The transport unit versus one painted screenful. The file owns the word: `wire`/`protocol` versus `screen.go`. |
+| `frame` (wire) / `frame` (screen) | The transport unit versus one painted screenful. The file owns the word: `wire`/`protocol` versus the screen package. |
 | `Msg` (Elm) / `system message` | A UI event versus one frame's payload. In the `terminal` package, Elm's `Msg` owns the bare word; the wire side says `Frame`. |

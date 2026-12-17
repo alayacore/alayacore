@@ -1,10 +1,12 @@
-package terminal
+package screen
 
 // Tests for the shared CSI/CUP parser, extracted from the two places that used
 // to parse CUP independently (parseFrameRows and containsCUP) — both go through
 // parseCUP now, so these cases are the one description of the grammar.
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestParseCUP(t *testing.T) {
 	cases := []struct {
@@ -29,7 +31,7 @@ func TestParseCUP(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			row, col, ok := parseCUP(tc.seq)
+			row, col, ok := ParseCUP(tc.seq)
 			if row != tc.wantRow || col != tc.wantCol || ok != tc.wantOK {
 				t.Errorf("parseCUP(%q) = (%d, %d, %v), want (%d, %d, %v)",
 					tc.seq, row, col, ok, tc.wantRow, tc.wantCol, tc.wantOK)

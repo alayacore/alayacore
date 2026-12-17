@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // newTestTerminal returns a minimal Terminal with the input focused,
@@ -53,7 +55,7 @@ func TestTerminalViewScreenCursor(t *testing.T) {
 	if v.ScreenCursor.X != 0 || v.ScreenCursor.Y != 21 {
 		t.Fatalf("empty input: got cursor (%d,%d), want (0,21)", v.ScreenCursor.X, v.ScreenCursor.Y)
 	}
-	if v.ScreenCursor.Shape != ScreenCursorBlock {
+	if v.ScreenCursor.Shape != screen.CursorBlock {
 		t.Errorf("expected block cursor shape, got %v", v.ScreenCursor.Shape)
 	}
 	if v.ScreenCursor.Blink {

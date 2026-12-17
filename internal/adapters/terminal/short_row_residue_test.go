@@ -10,6 +10,8 @@ package terminal
 import (
 	"bytes"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 func TestStatusBarShrinkNoResidue(t *testing.T) {
@@ -20,20 +22,21 @@ func TestStatusBarShrinkNoResidue(t *testing.T) {
 	// Frame 2: status bar without the segment — shorter.
 	frame2 := base + "\n\x1b[5;1HINPUT\x1b[K\n\x1b[6;1H⠿ 2.1K/8K 26.2%"
 
-	s := &Screen{out: &bytes.Buffer{}}
+	var buf bytes.Buffer
+	s := screen.New(&buf)
 	s.Resize(W, 8)
 
 	if err := s.Render(frame1, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid := applyFrame(nil, s.out.(*bytes.Buffer).String(), W)
+	grid := applyFrame(nil, buf.String(), W)
 	t.Logf("frame1 row5: %q", lineAt(grid, 5))
 
-	s.out.(*bytes.Buffer).Reset()
+	buf.Reset()
 	if err := s.Render(frame2, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid = applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+	grid = applyFrame(grid, buf.String(), W)
 	t.Logf("frame2 row5: %q", lineAt(grid, 5))
 
 	want := "⠿ 2.1K/8K 26.2%"
@@ -50,19 +53,20 @@ func TestUnfocusedInputShrinkNoResidue(t *testing.T) {
 	// Frame 2: unfocused input row — short, no padding.
 	frame2 := base + "\n\x1b[5;1H❯ hi" + "\n\x1b[6;1H⠿ status"
 
-	s := &Screen{out: &bytes.Buffer{}}
+	var buf bytes.Buffer
+	s := screen.New(&buf)
 	s.Resize(W, 8)
 
 	if err := s.Render(frame1, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid := applyFrame(nil, s.out.(*bytes.Buffer).String(), W)
+	grid := applyFrame(nil, buf.String(), W)
 
-	s.out.(*bytes.Buffer).Reset()
+	buf.Reset()
 	if err := s.Render(frame2, nil, true); err != nil {
 		t.Fatal(err)
 	}
-	grid = applyFrame(grid, s.out.(*bytes.Buffer).String(), W)
+	grid = applyFrame(grid, buf.String(), W)
 	t.Logf("frame2 row4: %q", lineAt(grid, 4))
 
 	want := "❯ hi"

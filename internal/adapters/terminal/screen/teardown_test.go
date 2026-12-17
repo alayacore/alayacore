@@ -1,4 +1,4 @@
-package terminal
+package screen
 
 // The exit sequence, pinned by order rather than by membership.
 //
@@ -43,7 +43,7 @@ const (
 
 func TestScreenStartSavesCursorBeforeEnteringAlt(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := New(&buf)
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,8 @@ func TestScreenStartSavesCursorBeforeEnteringAlt(t *testing.T) {
 // TestScreenStopOrder is the whole contract of the teardown.
 func TestScreenStopOrder(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf, width: 80, height: 24}
+	s := New(&buf)
+	s.Resize(80, 24)
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func TestScreenStopOrder(t *testing.T) {
 // bottom row, so it must skip the move and still hand the terminal back.
 func TestScreenStopWithoutSizeStillLeavesCleanly(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf}
+	s := New(&buf)
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,8 @@ func TestScreenStopWithoutSizeStillLeavesCleanly(t *testing.T) {
 
 func TestScreenStopIsIdempotent(t *testing.T) {
 	var buf bytes.Buffer
-	s := &Screen{out: &buf, width: 80, height: 24}
+	s := New(&buf)
+	s.Resize(80, 24)
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}

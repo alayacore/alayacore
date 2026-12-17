@@ -13,6 +13,8 @@ import (
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // TestViewAlwaysFillsScreen verifies the normal Terminal.View content
@@ -102,13 +104,13 @@ func TestViewAlwaysFillsScreen(t *testing.T) {
 // row map the diff renderer builds.
 func frameBaseRegion(content string, width int) (baseEnd, firstCUP int) {
 	firstCUP = -1
-	for _, r := range positionedRows(content, width) {
-		if r.base {
-			baseEnd = max(baseEnd, r.frameRow.row+r.terminalRows)
+	for _, r := range screen.PositionedRows(content, width) {
+		if r.Base {
+			baseEnd = max(baseEnd, r.FrameRow.Row+r.TerminalRows)
 			continue
 		}
 		if firstCUP < 0 {
-			firstCUP = r.frameRow.row
+			firstCUP = r.FrameRow.Row
 		}
 	}
 	return baseEnd, firstCUP

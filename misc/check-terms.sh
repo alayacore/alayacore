@@ -41,7 +41,7 @@ retired="$retired"'|\b(InputParser|streamInput|readInput|pauseInput|stopInput|re
 retired="$retired"'|\b(focusInput|handleInputKeys|focusInputWithValueMsg)\b'
 retired="$retired"'|\b(handleSystemMsg)\b'
 retired="$retired"'|\b(CursorCell|CursorEnd|CursorPos|WithCursorPos|ensureCursorVisible|cursorCell)\b'
-retired="$retired"'|\b(CursorShape|CursorBlock|CursorUnderline|CursorBar|NewCursor|newCursor|cursorsEqual|lastCursor|sameCursor)\b'
+retired="$retired"'|\b(newCursor|cursorsEqual|lastCursor|sameCursor)\b'
 retired="$retired"'|\b(ValidateCursor|ClampCursor|EnsureCursorVisible|setCursor|clearCursor|anchorCursorWindow)\b'
 retired="$retired"'|\b(ScrollCursorToTop|WithCursorToLastWindow|GetCursorWindowContent|GetCursorWindowHistoryID)\b'
 hits=$(grep -rnE "$retired" --include=*.go "$pkg" 2>/dev/null)
@@ -59,14 +59,16 @@ hits=$(grep -rnE '\bscrollback' --include=*.go --include=*.md . 2>/dev/null |
 report "$hits" 'the document the display shows is the transcript'
 
 # ── 2. New declarations of the owned words, outside the files that own them ─
-# screen.go/program.go own the terminal's cursor, display.go/window.go/
-# window_buffer.go the window cursor, input_field.go/prompt_input.go the caret.
+# the screen package (screen/) and program.go own the terminal's cursor,
+# display.go/window.go/window_buffer.go the window cursor,
+# input_field.go/prompt_input.go the caret.
 # A *declaration* somewhere else is the failure this catches — prose is out of
 # reach of a grep, which is why this class is declarations only.
 decls=$(grep -rnE '^[[:space:]]*(cursor|caret)[[:space:]]+[*\[]?[A-Za-z]|\)[[:space:]]+(cursor|caret)\(' \
 	--include=*.go "$pkg" 2>/dev/null)
 hits=$(printf '%s\n' "$decls" |
 	grep -vE '^'"$pkg"'/(screen|program|display|window|window_buffer|console_windows|input_field|prompt_input)\.go:' |
+	grep -vE '^'"$pkg"'/screen/[a-z0-9_]*\.go:' |
 	grep -vE '^'"$pkg"'/[a-z0-9_]*_test\.go:' |
 	grep -v '^$')
 report "$hits" 'a declaration using a word another file owns — say windowCursor, caret or screenCursor'

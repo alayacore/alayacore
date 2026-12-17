@@ -19,7 +19,7 @@ import (
 // sizeFile is nil, which is exactly how these tests move the "terminal" size.
 func sizedTestProgram(msgs chan Msg, screenW, screenH int) *Program {
 	p, _ := newTestProgram(msgs)
-	p.screen.width, p.screen.height = screenW, screenH
+	p.screen.Resize(screenW, screenH)
 	return p
 }
 
@@ -203,7 +203,7 @@ func TestTickDrivesSizeRefresh(t *testing.T) {
 	}
 	// Screen.Resize is what clears the stale frame caches; if the loop's own
 	// case did not run, the next frame could be painted over the old width.
-	if p.screen.width != 100 || p.screen.height != 30 {
-		t.Errorf("screen holds %dx%d, want 100x30", p.screen.width, p.screen.height)
+	if w, h := p.screen.Size(); w != 100 || h != 30 {
+		t.Errorf("screen holds %dx%d, want 100x30", w, h)
 	}
 }

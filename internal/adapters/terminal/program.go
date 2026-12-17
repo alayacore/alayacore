@@ -15,11 +15,12 @@ package terminal
 
 import (
 	"fmt"
-	"image/color"
 	"os/signal"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
 // Msg contains data from the result of an I/O operation. Messages trigger the
@@ -59,7 +60,7 @@ type View struct {
 	// position (X, Y are cell coordinates relative to the frame's top-left
 	// corner). A visible real cursor is required for IME on-the-spot
 	// preedit rendering and candidate-window anchoring.
-	ScreenCursor *ScreenCursor
+	ScreenCursor *screen.Cursor
 
 	// AltScreen puts the program in the alternate screen buffer.
 	AltScreen bool
@@ -86,30 +87,6 @@ type View struct {
 // NewView is a helper function to create a View with the given content.
 func NewView(s string) View {
 	return View{Content: s}
-}
-
-// ScreenCursorShape represents a terminal cursor shape.
-type ScreenCursorShape int
-
-// ScreenCursor shapes (DECSCUSR parameter values).
-const (
-	ScreenCursorBlock ScreenCursorShape = iota
-	ScreenCursorUnderline
-	ScreenCursorBar
-)
-
-// ScreenCursor represents a cursor on the terminal screen.
-type ScreenCursor struct {
-	X, Y  int
-	Color color.Color
-	Shape ScreenCursorShape
-	Blink bool
-}
-
-// NewScreenCursor returns a new cursor with the default settings and the given
-// position (block, blinking).
-func NewScreenCursor(x, y int) *ScreenCursor {
-	return &ScreenCursor{X: x, Y: y, Shape: ScreenCursorBlock, Blink: true}
 }
 
 // Quit is a special command that tells the program to exit.
@@ -212,7 +189,7 @@ const escSequenceTimeout = 50 * time.Millisecond
 type Program struct {
 	tty    *TTY
 	parser *KeyParser
-	screen *Screen
+	screen *screen.Screen
 
 	// msgs carries everything the loop acts on except the keyboard: command
 	// results, ticks, resize reports, display writes. inputMsgs carries decoded
@@ -268,7 +245,7 @@ func Run(model Model) (Model, error) {
 	p := &Program{
 		tty:          tty,
 		parser:       &KeyParser{},
-		screen:       NewScreen(tty.Out()),
+		screen:       screen.New(tty.Out()),
 		keys:         input,
 		msgs:         make(chan Msg, 64),
 		inputMsgs:    make(chan Msg, 64),
@@ -629,7 +606,7 @@ func (p *Program) render(model Model) {
 	defer p.mu.Unlock()
 	if p.lastView != nil &&
 		p.lastView.Content == v.Content &&
-		screenCursorsEqual(p.lastView.ScreenCursor, v.ScreenCursor) &&
+		screen.SameCursor(p.lastView.ScreenCursor, v.ScreenCursor) &&
 		p.lastView.AltScreen == v.AltScreen &&
 		p.lastView.Raw == v.Raw &&
 		p.lastView.FullScreen == v.FullScreen {
