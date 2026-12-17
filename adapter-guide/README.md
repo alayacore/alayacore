@@ -367,7 +367,8 @@ one — both are kept exactly as given, and an omitted `fps` leaves the rate to
 the provider. Only a video that gives neither takes the session default pair,
 stamped by the core (from `:video-config-set`) when the video is ingested. `res`
 is 0 (default) or 1 (max), and `fps` must not be negative; any other value is
-refused as a malformed content frame.
+refused as a malformed content frame. `fps`/`res` belong to the video alone — a
+content item of any other kind that carries one is refused the same way.
 
 ## Example: Session Replay Flow
 
@@ -679,6 +680,7 @@ UX-audio.txt                   UX{"type":"audio","uri":"data:audio/mpeg;base64,.
 UX-audio-url.txt               UX{"type":"audio","uri":"https://..."}
 UX-video.txt                   UX{"type":"video","uri":"data:video/mp4;base64,...","fps":5,"res":1}
 UX-video-url.txt               UX{"type":"video","uri":"https://...","fps":5,"res":1}
+UX-video-res-only.txt          UX{"type":"video","uri":"data:video/mp4;base64,...","res":1}   (res alone — its own settings, fps left to the provider)
 UX-document.txt                UX{"type":"document","uri":"data:application/pdf;base64,..."}
 UE.txt                         UE                  (the tag alone — a control frame carries no value)
 CE.txt                         CE                  (the tag alone) — input end: no more prompts, commands may still follow

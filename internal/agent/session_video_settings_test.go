@@ -92,6 +92,10 @@ func TestVideoSettingsAreValidated(t *testing.T) {
 		{"negative fps", wire.TagUserX, `{"type":"video","uri":"x","fps":-1}`, true},
 		{"res above 1", wire.TagUserX, `{"type":"video","uri":"x","res":2}`, true},
 		{"negative res", wire.TagUserX, `{"type":"video","uri":"x","res":-1}`, true},
+		{"fps on an image", wire.TagUserX, `{"type":"image","uri":"x","fps":5}`, true},
+		{"res on a text", wire.TagUserX, `{"type":"text","text":"x","res":1}`, true},
+		{"fps in a tool result text item", wire.TagUserF,
+			`{"call-id":"t1","output":[{"type":"text","text":"x","fps":2}]}`, true},
 		{"in a tool result", wire.TagUserF,
 			`{"call-id":"t1","output":[{"type":"video","uri":"x","res":2}]}`, true},
 	}

@@ -34,6 +34,9 @@ func contentItemFromPart(part llm.ContentPart) (protocol.ContentItem, error) {
 // partFromContentItem is the inverse of contentItemFromPart. The returned part
 // has no role or time set; the caller stamps those.
 func partFromContentItem(item protocol.ContentItem) (llm.ContentPart, error) {
+	if err := validateVideoSettings(item); err != nil {
+		return nil, err
+	}
 	switch item.Type {
 	case protocol.TypeText:
 		return &llm.TextPart{Text: item.Text}, nil
@@ -42,9 +45,6 @@ func partFromContentItem(item protocol.ContentItem) (llm.ContentPart, error) {
 	case protocol.TypeImage:
 		return &llm.ImagePart{URI: item.URI}, nil
 	case protocol.TypeVideo:
-		if err := validateVideoSettings(item); err != nil {
-			return nil, err
-		}
 		return &llm.VideoPart{URI: item.URI, FPS: item.FPS, Res: item.Res}, nil
 	case protocol.TypeAudio:
 		return &llm.AudioPart{URI: item.URI}, nil
@@ -54,15 +54,25 @@ func partFromContentItem(item protocol.ContentItem) (llm.ContentPart, error) {
 	return nil, fmt.Errorf("unknown content item type: %s", item.Type)
 }
 
-// validateVideoSettings refuses a video content item whose fps or res is not a
-// value the model can carry. Both fields travel as given into the provider
-// block (fps 0 = unset, the provider picks its own rate; res 1 = max, anything
-// else = default), so a negative fps or a res other than 0/1 is a setting the
-// adapter asked for that nothing downstream can mean — dropped silently, it
-// would be the same class of silent loss the zero-pair rule in applyVideoDefault
-// exists to prevent. Refusing it here (frames, tool output and session files all
-// read a content item through this function) reports the frame instead.
+// validateVideoSettings refuses a content item whose video settings it has no
+// place for or could not mean.
+//
+// The fields belong to the video alone: every other kind builds a part with no
+// fps/res to put them in, so a setting on one would be dropped without a word —
+// the same silent loss the zero-pair rule in applyVideoDefault exists to
+// prevent. On a video both values travel as given into the provider block
+// (fps 0 = unset, the provider picks its own rate; res 1 = max, anything else =
+// default), so a negative fps or a res other than 0/1 is likewise a setting
+// nothing downstream can mean. Refusing them here reports the frame instead —
+// frames, tool output and session files all read a content item through this
+// function.
 func validateVideoSettings(item protocol.ContentItem) error {
+	if item.Type != protocol.TypeVideo {
+		if item.FPS != 0 || item.Res != 0 {
+			return fmt.Errorf("content type %q cannot carry video settings (fps/res)", item.Type)
+		}
+		return nil
+	}
 	if item.FPS < 0 {
 		return fmt.Errorf("video fps %d is negative", item.FPS)
 	}
