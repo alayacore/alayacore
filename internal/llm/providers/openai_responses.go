@@ -53,6 +53,11 @@ type responsesContentItem struct {
 	Type     string `json:"type"` // input_text | input_image | input_file | input_audio
 	Text     string `json:"text,omitempty"`
 	ImageURL string `json:"image_url,omitempty"`
+	// Filename is required whenever FileData is sent: bare file_data has no
+	// other way to carry the file type, and the API answers 400 Missing
+	// required parameter without it. The OpenAPI schema's required list names
+	// only type, which is why the field can look unused — do not drop it;
+	// TestResponsesInlineDocumentCarriesTheRequiredFilename pins it.
 	Filename string `json:"filename,omitempty"`
 	FileData string `json:"file_data,omitempty"`
 	FileURL  string `json:"file_url,omitempty"`

@@ -419,13 +419,17 @@ its own item, and a tool result carries content items rather than a string.
   and it is what the `function_call_output` answers. Same rule as Chat
   Completions' `tool_call_id`.
 - **Media.** Image (`input_image`), file (`input_file`, base64 as `file_data` or a
-  URL as `file_url`; the inline form also carries a `filename` derived from the
-  data URI's media type, which the API requires) and audio (`input_audio`, a
-  base64 data URL only — a remote audio URL is not fetched) have native items. Video has none: it is a reference
-  to an uploaded file or a client-side frame read, so it is degraded to a note
-  that says nothing was delivered, as Anthropic degrades audio and video. A tool
-  result's media rides the `function_call_output`'s own content array — nothing
-  is promoted onto a follow-up message the way Chat Completions needs.
+  URL as `file_url`) and audio (`input_audio`, a base64 data URL only — a remote
+  audio URL is not fetched) have native items. An inline file also carries a
+  `filename` derived from the data URI's media type: the API requires it with
+  `file_data` (without one it answers 400 `Missing required parameter:
+  'input[N].content[M]'`), although the OpenAPI schema's required list names
+  only `type`. Pinned by `TestResponsesInlineDocumentCarriesTheRequiredFilename`.
+  Video has none: it is a reference to an uploaded file or a client-side frame
+  read, so it is degraded to a note that says nothing was delivered, as
+  Anthropic degrades audio and video. A tool result's media rides the
+  `function_call_output`'s own content array — nothing is promoted onto a
+  follow-up message the way Chat Completions needs.
 - **Termination is an event.** The stream ends with `response.completed`,
   `response.incomplete` or `response.failed`, and a body that stops without one is
   a cut stream (see "Stream termination"). `incomplete` with

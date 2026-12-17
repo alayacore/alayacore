@@ -520,6 +520,73 @@ func TestResponsesMediaMapping(t *testing.T) {
 	}
 }
 
+// The API requires a filename whenever file_data is sent: without one it
+// answers 400 Missing required parameter: 'input[N].content[M]'. The OpenAPI
+// schema's required list names only type, so the field once looked unused and
+// was removed — this test is what keeps it from being removed again.
+func TestResponsesInlineDocumentCarriesTheRequiredFilename(t *testing.T) {
+	cases := []struct {
+		name string
+		uri  string
+		want string
+	}{
+		{"pdf", "data:application/pdf;base64,JVBERi0=", "document.pdf"},
+		{"markdown", "data:text/markdown;base64,IyBoaQ==", "document.md"},
+		{"unmapped media type", "data:application/octet-stream;base64,AAAA", "document"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			request := responsesRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+				&llm.DocumentPart{URI: tc.uri, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+			}, nil)
+			item := responsesInputFile(t, request)
+			if item["filename"] != tc.want {
+				t.Errorf("filename = %v, want %q (file_data without one is rejected by the API)", item["filename"], tc.want)
+			}
+			if _, ok := item["file_data"]; !ok {
+				t.Errorf("input_file carries no file_data: %v", item)
+			}
+		})
+	}
+
+	// A file_url document carries no file_data and needs no filename.
+	request := responsesRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+		&llm.DocumentPart{URI: "https://example.com/report.pdf", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	}, nil)
+	item := responsesInputFile(t, request)
+	if _, ok := item["filename"]; ok {
+		t.Errorf("file_url document carries a filename: %v", item)
+	}
+	if item["file_url"] != "https://example.com/report.pdf" {
+		t.Errorf("file_url = %v, want the document URL", item["file_url"])
+	}
+}
+
+// responsesInputFile returns the first input_file content item in a captured
+// request.
+func responsesInputFile(t *testing.T, request map[string]any) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(request["input"])
+	if err != nil {
+		t.Fatalf("marshal input: %v", err)
+	}
+	var input []map[string]any
+	if err := json.Unmarshal(raw, &input); err != nil {
+		t.Fatalf("decode input: %v", err)
+	}
+	for _, message := range input {
+		content, _ := message["content"].([]any)
+		for _, rawItem := range content {
+			item, _ := rawItem.(map[string]any)
+			if item["type"] == "input_file" {
+				return item
+			}
+		}
+	}
+	t.Fatalf("no input_file item in %s", raw)
+	return nil
+}
+
 // A tool result's media rides the function_call_output's own content array: this
 // wire takes items there, where Chat Completions takes a string alone and has to
 // promote media to a follow-up message.
