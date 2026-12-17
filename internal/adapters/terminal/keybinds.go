@@ -5,18 +5,11 @@ package terminal
 // Key strings are as reported by bubbletea's KeyMsg.String().
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/alayacore/alayacore/internal/commands"
-	"github.com/alayacore/alayacore/internal/platform"
 	"github.com/alayacore/alayacore/internal/theme"
 )
-
-// mcpAuthTimeout bounds the Phase 3 wait for the OAuth callback, mirroring
-// the plainio adapter. On expiry the flow stops the callback server and
-// tells the user to continue manually with :mcp-authorize.
-const mcpAuthTimeout = 5 * time.Minute
 
 // ============================================================================
 // Key Bindings
@@ -276,84 +269,6 @@ func (m Terminal) handleConfirmMCPAuth(r *ConfirmResult, fromCmd bool) (Terminal
 		m = m.openConfirmMCPAuth(nextServer, nextURL)
 	}
 	return m, Batch(cmd, scheduleTick())
-}
-
-// startMCPAuthFlow starts the OAuth callback server, opens the browser,
-// and returns a Cmd that waits for the authorization code.
-// The callback server is started synchronously (needed before the Cmd);
-// all user-facing I/O (notification, browser, frame writes) runs in the Cmd.
-//
-// Uses Sequence to split into phases so all display output (notice/error)
-// flows through messages handled by Terminal.Update rather than direct calls
-// to m.out from inside a goroutine.
-//
-// Phase 3 blocks on resultCh for up to mcpAuthTimeout. Because the
-// sequence runs in its own goroutine (Program.execSequence is dispatched
-// with `go ...`), the wait only stalls that goroutine — the main loop
-// continues to drain p.msgs, so the input loop is unaffected.
-func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
-	state := platform.RandomState()
-
-	resultCh, redirectURI, cleanup := platform.StartCallbackServer("127.0.0.1:0", state, serverName)
-
-	filledURL, err := platform.FillAuthURL(authURL, redirectURI, state)
-	if err != nil {
-		// A template this build cannot fill is a bug in the session: report it
-		// and decline this server, keeping the rest of init intact.
-		cleanup()
-		_, _ = tuiCommands.Write(m.sessionPipe, fmt.Sprintf(":%s %s", commands.CommandNameMCPDecline, commands.EncodeServerToken(serverName)))
-		return func() Msg { return displayErrorMsg{message: err.Error()} }
-	}
-
-	// Capture sessionPipe for frame writes in phase 2 (it's a pointer, safe to capture)
-	sessionPipe := m.sessionPipe
-
-	return Sequence(
-		// Phase 1: Notify user and try to open browser
-		func() Msg {
-			return displayNoticeMsg{
-				message: fmt.Sprintf("Authorizing %s. If your browser doesn't open, open this URL:\n%s",
-					serverName, filledURL),
-			}
-		},
-		// Phase 2: Open browser, report error if any
-		func() Msg {
-			if err := platform.OpenURL(filledURL); err != nil {
-				return displayErrorMsg{
-					message: fmt.Sprintf("Failed to open browser: %v", err),
-				}
-			}
-			return nil
-		},
-		// Phase 3: Wait for OAuth callback
-		func() Msg {
-			select {
-			case res := <-resultCh:
-				cleanup()
-				if res.Err != nil {
-					// Decline only this server — keeps the rest of MCP
-					// init (and any other servers' authorizations) intact,
-					// mirroring the plainio adapter.
-					_, _ = tuiCommands.Write(sessionPipe, fmt.Sprintf(":%s %s", commands.CommandNameMCPDecline, commands.EncodeServerToken(serverName)))
-					return displayErrorMsg{
-						message: fmt.Sprintf("MCP auth callback error: %v", res.Err),
-					}
-				}
-				cmd := fmt.Sprintf(":%s %s %s %s", commands.CommandNameMCPAuthorize, commands.EncodeServerToken(serverName), res.Code, redirectURI)
-				if res.Iss != "" {
-					cmd += " " + res.Iss
-				}
-				_, _ = tuiCommands.Write(sessionPipe, cmd)
-				return nil
-			case <-time.After(mcpAuthTimeout):
-				cleanup()
-				return displayErrorMsg{
-					message: fmt.Sprintf("MCP authorization for %q timed out — continue manually with :mcp-authorize %s <code> <redirect_uri>",
-						serverName, commands.EncodeServerToken(serverName)),
-				}
-			}
-		},
-	)
 }
 
 // restoreFocusAfterConfirm restores input/display focus only if no overlay

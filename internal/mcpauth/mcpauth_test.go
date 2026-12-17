@@ -454,3 +454,38 @@ func TestFlow_WaitManualOnBrowserOpenFailureStillWaitsForCallback(t *testing.T) 
 		t.Fatal("flow did not submit the code after a browser-open failure with the manual policy")
 	}
 }
+
+// A failure line goes to the error sink when one is installed (the TUI's
+// error window) while progress stays on printf; with no error sink (the plain
+// adapters) both keep going to printf, as before.
+func TestFlow_ErrorLinesUseTheErrorSinkWhenSet(t *testing.T) {
+	ci := newSendCapture()
+	var progress, failures syncBuffer
+	flow := New(ci.send, progress.printf)
+	flow.SetErrorf(failures.printf)
+	flow.openURL = func(string) error { return nil }
+
+	cleanupCh := make(chan struct{}, 1)
+	fake := &fakeCallbackServer{cleanupCh: cleanupCh}
+	flow.startServer = fake.start(platform.CallbackResult{Err: errors.New("state mismatch")})
+
+	flow.Start("github", "https://example.com/authorize?redirect_uri={{redirect_uri}}&state={{state}}")
+
+	if got := <-ci.ch; got != "mcp-decline github" {
+		t.Errorf("command = %q, want mcp-decline github", got)
+	}
+	<-cleanupCh
+
+	if strings.Contains(progress.String(), "state mismatch") {
+		t.Errorf("progress stream carries the failure: %q", progress.String())
+	}
+	if !strings.Contains(failures.String(), "state mismatch") {
+		t.Errorf("failure stream = %q, want the callback error", failures.String())
+	}
+	if !strings.Contains(progress.String(), "opening browser") {
+		t.Errorf("progress stream = %q, want the progress lines", progress.String())
+	}
+	if strings.Contains(failures.String(), "opening browser") {
+		t.Errorf("failure stream carries progress: %q", failures.String())
+	}
+}

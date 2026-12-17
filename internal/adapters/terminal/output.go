@@ -64,6 +64,15 @@ type outputWriter struct {
 	activeUserWindowID string // window ID; "" = none
 	pendingUserMaxID   uint64 // max history ID across all parts
 
+	// MCP auth hooks, wired by NewTerminal (the flow lives with the model,
+	// which owns the confirmation dialog that starts it): a server connecting
+	// by another path stops that server's flow, and MCP initialization
+	// settling stops every flow. Called from handleSystemMCP under to.mu;
+	// mcpauth's methods are bookkeeping only and never block, as in the other
+	// adapters' hooks.
+	mcpConnected func(server string)
+	mcpDone      func()
+
 	// Pending delta coalescing — accumulates "At"/"Ar" and "Af" frames
 	// and flushes them to WindowBuffer in batches, reducing lock contention
 	// and WindowBuffer churn during high-speed streaming.
@@ -652,6 +661,11 @@ func (to *outputWriter) handleSystemMCP(msg protocol.MCPMsg) {
 	switch msg.Status {
 	case protocol.MCPStatusConnecting, protocol.MCPStatusConnected, protocol.MCPStatusFailed:
 		to.status.updateMCPProgress(msg.Status, msg.Server)
+		// A server that connected by another path (a typed :mcp-authorize, a
+		// cached token) no longer needs its callback server.
+		if msg.Status == protocol.MCPStatusConnected && to.mcpConnected != nil {
+			to.mcpConnected(msg.Server)
+		}
 	case protocol.MCPStatusAuthRequired:
 		to.status.updateMCPProgress(protocol.MCPStatusAuthRequired, msg.Server)
 		to.status.addMCPAuthPending(msg.Server, msg.URL)
@@ -659,9 +673,22 @@ func (to *outputWriter) handleSystemMCP(msg protocol.MCPMsg) {
 		to.status.updateMCPProgress(msg.Status, msg.Server)
 	case protocol.MCPStatusDone:
 		to.status.updateMCPProgress(protocol.MCPStatusDone, "")
+		// MCP init has settled — naturally or through :mcp-skip/cancellation:
+		// every flow still waiting for a callback has nothing left to answer.
+		if to.mcpDone != nil {
+			to.mcpDone()
+		}
 		// Display-only terminal state: the init overlay is closed by the
 		// authoritative SM "session" ready frame (ConsumeSessionReady).
 	}
+}
+
+// setMCPAuthHooks installs the callbacks handleSystemMCP invokes — the shared
+// OAuth flow's Connected and Abort. Called once by NewTerminal before the
+// session starts writing frames.
+func (to *outputWriter) setMCPAuthHooks(connected func(server string), done func()) {
+	to.mcpConnected = connected
+	to.mcpDone = done
 }
 
 // handleSystemSession processes a "session" system message — the

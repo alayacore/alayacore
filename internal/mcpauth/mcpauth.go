@@ -8,12 +8,20 @@
 // the provider redirects back — submits the code as an :mcp-authorize CI
 // frame.
 //
-// The plainio and terseio adapters share this flow. Both read their real
-// input from stdin (often a pipe that is already at EOF), so neither can
-// ask the user to type a code; the automatic path is the only one that can
-// finish. The terminal adapter keeps its own copy because its flow is
-// interleaved with its confirmation dialog — folding it in here is a
-// separate change.
+// The plainio, terseio and terminal adapters share this flow, so the callback
+// server, URL substitution, browser hand-off, callback wait, timeout and CI
+// submission live in one place. What differs between adapters is only UI and
+// policy, and both are callbacks:
+//
+//   - printf/reportf — where progress and failures are shown: one diagnostic
+//     stream for the plain adapters, notice/error windows for the TUI.
+//   - Unresolved — what happens when the browser cannot be opened or the
+//     callback times out: decline the server (terseio, piped plainio) or keep
+//     it pending for a typed :mcp-authorize (plainio on a terminal, the TUI).
+//
+// The terminal starts a server's flow only after the user accepts its
+// confirmation dialog; the plain adapters start on the auth-required frame.
+// Both call Flow.Start the same way.
 //
 // Concurrency: one goroutine per server. The adapter supplies the CI
 // writer (a single serialized writer shared with its stdin feeder) and a
@@ -67,6 +75,11 @@ type Flow struct {
 	// adapter's name tracking. nil disables submission (tests only).
 	send   func(cmd string) error
 	printf Printf
+	// errorf, when set, receives the failure lines (a URL template that could
+	// not be filled, a callback error, a CI frame that could not be sent);
+	// printf keeps the progress lines. Nil sends both to printf, which is what
+	// the adapters with a single diagnostic stream want.
+	errorf Printf
 
 	// unresolved is the adapter's policy for a failed automatic attempt.
 	unresolved Unresolved
@@ -106,6 +119,21 @@ func New(send func(cmd string) error, printf Printf) *Flow {
 // SetUnresolved installs the policy for a server whose automatic
 // authorization did not complete. Must be called before the first Start.
 func (f *Flow) SetUnresolved(u Unresolved) { f.unresolved = u }
+
+// SetErrorf installs a separate sink for failure lines; progress keeps going
+// to printf. Must be called before the first Start. Nil (the default) sends
+// both to printf.
+func (f *Flow) SetErrorf(errorf Printf) { f.errorf = errorf }
+
+// reportf writes a failure line to the error sink when one is installed, or to
+// printf otherwise.
+func (f *Flow) reportf(format string, args ...any) {
+	if f.errorf != nil {
+		f.errorf(format, args...)
+		return
+	}
+	f.printf(format, args...)
+}
 
 // Start begins the automatic flow for one server. It is non-blocking (all
 // work happens in its own goroutine) and ignores a duplicate for a server
@@ -165,7 +193,7 @@ func (f *Flow) run(server, authURL string, r *run) {
 		// A template this build cannot fill is a bug in the session, not a
 		// provider problem: say so and let the rest of init proceed without
 		// this server, rather than opening a URL that cannot come back.
-		f.printf("\n[mcp: %v]\n", err)
+		f.reportf("\n[mcp: %v]\n", err)
 		f.Decline(server)
 		return
 	}
@@ -184,7 +212,7 @@ func (f *Flow) run(server, authURL string, r *run) {
 		if res.Err != nil {
 			// Only skip this server — declining keeps the rest of MCP
 			// init (and any other server's authorization) intact.
-			f.printf("\n[mcp: authorization callback error: %v]\n", res.Err)
+			f.reportf("\n[mcp: authorization callback error: %v]\n", res.Err)
 			f.Decline(server)
 			return
 		}
@@ -234,6 +262,6 @@ func (f *Flow) command(cmd string) {
 		return
 	}
 	if err := f.send(cmd); err != nil {
-		f.printf("\n[mcp: failed to send %q: %v]\n", cmd, err)
+		f.reportf("\n[mcp: failed to send %q: %v]\n", cmd, err)
 	}
 }

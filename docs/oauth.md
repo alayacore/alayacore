@@ -392,6 +392,13 @@ answer. Because it has no stdin left to type into, a server whose automatic
 authorization does not complete is **declined** rather than left pending —
 MCP init then settles and the prompt runs without that server's tools.
 
+All three adapters share this flow (`internal/mcpauth`): the **Terminal** starts
+it only after the user accepts the confirmation dialog, and shows its progress
+and failures in notice/error windows. A flow stops when its server connects by
+another path (for example a typed `:mcp-authorize`) or when MCP initialization
+settles (`:mcp-skip`), so a callback wait never outlives the authorization it
+was waiting for.
+
 > **Invariant:** the input stream stays open until the session exits. The
 > automatic flow submits its `:mcp-authorize` on that stream, and stdin is
 > usually exhausted (and `CE` sent) long before the browser comes back — so an

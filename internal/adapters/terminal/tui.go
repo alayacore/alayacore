@@ -342,6 +342,7 @@ type Terminal struct {
 	appConfig    *app.Config    // application configuration (read-only)
 	editor       *Editor        // external editor process helper (stateless service)
 	themeManager *theme.Manager // prepares the themes folder; read-only after init
+	mcpAuthFlow  mcpAuthFlow    // shared MCP OAuth flow (internal/mcpauth); starts on a confirm
 	styles       *Styles        // derived styles (computed once, replaced on theme switch)
 
 	// ── Async session loading (transient, set once in Init / first tick) ─
@@ -422,6 +423,15 @@ func NewTerminal(opts Options) Terminal {
 	// is unaffected). Tests pass a nil appCfg — keep the built-in default.
 	if opts.AppConfig != nil && opts.AppConfig.Cfg != nil {
 		opts.Out.WindowBuffer().SetMarkdownDefault(!opts.AppConfig.Cfg.NoMarkdown)
+	}
+
+	// The shared MCP OAuth flow: commands go out on the same pipe the prompt
+	// does, progress and failures go to the output writer, and the output
+	// writer's MCP frames stop a flow when the server connects by another path
+	// or initialization settles.
+	m.mcpAuthFlow = newMCPAuthFlow(opts.Out, opts.Input)
+	if hooks, ok := opts.Out.(mcpAuthHookSetter); ok {
+		hooks.setMCPAuthHooks(m.mcpAuthFlow.Connected, m.mcpAuthFlow.Abort)
 	}
 
 	return m

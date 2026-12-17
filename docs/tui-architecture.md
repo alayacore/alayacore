@@ -125,22 +125,20 @@ asynchronous facts from the runtime and the session.
 |--------------|------|--------|
 | `emitCommand` (frame write) | `Cmd` | Always in Update context |
 | `submitCmd` (batch frame writes) | `Cmd` | Multiple writes, one unit |
-| `startMCPAuthFlow` (OAuth) | `Sequence` | Multi-phase: notify → open browser → wait for callback |
-| `displayErrorMsg` / `displayNoticeMsg` | `Cmd` → `Terminal.Update` handler | Routes all `WriteError`/`WriteNotice` through the event loop |
+| MCP OAuth flow (`internal/mcpauth`) | `Cmd` → `flow.Start` | Callback server, URL substitution, browser, callback wait and the CI frame run off the event loop; progress goes to the output writer's notice/error windows |
+| `displayErrorMsg` / `displayNoticeMsg` | `Cmd` → `Terminal.Update` handler | Routes `WriteError`/`WriteNotice` from the model through the event loop |
 | `WriteError` (in Init) | `Batch` of `displayErrorMsg` Cmds | Now goes through Update like all other display writes |
-| `StartCallbackServer` | Direct write in Update | Unavoidable — Cmd needs resultCh |
 
 Principle: All I/O in Update goes through `Cmd`. Exceptions are operations
 that must happen synchronously because their result is needed before the Cmd
-can be created (e.g., `StartCallbackServer` creates the channel that the Cmd
-waits on).
+can be created.
 
 ## Concurrency Model
 
 ```
 Cmd        → go dispatch(cmd())             ← goroutine
 Batch(a,b) → go a(); go b()                 ← goroutine per Cmd
-Sequence(a,b) → a(); b()                    ← event loop, no goroutine
+Sequence(a,b) → go { a(); b() }             ← one goroutine, commands in order
 ```
 
 - `Batch` is for independent operations (no ordering needed)
