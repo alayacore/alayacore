@@ -502,3 +502,50 @@ func TestParseKeyValueBlocksSeparatorIsALine(t *testing.T) {
 		})
 	}
 }
+
+// A line whose value fails to parse has set nothing, so it must not claim the
+// key: the old order claimed first, and a valid second line was then reported as
+// a duplicate "first occurrence kept" while the field held nothing at all.
+func TestParseKeyValueInvalidValueDoesNotClaimTheKey(t *testing.T) {
+	content := "port: abc\nport: 4096\n"
+	var cfg TestConfig
+	errs := ParseKeyValue(content, &cfg)
+	if len(errs) != 1 || !strings.Contains(errs[0].String(), "invalid integer") {
+		t.Fatalf("errs = %v, want one invalid-integer error", errs)
+	}
+	if cfg.Port != 4096 {
+		t.Errorf("port = %d, want 4096 (the value that parsed)", cfg.Port)
+	}
+}
+
+// ParseKeyValueSet answers which keys the content gave a value for. A key that
+// is absent, commented out, empty or unparsable is not in it — that is how a
+// caller tells "the file said 0" from "the file said nothing".
+func TestParseKeyValueSetReportsTheKeysItSet(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{"a value", "name: x\n", "name"},
+		{"explicit zero", "port: 0\n", "port"},
+		{"empty value", "name:\n", ""},
+		{"commented out", "# name: x\n", ""},
+		{"unknown key", "unknown: 1\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var cfg TestConfig
+			_, set := ParseKeyValueSet(tc.content, &cfg)
+			if tc.want == "" {
+				if len(set) != 0 {
+					t.Errorf("set = %v, want nothing set", set)
+				}
+				return
+			}
+			if len(set) != 1 || !set[tc.want] {
+				t.Errorf("set = %v, want only %q", set, tc.want)
+			}
+		})
+	}
+}

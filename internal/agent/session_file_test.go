@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/config"
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
@@ -224,6 +225,39 @@ func TestSessionFileRefusesAToolRecordWithoutOneIdentityPerCall(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err = %v, want it to say %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// The reasoning level a file did not give is the default (normal, 1), and what
+// counts as "gave" is the parser's answer, not a search of the frontmatter text
+// for the key. A key inside a comment and a key with an empty value both read as
+// a mention to strings.Contains, and the zero the field then keeps is a level of
+// its own — off — so either spelling loaded the file with reasoning switched
+// off.
+func TestSessionFileDefaultsAReasoningLevelTheFileDidNotGive(t *testing.T) {
+	base := "created-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: 23\n"
+	cases := []struct {
+		name string
+		line string
+		want int
+	}{
+		{"absent", "", config.DefaultReasoningLevel},
+		{"commented out", "# reasoning-level: 2\n", config.DefaultReasoningLevel},
+		{"empty value", "reasoning-level:\n", config.DefaultReasoningLevel},
+		{"explicit off", "reasoning-level: 0\n", config.ReasoningLevelOff},
+		{"explicit normal", "reasoning-level: 1\n", config.ReasoningLevelNormal},
+		{"explicit max", "reasoning-level: 2\n", config.ReasoningLevelMax},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			meta, err := parseSessionMeta(base + tc.line)
+			if err != nil {
+				t.Fatalf("parseSessionMeta: %v", err)
+			}
+			if meta.ReasoningLevel != tc.want {
+				t.Errorf("reasoning level = %d, want %d", meta.ReasoningLevel, tc.want)
 			}
 		})
 	}

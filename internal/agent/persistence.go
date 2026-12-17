@@ -114,7 +114,8 @@ func parseFrontmatter(content string) (frontmatter, body string, err error) {
 // parseSessionMeta parses key-value pairs from frontmatter into sessionMeta using struct tags.
 func parseSessionMeta(frontmatter string) (sessionMeta, error) {
 	var meta sessionMeta
-	if errs := config.ParseKeyValue(frontmatter, &meta); len(errs) > 0 {
+	errs, set := config.ParseKeyValueSet(frontmatter, &meta)
+	if len(errs) > 0 {
 		// Surface parse errors (unknown keys, type conversion failures) so they
 		// are not silently lost when loading session files.
 		return meta, fmt.Errorf("session frontmatter has parse errors: %v", errs)
@@ -131,8 +132,13 @@ func parseSessionMeta(frontmatter string) (sessionMeta, error) {
 			errSessionVersionMismatch, meta.MessageVersion, protocol.MessageVersion)
 	}
 
-	// Default reasoning-level to 1 (normal) when the key is absent.
-	if !strings.Contains(frontmatter, "reasoning-level:") {
+	// Default reasoning-level to 1 (normal) when the file did not give one.
+	// What counts as given is the parse, not a search of the text for the key:
+	// "reasoning-level:" with an empty value is unset to the parser (the field
+	// keeps its zero), a key inside a comment is not a key at all, and zero is
+	// a level — off — so either would have loaded a file that asked for the
+	// default with reasoning switched off.
+	if !set["reasoning-level"] {
 		meta.ReasoningLevel = config.DefaultReasoningLevel
 	}
 

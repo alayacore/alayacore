@@ -97,16 +97,27 @@ func ParseKeyValueBlocks(content string) []string {
 // key-value separation and allows values to contain colons without ambiguity.
 // Lines that don't match this pattern are reported as parse errors.
 //
-// A key appearing more than once in one block is a parse error: the first
-// occurrence is kept and later values are ignored.
+// A key appearing more than once in one block is a parse error: the first value
+// that parsed is kept and later ones are ignored.
 //
 // Parse errors (e.g. non-numeric value for an int field) and unknown keys
 // are collected and returned. Parsing continues after each error so all
 // problems are reported at once.
 func ParseKeyValue(content string, target any) []ParseError {
+	errs, _ := ParseKeyValueSet(content, target)
+	return errs
+}
+
+// ParseKeyValueSet is ParseKeyValue plus the keys the content set: a key whose
+// line carried a value that parsed into the target. A key that is absent, that
+// appears only in a comment, that carries an empty value (the parser's "unset"
+// spelling) or whose value failed to parse is not in the set — which is how a
+// caller tells "the file said 0" from "the file said nothing" without searching
+// the text for the key (see agent.parseSessionMeta).
+func ParseKeyValueSet(content string, target any) ([]ParseError, map[string]bool) {
 	v := reflect.ValueOf(target)
 	if v.Kind() != reflect.Ptr || v.Elem().Kind() != reflect.Struct {
-		return nil
+		return nil, nil
 	}
 	v = v.Elem()
 	t := v.Type()
@@ -124,8 +135,9 @@ func ParseKeyValue(content string, target any) []ParseError {
 	}
 
 	var errs []ParseError
-	// seenKeys tracks keys already set in this block so duplicates can be
-	// reported instead of silently overwriting the first occurrence.
+	// seenKeys is both the duplicate check and the answer handed back: a key
+	// is in it exactly when a value claimed it, and a value claims a key only
+	// by setting it (see parseLine).
 	seenKeys := make(map[string]bool)
 
 	for line := range strings.SplitSeq(content, "\n") {
@@ -134,7 +146,7 @@ func ParseKeyValue(content string, target any) []ParseError {
 		}
 	}
 
-	return errs
+	return errs, seenKeys
 }
 
 // parseLine processes one config line: skips blank, block-separator, and
@@ -156,16 +168,32 @@ func parseLine(line string, tagToField map[string]int, seenKeys map[string]bool,
 		return []ParseError{{Key: key, Value: value, Err: "unknown config key"}}
 	}
 
-	// Duplicate keys in one block are a configuration error: report
-	// them and keep the first occurrence (later values are ignored).
-	if ok, dupErr := claimKey(seenKeys, key, value); !ok {
-		return []ParseError{*dupErr}
+	// Duplicate keys in one block are a configuration error: report them and
+	// keep the first value that parsed, so the check runs before the set — a
+	// duplicate must not overwrite — while the key is claimed only by a value
+	// that set it. Claiming first let a line that failed to parse keep the key,
+	// so a valid later line was reported as "duplicate ... first occurrence
+	// kept" while the field held nothing at all.
+	if value != "" && seenKeys[key] {
+		return []ParseError{duplicateKey(key, value)}
 	}
-
 	if e := setField(fieldIdx, v, value, key); e != nil {
 		return []ParseError{*e}
 	}
+	if value != "" {
+		seenKeys[key] = true
+	}
 	return nil
+}
+
+// duplicateKey is what a repeated key in one block reports: the line is
+// ignored, and what the field holds is the value that already claimed the key.
+func duplicateKey(key, value string) ParseError {
+	return ParseError{
+		Key:   key,
+		Value: value,
+		Msg:   fmt.Sprintf("duplicate key %q: value %q ignored (first occurrence kept)", key, value),
+	}
 }
 
 // parseKeyValueLine splits a config line into a key and value. The key
@@ -195,25 +223,6 @@ func parseKeyValueLine(line string) (key, value string, perr *ParseError) {
 	value = strings.TrimSpace(value)
 	value = unquoteValue(value)
 	return key, value, nil
-}
-
-// claimKey marks a key as seen in the current block. Empty values are
-// "unset" and do not claim the key. Returns false with a ParseError when
-// the key was already claimed — duplicate keys are a config error and the
-// first occurrence is kept.
-func claimKey(seen map[string]bool, key, value string) (bool, *ParseError) {
-	if value == "" {
-		return true, nil
-	}
-	if seen[key] {
-		return false, &ParseError{
-			Key:   key,
-			Value: value,
-			Msg:   fmt.Sprintf("duplicate key %q: value %q ignored (first occurrence kept)", key, value),
-		}
-	}
-	seen[key] = true
-	return true, nil
 }
 
 // setField sets a struct field from a string value.
