@@ -434,6 +434,18 @@ func openAIResponsesToolOutput(v *llm.ToolOutputPart) any {
 		}
 		return out
 	}
+	if v.IsError {
+		// The media form is a content-item array, not the string that carries
+		// the "Error: " prefix — so the marker has to be an item too. Without
+		// it a failed result carrying media reached the model looking like a
+		// successful one (the one bit a tool failure has nowhere else to go on
+		// this wire).
+		if len(items) > 0 && items[0].Type == "input_text" {
+			items[0].Text = "Error: " + items[0].Text
+		} else {
+			items = append([]openAIResponsesContentItem{{Type: "input_text", Text: "Error: "}}, items...)
+		}
+	}
 	return items
 }
 

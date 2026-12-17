@@ -725,3 +725,51 @@ func TestOpenAIResponsesReadsEitherReasoningChannelOnce(t *testing.T) {
 		})
 	}
 }
+
+// This wire has no is_error on a tool result, and the media form's output is a
+// content-item array rather than the string that carries the "Error: " prefix
+// — so a failed result with media needs the marker as an item. Without it the
+// one bit a tool failure has on this wire vanished whenever the result also
+// carried an image or a file.
+func TestOpenAIResponsesToolOutputMarksErrorWithMedia(t *testing.T) {
+	const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+	tests := []struct {
+		name   string
+		output []llm.ContentPart
+		want   string
+	}{
+		{
+			name:   "text first",
+			output: []llm.ContentPart{&llm.TextPart{Text: "could not read"}, &llm.ImagePart{URI: png}},
+			want:   `"text":"Error: could not read"`,
+		},
+		{
+			name:   "media first",
+			output: []llm.ContentPart{&llm.ImagePart{URI: png}, &llm.TextPart{Text: "partial"}},
+			want:   `"text":"Error: "`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := &llm.ToolOutputPart{
+				ID:              "call_1",
+				IsError:         true,
+				Output:          tt.output,
+				ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool},
+			}
+			history := []llm.ContentPart{
+				&llm.TextPart{Text: "read it", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+				&llm.ToolInputPart{ID: "call_1", Name: "read-file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+				result,
+			}
+			request := openAIResponsesRequest(t, providers.BaseConfig{}, history, nil)
+			encoded, _ := json.Marshal(request["input"])
+			if !strings.Contains(string(encoded), tt.want) {
+				t.Errorf("failed media result carries no error marker (%s): %s", tt.want, encoded)
+			}
+			if !strings.Contains(string(encoded), `"type":"input_image"`) {
+				t.Errorf("media did not ride the output item: %s", encoded)
+			}
+		})
+	}
+}
