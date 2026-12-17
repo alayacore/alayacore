@@ -419,8 +419,9 @@ its own item, and a tool result carries content items rather than a string.
   and it is what the `function_call_output` answers. Same rule as Chat
   Completions' `tool_call_id`.
 - **Media.** Image (`input_image`), file (`input_file`, base64 as `file_data` or a
-  URL as `file_url`) and audio (`input_audio`, a base64 data URL only — a remote
-  audio URL is not fetched) have native items. Video has none: it is a reference
+  URL as `file_url`; the inline form also carries a `filename` derived from the
+  data URI's media type, which the API requires) and audio (`input_audio`, a
+  base64 data URL only — a remote audio URL is not fetched) have native items. Video has none: it is a reference
   to an uploaded file or a client-side frame read, so it is degraded to a note
   that says nothing was delivered, as Anthropic degrades audio and video. A tool
   result's media rides the `function_call_output`'s own content array — nothing

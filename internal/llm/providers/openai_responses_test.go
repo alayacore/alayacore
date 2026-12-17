@@ -502,6 +502,7 @@ func TestResponsesMediaMapping(t *testing.T) {
 		`"type":"input_image"`,
 		`"image_url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="`,
 		`"type":"input_file"`,
+		`"filename":"document.pdf"`,
 		`"file_data":"JVBERi0="`,
 		`"type":"input_audio"`,
 		`"audio_url":"data:audio/wav;base64,UklGRg=="`,

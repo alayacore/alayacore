@@ -53,6 +53,7 @@ type responsesContentItem struct {
 	Type     string `json:"type"` // input_text | input_image | input_file | input_audio
 	Text     string `json:"text,omitempty"`
 	ImageURL string `json:"image_url,omitempty"`
+	Filename string `json:"filename,omitempty"`
 	FileData string `json:"file_data,omitempty"`
 	FileURL  string `json:"file_url,omitempty"`
 	AudioURL string `json:"audio_url,omitempty"`
@@ -356,14 +357,49 @@ func responsesUserContent(part llm.ContentPart) (responsesContentItem, bool) {
 // responsesDocumentItem maps a document: inline base64 as `file_data`, a remote
 // URL as `file_url`, and nothing else — the same fetchability gate as every
 // other media block.
+//
+// The inline path carries a filename the API requires: the type of bare file_data
+// is taken from the name, and a request without one is rejected with 400
+// Missing required parameter. DocumentPart has only the URI, so the name is
+// derived from the data URI's media type.
 func responsesDocumentItem(part llm.ContentPart, uri string) responsesContentItem {
-	if _, b64, ok := llm.ParseDataURI(uri); ok {
-		return responsesContentItem{Type: "input_file", FileData: b64}
+	if mediaType, b64, ok := llm.ParseDataURI(uri); ok {
+		return responsesContentItem{Type: "input_file", Filename: responsesDocumentFilename(mediaType), FileData: b64}
 	}
 	if llm.FetchableMediaURI(uri) {
 		return responsesContentItem{Type: "input_file", FileURL: uri}
 	}
 	return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API fetches only a data: or http(s) URI")}
+}
+
+// responsesDocumentExtensions maps the media types a DocumentPart's data URI
+// can carry onto the extension the API reads the file type from. The list
+// covers the document, text and office types the Responses file-input guide
+// accepts; anything else still gets a filename, just without an extension.
+var responsesDocumentExtensions = map[string]string{
+	"application/json":              ".json",
+	"application/msword":            ".doc",
+	"application/pdf":               ".pdf",
+	"application/rtf":               ".rtf",
+	"application/vnd.ms-excel":      ".xls",
+	"application/vnd.ms-powerpoint": ".ppt",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":         ".xlsx",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document":   ".docx",
+	"application/xml": ".xml",
+	"text/csv":        ".csv",
+	"text/html":       ".html",
+	"text/markdown":   ".md",
+	"text/plain":      ".txt",
+	"text/rtf":        ".rtf",
+	"text/xml":        ".xml",
+}
+
+func responsesDocumentFilename(mediaType string) string {
+	if ext, ok := responsesDocumentExtensions[mediaType]; ok {
+		return "document" + ext
+	}
+	return "document"
 }
 
 // responsesToolOutput is a function call's output: the tool's text, or — when the
