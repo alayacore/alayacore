@@ -17,11 +17,16 @@ package terminal
 // the caret and the colors, and nothing else; which box takes text is decided by
 // the pane focus the user chose.
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
+)
 
 // feed runs one message through the real Terminal.Update and keeps what comes
 // back, so these tests go through the same dispatch the event loop does.
-func feed(tb *testing.T, m *Terminal, msg Msg) {
+func feed(tb *testing.T, m *Terminal, msg elm.Msg) {
 	tb.Helper()
 	next, _ := m.Update(msg)
 	tm, ok := next.(Terminal)
@@ -34,12 +39,12 @@ func feed(tb *testing.T, m *Terminal, msg Msg) {
 // TestPasteLandsWhileTheWindowIsUnfocused is the reported bug.
 func TestPasteLandsWhileTheWindowIsUnfocused(t *testing.T) {
 	m := newTestTerminal()
-	feed(t, &m, BlurMsg{})
+	feed(t, &m, elm.BlurMsg{})
 	if m.hasFocus {
 		t.Fatal("the fixture's BlurMsg did not register as a focus loss")
 	}
 
-	feed(t, &m, PasteMsg{Content: "pasted from the menu"})
+	feed(t, &m, elm.PasteMsg{Content: "pasted from the menu"})
 	if got := m.promptBox.Value(); got != "pasted from the menu" {
 		t.Errorf("prompt after a paste during the blur = %q, want the pasted text", got)
 	}
@@ -47,13 +52,13 @@ func TestPasteLandsWhileTheWindowIsUnfocused(t *testing.T) {
 	// The same answer for a keystroke: the pty is this program's, so anything
 	// that arrives on it was addressed to it. Gating that on window focus is
 	// what deleted the paste.
-	feed(t, &m, KeyPressMsg{Code: '!'})
+	feed(t, &m, elm.KeyPressMsg{Code: '!'})
 	if got, want := m.promptBox.Value(), "pasted from the menu!"; got != want {
 		t.Errorf("prompt after a key during the blur = %q, want %q", got, want)
 	}
 
 	// And the focus that comes back when the menu closes must not repeat it.
-	feed(t, &m, FocusMsg{})
+	feed(t, &m, elm.FocusMsg{})
 	if got, want := m.promptBox.Value(), "pasted from the menu!"; got != want {
 		t.Errorf("prompt after the focus returned = %q, want it unchanged at %q", got, want)
 	}
@@ -64,18 +69,18 @@ func TestPasteLandsWhileTheWindowIsUnfocused(t *testing.T) {
 // reached fine. Both boxes must agree, so both are asserted here.
 func TestOverlayFilterAlsoTakesThePasteWhileUnfocused(t *testing.T) {
 	m := newTestTerminal()
-	feed(t, &m, KeyPressMsg{Code: 'a', Mod: ModCtrl}) // Ctrl+A: the attachment picker
+	feed(t, &m, elm.KeyPressMsg{Code: 'a', Mod: keys.ModCtrl}) // Ctrl+A: the attachment picker
 	if !m.attachmentOverlay.IsOpen() {
 		t.Fatal("Ctrl+A did not open the attachment window")
 	}
-	feed(t, &m, KeyPressMsg{Code: 'a', Mod: ModCtrl}) // and Ctrl+A again: URL mode
+	feed(t, &m, elm.KeyPressMsg{Code: 'a', Mod: keys.ModCtrl}) // and Ctrl+A again: URL mode
 	if m.attachmentOverlay.mode != modeURL {
 		t.Fatalf("mode = %v, want %v", m.attachmentOverlay.mode, modeURL)
 	}
 
-	feed(t, &m, BlurMsg{})
+	feed(t, &m, elm.BlurMsg{})
 	const url = "https://example.org/a.png"
-	feed(t, &m, PasteMsg{Content: url})
+	feed(t, &m, elm.PasteMsg{Content: url})
 	if got := m.attachmentOverlay.FilterInput.Value(); got != url {
 		t.Errorf("URL box after a paste during the blur = %q, want %q", got, url)
 	}
@@ -91,7 +96,7 @@ func TestPaneFocusStillDecidesWhereAPasteGoes(t *testing.T) {
 	m := newTestTerminal()
 	m = m.focusDisplay()
 
-	feed(t, &m, PasteMsg{Content: "not for the prompt"})
+	feed(t, &m, elm.PasteMsg{Content: "not for the prompt"})
 	if got := m.promptBox.Value(); got != "" {
 		t.Errorf("a paste landed in the prompt while the display had focus: %q", got)
 	}
@@ -99,7 +104,7 @@ func TestPaneFocusStillDecidesWhereAPasteGoes(t *testing.T) {
 	// Back on the prompt, the same message does land — the gate is the pane,
 	// not the window.
 	m = m.focusPrompt()
-	feed(t, &m, PasteMsg{Content: "for the prompt"})
+	feed(t, &m, elm.PasteMsg{Content: "for the prompt"})
 	if got := m.promptBox.Value(); got != "for the prompt" {
 		t.Errorf("prompt = %q, want %q", got, "for the prompt")
 	}
@@ -120,7 +125,7 @@ func TestWindowBlurKeepsTheVisualCue(t *testing.T) {
 		t.Fatal("the fixture starts with no caret to lose")
 	}
 
-	feed(t, &m, BlurMsg{})
+	feed(t, &m, elm.BlurMsg{})
 	blurred := m.View()
 	if blurred.ScreenCursor != nil {
 		t.Error("the real caret stayed on the screen while the window was unfocused")
@@ -129,7 +134,7 @@ func TestWindowBlurKeepsTheVisualCue(t *testing.T) {
 		t.Error("the frame rendered identically focused and unfocused; the blur is invisible")
 	}
 
-	feed(t, &m, FocusMsg{})
+	feed(t, &m, elm.FocusMsg{})
 	back := m.View()
 	if back.ScreenCursor == nil {
 		t.Error("the caret did not come back with the window focus")
@@ -145,8 +150,8 @@ func TestWindowBlurKeepsTheVisualCue(t *testing.T) {
 // window has it — and keeps taking text either way.
 func TestOverlayFilterCueFollowsTheWindowToo(t *testing.T) {
 	m := newTestTerminal()
-	feed(t, &m, KeyPressMsg{Code: 'a', Mod: ModCtrl}) // the picker, in local mode
-	feed(t, &m, KeyPressMsg{Code: 'a', Mod: ModCtrl}) // and Ctrl+A again: URL mode
+	feed(t, &m, elm.KeyPressMsg{Code: 'a', Mod: keys.ModCtrl}) // the picker, in local mode
+	feed(t, &m, elm.KeyPressMsg{Code: 'a', Mod: keys.ModCtrl}) // and Ctrl+A again: URL mode
 	if got := m.keyboardTarget(); got != targetOverlayFilter {
 		t.Fatalf("target with the attachment picker open = %v, want the filter box", got)
 	}
@@ -154,11 +159,11 @@ func TestOverlayFilterCueFollowsTheWindowToo(t *testing.T) {
 		t.Fatal("the overlay filter should own the caret while the window is focused")
 	}
 
-	feed(t, &m, BlurMsg{})
+	feed(t, &m, elm.BlurMsg{})
 	if m.View().ScreenCursor != nil {
 		t.Error("the overlay kept the real caret while the window was unfocused")
 	}
-	feed(t, &m, PasteMsg{Content: "x"})
+	feed(t, &m, elm.PasteMsg{Content: "x"})
 	if m.attachmentOverlay.FilterInput.Value() != "x" {
 		t.Error("the overlay filter stopped taking text when the window lost focus")
 	}

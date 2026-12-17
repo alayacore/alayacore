@@ -24,7 +24,7 @@ import (
 // input_layers.go). The first layer that consumes the key wins; a layer that
 // does not apply passes to the next. The order is the one inputLayers defines,
 // so this function no longer carries a second copy of the priority.
-func (m Terminal) handleKeyMsg(msg KeyMsg) (Terminal, Cmd) {
+func (m Terminal) handleKeyMsg(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	// A count belongs to the display's next key, and nothing outside that pane
 	// can spend it — so a keypress that lands anywhere else drops it. This is the
 	// one place a count could otherwise leak between contexts: DisplayModel
@@ -50,7 +50,7 @@ func (m Terminal) handleKeyMsg(msg KeyMsg) (Terminal, Cmd) {
 
 		case layerUniversal:
 			if msg.Chord() == keyCtrlZ {
-				return m, Suspend
+				return m, elm.Suspend
 			}
 
 		case layerModal:
@@ -95,7 +95,7 @@ func (m Terminal) dropCount() Terminal {
 }
 
 // handlePaneKeys handles keys when a pane (display or prompt) owns the keyboard.
-func (m Terminal) handlePaneKeys(msg KeyMsg) (Terminal, Cmd) {
+func (m Terminal) handlePaneKeys(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	switch m.focusedWindow {
 	case focusDisplay:
 		return m.handleDisplayKeys(msg)
@@ -106,7 +106,7 @@ func (m Terminal) handlePaneKeys(msg KeyMsg) (Terminal, Cmd) {
 }
 
 // handleThemeSelectorKeys handles input when theme selector is open.
-func (m Terminal) handleThemeSelectorKeys(msg KeyMsg) (Terminal, Cmd) {
+func (m Terminal) handleThemeSelectorKeys(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	wasOpen := m.themeSelector.IsOpen()
 
 	ts, results := m.themeSelector.Update(msg)
@@ -148,7 +148,7 @@ func (m Terminal) handleThemeSelectorKeys(msg KeyMsg) (Terminal, Cmd) {
 		m.themePreviewID++
 		id := m.themePreviewID
 		p := previewTheme
-		return m, Batch(cmd, Tick(ThemePreviewDebounce, func(_ time.Time) Msg {
+		return m, elm.Batch(cmd, elm.Tick(ThemePreviewDebounce, func(_ time.Time) elm.Msg {
 			return elm.ThemePreviewMsg{Theme: p, ID: id}
 		}))
 	}
@@ -165,7 +165,7 @@ func (m Terminal) handleThemePreview(msg elm.ThemePreviewMsg) Terminal {
 	return m
 }
 
-func (m Terminal) handleConfirmQuit(r *ConfirmResult, fromCmd bool) (Terminal, Cmd) {
+func (m Terminal) handleConfirmQuit(r *ConfirmResult, fromCmd bool) (Terminal, elm.Cmd) {
 	if r.Confirmed {
 		// Ask the session to end rather than closing the pipes and returning
 		// Quit: the session is what decides whether it is done, and it may
@@ -184,7 +184,7 @@ func (m Terminal) handleConfirmQuit(r *ConfirmResult, fromCmd bool) (Terminal, C
 	return m, nil
 }
 
-func (m Terminal) handleConfirmCancel(r *ConfirmResult, fromCmd bool) (Terminal, Cmd) {
+func (m Terminal) handleConfirmCancel(r *ConfirmResult, fromCmd bool) (Terminal, elm.Cmd) {
 	if fromCmd {
 		m.promptBox = m.promptBox.WithValue("")
 	}
@@ -213,7 +213,7 @@ func (m Terminal) handleConfirmCancel(r *ConfirmResult, fromCmd bool) (Terminal,
 // had been sent yet — which is what keeps "cancel" reversible up to the moment
 // it is not. Focus comes back for all three, the withdrawn cancel included: the
 // dialog was the only thing holding it.
-func (m Terminal) handleConfirmCancelSteering(r *ConfirmResult, fromCmd bool) (Terminal, Cmd) {
+func (m Terminal) handleConfirmCancelSteering(r *ConfirmResult, fromCmd bool) (Terminal, elm.Cmd) {
 	m = m.restoreFocusAfterConfirm()
 	switch {
 	case r.Confirmed:
@@ -224,12 +224,12 @@ func (m Terminal) handleConfirmCancelSteering(r *ConfirmResult, fromCmd bool) (T
 	return m, nil // Esc: the cancel is withdrawn, and nothing was sent
 }
 
-func (m Terminal) handleConfirmTool(r *ConfirmResult, fromCmd bool) (Terminal, Cmd) {
+func (m Terminal) handleConfirmTool(r *ConfirmResult, fromCmd bool) (Terminal, elm.Cmd) {
 	if fromCmd {
 		m.promptBox = m.promptBox.WithValue("")
 	}
 
-	var cmd Cmd
+	var cmd elm.Cmd
 	if r.Confirmed {
 		cmd = m.emitCommand(":" + commands.CommandNameToolConfirm + " " + r.ToolID)
 	} else {
@@ -240,15 +240,15 @@ func (m Terminal) handleConfirmTool(r *ConfirmResult, fromCmd bool) (Terminal, C
 	if nextID, nextName, nextInput, ok := m.out.GetPendingToolConfirm(); ok {
 		m = m.openConfirmTool(nextID, nextName, nextInput)
 	}
-	return m, Batch(cmd, scheduleTick())
+	return m, elm.Batch(cmd, scheduleTick())
 }
 
-func (m Terminal) handleConfirmMCPAuth(r *ConfirmResult, fromCmd bool) (Terminal, Cmd) {
+func (m Terminal) handleConfirmMCPAuth(r *ConfirmResult, fromCmd bool) (Terminal, elm.Cmd) {
 	if fromCmd {
 		m.promptBox = m.promptBox.WithValue("")
 	}
 
-	var cmd Cmd
+	var cmd elm.Cmd
 	switch {
 	case r.Confirmed:
 		cmd = m.startMCPAuthFlow(r.ToolID, r.ToolInput)
@@ -263,7 +263,7 @@ func (m Terminal) handleConfirmMCPAuth(r *ConfirmResult, fromCmd bool) (Terminal
 	if nextServer, nextURL, ok := m.out.GetPendingMCPAuth(); ok {
 		m = m.openConfirmMCPAuth(nextServer, nextURL)
 	}
-	return m, Batch(cmd, scheduleTick())
+	return m, elm.Batch(cmd, scheduleTick())
 }
 
 // restoreFocusAfterConfirm restores input/display focus only if no overlay
@@ -282,7 +282,7 @@ func (m Terminal) restoreFocusAfterConfirm() Terminal {
 }
 
 // handleOverlayModelSelector handles keyboard input when the model selector is open.
-func (m Terminal) handleOverlayModelSelector(msg KeyMsg) (Terminal, Cmd) {
+func (m Terminal) handleOverlayModelSelector(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	wasOpen := m.modelSelector.IsOpen()
 	ms, results := m.modelSelector.Update(msg)
 	m.modelSelector = ms
@@ -294,9 +294,9 @@ func (m Terminal) handleOverlayModelSelector(msg KeyMsg) (Terminal, Cmd) {
 }
 
 // handleMCPInitKeys handles keyboard input when the MCP init overlay is open.
-func (m Terminal) handleMCPInitKeys(msg KeyMsg) (Terminal, Cmd) {
+func (m Terminal) handleMCPInitKeys(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	if msg.Chord() == keyCtrlG {
-		return m, Batch(
+		return m, elm.Batch(
 			m.emitCommand(":"+commands.CommandNameMCPSkip),
 			scheduleTick(),
 		)
@@ -306,7 +306,7 @@ func (m Terminal) handleMCPInitKeys(msg KeyMsg) (Terminal, Cmd) {
 
 // handlePriorityOverlayKeys handles the highest-priority overlays that
 // block all other interaction (confirm dialog, MCP init overlay).
-func (m Terminal) handlePriorityOverlayKeys(msg KeyMsg) (Terminal, Cmd, bool) {
+func (m Terminal) handlePriorityOverlayKeys(msg elm.KeyMsg) (Terminal, elm.Cmd, bool) {
 	if m.confirmOverlay.IsOpen() {
 		tm, cmd := m.handleOverlayConfirm(msg)
 		return tm, cmd, true
@@ -320,7 +320,7 @@ func (m Terminal) handlePriorityOverlayKeys(msg KeyMsg) (Terminal, Cmd, bool) {
 
 // handleSelectorOverlayKeys handles selector-style overlays (theme, model,
 // attachment, help) that are mutually exclusive.
-func (m Terminal) handleSelectorOverlayKeys(msg KeyMsg) (Terminal, Cmd, bool) {
+func (m Terminal) handleSelectorOverlayKeys(msg elm.KeyMsg) (Terminal, elm.Cmd, bool) {
 	if m.themeSelector.IsOpen() {
 		tm, cmd := m.handleThemeSelectorKeys(msg)
 		return tm, cmd, true
@@ -338,7 +338,7 @@ func (m Terminal) handleSelectorOverlayKeys(msg KeyMsg) (Terminal, Cmd, bool) {
 		// Folding applies an AttachmentSelectedMsg — adding the file — before
 		// the focus is restored, which is the order the result's meaning wants:
 		// the selection lands, then the pane the user returns to is decided.
-		var cmd Cmd
+		var cmd elm.Cmd
 		m, cmd = m.foldResults(results)
 		if t.JustClosed(aw) {
 			m = m.restoreFocus()
@@ -351,7 +351,7 @@ func (m Terminal) handleSelectorOverlayKeys(msg KeyMsg) (Terminal, Cmd, bool) {
 		var results []Result
 		hw, results = hw.Update(msg)
 		m.helpOverlay = hw
-		var cmd Cmd
+		var cmd elm.Cmd
 		m, cmd = m.foldResults(results)
 		if t.JustClosed(hw) {
 			m = m.restoreFocus()
@@ -362,14 +362,14 @@ func (m Terminal) handleSelectorOverlayKeys(msg KeyMsg) (Terminal, Cmd, bool) {
 }
 
 // handleOverlayConfirm handles keyboard input when the confirm dialog is open.
-func (m Terminal) handleOverlayConfirm(msg KeyMsg) (Terminal, Cmd) {
+func (m Terminal) handleOverlayConfirm(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	cd, results := m.confirmOverlay.Update(msg)
 	m.confirmOverlay = cd
 	return m.foldResults(results)
 }
 
 // handleConfirmResult processes a ConfirmResult (triggered by ConfirmResultMsg).
-func (m Terminal) handleConfirmResult(r *ConfirmResult) (Terminal, Cmd) {
+func (m Terminal) handleConfirmResult(r *ConfirmResult) (Terminal, elm.Cmd) {
 	if r == nil {
 		return m, nil
 	}
@@ -402,7 +402,7 @@ func (m Terminal) handleConfirmResult(r *ConfirmResult) (Terminal, Cmd) {
 // The window comes back in its canceling phase, which takes no keys. Without
 // that the next tick would reopen the same window and offer `c` again — for
 // something that has already been sent.
-func (m Terminal) handleConfirmQuitWaiting(r *ConfirmResult) (Terminal, Cmd) {
+func (m Terminal) handleConfirmQuitWaiting(r *ConfirmResult) (Terminal, elm.Cmd) {
 	if !r.Canceled {
 		return m, nil
 	}
@@ -410,14 +410,14 @@ func (m Terminal) handleConfirmQuitWaiting(r *ConfirmResult) (Terminal, Cmd) {
 	return m, m.emitCommand(":" + commands.CommandNameCancel)
 }
 
-func (m Terminal) handleDisplayKeys(msg KeyMsg) (Terminal, Cmd) {
+func (m Terminal) handleDisplayKeys(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	var results []Result
 	m.display, results = m.display.Update(msg)
 	return m.foldResults(results)
 }
 
 // handleGlobalKeys handles global keyboard shortcuts.
-func (m Terminal) handleGlobalKeys(msg KeyMsg) (Terminal, Cmd, bool) {
+func (m Terminal) handleGlobalKeys(msg elm.KeyMsg) (Terminal, elm.Cmd, bool) {
 	switch msg.Chord() {
 	case keyCtrlG:
 		m = m.openConfirmCancel()
@@ -459,7 +459,7 @@ func (m Terminal) handleGlobalKeys(msg KeyMsg) (Terminal, Cmd, bool) {
 // If no session file is bound, it focuses the input and inserts ":save "
 // so the user can type a filename (same pattern as Ctrl+X for :fork).
 // If a session file is bound, it submits the save command directly.
-func (m Terminal) handleSaveKey() (Terminal, Cmd) {
+func (m Terminal) handleSaveKey() (Terminal, elm.Cmd) {
 	if m.appConfig.Cfg.Session == "" {
 		m = m.focusPrompt()
 		m.promptBox = m.promptBox.WithValue(":" + commands.CommandNameSave + " ")
@@ -489,16 +489,16 @@ func (m Terminal) handleSaveKey() (Terminal, Cmd) {
 //
 // The single-message approach clears caches directly and produces
 // exactly one full repaint per Ctrl-L.
-func (m Terminal) handleRedraw() (Terminal, Cmd) {
+func (m Terminal) handleRedraw() (Terminal, elm.Cmd) {
 	m.display = m.display.ForceContentDirty()
 	m.display = m.display.updateContent()
-	return m, ForceRepaintCmd()
+	return m, elm.ForceRepaintCmd()
 }
 
 // handlePromptKeys handles keys when the input field is focused.
 // It processes submit, editor open, attachment, newline, and clear commands,
 // then delegates unrecognized keys to PromptInput.
-func (m Terminal) handlePromptKeys(msg KeyMsg) (Terminal, Cmd) {
+func (m Terminal) handlePromptKeys(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	switch msg.Chord() {
 	case keyEnter:
 		return m.handleSubmit()
@@ -535,7 +535,7 @@ func (m Terminal) handlePromptKeys(msg KeyMsg) (Terminal, Cmd) {
 // line-break binding is Ctrl+J (see handlePromptKeys and docs/tui.md → "Paste and
 // terminal capability"), which is the only byte that distinguishes the two
 // intentions without asking the terminal for a capability it may not have.
-func (m Terminal) handleSubmit() (Terminal, Cmd) {
+func (m Terminal) handleSubmit() (Terminal, elm.Cmd) {
 	// The line's grammar decides what it is: a command never travels as prompt
 	// text and prompt text never reaches the command path.
 	sub := parseSubmission(m.promptBox.Value())
@@ -567,7 +567,7 @@ func (m Terminal) handleSubmit() (Terminal, Cmd) {
 			return m, nil
 		}
 		m.promptBox = m.promptBox.WithValue("")
-		return m, func() Msg {
+		return m, func() elm.Msg {
 			return elm.DisplayErrorMsg{Message: "Nothing to send: the prompt is only whitespace."}
 		}
 	}
@@ -587,7 +587,7 @@ func (m Terminal) handleSubmit() (Terminal, Cmd) {
 	// too: a send that fails still puts its error where the reader can see it.
 	m.display = m.display.FollowView()
 
-	return m, Batch(
+	return m, elm.Batch(
 		submitCmd(writer, attachments, prompt.Text),
 		scheduleTick(),
 	)
@@ -611,7 +611,7 @@ type localCommand struct {
 	// would say the same thing twice. TestLocalCommandsCarryHelpTextExactlyWhen
 	// TheSessionDoesNot keeps the two in step.
 	help string
-	run  func(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool)
+	run  func(m Terminal, sub CommandSubmission) (Terminal, elm.Cmd, bool)
 }
 
 // localCommands is every command the TUI answers itself, in the order the help
@@ -642,7 +642,7 @@ var localHandlers = func() map[string]localCommand {
 // localQuit opens the quit confirmation. An argument makes the request the
 // session's: ":quit foo" is a typo, and the session answers it with the usage
 // line instead of this taking the session down.
-func localQuit(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+func localQuit(m Terminal, sub CommandSubmission) (Terminal, elm.Cmd, bool) {
 	if sub.Args != "" {
 		return m, nil, false
 	}
@@ -654,7 +654,7 @@ func localQuit(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
 // localCancel opens the cancel confirmation, on the same rule: typed with an
 // argument (":cancel keep-steering") it is the user's own answer about the
 // queued steering, and that shape is the session's to check.
-func localCancel(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+func localCancel(m Terminal, sub CommandSubmission) (Terminal, elm.Cmd, bool) {
 	if sub.Args != "" {
 		return m, nil, false
 	}
@@ -666,16 +666,16 @@ func localCancel(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
 // localSuspend releases the terminal to the shell. It has no session command
 // behind it, so it answers for its own arguments: suspending on a word the user
 // did not mean is worse than saying the command takes none.
-func localSuspend(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+func localSuspend(m Terminal, sub CommandSubmission) (Terminal, elm.Cmd, bool) {
 	m.promptBox = m.promptBox.WithValue("")
 	if sub.Args != "" {
 		return m, localRefusal(cmdSuspend), true
 	}
-	return m, Suspend, true
+	return m, elm.Suspend, true
 }
 
 // localHelp opens the help window, on the same rule as localSuspend.
-func localHelp(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
+func localHelp(m Terminal, sub CommandSubmission) (Terminal, elm.Cmd, bool) {
 	m.promptBox = m.promptBox.WithValue("")
 	if sub.Args != "" {
 		return m, localRefusal(cmdHelp), true
@@ -690,8 +690,8 @@ func localHelp(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
 // "unknown command: help" is a lie about a command the user just used. The line
 // is consumed like any other command's: a refusal that left it in the box would
 // be the only one that did.
-func localRefusal(name string) Cmd {
-	return func() Msg { return elm.DisplayErrorMsg{Message: ":" + name + " takes no arguments"} }
+func localRefusal(name string) elm.Cmd {
+	return func() elm.Msg { return elm.DisplayErrorMsg{Message: ":" + name + " takes no arguments"} }
 }
 
 // handleCommand processes a command line (the ":"-form, already parsed).
@@ -705,7 +705,7 @@ func localRefusal(name string) Cmd {
 // command that takes arguments is a change inside its own run function. One that
 // reports it did not handle the request — a wrapper given arguments — falls
 // through to the session, which owns that shape.
-func (m Terminal) handleCommand(sub CommandSubmission) (Terminal, Cmd) {
+func (m Terminal) handleCommand(sub CommandSubmission) (Terminal, elm.Cmd) {
 	name := commands.Canonical(sub.Name)
 
 	if lc, ok := localHandlers[name]; ok {
@@ -728,12 +728,12 @@ func (m Terminal) handleCommand(sub CommandSubmission) (Terminal, Cmd) {
 }
 
 // submitCommand sends a command to the session and optionally clears input.
-func (m Terminal) submitCommand(command string, clearInput bool) (Terminal, Cmd) {
+func (m Terminal) submitCommand(command string, clearInput bool) (Terminal, elm.Cmd) {
 	cmd := m.emitCommand(":" + command)
 	if clearInput {
 		m.promptBox = m.promptBox.WithValue("")
 	}
-	return m, Batch(cmd, scheduleTick())
+	return m, elm.Batch(cmd, scheduleTick())
 }
 
 // scheduleTick schedules one early refresh after a submit, so the user sees
@@ -745,8 +745,8 @@ func (m Terminal) submitCommand(command string, clearInput bool) (Terminal, Cmd)
 // behind — one per submit, for the life of the process. Measured before the
 // split: one extra tickMsg doubled the rate (4.0/s → 8.0/s), four made it
 // 20.0/s. submitTickMsg runs the same work and schedules nothing.
-func scheduleTick() Cmd {
-	return Tick(SubmitTickDelay, func(_ time.Time) Msg {
+func scheduleTick() elm.Cmd {
+	return elm.Tick(SubmitTickDelay, func(_ time.Time) elm.Msg {
 		return elm.SubmitTickMsg{}
 	})
 }

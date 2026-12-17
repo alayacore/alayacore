@@ -18,6 +18,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
@@ -89,7 +91,7 @@ func NewMultilineInputField() InputField {
 }
 
 // Init implements Model.
-func (m InputField) Init() Cmd { return nil }
+func (m InputField) Init() elm.Cmd { return nil }
 
 // Update implements Model. It accepts what it is handed: an InputField is a
 // buffer, not a gate, and deciding whether this box is the user's target is the
@@ -101,17 +103,17 @@ func (m InputField) Init() Cmd { return nil }
 // It returns results, not a Cmd: a text buffer has no I/O to start, and a
 // component that reports what happened as a value is what keeps the parent from
 // having to unwrap an opaque func() to learn it.
-func (m InputField) Update(msg Msg) (InputField, []Result) {
+func (m InputField) Update(msg elm.Msg) (InputField, []Result) {
 	switch msg := msg.(type) {
-	case KeyMsg:
+	case elm.KeyMsg:
 		return m.handleKeyMsg(msg)
-	case PasteMsg:
+	case elm.PasteMsg:
 		return m.handlePaste(msg), nil
 	}
 	return m, nil
 }
 
-func (m InputField) handleKeyMsg(msg KeyMsg) (InputField, []Result) {
+func (m InputField) handleKeyMsg(msg elm.KeyMsg) (InputField, []Result) {
 	key := msg.Chord()
 
 	var handled bool
@@ -132,7 +134,7 @@ func (m InputField) handleKeyMsg(msg KeyMsg) (InputField, []Result) {
 }
 
 // handleMovement returns true if the key was a caret movement.
-func (m InputField) handleMovement(key Chord) (InputField, bool) {
+func (m InputField) handleMovement(key keys.Chord) (InputField, bool) {
 	switch key {
 	case keyLeft:
 		m = m.moveLeft()
@@ -171,7 +173,7 @@ func (m InputField) handleMovement(key Chord) (InputField, bool) {
 // Backspace and 0x08 for Ctrl+H, and vi's insert mode reads ^H as backspace too —
 // which is why ^H is not the help window's key (keybinds.go). ^W and ^U are the
 // line editor's word and line kills, the same two vi's insert mode has.
-func (m InputField) handleDeletion(key Chord) (InputField, bool) {
+func (m InputField) handleDeletion(key keys.Chord) (InputField, bool) {
 	switch key {
 	case keyBackspace, keyCtrlH:
 		m = m.deleteBackward()
@@ -237,8 +239,8 @@ func wordBlank(r rune) bool { return r == ' ' || r == '\t' }
 // The character comes from the chord's Code, not from re-parsing the rendered
 // string: a chord already carries the rune, and going back through String() to
 // recover it was a round trip that could only lose information.
-func (m InputField) handleInsertion(key Chord) (InputField, bool) {
-	if key.Mod != 0 || key.Code >= KeyExtended || !isPrintableRune(key.Code) {
+func (m InputField) handleInsertion(key keys.Chord) (InputField, bool) {
+	if key.Mod != 0 || key.Code >= keys.KeyExtended || !isPrintableRune(key.Code) {
 		return m, false
 	}
 	m.value = slices.Insert(m.value, m.pos, key.Code)
@@ -338,7 +340,7 @@ func blockText(content string) []rune {
 // stripped of line breaks when the field is single-line. Both rules apply here
 // and in WithBlockValue — the two doors a block enters by — so the field's
 // capacity holds no matter which one a paste comes through.
-func (m InputField) handlePaste(msg PasteMsg) InputField {
+func (m InputField) handlePaste(msg elm.PasteMsg) InputField {
 	filtered := blockText(msg.Content)
 	if !m.multiline {
 		filtered = stripLineBreaks(filtered)

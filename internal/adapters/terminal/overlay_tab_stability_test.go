@@ -12,11 +12,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 func TestOverlayBoxStableAcrossTabFocus(t *testing.T) {
-	tab := KeyPressMsg(Key{Code: KeyTab})
+	tab := elm.KeyPressMsg(keys.Key{Code: keys.KeyTab})
 
 	tests := []struct {
 		name string

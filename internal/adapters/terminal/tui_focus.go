@@ -24,6 +24,8 @@ package terminal
 
 import (
 	"fmt"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // toggleFocus switches between display and input windows.
@@ -227,7 +229,7 @@ func (m Terminal) handleFocus() Terminal {
 // Discarding is a decision, not a fallback: it is made in one place, from state
 // the user set, and not by whichever box happens to have been told to look
 // inactive. `input_routing_test.go` pins the whole table.
-func (m Terminal) handlePaste(msg PasteMsg) (Terminal, Cmd) {
+func (m Terminal) handlePaste(msg elm.PasteMsg) (Terminal, elm.Cmd) {
 	switch m.keyboardTarget() {
 	case targetPrompt:
 		var results []Result
@@ -248,7 +250,7 @@ func (m Terminal) handlePaste(msg PasteMsg) (Terminal, Cmd) {
 // re-runs whatever filtering that overlay does on a value change. Each overlay
 // keeps its own item logic; what it no longer keeps is a decision about whether
 // it is the target.
-func (m Terminal) pasteIntoOverlay(msg PasteMsg) (Terminal, Cmd) {
+func (m Terminal) pasteIntoOverlay(msg elm.PasteMsg) (Terminal, elm.Cmd) {
 	switch {
 	case m.attachmentOverlay.IsOpen():
 		var results []Result

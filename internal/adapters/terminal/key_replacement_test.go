@@ -16,16 +16,18 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // inputText feeds bytes through the parser the way the input loop does —
 // program_keys.go calls Parse with a read — and returns the text the prompt would
 // receive: the keys it produced, in order.
 func inputText(in string) string {
-	p := &KeyParser{}
+	p := &elm.KeyParser{}
 	var b strings.Builder
 	for _, msg := range p.Parse([]byte(in)) {
-		if k, ok := msg.(KeyPressMsg); ok {
+		if k, ok := msg.(elm.KeyPressMsg); ok {
 			b.WriteRune(k.Code)
 		}
 	}
@@ -61,11 +63,11 @@ func TestInputReplacementsMatchWhatATerminalDraws(t *testing.T) {
 // each of them would have to decide about separately.
 func TestPastedContentIsReplacedByTheSameRule(t *testing.T) {
 	for _, tc := range terminalCases {
-		p := &KeyParser{}
+		p := &elm.KeyParser{}
 		var content string
 		var seen bool
 		for _, msg := range p.Parse([]byte("\x1b[200~" + tc.in + "\x1b[201~")) {
-			if pm, ok := msg.(PasteMsg); ok {
+			if pm, ok := msg.(elm.PasteMsg); ok {
 				content, seen = pm.Content, true
 			}
 		}
@@ -90,9 +92,9 @@ func TestPastedContentIsReplacedByTheSameRule(t *testing.T) {
 // matter of course, and without the hold a CJK character typed into the prompt
 // arrives as three boxes.
 func TestInputHoldsASequenceAReadCutShort(t *testing.T) {
-	p := &KeyParser{}
+	p := &elm.KeyParser{}
 	for _, msg := range p.Parse([]byte("a\xe4\xb8")) { // ─ of 一 (E4 B8 80)
-		if k, ok := msg.(KeyPressMsg); ok && k.Code == utf8.RuneError {
+		if k, ok := msg.(elm.KeyPressMsg); ok && k.Code == utf8.RuneError {
 			t.Fatalf("the parser replaced a character that is still arriving: %q", k.Code)
 		}
 	}
@@ -102,7 +104,7 @@ func TestInputHoldsASequenceAReadCutShort(t *testing.T) {
 
 	// And the byte that completes it arrives in the next read, whole.
 	msgs := p.Parse([]byte{0x80})
-	key, ok := msgs[len(msgs)-1].(KeyPressMsg)
+	key, ok := msgs[len(msgs)-1].(elm.KeyPressMsg)
 	if !ok || key.Code != '一' {
 		t.Fatalf("completing the sequence yielded %#v, want 一", msgs)
 	}

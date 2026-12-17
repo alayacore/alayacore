@@ -3,6 +3,7 @@ package terminal
 import (
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/commands"
 )
@@ -275,9 +276,9 @@ func (hw HelpOverlay) filteredLen() int {
 }
 
 //nolint:gocyclo // key dispatch over filter/list/focus states; each case is simple
-func (hw HelpOverlay) Update(msg Msg) (HelpOverlay, []Result) {
+func (hw HelpOverlay) Update(msg elm.Msg) (HelpOverlay, []Result) {
 	// A paste is text for the filter box; the re-filter matches typing.
-	if pmsg, isPaste := msg.(PasteMsg); isPaste {
+	if pmsg, isPaste := msg.(elm.PasteMsg); isPaste {
 		var changed bool
 		hw.FilteredListCore, changed = hw.InsertBlockText(pmsg.Content)
 		if changed {
@@ -286,7 +287,7 @@ func (hw HelpOverlay) Update(msg Msg) (HelpOverlay, []Result) {
 		return hw, nil
 	}
 
-	keyMsg, ok := msg.(KeyMsg)
+	keyMsg, ok := msg.(elm.KeyMsg)
 	if !ok {
 		return hw, nil
 	}
@@ -407,9 +408,9 @@ func (hw HelpOverlay) ensureVisible() HelpOverlay {
 	return hw
 }
 
-func (hw HelpOverlay) View() View {
+func (hw HelpOverlay) View() elm.View {
 	if hw.State == FilteredListClosed {
-		return NewView("")
+		return elm.NewView("")
 	}
 
 	listHeight := SelectorListRows
@@ -447,7 +448,7 @@ func (hw HelpOverlay) View() View {
 	}
 	helpBar := renderHelpBar(hints, hw.Width, hw.Styles)
 
-	return NewView(filterBox + "\n" + listBody + "\n" + helpBar)
+	return elm.NewView(filterBox + "\n" + listBody + "\n" + helpBar)
 }
 
 func (hw HelpOverlay) renderItem(item HelpItem, selected bool) string {

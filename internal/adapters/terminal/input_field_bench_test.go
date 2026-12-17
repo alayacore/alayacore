@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 func benchLine(n int) string {
@@ -26,7 +28,7 @@ func BenchmarkInputFieldInsertLongLine(b *testing.B) {
 		g = g.WithWidth(60)
 		g = g.WithValue(benchLine(4000)).CaretEnd()
 		for j := 0; j < 20; j++ {
-			g, _ = g.Update(KeyPressMsg{Text: "你", Code: '你'})
+			g, _ = g.Update(elm.KeyPressMsg{Text: "你", Code: '你'})
 		}
 	}
 }
@@ -38,10 +40,10 @@ func BenchmarkInputFieldMoveLongLine(b *testing.B) {
 		g = g.WithWidth(60)
 		g = g.WithValue(benchLine(4000)).CaretEnd()
 		for j := 0; j < 100; j++ {
-			g, _ = g.handleKeyMsg(KeyPressMsg{Text: "left", Code: 0})
+			g, _ = g.handleKeyMsg(elm.KeyPressMsg{Text: "left", Code: 0})
 		}
 		for j := 0; j < 100; j++ {
-			g, _ = g.handleKeyMsg(KeyPressMsg{Text: "right", Code: 0})
+			g, _ = g.handleKeyMsg(elm.KeyPressMsg{Text: "right", Code: 0})
 		}
 	}
 }

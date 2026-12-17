@@ -3,6 +3,9 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // The f/b keys jump the cursor between user prompts and re-seat the viewport
@@ -68,7 +71,7 @@ func TestPressFWithNoPromptBelowKeepsViewportPut(t *testing.T) {
 		t.Fatal("fixture is already seated at the window head; the yank would go undetected")
 	}
 
-	updated, _ := display.Update(KeyPressMsg(Key{Code: 'f'}))
+	updated, _ := display.Update(elm.KeyPressMsg(keys.Key{Code: 'f'}))
 
 	if got := updated.GetWindowCursor(); got != windowCursorBefore {
 		t.Errorf("cursor moved with no prompt below it: %d -> %d", windowCursorBefore, got)
@@ -92,7 +95,7 @@ func TestPressFFollowingLeavesAutoFollowOn(t *testing.T) {
 	display, _ := buildPromptTranscript(5, 5, 20)
 
 	// `G`: cursor to the last window and follow it.
-	display, _ = display.Update(KeyPressMsg(Key{Code: 'G'}))
+	display, _ = display.Update(elm.KeyPressMsg(keys.Key{Code: 'G'}))
 	display = display.updateContent()
 	if !display.autoFollow {
 		t.Fatal("fixture lost auto-follow; G should have engaged it")
@@ -100,7 +103,7 @@ func TestPressFFollowingLeavesAutoFollowOn(t *testing.T) {
 
 	windowCursorBefore, offsetBefore := display.GetWindowCursor(), display.YOffset()
 
-	updated, _ := display.Update(KeyPressMsg(Key{Code: 'f'}))
+	updated, _ := display.Update(elm.KeyPressMsg(keys.Key{Code: 'f'}))
 
 	if got := updated.GetWindowCursor(); got != windowCursorBefore {
 		t.Errorf("cursor moved with no prompt below it: %d -> %d", windowCursorBefore, got)
@@ -123,8 +126,8 @@ func TestPressFRepeatedlyFromLastPromptIsStable(t *testing.T) {
 	display = display.WithWindowCursor(promptIndex(0))
 
 	// First press: to prompt 1. Second: to prompt 2, the last one.
-	display, _ = display.Update(KeyPressMsg(Key{Code: 'f'}))
-	display, _ = display.Update(KeyPressMsg(Key{Code: 'f'}))
+	display, _ = display.Update(elm.KeyPressMsg(keys.Key{Code: 'f'}))
+	display, _ = display.Update(elm.KeyPressMsg(keys.Key{Code: 'f'}))
 	if got := display.GetWindowCursor(); got != promptIndex(2) {
 		t.Fatalf("expected the cursor on the last prompt (%d), got %d", promptIndex(2), got)
 	}
@@ -133,7 +136,7 @@ func TestPressFRepeatedlyFromLastPromptIsStable(t *testing.T) {
 	// still.
 	cursor, offset := display.GetWindowCursor(), display.YOffset()
 	for range 5 {
-		display, _ = display.Update(KeyPressMsg(Key{Code: 'f'}))
+		display, _ = display.Update(elm.KeyPressMsg(keys.Key{Code: 'f'}))
 		if got := display.GetWindowCursor(); got != cursor {
 			t.Fatalf("cursor drifted on a press with nothing to jump to: %d -> %d", cursor, got)
 		}
@@ -153,7 +156,7 @@ func TestPressBWithNoPromptAboveKeepsViewportPut(t *testing.T) {
 
 	windowCursorBefore, offsetBefore := display.GetWindowCursor(), display.YOffset()
 
-	updated, _ := display.Update(KeyPressMsg(Key{Code: 'b'}))
+	updated, _ := display.Update(elm.KeyPressMsg(keys.Key{Code: 'b'}))
 
 	if got := updated.GetWindowCursor(); got != windowCursorBefore {
 		t.Errorf("cursor moved with no prompt above it: %d -> %d", windowCursorBefore, got)
@@ -171,7 +174,7 @@ func TestPressFJumpsAndSeatsPromptAtTop(t *testing.T) {
 	display = display.WithWindowCursor(promptIndex(0))
 	display = display.ScrollWindowCursorToTop().updateContent()
 
-	display, _ = display.Update(KeyPressMsg(Key{Code: 'f'}))
+	display, _ = display.Update(elm.KeyPressMsg(keys.Key{Code: 'f'}))
 
 	if got := display.GetWindowCursor(); got != promptIndex(1) {
 		t.Fatalf("f did not advance to the next prompt: cursor %d, want %d", got, promptIndex(1))
@@ -190,7 +193,7 @@ func TestPressBJumpsAndSeatsPromptAtTop(t *testing.T) {
 	display = display.WithWindowCursor(answerIndex(2))
 	display = display.GotoBottom().updateContent()
 
-	display, _ = display.Update(KeyPressMsg(Key{Code: 'b'}))
+	display, _ = display.Update(elm.KeyPressMsg(keys.Key{Code: 'b'}))
 
 	if got := display.GetWindowCursor(); got != promptIndex(2) {
 		t.Fatalf("b did not retreat to the previous prompt: cursor %d, want %d", got, promptIndex(2))

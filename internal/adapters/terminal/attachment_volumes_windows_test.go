@@ -10,6 +10,8 @@ package terminal
 // and there is no volume row to assert.
 
 import (
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,7 +96,7 @@ func TestChoosingAVolumeNavigatesInsteadOfJoining(t *testing.T) {
 	aw.SelectedIdx = 0
 	aw.SelectionArmed = true
 
-	aw, _ = aw.Update(KeyPressMsg{Code: KeyEnter})
+	aw, _ = aw.Update(elm.KeyPressMsg{Code: keys.KeyEnter})
 
 	if got, want := aw.FilterInput.Value(), dirValue(root); got != want {
 		t.Errorf("choosing %q left %q in the box, want %q: a volume row is not joined", root, got, want)
@@ -124,7 +126,7 @@ func TestChoosingAnotherVolumeLandsOnIt(t *testing.T) {
 	aw.SelectedIdx = 0
 	aw.SelectionArmed = true
 
-	aw, _ = aw.Update(KeyPressMsg{Code: KeyEnter})
+	aw, _ = aw.Update(elm.KeyPressMsg{Code: keys.KeyEnter})
 
 	if got, want := aw.FilterInput.Value(), dirValue(other); got != want {
 		t.Errorf("choosing %q left %q in the box, want %q", other, got, want)

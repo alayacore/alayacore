@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/theme"
 )
@@ -72,7 +73,7 @@ func (a *Adapter) Start() int {
 
 	// Run opens the real TTY when stdin is piped (Unix: /dev/tty,
 	// Windows: CONIN$ + CONOUT$).
-	finalModel, err := Run(t)
+	finalModel, err := elm.Run(t)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error running terminal UI: %v\n", err)
 		return 1

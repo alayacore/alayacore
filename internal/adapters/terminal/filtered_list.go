@@ -29,6 +29,9 @@ package terminal
 
 import (
 	"image/color"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // FilteredListState represents the current state of a filtered list.
@@ -183,7 +186,7 @@ func (fl FilteredListCore) updateFilterInputStyles() FilteredListCore {
 // that once (Terminal.keyboardTarget), which is the whole point of the split.
 func (fl FilteredListCore) InsertBlockText(content string) (FilteredListCore, bool) {
 	before := fl.FilterInput.Value()
-	fl.FilterInput = fl.FilterInput.handlePaste(PasteMsg{Content: content})
+	fl.FilterInput = fl.FilterInput.handlePaste(elm.PasteMsg{Content: content})
 	changed := before != fl.FilterInput.Value()
 	if changed {
 		fl = fl.armSelection()
@@ -224,7 +227,7 @@ type FilteredListResult struct {
 }
 
 // HandleKey processes a key event for the filtered list.
-func (fl FilteredListCore) HandleKey(msg KeyMsg) (FilteredListCore, FilteredListResult) {
+func (fl FilteredListCore) HandleKey(msg elm.KeyMsg) (FilteredListCore, FilteredListResult) {
 	keyStr := msg.Chord()
 
 	if keyStr == keyTab {
@@ -239,7 +242,7 @@ func (fl FilteredListCore) HandleKey(msg KeyMsg) (FilteredListCore, FilteredList
 }
 
 // handleFilterFocusedKey handles keys when the filter input is focused.
-func (fl FilteredListCore) handleFilterFocusedKey(msg KeyMsg, key Chord) (FilteredListCore, FilteredListResult) {
+func (fl FilteredListCore) handleFilterFocusedKey(msg elm.KeyMsg, key keys.Chord) (FilteredListCore, FilteredListResult) {
 	if key == keyEsc {
 		fl.State = FilteredListClosed
 		return fl, FilteredListResult{Handled: true}
@@ -261,7 +264,7 @@ func (fl FilteredListCore) handleFilterFocusedKey(msg KeyMsg, key Chord) (Filter
 }
 
 // handleListFocusedKey handles keys when the list is focused.
-func (fl FilteredListCore) handleListFocusedKey(key Chord) (FilteredListCore, FilteredListResult) {
+func (fl FilteredListCore) handleListFocusedKey(key keys.Chord) (FilteredListCore, FilteredListResult) {
 	switch key {
 	case keyEsc:
 		fl.State = FilteredListClosed

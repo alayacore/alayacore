@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 	"github.com/alayacore/alayacore/internal/commands"
 )
 
@@ -34,16 +35,16 @@ func (focusPromptWithValueMsg) isResult() {}
 // foldResults applies each result in order, batching the Cmds they imply. It is
 // how a dispatcher consumes a component's results: the state changes happen
 // here and now, the I/O is collected to run after.
-func (m Terminal) foldResults(results []Result) (Terminal, Cmd) {
-	var cmds []Cmd
+func (m Terminal) foldResults(results []Result) (Terminal, elm.Cmd) {
+	var cmds []elm.Cmd
 	for _, r := range results {
-		var cmd Cmd
+		var cmd elm.Cmd
 		m, cmd = m.applyResult(r)
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	}
-	return m, Batch(cmds...)
+	return m, elm.Batch(cmds...)
 }
 
 // applyResult folds one Result into the model and returns any I/O it implies.
@@ -55,7 +56,7 @@ func (m Terminal) foldResults(results []Result) (Terminal, Cmd) {
 // A Result is applied synchronously, so a UI transition it drives — closing an
 // overlay, moving focus, selecting a theme — happens in the same frame it was
 // produced. The returned Cmd is only for I/O (a CI frame, opening the editor).
-func (m Terminal) applyResult(r Result) (Terminal, Cmd) {
+func (m Terminal) applyResult(r Result) (Terminal, elm.Cmd) {
 	switch msg := r.(type) {
 	case ConfirmResultMsg:
 		return m.handleConfirmResult(msg.Result)

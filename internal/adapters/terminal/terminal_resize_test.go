@@ -3,6 +3,7 @@ package terminal
 import (
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 )
@@ -28,7 +29,7 @@ func TestTerminalResizeWindowCursorValidation(t *testing.T) {
 	}
 
 	// Simulate a resize event
-	resizeMsg := ScreenSizeMsg{
+	resizeMsg := elm.ScreenSizeMsg{
 		Width:  120, // Wider terminal
 		Height: 40,  // Taller terminal
 	}
@@ -65,7 +66,7 @@ func TestTerminalResizeUpdatesDisplayContent(t *testing.T) {
 	initialContent := initialView.Content
 
 	// Simulate a resize to a narrower width
-	resizeMsg := ScreenSizeMsg{
+	resizeMsg := elm.ScreenSizeMsg{
 		Width:  40, // Narrower terminal
 		Height: 24,
 	}

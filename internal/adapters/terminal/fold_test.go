@@ -2,6 +2,9 @@ package terminal
 
 import (
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 func TestSpaceKeyTogglesFold(t *testing.T) {
@@ -21,7 +24,7 @@ func TestSpaceKeyTogglesFold(t *testing.T) {
 	}
 
 	// Press Space key to fold
-	msg := KeyPressMsg(Key{Code: ' '})
+	msg := elm.KeyPressMsg(keys.Key{Code: ' '})
 
 	model, cmd := terminal.Update(msg)
 
@@ -40,7 +43,7 @@ func TestSpaceKeyTogglesFold(t *testing.T) {
 	}
 
 	// Press Space again to unfold
-	msg = KeyPressMsg(Key{Code: ' '})
+	msg = elm.KeyPressMsg(keys.Key{Code: ' '})
 	terminal.Update(msg)
 
 	// Window should be unfolded again
@@ -55,7 +58,7 @@ func TestSpaceKeyDoesNothingInInputWindow(t *testing.T) {
 
 	terminal.out.WindowBuffer().AppendOrUpdate(tagAssistantText, "test1", "Hello world")
 
-	msg := KeyPressMsg(Key{Code: ' '})
+	msg := elm.KeyPressMsg(keys.Key{Code: ' '})
 
 	model, cmd := terminal.Update(msg)
 
@@ -79,7 +82,7 @@ func TestSpaceKeyDoesNothingWithNoWindow(t *testing.T) {
 	terminal.display = terminal.display.WithWindowCursor(-1)
 
 	// Press Space key
-	msg := KeyPressMsg(Key{Code: ' '})
+	msg := elm.KeyPressMsg(keys.Key{Code: ' '})
 
 	model, cmd := terminal.Update(msg)
 

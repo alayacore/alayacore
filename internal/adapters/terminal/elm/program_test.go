@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
@@ -68,7 +69,7 @@ func TestInputIsDrainedBeforeOutputBacklog(t *testing.T) {
 	for i := 0; i < backlog; i++ {
 		msgs <- backlogMsg{seq: i}
 	}
-	inputMsgs <- KeyPressMsg(Key{Code: 'j'})
+	inputMsgs <- KeyPressMsg(keys.Key{Code: 'j'})
 	msgs <- QuitMsg{}
 
 	if _, err := p.run(m); err != nil {
@@ -148,7 +149,7 @@ func TestProgramUpdateAndQuit(t *testing.T) {
 	m := &fakeModel{}
 
 	go func() {
-		msgs <- KeyPressMsg(Key{Code: 'j'})
+		msgs <- KeyPressMsg(keys.Key{Code: 'j'})
 		msgs <- ScreenSizeMsg{Width: 100, Height: 40}
 		msgs <- QuitMsg{}
 	}()
@@ -395,7 +396,7 @@ func TestProgramRender(t *testing.T) {
 	m := &fakeModel{}
 
 	go func() {
-		msgs <- KeyPressMsg(Key{Code: 'j'})
+		msgs <- KeyPressMsg(keys.Key{Code: 'j'})
 		msgs <- QuitMsg{}
 	}()
 
@@ -451,7 +452,7 @@ func TestProgramViewPanicRecovery(t *testing.T) {
 	// handleMsg directly: run would panic on its own first render before the
 	// loop ever delivered a message, which is a startup failure rather than
 	// the per-frame path this covers.
-	_, _, err := p.handleMsg(&panicViewModel{}, KeyPressMsg(Key{Code: 'j'}), nil)
+	_, _, err := p.handleMsg(&panicViewModel{}, KeyPressMsg(keys.Key{Code: 'j'}), nil)
 	if err == nil {
 		t.Fatal("expected error from a panic in View, got nil")
 	}
@@ -471,7 +472,7 @@ func TestProgramSuspendNoTTYIsNoop(t *testing.T) {
 
 	go func() {
 		msgs <- SuspendMsg{}
-		msgs <- KeyPressMsg(Key{Code: 'j'})
+		msgs <- KeyPressMsg(keys.Key{Code: 'j'})
 		msgs <- QuitMsg{}
 	}()
 

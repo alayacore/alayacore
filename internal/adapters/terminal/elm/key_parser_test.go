@@ -2,6 +2,8 @@ package elm
 
 import (
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // TestKeyParserC0 verifies C0 control byte decoding, matching bubbletea's
@@ -298,25 +300,25 @@ func TestKeyParserFocusEventsSplit(t *testing.T) {
 // TestKeyString verifies String()/Keystroke() parity with bubbletea formats.
 func TestKeyString(t *testing.T) {
 	tests := []struct {
-		key  Key
+		key  keys.Key
 		want string
 	}{
-		{Key{Code: 'a'}, "a"},
-		{Key{Code: 'A'}, "A"},
-		{Key{Code: 'a', Mod: ModCtrl}, "ctrl+a"},
-		{Key{Code: 'a', Mod: ModAlt}, "alt+a"},
-		{Key{Code: KeyUp, Mod: ModShift}, "shift+up"},
-		{Key{Code: KeyUp, Mod: ModShift | ModCtrl}, "ctrl+shift+up"},
-		{Key{Code: KeyEnter}, "enter"},
-		{Key{Code: KeySpace}, "space"},
-		{Key{Code: KeySpace, Text: " "}, "space"},
-		{Key{Code: KeyEscape}, "esc"},
-		{Key{Code: KeyBackspace}, "backspace"},
-		{Key{Code: KeyF1}, "f1"},
-		{Key{Code: KeyPgDown}, "pgdown"},
+		{keys.Key{Code: 'a'}, "a"},
+		{keys.Key{Code: 'A'}, "A"},
+		{keys.Key{Code: 'a', Mod: keys.ModCtrl}, "ctrl+a"},
+		{keys.Key{Code: 'a', Mod: keys.ModAlt}, "alt+a"},
+		{keys.Key{Code: keys.KeyUp, Mod: keys.ModShift}, "shift+up"},
+		{keys.Key{Code: keys.KeyUp, Mod: keys.ModShift | keys.ModCtrl}, "ctrl+shift+up"},
+		{keys.Key{Code: keys.KeyEnter}, "enter"},
+		{keys.Key{Code: keys.KeySpace}, "space"},
+		{keys.Key{Code: keys.KeySpace, Text: " "}, "space"},
+		{keys.Key{Code: keys.KeyEscape}, "esc"},
+		{keys.Key{Code: keys.KeyBackspace}, "backspace"},
+		{keys.Key{Code: keys.KeyF1}, "f1"},
+		{keys.Key{Code: keys.KeyPgDown}, "pgdown"},
 		// Shifted printable: Text wins over keystroke.
-		{Key{Code: 'h', Mod: ModShift, Text: "H"}, "H"},
-		{Key{Code: '1', Mod: ModShift, Text: "!"}, "!"},
+		{keys.Key{Code: 'h', Mod: keys.ModShift, Text: "H"}, "H"},
+		{keys.Key{Code: '1', Mod: keys.ModShift, Text: "!"}, "!"},
 	}
 	for _, tt := range tests {
 		if got := tt.key.String(); got != tt.want {

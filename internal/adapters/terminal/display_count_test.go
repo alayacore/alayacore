@@ -11,23 +11,25 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/config"
 )
 
 // pressWithCount types the digits of count (nothing when count <= 0) and then
 // the key — one KeyMsg each, which is the way the prefix arrives.
-func pressWithCount(t *testing.T, m DisplayModel, count int, k Key) DisplayModel {
+func pressWithCount(t *testing.T, m DisplayModel, count int, k keys.Key) DisplayModel {
 	t.Helper()
 	if count > 0 {
 		for _, d := range strconv.Itoa(count) {
-			m, _ = m.Update(KeyPressMsg(Key{Code: d}))
+			m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: d}))
 		}
 		if got := m.PendingCount(); got != count {
 			t.Fatalf("typing %d left %d armed", count, got)
 		}
 	}
-	msg := KeyPressMsg(k)
+	msg := elm.KeyPressMsg(k)
 	m, _ = m.Update(msg)
 	if got := m.PendingCount(); got != 0 {
 		t.Fatalf("the count outlived %v: %d still armed", msg.Chord(), got)
@@ -65,10 +67,10 @@ func TestCountIsNPresses(t *testing.T) {
 	steps := func(key rune, count, presses, wantCursor int) DisplayModel {
 		m := parkedFixture(20, start)
 		if count > 0 {
-			m = pressWithCount(t, m, count, Key{Code: key})
+			m = pressWithCount(t, m, count, keys.Key{Code: key})
 		} else {
 			for i := 0; i < presses; i++ {
-				m, _ = m.Update(KeyPressMsg(Key{Code: key}))
+				m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: key}))
 			}
 		}
 		if got := m.GetWindowCursor(); got != wantCursor {
@@ -101,26 +103,26 @@ func TestCountOnTheViewportMotions(t *testing.T) {
 	m := parkedFixture(20, 0)
 	base := m.YOffset()
 
-	line := pressWithCount(t, m, 3, Key{Code: KeyDown})
+	line := pressWithCount(t, m, 3, keys.Key{Code: keys.KeyDown})
 	if got, want := line.YOffset(), base+3; got != want {
 		t.Errorf("`3<down>` scrolled to %d, want %d", got, want)
 	}
-	ctrlE := pressWithCount(t, m, 3, Key{Code: 'e', Mod: ModCtrl})
+	ctrlE := pressWithCount(t, m, 3, keys.Key{Code: 'e', Mod: keys.ModCtrl})
 	if ctrlE.YOffset() != line.YOffset() {
 		t.Errorf("`3<C-e>` scrolled to %d, `3<down>` to %d: same motion, same result",
 			ctrlE.YOffset(), line.YOffset())
 	}
-	back := pressWithCount(t, line, 3, Key{Code: KeyUp})
+	back := pressWithCount(t, line, 3, keys.Key{Code: keys.KeyUp})
 	if got := back.YOffset(); got != base {
 		t.Errorf("`3<up>` from %d left %d, want %d", line.YOffset(), got, base)
 	}
-	if ctrlY := pressWithCount(t, line, 3, Key{Code: 'y', Mod: ModCtrl}); ctrlY.YOffset() != back.YOffset() {
+	if ctrlY := pressWithCount(t, line, 3, keys.Key{Code: 'y', Mod: keys.ModCtrl}); ctrlY.YOffset() != back.YOffset() {
 		t.Errorf("`3<C-y>` scrolled to %d, `3<up>` to %d", ctrlY.YOffset(), back.YOffset())
 	}
 
 	// A count past the document is one clamped scroll, not a million steps: the
 	// product saturates and ScrollDown clamps.
-	huge := pressWithCount(t, m, maxCount, Key{Code: KeyDown})
+	huge := pressWithCount(t, m, maxCount, keys.Key{Code: keys.KeyDown})
 	if !huge.AtBottom() {
 		t.Errorf("`%d<down>` left the viewport at %d, want the bottom", maxCount, huge.YOffset())
 	}
@@ -140,7 +142,7 @@ func TestCountedHalfScreenTakesLines(t *testing.T) {
 		t.Fatalf("fixture: half a screen is %d rows, want 3", got)
 	}
 
-	bare := pressWithCount(t, m, 0, Key{Code: 'd', Mod: ModCtrl})
+	bare := pressWithCount(t, m, 0, keys.Key{Code: 'd', Mod: keys.ModCtrl})
 	if got, want := bare.YOffset(), 3; got != want {
 		t.Errorf("a bare <C-d> scrolled to %d, want %d (half a screen)", got, want)
 	}
@@ -148,7 +150,7 @@ func TestCountedHalfScreenTakesLines(t *testing.T) {
 	// A count is lines, so two moves further than one row and less than half a
 	// screen — and it is the same rule for the named key, which this table binds
 	// to the same motion.
-	for _, key := range []Key{{Code: 'd', Mod: ModCtrl}, {Code: KeyPgDown}} {
+	for _, key := range []keys.Key{{Code: 'd', Mod: keys.ModCtrl}, {Code: keys.KeyPgDown}} {
 		counted := pressWithCount(t, m, 2, key)
 		if got, want := counted.YOffset(), 2; got != want {
 			t.Errorf("`2%v` scrolled to %d, want %d lines", key, got, want)
@@ -160,11 +162,11 @@ func TestCountedHalfScreenTakesLines(t *testing.T) {
 	if got := parked.YOffset(); got < 3 {
 		t.Fatalf("fixture: yOffset %d, want at least half a screen", got)
 	}
-	upTwo := pressWithCount(t, parked, 2, Key{Code: 'u', Mod: ModCtrl})
+	upTwo := pressWithCount(t, parked, 2, keys.Key{Code: 'u', Mod: keys.ModCtrl})
 	if got, want := upTwo.YOffset(), parked.YOffset()-2; got != want {
 		t.Errorf("`2<C-u>` scrolled to %d, want %d", got, want)
 	}
-	upBare := pressWithCount(t, parked, 0, Key{Code: 'u', Mod: ModCtrl})
+	upBare := pressWithCount(t, parked, 0, keys.Key{Code: 'u', Mod: keys.ModCtrl})
 	if got := parked.YOffset() - upBare.YOffset(); got != 3 {
 		t.Errorf("a bare <C-u> scrolled %d rows, want 3 (half a screen)", got)
 	}
@@ -175,10 +177,10 @@ func TestCountedHalfScreenTakesLines(t *testing.T) {
 func TestCountStopsAtTheBufferEnds(t *testing.T) {
 	m := parkedFixture(20, 3)
 
-	if got := pressWithCount(t, m, 999, Key{Code: 'j'}).GetWindowCursor(); got != 19 {
+	if got := pressWithCount(t, m, 999, keys.Key{Code: 'j'}).GetWindowCursor(); got != 19 {
 		t.Errorf("`999j` left the cursor on window %d, want 19 (the last one)", got)
 	}
-	if got := pressWithCount(t, m, 999, Key{Code: 'k'}).GetWindowCursor(); got != 0 {
+	if got := pressWithCount(t, m, 999, keys.Key{Code: 'k'}).GetWindowCursor(); got != 0 {
 		t.Errorf("`999k` left the cursor on window %d, want 0 (the first one)", got)
 	}
 }
@@ -190,18 +192,18 @@ func TestCountStopsAtTheBufferEnds(t *testing.T) {
 func TestCountedGCountsDownFromTheTop(t *testing.T) {
 	m := parkedFixture(20, 3)
 
-	if got := pressWithCount(t, m, 2, Key{Code: 'G'}).GetWindowCursor(); got != 1 {
+	if got := pressWithCount(t, m, 2, keys.Key{Code: 'G'}).GetWindowCursor(); got != 1 {
 		t.Errorf("`2G` left the cursor on window %d, want 1 (the second window)", got)
 	}
-	if got := pressWithCount(t, m, 20, Key{Code: 'G'}).GetWindowCursor(); got != 19 {
+	if got := pressWithCount(t, m, 20, keys.Key{Code: 'G'}).GetWindowCursor(); got != 19 {
 		t.Errorf("`20G` left the cursor on window %d, want 19 (the last)", got)
 	}
-	if last := pressWithCount(t, m, 20, Key{Code: 'G'}); last.autoFollow {
+	if last := pressWithCount(t, m, 20, keys.Key{Code: 'G'}); last.autoFollow {
 		t.Error("`20G` engaged auto-follow; only bare `G` does that")
 	}
 
 	// Past the end: the last window, and still a jump.
-	past := pressWithCount(t, m, 999, Key{Code: 'G'})
+	past := pressWithCount(t, m, 999, keys.Key{Code: 'G'})
 	if got := past.GetWindowCursor(); got != 19 {
 		t.Errorf("`999G` left the cursor on window %d, want 19 (the count ran out there)", got)
 	}
@@ -215,7 +217,7 @@ func TestCountedGCountsDownFromTheTop(t *testing.T) {
 	// While following, the same: the jump takes the end and stops following, which
 	// is what makes a big count the way to say "the newest, and hold still".
 	following := atTheTail(countFixture(20, 6))
-	after := pressWithCount(t, following, 999, Key{Code: 'G'})
+	after := pressWithCount(t, following, 999, keys.Key{Code: 'G'})
 	if after.autoFollow {
 		t.Error("`999G` left auto-follow on")
 	}
@@ -227,7 +229,7 @@ func TestCountedGCountsDownFromTheTop(t *testing.T) {
 	// case every motion has: nothing moves.
 	empty := NewDisplayModel(NewWindowBuffer(40, DefaultStyles()), DefaultStyles()).
 		WithHeight(6).WithDisplayFocused(true)
-	after = pressWithCount(t, empty, 1, Key{Code: 'G'})
+	after = pressWithCount(t, empty, 1, keys.Key{Code: 'G'})
 	if after.GetWindowCursor() != empty.GetWindowCursor() || after.autoFollow != empty.autoFollow {
 		t.Errorf("`1G` on an empty transcript changed the display: cursor %d→%d, follow %v→%v",
 			empty.GetWindowCursor(), after.GetWindowCursor(), empty.autoFollow, after.autoFollow)
@@ -240,22 +242,22 @@ func TestCountedGCountsDownFromTheTop(t *testing.T) {
 func TestCountOnHandL(t *testing.T) {
 	// Two three-row windows fill a six-row viewport exactly.
 	m := parkedFixture(6, 0)
-	if got := pressWithCount(t, m, 2, Key{Code: 'H'}).GetWindowCursor(); got != 1 {
+	if got := pressWithCount(t, m, 2, keys.Key{Code: 'H'}).GetWindowCursor(); got != 1 {
 		t.Errorf("`2H` left the cursor on window %d, want 1 (the second on screen)", got)
 	}
-	if got := pressWithCount(t, m, 2, Key{Code: 'L'}).GetWindowCursor(); got != 0 {
+	if got := pressWithCount(t, m, 2, keys.Key{Code: 'L'}).GetWindowCursor(); got != 0 {
 		t.Errorf("`2L` left the cursor on window %d, want 0 (second from the bottom)", got)
 	}
-	if got := pressWithCount(t, m, 999, Key{Code: 'H'}).GetWindowCursor(); got != 1 {
+	if got := pressWithCount(t, m, 999, keys.Key{Code: 'H'}).GetWindowCursor(); got != 1 {
 		t.Errorf("`999H` left the cursor on window %d, want 1 (L's window)", got)
 	}
-	if got := pressWithCount(t, m, 999, Key{Code: 'L'}).GetWindowCursor(); got != 0 {
+	if got := pressWithCount(t, m, 999, keys.Key{Code: 'L'}).GetWindowCursor(); got != 0 {
 		t.Errorf("`999L` left the cursor on window %d, want 0 (H's window)", got)
 	}
 
 	// M has no ordinal space: the count is spent and dropped.
-	plain, _ := m.Update(KeyPressMsg(Key{Code: 'M'}))
-	counted := pressWithCount(t, m, 7, Key{Code: 'M'})
+	plain, _ := m.Update(elm.KeyPressMsg(keys.Key{Code: 'M'}))
+	counted := pressWithCount(t, m, 7, keys.Key{Code: 'M'})
 	if plain.GetWindowCursor() != counted.GetWindowCursor() {
 		t.Errorf("`7M` moved to %d, `M` to %d: M takes no count",
 			counted.GetWindowCursor(), plain.GetWindowCursor())
@@ -275,14 +277,14 @@ func TestCountOnPromptJumps(t *testing.T) {
 	m := NewDisplayModel(wb, DefaultStyles()).WithHeight(6).WithDisplayFocused(true)
 	m = m.WithWindowCursor(0).EnsureWindowCursorVisible().updateContent()
 
-	if got := pressWithCount(t, m, 2, Key{Code: 'f'}).GetWindowCursor(); got != 4 {
+	if got := pressWithCount(t, m, 2, keys.Key{Code: 'f'}).GetWindowCursor(); got != 4 {
 		t.Errorf("`2f` left the cursor on window %d, want 4 (the second prompt below)", got)
 	}
-	past := pressWithCount(t, m, 9, Key{Code: 'f'})
+	past := pressWithCount(t, m, 9, keys.Key{Code: 'f'})
 	if got := past.GetWindowCursor(); got != 4 {
 		t.Errorf("`9f` left the cursor on window %d, want 4 (the last prompt)", got)
 	}
-	if got := pressWithCount(t, past, 9, Key{Code: 'b'}).GetWindowCursor(); got != 0 {
+	if got := pressWithCount(t, past, 9, keys.Key{Code: 'b'}).GetWindowCursor(); got != 0 {
 		t.Errorf("`9b` left the cursor on window %d, want 0 (the first prompt)", got)
 	}
 }
@@ -296,12 +298,12 @@ func TestEscCancelsTheCount(t *testing.T) {
 	offset := m.YOffset()
 
 	for _, d := range "35" {
-		m, _ = m.Update(KeyPressMsg(Key{Code: d}))
+		m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: d}))
 	}
 	if got := m.PendingCount(); got != 35 {
 		t.Fatalf("typing 35 left %d armed", got)
 	}
-	m, _ = m.Update(KeyPressMsg(Key{Code: KeyEscape}))
+	m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEscape}))
 	if got := m.PendingCount(); got != 0 {
 		t.Fatalf("`esc` left %d armed", got)
 	}
@@ -310,7 +312,7 @@ func TestEscCancelsTheCount(t *testing.T) {
 			before, m.GetWindowCursor(), offset, m.YOffset())
 	}
 	// The next key is uncounted.
-	m = pressWithCount(t, m, 0, Key{Code: 'j'})
+	m = pressWithCount(t, m, 0, keys.Key{Code: 'j'})
 	if got := m.GetWindowCursor(); got != before+1 {
 		t.Errorf("`j` after `esc` moved to %d, want %d", got, before+1)
 	}
@@ -325,11 +327,11 @@ func TestAnyOtherKeySpendsTheCount(t *testing.T) {
 		m := parkedFixture(10, 2)
 		if armed {
 			for _, d := range "7" {
-				m, _ = m.Update(KeyPressMsg(Key{Code: d}))
+				m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: d}))
 			}
 		}
-		m = pressWithCount(t, m, 0, Key{Code: 'M'}) // M takes no count: spent, dropped
-		return pressWithCount(t, m, 0, Key{Code: 'j'})
+		m = pressWithCount(t, m, 0, keys.Key{Code: 'M'}) // M takes no count: spent, dropped
+		return pressWithCount(t, m, 0, keys.Key{Code: 'j'})
 	}
 
 	plain, armed := walk(false), walk(true)
@@ -346,7 +348,7 @@ func TestAnyOtherKeySpendsTheCount(t *testing.T) {
 func TestCountSaturates(t *testing.T) {
 	m := parkedFixture(5, 1)
 	for range 12 {
-		m, _ = m.Update(KeyPressMsg(Key{Code: '9'}))
+		m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: '9'}))
 	}
 	if got := m.PendingCount(); got != maxCount {
 		t.Errorf("twelve nines armed %d, want %d (the saturating ceiling)", got, maxCount)
@@ -356,7 +358,7 @@ func TestCountSaturates(t *testing.T) {
 	}
 
 	// The motion still lands on the last window rather than somewhere backwards.
-	m, _ = m.Update(KeyPressMsg(Key{Code: 'j'}))
+	m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 	if got, want := m.GetWindowCursor(), 4; got != want {
 		t.Errorf("a saturated count moved to window %d, want %d", got, want)
 	}
@@ -397,17 +399,17 @@ func TestCountDoesNotSurviveLeavingTheDisplay(t *testing.T) {
 		t.Fatalf("fixture armed %d, want 25", got)
 	}
 
-	m, _ = m.handleKeyMsg(KeyPressMsg(Key{Code: KeyTab}))
+	m, _ = m.handleKeyMsg(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 	if m.focusedWindow != focusPrompt {
 		t.Fatalf("tab left focus on %q, want the prompt", m.focusedWindow)
 	}
-	m, _ = m.handleKeyMsg(KeyPressMsg(Key{Code: 'x'}))
+	m, _ = m.handleKeyMsg(elm.KeyPressMsg(keys.Key{Code: 'x'}))
 	if got := m.display.PendingCount(); got != 0 {
 		t.Errorf("a key in the prompt left %d armed", got)
 	}
 
 	// And back to the display: nothing to carry back.
-	m, _ = m.handleKeyMsg(KeyPressMsg(Key{Code: KeyTab}))
+	m, _ = m.handleKeyMsg(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 	if got := m.display.PendingCount(); got != 0 {
 		t.Errorf("a round trip through the prompt carried %d back to the display", got)
 	}
@@ -421,14 +423,14 @@ func TestCountDoesNotSurviveLeavingTheDisplay(t *testing.T) {
 // that made the hole visible — a redraw does not move the keyboard, so nothing
 // downstream ever dropped the digits, and `12^L j` moved twelve windows.
 func TestCountDoesNotSurviveAGlobalKey(t *testing.T) {
-	globals := []Key{
-		{Code: KeyTab},
-		{Code: 'l', Mod: ModCtrl},
-		{Code: 's', Mod: ModCtrl},
-		{Code: 'g', Mod: ModCtrl},
-		{Code: 'p', Mod: ModCtrl},
-		{Code: 't', Mod: ModCtrl},
-		{Code: KeyF1},
+	globals := []keys.Key{
+		{Code: keys.KeyTab},
+		{Code: 'l', Mod: keys.ModCtrl},
+		{Code: 's', Mod: keys.ModCtrl},
+		{Code: 'g', Mod: keys.ModCtrl},
+		{Code: 'p', Mod: keys.ModCtrl},
+		{Code: 't', Mod: keys.ModCtrl},
+		{Code: keys.KeyF1},
 	}
 	for _, key := range globals {
 		t.Run(key.String(), func(t *testing.T) {
@@ -440,7 +442,7 @@ func TestCountDoesNotSurviveAGlobalKey(t *testing.T) {
 				t.Fatalf("fixture armed %d, want 12", got)
 			}
 
-			m, _ = m.handleKeyMsg(KeyPressMsg(key))
+			m, _ = m.handleKeyMsg(elm.KeyPressMsg(key))
 			if got := m.display.PendingCount(); got != 0 {
 				t.Errorf("%v left %d armed", key, got)
 			}

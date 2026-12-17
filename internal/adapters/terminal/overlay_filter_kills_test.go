@@ -16,6 +16,8 @@ package terminal
 import (
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -42,11 +44,11 @@ func TestFilterBoxesKillTheLine(t *testing.T) {
 		// press opens the overlay, types the filter the way the keyboard does,
 		// applies one chord — none at all for noKey — and reports what the box
 		// holds and how many rows are listed under it.
-		press func(chord Chord) (value string, rows int)
+		press func(chord keys.Chord) (value string, rows int)
 	}{
 		{
 			name: "model selector",
-			press: func(chord Chord) (string, int) {
+			press: func(chord keys.Chord) (string, int) {
 				ms := NewModelSelector(styles).LoadModels(models, 1).Open()
 				ms = typeInto(ms, ModelSelector.Update, filter, chord)
 				return ms.FilterInput.Value(), len(ms.filteredModels)
@@ -54,7 +56,7 @@ func TestFilterBoxesKillTheLine(t *testing.T) {
 		},
 		{
 			name: "theme selector",
-			press: func(chord Chord) (string, int) {
+			press: func(chord keys.Chord) (string, int) {
 				ts := NewThemeSelector(styles).Open([]ThemeEntry{{Name: "alpha"}, {Name: "beta"}}, "alpha")
 				ts = typeInto(ts, ThemeSelector.Update, filter, chord)
 				return ts.FilterInput.Value(), len(ts.filteredThemes)
@@ -62,7 +64,7 @@ func TestFilterBoxesKillTheLine(t *testing.T) {
 		},
 		{
 			name: "help overlay",
-			press: func(chord Chord) (string, int) {
+			press: func(chord keys.Chord) (string, int) {
 				hw := NewHelpOverlay(styles).Open()
 				hw = typeInto(hw, HelpOverlay.Update, filter, chord)
 				return hw.FilterInput.Value(), hw.filteredLen()
@@ -90,9 +92,9 @@ func TestFilterBoxesKillTheLine(t *testing.T) {
 // typeInto feeds text to an overlay one key press per rune, then the chord, and
 // returns the overlay it ended with. The four have no interface in common — only
 // the shape of their update function, which is what this asks for.
-func typeInto[T any](model T, update func(T, Msg) (T, []Result), text string, chord Chord) T {
+func typeInto[T any](model T, update func(T, elm.Msg) (T, []Result), text string, chord keys.Chord) T {
 	for _, r := range text {
-		model, _ = update(model, KeyPressMsg(Key{Code: r}))
+		model, _ = update(model, elm.KeyPressMsg(keys.Key{Code: r}))
 	}
 	model, _ = update(model, keyMsg(chord))
 	return model

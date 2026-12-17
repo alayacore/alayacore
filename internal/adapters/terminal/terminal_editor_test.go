@@ -17,6 +17,7 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 func visibleLength(s string) int {
@@ -26,9 +27,9 @@ func visibleLength(s string) int {
 func TestCtrlOOpensEditor(t *testing.T) {
 	terminal := testTUI()
 
-	msg := KeyPressMsg(Key{
+	msg := elm.KeyPressMsg(keys.Key{
 		Code: 'o',
-		Mod:  ModCtrl,
+		Mod:  keys.ModCtrl,
 	})
 
 	model, cmd := terminal.Update(msg)
@@ -46,9 +47,9 @@ func TestCtrlOWithExistingContent(t *testing.T) {
 	terminal := testTUI()
 	terminal.promptBox = terminal.promptBox.WithValue("existing input text")
 
-	msg := KeyPressMsg(Key{
+	msg := elm.KeyPressMsg(keys.Key{
 		Code: 'o',
-		Mod:  ModCtrl,
+		Mod:  keys.ModCtrl,
 	})
 
 	model, cmd := terminal.Update(msg)
@@ -71,7 +72,7 @@ func TestEditorFinishedMsg(t *testing.T) {
 	terminal := testTUI()
 
 	msg := elm.EditorFinishedMsg{
-		Action:  EditorActionUpdateInput,
+		Action:  elm.EditorActionUpdateInput,
 		Content: "test content from editor",
 		Err:     nil,
 	}
@@ -98,7 +99,7 @@ func TestEditorEmptyBufferClearsThePrompt(t *testing.T) {
 	terminal.promptBox = terminal.promptBox.WithValue("a draft, emptied in the editor")
 
 	model, _ := terminal.Update(elm.EditorFinishedMsg{
-		Action:  EditorActionUpdateInput,
+		Action:  elm.EditorActionUpdateInput,
 		Content: "",
 		Err:     nil,
 	})
@@ -113,7 +114,7 @@ func TestEditorFinishedMsgWithWhitespace(t *testing.T) {
 	terminal := testTUI()
 
 	msg := elm.EditorFinishedMsg{
-		Action:  EditorActionUpdateInput,
+		Action:  elm.EditorActionUpdateInput,
 		Content: "  content with leading and trailing spaces  \n",
 		Err:     nil,
 	}
@@ -135,7 +136,7 @@ func TestEditorFinishedMsgWithMultipleTrailingNewlines(t *testing.T) {
 	terminal := testTUI()
 
 	msg := elm.EditorFinishedMsg{
-		Action:  EditorActionUpdateInput,
+		Action:  elm.EditorActionUpdateInput,
 		Content: "content with multiple trailing newlines\n\n\n",
 		Err:     nil,
 	}
@@ -157,7 +158,7 @@ func TestEditorFinishedMsgMultiline(t *testing.T) {
 	terminal := testTUI()
 
 	msg := elm.EditorFinishedMsg{
-		Action:  EditorActionUpdateInput,
+		Action:  elm.EditorActionUpdateInput,
 		Content: "line1\nline2\nline3",
 		Err:     nil,
 	}
@@ -180,7 +181,7 @@ func TestEditorFinishedMsgWithError(t *testing.T) {
 	terminal.promptBox = terminal.promptBox.WithValue("original content")
 
 	msg := elm.EditorFinishedMsg{
-		Action:  EditorActionUpdateInput,
+		Action:  elm.EditorActionUpdateInput,
 		Content: "",
 		Err:     fmt.Errorf("editor failed"),
 	}
@@ -376,7 +377,7 @@ func TestCtrlCClearsInput(t *testing.T) {
 
 	// Press Ctrl+C while in input window
 	terminal = terminal.focusPrompt()
-	msg := KeyPressMsg(Key{Code: 'c', Mod: ModCtrl})
+	msg := elm.KeyPressMsg(keys.Key{Code: 'c', Mod: keys.ModCtrl})
 
 	model, cmd := terminal.Update(msg)
 	terminal = model.(Terminal)
@@ -403,7 +404,7 @@ func TestCtrlCInDisplayWindow(t *testing.T) {
 
 	// Press Ctrl+C while in display window
 	terminal = terminal.focusDisplay()
-	msg := KeyPressMsg(Key{Code: 'c', Mod: ModCtrl})
+	msg := elm.KeyPressMsg(keys.Key{Code: 'c', Mod: keys.ModCtrl})
 
 	model, cmd := terminal.Update(msg)
 	terminal = model.(Terminal)
@@ -430,7 +431,7 @@ func TestCtrlGTriggersCancel(t *testing.T) {
 
 	// Press Ctrl+G (should work regardless of focus)
 	terminal = terminal.focusPrompt()
-	msg := KeyPressMsg(Key{Code: 'g', Mod: ModCtrl})
+	msg := elm.KeyPressMsg(keys.Key{Code: 'g', Mod: keys.ModCtrl})
 
 	model, cmd := terminal.Update(msg)
 	terminal = model.(Terminal)
@@ -458,7 +459,7 @@ func TestCtrlGTriggersCancel(t *testing.T) {
 	}
 
 	// Test confirming the dialog by pressing 'y'
-	msg = KeyPressMsg(Key{Code: 'y'})
+	msg = elm.KeyPressMsg(keys.Key{Code: 'y'})
 	model, cmd = terminal.Update(msg)
 	terminal = model.(Terminal)
 
@@ -480,37 +481,37 @@ func TestPromptLineEditingKeys(t *testing.T) {
 	cases := []struct {
 		name  string
 		start string
-		keys  []Key
+		keys  []keys.Key
 		want  string
 	}{
 		{
 			name:  "ctrl+h deletes a character, like backspace",
 			start: "test input x",
-			keys:  []Key{{Code: 'h', Mod: ModCtrl}},
+			keys:  []keys.Key{{Code: 'h', Mod: keys.ModCtrl}},
 			want:  "test input ",
 		},
 		{
 			name:  "ctrl+w deletes the word and the blanks behind it",
 			start: "test input text",
-			keys:  []Key{{Code: 'w', Mod: ModCtrl}},
+			keys:  []keys.Key{{Code: 'w', Mod: keys.ModCtrl}},
 			want:  "test input ",
 		},
 		{
 			name:  "ctrl+u deletes back to the start of the line",
 			start: "test input text",
-			keys:  []Key{{Code: 'u', Mod: ModCtrl}},
+			keys:  []keys.Key{{Code: 'u', Mod: keys.ModCtrl}},
 			want:  "",
 		},
 		{
 			name:  "ctrl+u stops at a hard newline, not the buffer start",
 			start: "above\nbelow",
-			keys:  []Key{{Code: 'u', Mod: ModCtrl}},
+			keys:  []keys.Key{{Code: 'u', Mod: keys.ModCtrl}},
 			want:  "above\n",
 		},
 		{
 			name:  "ctrl+w stops at a hard newline too",
 			start: "above\nbelow",
-			keys:  []Key{{Code: 'w', Mod: ModCtrl}},
+			keys:  []keys.Key{{Code: 'w', Mod: keys.ModCtrl}},
 			want:  "above\n",
 		},
 	}
@@ -521,7 +522,7 @@ func TestPromptLineEditingKeys(t *testing.T) {
 			terminal.promptBox = terminal.promptBox.WithValue(tc.start).CaretEnd()
 
 			for _, key := range tc.keys {
-				model, cmd := terminal.Update(KeyPressMsg(key))
+				model, cmd := terminal.Update(elm.KeyPressMsg(key))
 				terminal = model.(Terminal)
 				if cmd != nil {
 					t.Fatalf("%v emitted a command: %v", key, cmd)
@@ -734,7 +735,7 @@ func TestCtrlOOpensDisplayWindowInEditor(t *testing.T) {
 	terminal.display = terminal.display.WithWindowCursor(0)
 
 	// ^O in the display opens the window under the pointer.
-	model, cmd := terminal.Update(KeyPressMsg(Key{Code: 'o', Mod: ModCtrl}))
+	model, cmd := terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'o', Mod: keys.ModCtrl}))
 	terminal = model.(Terminal)
 
 	if model == nil {
@@ -752,7 +753,7 @@ func TestCtrlODoesNothingWithNoWindow(t *testing.T) {
 	// No windows in buffer
 	terminal.display = terminal.display.WithWindowCursor(-1)
 
-	model, cmd := terminal.Update(KeyPressMsg(Key{Code: 'o', Mod: ModCtrl}))
+	model, cmd := terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'o', Mod: keys.ModCtrl}))
 	terminal = model.(Terminal)
 
 	if model == nil {
@@ -772,7 +773,7 @@ func TestCtrlOInThePromptEditsTheDraft(t *testing.T) {
 	terminal.promptBox = terminal.promptBox.WithValue("a draft")
 	terminal.out.WindowBuffer().AppendOrUpdate(tagAssistantText, "test1", "Hello from display")
 
-	model, cmd := terminal.Update(KeyPressMsg(Key{Code: 'o', Mod: ModCtrl}))
+	model, cmd := terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'o', Mod: keys.ModCtrl}))
 	terminal = model.(Terminal)
 
 	if model == nil {
@@ -785,7 +786,7 @@ func TestCtrlOInThePromptEditsTheDraft(t *testing.T) {
 	if !ok {
 		t.Fatalf("^O in the prompt produced %T, want elm.EditorStartMsg", cmd())
 	}
-	if start.Action != EditorActionUpdateInput {
+	if start.Action != elm.EditorActionUpdateInput {
 		t.Errorf("action = %v, want EditorActionUpdateInput (the draft, not the window)", start.Action)
 	}
 	if start.Content != "a draft" {
@@ -801,7 +802,7 @@ func TestDisplayEditorFinishedDoesNotPopulateInput(t *testing.T) {
 	terminal.promptBox = terminal.promptBox.WithValue("original input")
 
 	// Simulate display editor finishing (user viewed content, then quit)
-	msg := elm.EditorFinishedMsg{Action: EditorActionNone, Err: nil}
+	msg := elm.EditorFinishedMsg{Action: elm.EditorActionNone, Err: nil}
 
 	model, _ := terminal.Update(msg)
 	terminal = model.(Terminal)
@@ -821,7 +822,7 @@ func TestDisplayEditorFinishedWithError(t *testing.T) {
 	terminal.promptBox = terminal.promptBox.WithValue("original input")
 
 	// Simulate display editor finishing with error
-	msg := elm.EditorFinishedMsg{Action: EditorActionNone, Err: fmt.Errorf("editor failed")}
+	msg := elm.EditorFinishedMsg{Action: elm.EditorActionNone, Err: fmt.Errorf("editor failed")}
 
 	model, _ := terminal.Update(msg)
 	terminal = model.(Terminal)
@@ -894,7 +895,7 @@ func TestEditorBufferLandsAsNewlines(t *testing.T) {
 	terminal := testTUI()
 
 	model, _ := terminal.Update(elm.EditorFinishedMsg{
-		Action:  EditorActionUpdateInput,
+		Action:  elm.EditorActionUpdateInput,
 		Content: "first line\r\nsecond line\r\n",
 	})
 	m, ok := model.(Terminal)

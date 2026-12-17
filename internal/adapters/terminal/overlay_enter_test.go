@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -21,7 +22,7 @@ import (
 // freshly opened, filter edited, and keyboard moved to the list.
 type enterHarness struct {
 	open     func()
-	send     func(Msg) ([]Result, bool)
+	send     func(elm.Msg) ([]Result, bool)
 	typeText func(string)
 }
 
@@ -42,7 +43,7 @@ func TestOverlayEnterNeedsUserEngagement(t *testing.T) {
 		var ms ModelSelector
 		return &enterHarness{
 			open: func() { ms = NewModelSelector(styles).LoadModels(models, 1).Open() },
-			send: func(msg Msg) ([]Result, bool) {
+			send: func(msg elm.Msg) ([]Result, bool) {
 				var results []Result
 				ms, results = ms.Update(msg)
 				return results, ms.IsOpen()
@@ -55,7 +56,7 @@ func TestOverlayEnterNeedsUserEngagement(t *testing.T) {
 		var ts ThemeSelector
 		return &enterHarness{
 			open: func() { ts = NewThemeSelector(styles).Open(themes, "beta") },
-			send: func(msg Msg) ([]Result, bool) {
+			send: func(msg elm.Msg) ([]Result, bool) {
 				var results []Result
 				ts, results = ts.Update(msg)
 				return results, ts.IsOpen()
@@ -68,7 +69,7 @@ func TestOverlayEnterNeedsUserEngagement(t *testing.T) {
 		var hw HelpOverlay
 		return &enterHarness{
 			open: func() { hw = NewHelpOverlay(styles).Open() },
-			send: func(msg Msg) ([]Result, bool) {
+			send: func(msg elm.Msg) ([]Result, bool) {
 				var results []Result
 				hw, results = hw.Update(msg)
 				return results, hw.IsOpen()
@@ -85,7 +86,7 @@ func TestOverlayEnterNeedsUserEngagement(t *testing.T) {
 				aw.lastDir = dir
 				aw = aw.Open()
 			},
-			send: func(msg Msg) ([]Result, bool) {
+			send: func(msg elm.Msg) ([]Result, bool) {
 				var results []Result
 				aw, results = aw.Update(msg)
 				return results, aw.IsOpen()
@@ -136,7 +137,7 @@ func TestOverlayEnterNeedsUserEngagement(t *testing.T) {
 		t.Run(tc.name+"/paste", func(t *testing.T) {
 			h := tc.harness()
 			h.open()
-			if _, open := h.send(PasteMsg{Content: tc.query}); !open {
+			if _, open := h.send(elm.PasteMsg{Content: tc.query}); !open {
 				t.Fatal("paste closed the overlay")
 			}
 

@@ -14,6 +14,8 @@ import (
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
@@ -70,10 +72,10 @@ func TestViewAlwaysFillsScreen(t *testing.T) {
 				Width: tc.width, Height: tc.height,
 				Theme: theme.DefaultTheme(), ThemeName: "theme-dark",
 			})
-			mm, _ := m.Update(ScreenSizeMsg{Width: tc.width, Height: tc.height})
+			mm, _ := m.Update(elm.ScreenSizeMsg{Width: tc.width, Height: tc.height})
 			m = mm.(Terminal)
 			for _, r := range tc.type_ {
-				mm, _ := m.Update(KeyPressMsg(Key{Code: r}))
+				mm, _ := m.Update(elm.KeyPressMsg(keys.Key{Code: r}))
 				m = mm.(Terminal)
 			}
 			v := m.View()

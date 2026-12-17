@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // buildLongBuffer creates a window buffer with ~totalLines of content:
@@ -89,7 +92,7 @@ func BenchmarkCountedWindowMotion(b *testing.B) {
 		b.Run(fmt.Sprintf("lines=%d/press", total), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				_, _ = dm.Update(KeyPressMsg(Key{Code: 'j'}))
+				_, _ = dm.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 			}
 		})
 
@@ -100,9 +103,9 @@ func BenchmarkCountedWindowMotion(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				m := dm
 				for range 6 { // 999999, typed
-					m, _ = m.Update(KeyPressMsg(Key{Code: '9'}))
+					m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: '9'}))
 				}
-				_, _ = m.Update(KeyPressMsg(Key{Code: 'j'}))
+				_, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 			}
 		})
 	}

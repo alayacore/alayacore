@@ -16,18 +16,21 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // TestChordIgnoresText pins that identity is Code+Mod. Text is how a key is
 // rendered, not what it is: shift+a arrives as Code 'A' whether or not Text was
 // filled in, and a chord must be the same either way.
 func TestChordIgnoresText(t *testing.T) {
-	withText := KeyPressMsg(Key{Code: 'A', Text: "A"})
-	withoutText := KeyPressMsg(Key{Code: 'A'})
+	withText := elm.KeyPressMsg(keys.Key{Code: 'A', Text: "A"})
+	withoutText := elm.KeyPressMsg(keys.Key{Code: 'A'})
 	if withText.Chord() != withoutText.Chord() {
 		t.Fatalf("Text changed the chord: %v vs %v", withText.Chord(), withoutText.Chord())
 	}
-	if withText.Chord() != (Chord{Code: 'A'}) {
+	if withText.Chord() != (keys.Chord{Code: 'A'}) {
 		t.Fatalf("chord = %v, want {Code:'A'}", withText.Chord())
 	}
 }
@@ -37,7 +40,7 @@ func TestChordIgnoresText(t *testing.T) {
 // so a key built only from Text "worked"; that is the round trip this refactor
 // removed. A chord built that way must be empty, not the key the text names.
 func TestChordHasNoTextFallback(t *testing.T) {
-	if got := (KeyPressMsg(Key{Text: "left"})).Chord(); got != (Chord{}) {
+	if got := (elm.KeyPressMsg(keys.Key{Text: "left"})).Chord(); got != (keys.Chord{}) {
 		t.Fatalf("a Text-only key resolved to %v; Text must not satisfy a binding", got)
 	}
 }
@@ -46,7 +49,7 @@ func TestChordHasNoTextFallback(t *testing.T) {
 // in keys.go is caught here rather than by a shortcut that silently does nothing.
 func TestKeyChordConstants(t *testing.T) {
 	cases := []struct {
-		chord Chord
+		chord keys.Chord
 		want  string
 	}{
 		{keyJ, "j"},
@@ -81,7 +84,7 @@ func TestKeyChordConstants(t *testing.T) {
 // field no longer re-parses the rendered name to recover the character.
 func TestInsertionFollowsCodeNotText(t *testing.T) {
 	f := NewInputField().WithWidth(40)
-	after, _ := f.Update(KeyPressMsg(Key{Code: 'a', Text: "left"}))
+	after, _ := f.Update(elm.KeyPressMsg(keys.Key{Code: 'a', Text: "left"}))
 	if got := after.Value(); got != "a" {
 		t.Fatalf("value = %q, want %q: insertion must follow Code, not Text", got, "a")
 	}

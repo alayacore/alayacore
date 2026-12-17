@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
@@ -146,7 +148,7 @@ func (ms ModelSelector) Open() ModelSelector {
 // --- Key Handling ---
 
 //nolint:gocyclo // key dispatch over filter/list/focus states; each case is simple
-func (ms ModelSelector) Update(msg Msg) (ModelSelector, []Result) {
+func (ms ModelSelector) Update(msg elm.Msg) (ModelSelector, []Result) {
 	if ms.State == FilteredListClosed {
 		return ms, nil
 	}
@@ -154,7 +156,7 @@ func (ms ModelSelector) Update(msg Msg) (ModelSelector, []Result) {
 	// A paste is text for the filter box, not a key: the list navigation it
 	// would otherwise trigger is not wanted, and the re-filter is the same one
 	// typing a character causes.
-	if pmsg, isPaste := msg.(PasteMsg); isPaste {
+	if pmsg, isPaste := msg.(elm.PasteMsg); isPaste {
 		var changed bool
 		ms.FilteredListCore, changed = ms.InsertBlockText(pmsg.Content)
 		if changed {
@@ -163,7 +165,7 @@ func (ms ModelSelector) Update(msg Msg) (ModelSelector, []Result) {
 		return ms, nil
 	}
 
-	keyMsg, ok := msg.(KeyMsg)
+	keyMsg, ok := msg.(elm.KeyMsg)
 	if !ok {
 		return ms, nil
 	}
@@ -200,7 +202,7 @@ func (ms ModelSelector) Update(msg Msg) (ModelSelector, []Result) {
 	return ms, nil
 }
 
-func (ms ModelSelector) handleListKeys(key Chord) ModelSelector {
+func (ms ModelSelector) handleListKeys(key keys.Chord) ModelSelector {
 	switch key {
 	case keyJ:
 		if ms.SelectedIdx < len(ms.filteredModels)-1 {
@@ -473,11 +475,11 @@ func protocolColumnWidth() int {
 	return w
 }
 
-func (ms ModelSelector) View() View {
+func (ms ModelSelector) View() elm.View {
 	if ms.State == FilteredListClosed {
-		return NewView("")
+		return elm.NewView("")
 	}
-	return NewView(ms.renderList())
+	return elm.NewView(ms.renderList())
 }
 
 func (ms ModelSelector) RenderOverlay(baseContent string, screenWidth, screenHeight int) string {

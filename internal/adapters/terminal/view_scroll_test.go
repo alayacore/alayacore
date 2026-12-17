@@ -29,6 +29,8 @@ package terminal
 import (
 	"fmt"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // tallTranscript builds a transcript that cannot fit its viewport: one line
@@ -48,9 +50,9 @@ func tallTranscript(t *testing.T) DisplayModel {
 // press parses raw terminal bytes — the same stream a host writes for a wheel
 // notch or an arrow key — and applies every key it yields.
 func press(m DisplayModel, bytes string) DisplayModel {
-	var p KeyParser
+	var p elm.KeyParser
 	for _, msg := range p.Parse([]byte(bytes)) {
-		if km, ok := msg.(KeyPressMsg); ok {
+		if km, ok := msg.(elm.KeyPressMsg); ok {
 			m, _ = m.Update(km)
 		}
 	}

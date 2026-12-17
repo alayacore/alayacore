@@ -3,6 +3,8 @@ package terminal
 import (
 	"math/rand"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // ensureCaretVisible used to ask one question per walk — and a walk encodes
@@ -190,13 +192,13 @@ func TestEnsureCaretVisibleMatchesOracleRandom(t *testing.T) {
 			switch rng.Intn(6) {
 			case 0, 1, 2:
 				r := chars[rng.Intn(len(chars))]
-				g, _ = g.Update(KeyPressMsg{Text: string(r), Code: r})
+				g, _ = g.Update(elm.KeyPressMsg{Text: string(r), Code: r})
 			case 3:
 				k := []string{"left", "right", "home", "end", "backspace", "delete"}[rng.Intn(6)]
-				g, _ = g.handleKeyMsg(KeyPressMsg{Text: k, Code: 0})
+				g, _ = g.handleKeyMsg(elm.KeyPressMsg{Text: k, Code: 0})
 			case 4:
 				s := string(chars[rng.Intn(len(chars))]) + "\n" + string(chars[rng.Intn(len(chars))])
-				g, _ = g.Update(PasteMsg{Content: s})
+				g, _ = g.Update(elm.PasteMsg{Content: s})
 			case 5:
 				g = g.WithWidth(1 + rng.Intn(20))
 			}

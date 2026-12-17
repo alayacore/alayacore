@@ -10,6 +10,7 @@ package terminal
 import (
 	"fmt"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 	"github.com/alayacore/alayacore/internal/commands"
 )
 
@@ -57,7 +58,7 @@ func NewDisplayModel(windowBuffer *WindowBuffer, styles *Styles) DisplayModel {
 }
 
 // Init initializes the display
-func (m DisplayModel) Init() Cmd { return nil }
+func (m DisplayModel) Init() elm.Cmd { return nil }
 
 // maxCount is where a count prefix saturates. It is not a ceiling on what can
 // be addressed — every motion clamps against the buffer it walks — but the one
@@ -71,8 +72,8 @@ const maxCount = 999_999
 // (e.g. switching focus, opening editor) are handled by Terminal.
 //
 //nolint:gocyclo // key dispatch over many shortcuts; each case is a simple navigation call
-func (m DisplayModel) Update(msg Msg) (DisplayModel, []Result) {
-	keyMsg, ok := msg.(KeyMsg)
+func (m DisplayModel) Update(msg elm.Msg) (DisplayModel, []Result) {
+	keyMsg, ok := msg.(elm.KeyMsg)
 	if !ok {
 		return m, nil
 	}
@@ -381,8 +382,8 @@ func (m DisplayModel) Update(msg Msg) (DisplayModel, []Result) {
 }
 
 // View renders the display
-func (m DisplayModel) View() View {
-	return NewView(m.scrollView.View())
+func (m DisplayModel) View() elm.View {
+	return elm.NewView(m.scrollView.View())
 }
 
 func (m DisplayModel) WithHeight(height int) DisplayModel {

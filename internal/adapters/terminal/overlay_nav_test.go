@@ -20,24 +20,26 @@ package terminal
 import (
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 // noKey is a chord no overlay answers to. Applying it opens a list afresh and
 // reports the state before any key, which is what the arrows and `q` are
 // compared against.
-var noKey = Chord{}
+var noKey = keys.Chord{}
 
 // qKey is spelled here rather than taken from keys.go on purpose: `q` is bound
 // nowhere in the UI now, and this file is what keeps it that way. It is also the
 // one chord in this test that is not a bound key, so building it from the rune
 // says so.
-var qKey = Chord{Code: 'q'}
+var qKey = keys.Chord{Code: 'q'}
 
 // keyMsg turns a chord back into the message a handler receives. A Chord and a
 // Key are not the same shape (a Key also carries the text a printable key typed),
 // so a bound chord cannot be converted directly.
-func keyMsg(c Chord) KeyMsg { return KeyPressMsg(Key{Code: c.Code, Mod: c.Mod}) }
+func keyMsg(c keys.Chord) elm.KeyMsg { return elm.KeyPressMsg(keys.Key{Code: c.Code, Mod: c.Mod}) }
 
 func TestListOverlaysTakeNoArrowsAndNoQ(t *testing.T) {
 	styles := DefaultStyles()
@@ -52,7 +54,7 @@ func TestListOverlaysTakeNoArrowsAndNoQ(t *testing.T) {
 		name string
 		// press opens the overlay with its list focused, applies one chord, and
 		// reports where the selection ended up and whether the overlay survived.
-		press func(chord Chord) (selected int, open bool)
+		press func(chord keys.Chord) (selected int, open bool)
 		// movable is false for a list whose contents come from the filesystem:
 		// the inert keys are still assertable, `j` is not.
 		movable bool
@@ -60,7 +62,7 @@ func TestListOverlaysTakeNoArrowsAndNoQ(t *testing.T) {
 		{
 			name:    "model selector",
 			movable: true,
-			press: func(chord Chord) (int, bool) {
+			press: func(chord keys.Chord) (int, bool) {
 				ms := NewModelSelector(styles).LoadModels(models, 1).Open()
 				ms.FilterInputFocused = false
 				ms, _ = ms.Update(keyMsg(chord))
@@ -70,7 +72,7 @@ func TestListOverlaysTakeNoArrowsAndNoQ(t *testing.T) {
 		{
 			name:    "theme selector",
 			movable: true,
-			press: func(chord Chord) (int, bool) {
+			press: func(chord keys.Chord) (int, bool) {
 				ts := NewThemeSelector(styles).Open([]ThemeEntry{
 					{Name: "alpha"}, {Name: "beta"}, {Name: "gamma"},
 				}, "alpha")
@@ -82,7 +84,7 @@ func TestListOverlaysTakeNoArrowsAndNoQ(t *testing.T) {
 		{
 			name:    "help window",
 			movable: true,
-			press: func(chord Chord) (int, bool) {
+			press: func(chord keys.Chord) (int, bool) {
 				hw := NewHelpOverlay(styles).Open()
 				hw.FilterInputFocused = false
 				hw, _ = hw.Update(keyMsg(chord))
@@ -91,7 +93,7 @@ func TestListOverlaysTakeNoArrowsAndNoQ(t *testing.T) {
 		},
 		{
 			name: "attachment window",
-			press: func(chord Chord) (int, bool) {
+			press: func(chord keys.Chord) (int, bool) {
 				aw := NewAttachmentOverlay(styles).Open()
 				aw.FilterInputFocused = false
 				aw, _ = aw.Update(keyMsg(chord))
@@ -107,7 +109,7 @@ func TestListOverlaysTakeNoArrowsAndNoQ(t *testing.T) {
 				t.Fatal("the overlay is not open before any key is pressed")
 			}
 
-			for _, arrow := range []Chord{keyDown, keyUp} {
+			for _, arrow := range []keys.Chord{keyDown, keyUp} {
 				sel, isOpen := tc.press(arrow)
 				if sel != start {
 					t.Errorf("%s moved the selection from %d to %d: a list has no viewport, so it takes no arrow", arrow, start, sel)

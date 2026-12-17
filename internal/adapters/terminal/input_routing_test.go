@@ -24,6 +24,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -73,11 +75,11 @@ func openModal(tb *testing.T) Terminal {
 	return newTestTerminal().openConfirmTool("id-1", "read-file", `{"path":"x"}`)
 }
 
-func openAttachment(keys ...Msg) func(*testing.T) Terminal {
+func openAttachment(openKeys ...elm.Msg) func(*testing.T) Terminal {
 	return func(tb *testing.T) Terminal {
 		m := newTestTerminal()
-		m = feedMsg(tb, m, KeyPressMsg{Code: 'a', Mod: ModCtrl}) // Ctrl+A: the picker
-		for _, k := range keys {
+		m = feedMsg(tb, m, elm.KeyPressMsg{Code: 'a', Mod: keys.ModCtrl}) // Ctrl+A: the picker
+		for _, k := range openKeys {
 			m = feedMsg(tb, m, k)
 		}
 		return m
@@ -87,8 +89,8 @@ func openAttachment(keys ...Msg) func(*testing.T) Terminal {
 // Messages the rows send. Named because a row that reads `KeyPressMsg{Code:
 // KeyTab}` is a row whose intent has to be re-derived every time it is read.
 var (
-	tabKey   = KeyPressMsg{Code: KeyTab}
-	ctrlAKey = KeyPressMsg{Code: 'a', Mod: ModCtrl} // the picker, and its mode toggle
+	tabKey   = elm.KeyPressMsg{Code: keys.KeyTab}
+	ctrlAKey = elm.KeyPressMsg{Code: 'a', Mod: keys.ModCtrl} // the picker, and its mode toggle
 )
 
 func routingStates() []routingState {
@@ -109,7 +111,7 @@ func routingStates() []routingState {
 
 // feedMsg runs one message through the real Update and returns the model, so
 // every row goes through the dispatch the event loop uses.
-func feedMsg(tb *testing.T, m Terminal, msg Msg) Terminal {
+func feedMsg(tb *testing.T, m Terminal, msg elm.Msg) Terminal {
 	tb.Helper()
 	next, _ := m.Update(msg)
 	tm, ok := next.(Terminal)
@@ -161,9 +163,9 @@ func TestKeyboardRoutingTableWithPaste(t *testing.T) {
 				m := st.build(t)
 				before := boxValues(m)
 				if !windowFocused {
-					m = feedMsg(t, m, BlurMsg{})
+					m = feedMsg(t, m, elm.BlurMsg{})
 				}
-				m = feedMsg(t, m, PasteMsg{Content: pasted})
+				m = feedMsg(t, m, elm.PasteMsg{Content: pasted})
 				changed := changedBoxes(before, boxValues(m))
 
 				switch st.want {
@@ -192,7 +194,7 @@ func TestKeyboardRoutingTableWithTypedText(t *testing.T) {
 		t.Run(st.name, func(t *testing.T) {
 			m := st.build(t)
 			before := boxValues(m)
-			m = feedMsg(t, m, KeyPressMsg{Code: 'ü'})
+			m = feedMsg(t, m, elm.KeyPressMsg{Code: 'ü'})
 			changed := changedBoxes(before, boxValues(m))
 
 			switch st.want {
@@ -216,12 +218,12 @@ func TestKeyboardRoutingTableWithTypedText(t *testing.T) {
 func TestKeyboardTargetIsDerivedFromUserState(t *testing.T) {
 	tests := []struct {
 		name string
-		pre  []Msg // how the user got into the state under test
-		msg  Msg
+		pre  []elm.Msg // how the user got into the state under test
+		msg  elm.Msg
 		want inputTarget
 	}{
 		{"Tab to the display", nil, tabKey, targetDisplay},
-		{"Tab back to the prompt", []Msg{tabKey}, tabKey, targetPrompt},
+		{"Tab back to the prompt", []elm.Msg{tabKey}, tabKey, targetPrompt},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -236,12 +238,12 @@ func TestKeyboardTargetIsDerivedFromUserState(t *testing.T) {
 				t.Fatalf("%s moved the target to %v, want %v", tt.name, got, tt.want)
 			}
 			// Unfocusing the window must not move it.
-			unfocused := feedMsg(t, after, BlurMsg{})
+			unfocused := feedMsg(t, after, elm.BlurMsg{})
 			if got := unfocused.keyboardTarget(); got != tt.want {
 				t.Errorf("the window's focus moved the target from %v to %v", tt.want, got)
 			}
 			m = unfocused
-			m = feedMsg(t, m, FocusMsg{})
+			m = feedMsg(t, m, elm.FocusMsg{})
 			if got := m.keyboardTarget(); got != tt.want {
 				t.Errorf("the window's focus coming back moved the target to %v", got)
 			}

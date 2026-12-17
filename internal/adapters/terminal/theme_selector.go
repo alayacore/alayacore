@@ -7,6 +7,8 @@ package terminal
 import (
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/theme"
 )
@@ -118,25 +120,25 @@ func (ts ThemeSelector) GetOriginalThemeName() string {
 // Init is a no-op — ThemeSelector is a sub-component of Terminal, not a
 // root Model, so the runtime never calls it. Kept for API symmetry with
 // the other sub-components (PromptInput, ConfirmDialog, ...).
-func (ts ThemeSelector) Init() Cmd { return nil }
+func (ts ThemeSelector) Init() elm.Cmd { return nil }
 
-func (ts ThemeSelector) View() View {
+func (ts ThemeSelector) View() elm.View {
 	if ts.State == FilteredListClosed {
-		return NewView("")
+		return elm.NewView("")
 	}
-	return NewView(ts.renderList())
+	return elm.NewView(ts.renderList())
 }
 
 // --- Key Handling ---
 
 //nolint:gocyclo // key dispatch over filter/list/focus states; each case is simple
-func (ts ThemeSelector) Update(msg Msg) (ThemeSelector, []Result) {
+func (ts ThemeSelector) Update(msg elm.Msg) (ThemeSelector, []Result) {
 	if ts.State == FilteredListClosed {
 		return ts, nil
 	}
 
 	// A paste is text for the filter box; the re-filter matches typing.
-	if pmsg, isPaste := msg.(PasteMsg); isPaste {
+	if pmsg, isPaste := msg.(elm.PasteMsg); isPaste {
 		var changed bool
 		ts.FilteredListCore, changed = ts.InsertBlockText(pmsg.Content)
 		if changed {
@@ -145,7 +147,7 @@ func (ts ThemeSelector) Update(msg Msg) (ThemeSelector, []Result) {
 		return ts, nil
 	}
 
-	keyMsg, ok := msg.(KeyMsg)
+	keyMsg, ok := msg.(elm.KeyMsg)
 	if !ok {
 		return ts, nil
 	}
@@ -189,7 +191,7 @@ func (ts ThemeSelector) Update(msg Msg) (ThemeSelector, []Result) {
 	return ts, nil
 }
 
-func (ts ThemeSelector) handleListKeys(key Chord) ThemeSelector {
+func (ts ThemeSelector) handleListKeys(key keys.Chord) ThemeSelector {
 	switch key {
 	case keyJ:
 		if ts.SelectedIdx < len(ts.filteredThemes)-1 {

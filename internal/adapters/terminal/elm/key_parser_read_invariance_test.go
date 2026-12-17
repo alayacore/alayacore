@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // invarianceStreams are the shapes whose bytes a boundary can divide: the two
@@ -125,7 +127,7 @@ func renderMsgs(dst []string, msgs []Msg) []string {
 				dst = append(dst, "paste("+esc(v.Content)+")")
 			}
 		case KeyPressMsg:
-			dst = append(dst, "key:"+Key(v).String())
+			dst = append(dst, "key:"+keys.Key(v).String())
 		case FocusMsg:
 			dst = append(dst, "focus")
 		case BlurMsg:

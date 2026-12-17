@@ -13,6 +13,7 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 func TestParseSubmission(t *testing.T) {
@@ -100,14 +101,14 @@ func TestBlankDraftIsRefusedOutLoud(t *testing.T) {
 func TestSubmissionGrammarRoutesLocally(t *testing.T) {
 	m := newTestTerminal()
 	m.promptBox = m.promptBox.WithValue(":q")
-	m = feedMsg(t, m, KeyPressMsg{Code: KeyEnter})
+	m = feedMsg(t, m, elm.KeyPressMsg{Code: keys.KeyEnter})
 	if !m.confirmOverlay.IsOpen() {
 		t.Fatal(":q did not open the local quit confirm")
 	}
 
 	m = newTestTerminal()
 	m.promptBox = m.promptBox.WithValue(":quit foo")
-	m = feedMsg(t, m, KeyPressMsg{Code: KeyEnter})
+	m = feedMsg(t, m, elm.KeyPressMsg{Code: keys.KeyEnter})
 	if m.confirmOverlay.IsOpen() {
 		t.Fatal(":quit foo was treated as the local quit; arguments must go to the session")
 	}

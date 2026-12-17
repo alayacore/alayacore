@@ -5,14 +5,19 @@ package terminal
 // blurred — a component hands back a value, and folding one changes parent state
 // before the frame is drawn.
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
+)
 
 // TestPromptInputCtrlOReportsEditorRequest pins that Ctrl+O leaves the prompt as
 // a Result value, not an opaque func() the owner would have to call to learn
 // what happened.
 func TestPromptInputCtrlOReportsEditorRequest(t *testing.T) {
 	pi := NewPromptInput(DefaultStyles()).WithValue("hello")
-	_, results := pi.Update(KeyPressMsg(Key{Code: 'o', Mod: ModCtrl}))
+	_, results := pi.Update(elm.KeyPressMsg(keys.Key{Code: 'o', Mod: keys.ModCtrl}))
 	if len(results) != 1 {
 		t.Fatalf("Ctrl+O produced %d results, want 1: %v", len(results), results)
 	}
@@ -30,7 +35,7 @@ func TestPromptInputCtrlOReportsEditorRequest(t *testing.T) {
 // dialog sets the quitting state within the same call that folded it.
 func TestFoldConfirmChangesStateInSameUpdate(t *testing.T) {
 	m := newTestTerminal().openConfirmQuit()
-	after, cmd := m.handleOverlayConfirm(KeyPressMsg{Code: 'y'})
+	after, cmd := m.handleOverlayConfirm(elm.KeyPressMsg{Code: 'y'})
 	if !after.quitting {
 		t.Fatal("confirming quit did not set the quitting state in the same fold")
 	}

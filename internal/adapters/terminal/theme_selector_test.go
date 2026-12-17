@@ -6,6 +6,7 @@ import (
 	"github.com/alayacore/alayacore/internal/theme"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // selectedThemeEntry returns the theme at SelectedIdx, or nil when there is
@@ -34,15 +35,15 @@ func TestThemeSelectorCancelRestoresOriginalTheme(t *testing.T) {
 	}
 
 	// Tab to switch focus from filter to list, then navigate down.
-	ts, _ = ts.Update(KeyPressMsg(Key{Code: KeyTab}))
-	ts, _ = ts.Update(KeyPressMsg(Key{Code: 'j'}))
+	ts, _ = ts.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
+	ts, _ = ts.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 
 	selected := selectedThemeEntry(ts)
 	if selected == nil || selected.Name != "theme-light" {
 		t.Errorf("Expected selected theme 'theme-light', got '%v'", selected)
 	}
 
-	ts, _ = ts.Update(KeyPressMsg(Key{Code: KeyEscape}))
+	ts, _ = ts.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEscape}))
 
 	if ts.IsOpen() {
 		t.Errorf("Expected theme selector to be closed after ESC")
@@ -64,10 +65,10 @@ func TestThemeSelectorEnterSavesTheme(t *testing.T) {
 	ts = ts.Open(themes, "theme-dark")
 
 	// Tab to switch focus from filter to list, then navigate down.
-	ts, _ = ts.Update(KeyPressMsg(Key{Code: KeyTab}))
-	ts, _ = ts.Update(KeyPressMsg(Key{Code: 'j'}))
+	ts, _ = ts.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
+	ts, _ = ts.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 
-	ts, _ = ts.Update(KeyPressMsg(Key{Code: KeyEnter}))
+	ts, _ = ts.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter}))
 
 	if ts.IsOpen() {
 		t.Errorf("Expected theme selector to be closed after Enter")
@@ -101,7 +102,7 @@ func TestThemePreviewStaleTickIgnoredAfterCancel(t *testing.T) {
 	})
 	ow.status.updateTheme("theme-dark", original)
 
-	m, cmd := terminal.Update(KeyPressMsg(Key{Code: 't', Mod: ModCtrl}))
+	m, cmd := terminal.Update(elm.KeyPressMsg(keys.Key{Code: 't', Mod: keys.ModCtrl}))
 	if cmd != nil {
 		t.Fatalf("open selector returned a Cmd: %T", cmd)
 	}
@@ -110,9 +111,9 @@ func TestThemePreviewStaleTickIgnoredAfterCancel(t *testing.T) {
 	// Tab to the list, then navigate to the preview theme — this schedules
 	// the debounce tick. (Tab itself also schedules a preview tick for the
 	// initial selection; it is irrelevant here.)
-	m, _ = terminal.Update(KeyPressMsg(Key{Code: KeyTab}))
+	m, _ = terminal.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 	terminal = m.(Terminal)
-	m, cmd = terminal.Update(KeyPressMsg(Key{Code: 'j'}))
+	m, cmd = terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 	terminal = m.(Terminal)
 	if cmd == nil {
 		t.Fatal("expected a preview debounce Cmd after navigation")
@@ -120,14 +121,14 @@ func TestThemePreviewStaleTickIgnoredAfterCancel(t *testing.T) {
 	pending := cmd
 
 	// Cancel before the debounce fires.
-	m, _ = terminal.Update(KeyPressMsg(Key{Code: KeyEscape}))
+	m, _ = terminal.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEscape}))
 	terminal = m.(Terminal)
 
 	// The stale tick fires late (fires the 150ms timer) — it must be
 	// ignored: handleThemePreview only applies when the tick's ID still
 	// matches, and the close bumped it.
 	msg := pending() // Batch folds to the single Tick when the inner Cmd is nil
-	if batch, ok := msg.(BatchMsg); ok {
+	if batch, ok := msg.(elm.BatchMsg); ok {
 		msg = nil
 		for _, c := range batch {
 			if c == nil {

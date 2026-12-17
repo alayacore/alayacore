@@ -34,6 +34,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
@@ -61,7 +63,7 @@ type frameHarness struct {
 
 	steps                  int
 	diffFrames, fullFrames int
-	lastView               *View // mirrors Program.lastView
+	lastView               *elm.View // mirrors Program.lastView
 
 	// noOverlayRowWraps is set by a run whose subject is that an overlay's rows
 	// fit the pane (TestOverlayBoxFitsANarrowPane). A row wider than the screen
@@ -81,7 +83,7 @@ func newFrameHarness(t *testing.T, width, height int) *frameHarness {
 		Theme: theme.DefaultTheme(), ThemeName: "theme-dark",
 	})
 	m.out.SetScreenWidth(width)
-	mm, _ := m.Update(ScreenSizeMsg{Width: width, Height: height})
+	mm, _ := m.Update(elm.ScreenSizeMsg{Width: width, Height: height})
 	h.m = mm.(Terminal)
 	h.screen = screen.New(h.sink)
 	h.screen.Resize(width, height)
@@ -165,7 +167,7 @@ func (h *frameHarness) repaint(content string) *grid {
 	return g
 }
 
-func (h *frameHarness) assertFrame(v View, label string) {
+func (h *frameHarness) assertFrame(v elm.View, label string) {
 	h.t.Helper()
 	h.assertFillsScreen(v, label)
 	if d := gridDiff(h.grid, h.repaint(v.Content)); len(d) > 0 {
@@ -185,7 +187,7 @@ func (h *frameHarness) assertFrame(v View, label string) {
 // is wider than the screen and therefore wraps. positionedRows works that out
 // the way a terminal would, so the check needs no knowledge of which component
 // drew the row.
-func (h *frameHarness) assertOverlayRowsAreOneRowTall(v View, label string) {
+func (h *frameHarness) assertOverlayRowsAreOneRowTall(v elm.View, label string) {
 	h.t.Helper()
 	for _, r := range screen.PositionedRows(v.Content, h.width) {
 		if r.Base || r.TerminalRows == 1 {
@@ -246,7 +248,7 @@ func chromeRows(content string, width int) []int {
 // the part of it that lands on a row the frame does not own. That repair is
 // pinned by the scenario tests in host_width_test.go, which can name the row
 // they mean.
-func (h *frameHarness) assertHostContainment(v View, label string, frame []byte, before []string) {
+func (h *frameHarness) assertHostContainment(v elm.View, label string, frame []byte, before []string) {
 	h.t.Helper()
 	if len(frame) == 0 || before == nil {
 		return
@@ -310,7 +312,7 @@ func rowsWritten(frame []byte, height int) map[int]bool {
 // allowed to differ: a host that wraps a row somewhere else re-flows that row's
 // line, and no table choice can prevent that — the point of the contract is that
 // the damage stays inside the transcript.
-func (h *frameHarness) assertChrome(v View, label string) {
+func (h *frameHarness) assertChrome(v elm.View, label string) {
 	h.t.Helper()
 	want, got := h.grid.text(), h.host.text()
 	for _, row := range chromeRows(v.Content, h.width) {
@@ -327,7 +329,7 @@ func (h *frameHarness) assertChrome(v View, label string) {
 
 // assertFillsScreen checks invariant 1: the base rows end exactly where the
 // first CUP-anchored row (the live edge) begins, and inside the screen.
-func (h *frameHarness) assertFillsScreen(v View, label string) {
+func (h *frameHarness) assertFillsScreen(v elm.View, label string) {
 	h.t.Helper()
 	rows := screen.PositionedRows(v.Content, h.width)
 	baseEnd, firstCUP := 0, -1
@@ -377,9 +379,9 @@ func (h *frameHarness) fail(label, why string) {
 
 // key presses and content, the two ways a frame changes.
 
-func (h *frameHarness) key(code rune, mod KeyMod) {
+func (h *frameHarness) key(code rune, mod keys.KeyMod) {
 	h.t.Helper()
-	mm, _ := h.m.Update(KeyPressMsg(Key{Code: code, Mod: mod}))
+	mm, _ := h.m.Update(elm.KeyPressMsg(keys.Key{Code: code, Mod: mod}))
 	h.m = mm.(Terminal)
 	h.step(fmt.Sprintf("key %q mod %d", code, mod))
 }
@@ -400,7 +402,7 @@ func (h *frameHarness) appendWin(tag, id, content string) {
 func (h *frameHarness) resize(width, height int) {
 	h.t.Helper()
 	h.width, h.height = width, height
-	mm, _ := h.m.Update(ScreenSizeMsg{Width: width, Height: height})
+	mm, _ := h.m.Update(elm.ScreenSizeMsg{Width: width, Height: height})
 	h.m = mm.(Terminal)
 	h.screen.Resize(width, height)
 	old := h.grid
@@ -510,17 +512,17 @@ func TestOverlayBoxFitsANarrowPane(t *testing.T) {
 			// The model selector's empty-list row ("No models match your
 			// search.", 28 cells) is the row no component clamps, so on a
 			// pane narrower than that the box is wider than the screen.
-			h.key('l', ModCtrl)
+			h.key('l', keys.ModCtrl)
 			h.key('j', 0)
 			h.key('k', 0)
 			for _, r := range "gpt" {
 				h.key(r, 0)
 			}
-			h.key(KeyEscape, 0)
-			h.key(KeyF1, 0)
-			h.key(KeyEscape, 0)
-			h.key('p', ModCtrl)
-			h.key(KeyEscape, 0)
+			h.key(keys.KeyEscape, 0)
+			h.key(keys.KeyF1, 0)
+			h.key(keys.KeyEscape, 0)
+			h.key('p', keys.ModCtrl)
+			h.key(keys.KeyEscape, 0)
 		})
 	}
 }
@@ -640,22 +642,22 @@ func randomSession(h *frameHarness, rng *rand.Rand) {
 		case 6, 7, 8:
 			h.key(nav[rng.Intn(len(nav))], 0)
 		case 9:
-			h.key(KeyTab, 0)
+			h.key(keys.KeyTab, 0)
 		case 10:
-			h.key(KeyEscape, 0)
+			h.key(keys.KeyEscape, 0)
 		case 11:
-			h.key(KeyF1, 0)
+			h.key(keys.KeyF1, 0)
 		case 12:
-			h.key('l', ModCtrl)
+			h.key('l', keys.ModCtrl)
 		case 13:
-			h.key('p', ModCtrl)
+			h.key('p', keys.ModCtrl)
 		case 14:
-			h.key('g', ModCtrl)
+			h.key('g', keys.ModCtrl)
 		case 15:
 			for i, n := 0, 1+rng.Intn(10); i < n; i++ {
 				w := typed[rng.Intn(len(typed))]
 				if w == "\n" {
-					h.key(KeyEnter, 0)
+					h.key(keys.KeyEnter, 0)
 					continue
 				}
 				for _, r := range w {
@@ -663,7 +665,7 @@ func randomSession(h *frameHarness, rng *rand.Rand) {
 				}
 			}
 		case 16:
-			h.key(KeyBackspace, 0)
+			h.key(keys.KeyBackspace, 0)
 		case 17:
 			if wb := h.m.out.WindowBuffer(); wb.WindowCount() > 0 {
 				wb.ToggleFold(rng.Intn(wb.WindowCount()))
@@ -684,7 +686,7 @@ func randomSession(h *frameHarness, rng *rand.Rand) {
 				h.key(nav[rng.Intn(len(nav))], 0)
 			}
 		case 23:
-			h.key(KeyEnter, 0)
+			h.key(keys.KeyEnter, 0)
 		}
 		h.step(fmt.Sprintf("step %d", step))
 	}

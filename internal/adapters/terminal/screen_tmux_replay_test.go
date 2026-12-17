@@ -46,6 +46,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/testenv"
 	"github.com/alayacore/alayacore/internal/tmuxpane"
 )
@@ -104,9 +105,9 @@ func TestScreenMatchesATerminalUnderTmux(t *testing.T) {
 		h.m.out.FlushPendingDeltas()
 		h.step("tool " + tc.name)
 	}
-	h.key('l', ModCtrl) // the model selector on a pane narrower than its box
+	h.key('l', keys.ModCtrl) // the model selector on a pane narrower than its box
 	h.step("overlay")
-	h.key(KeyEscape, 0)
+	h.key(keys.KeyEscape, 0)
 	h.step("overlay closed")
 	for i := 0; i < 5; i++ {
 		h.key('k', 0)

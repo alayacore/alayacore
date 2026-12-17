@@ -14,6 +14,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/theme"
@@ -45,7 +47,7 @@ func quitConfirmTerminal(t *testing.T) (Terminal, *captureWriteCloser) {
 	m.promptBox = m.promptBox.WithValue(":q")
 	m = m.focusPrompt()
 
-	model, _ := m.Update(KeyPressMsg(Key{Code: KeyEnter}))
+	model, _ := m.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter}))
 	m = model.(Terminal)
 	if !m.confirmOverlay.IsOpen() {
 		t.Fatal(":q should open the quit confirmation dialog")
@@ -58,7 +60,7 @@ func quitConfirmTerminal(t *testing.T) (Terminal, *captureWriteCloser) {
 func TestConfirmQuitSendsQuitCommand(t *testing.T) {
 	m, cap := quitConfirmTerminal(t)
 
-	model, cmd := m.Update(KeyPressMsg(Key{Code: 'y'}))
+	model, cmd := m.Update(elm.KeyPressMsg(keys.Key{Code: 'y'}))
 	m = model.(Terminal)
 
 	if !m.quitting {
@@ -116,7 +118,7 @@ func TestSessionClosedFrameEndsTheProgram(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("the session's terminal frame should end the program")
 	}
-	if _, ok := cmd().(QuitMsg); !ok {
+	if _, ok := cmd().(elm.QuitMsg); !ok {
 		t.Errorf("the tick should return Quit, got %T", cmd())
 	}
 	if !cap.closed {
@@ -158,7 +160,7 @@ func TestQuitWaitingOverlayOffersCancel(t *testing.T) {
 	}
 
 	// 'c' cancels the task and the session ends on its own from there.
-	model, cmd := m.Update(KeyPressMsg{Code: 'c'})
+	model, cmd := m.Update(elm.KeyPressMsg{Code: 'c'})
 	m = model.(Terminal)
 	if cmd == nil {
 		t.Fatal("'c' should emit the cancel command")
@@ -213,7 +215,7 @@ func TestQuitWaitingWindowAfterCancel(t *testing.T) {
 	m = after
 
 	// 'c' cancels and closes the dialog.
-	model, cmd := m.Update(KeyPressMsg{Code: 'c'})
+	model, cmd := m.Update(elm.KeyPressMsg{Code: 'c'})
 	m = model.(Terminal)
 	if cmd == nil {
 		t.Fatal("'c' should emit :cancel")
@@ -244,7 +246,7 @@ func TestQuitWaitingWindowAfterCancel(t *testing.T) {
 	}
 
 	// And it takes no keys: a second 'c' (or anything else) does nothing.
-	for _, key := range []KeyPressMsg{{Code: 'c'}, {Code: KeyEscape}, {Code: 'y'}} {
+	for _, key := range []elm.KeyPressMsg{{Code: 'c'}, {Code: keys.KeyEscape}, {Code: 'y'}} {
 		next, c := m.Update(key)
 		m = next.(Terminal)
 		if c != nil {

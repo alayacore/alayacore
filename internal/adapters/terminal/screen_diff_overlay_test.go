@@ -9,6 +9,8 @@ import (
 
 	ansi "github.com/charmbracelet/x/ansi"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/protocol"
@@ -161,7 +163,7 @@ func TestOverlayKeystrokeDoesNotRepaintChrome(t *testing.T) {
 
 	m := NewTerminal(Options{Out: out, Input: nopWriteCloser{}, AppConfig: &app.Config{},
 		Width: w, Height: h, Theme: theme.DefaultTheme(), ThemeName: "theme-dark"})
-	mm, _ := m.Update(ScreenSizeMsg{Width: w, Height: h})
+	mm, _ := m.Update(elm.ScreenSizeMsg{Width: w, Height: h})
 	tm := mm.(Terminal)
 	tm.display = tm.display.updateContent()
 	tm.modelSelector = tm.modelSelector.LoadModels([]protocol.ModelInfo{
@@ -170,7 +172,7 @@ func TestOverlayKeystrokeDoesNotRepaintChrome(t *testing.T) {
 	tm = tm.updateComponentSizes(w, h)
 
 	before := tm.View().Content
-	mm, _ = tm.Update(KeyPressMsg(Key{Code: 'a'}))
+	mm, _ = tm.Update(elm.KeyPressMsg(keys.Key{Code: 'a'}))
 	tm = mm.(Terminal)
 	diff := string(screen.DiffFrameRows(before, tm.View().Content, w))
 

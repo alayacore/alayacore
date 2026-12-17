@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 func TestAttachmentOverlayBareInputPrompt(t *testing.T) {
@@ -134,7 +137,7 @@ func TestAttachmentPathDeletionDoesNotArmSelection(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		key  Chord
+		key  keys.Chord
 	}{
 		{name: "backspace", key: keyBackspace},
 		{name: "ctrl+w", key: keyCtrlW},
@@ -188,12 +191,12 @@ func TestSegmentDeleteKeyIsCtrlW(t *testing.T) {
 
 	// Ctrl+W as the keyboard delivers it, so the binding is checked against the
 	// wire form rather than a hand-built Key.
-	var p KeyParser
+	var p elm.KeyParser
 	msgs := p.Parse([]byte{0x17})
 	if len(msgs) != 1 {
 		t.Fatalf("0x17 parsed to %d messages, want one key press", len(msgs))
 	}
-	killSegment, ok := msgs[0].(KeyPressMsg)
+	killSegment, ok := msgs[0].(elm.KeyPressMsg)
 	if !ok {
 		t.Fatalf("0x17 parsed to %T, want KeyPressMsg", msgs[0])
 	}
@@ -208,7 +211,7 @@ func TestSegmentDeleteKeyIsCtrlW(t *testing.T) {
 	}
 
 	aw := openWith("/home/wallace/projects/")
-	aw, _ = aw.Update(KeyPressMsg{Text: "backspace", Code: KeyBackspace})
+	aw, _ = aw.Update(elm.KeyPressMsg{Text: "backspace", Code: keys.KeyBackspace})
 	if got := aw.FilterInput.Value(); got != "/home/wallace/projects" {
 		t.Errorf("Backspace gave %q, want one character removed", got)
 	}
@@ -265,7 +268,7 @@ func TestPathDeletesAreThePathInputsAlone(t *testing.T) {
 	}
 
 	// With the list focused the box is not being edited, so neither half touches it.
-	for _, key := range []KeyMsg{killLine, backspace} {
+	for _, key := range []elm.KeyMsg{killLine, backspace} {
 		list := NewAttachmentOverlay(DefaultStyles()).Open()
 		list.FilterInput = list.FilterInput.WithValue("/home/wallace/projects/")
 		list.FilterInputFocused = false

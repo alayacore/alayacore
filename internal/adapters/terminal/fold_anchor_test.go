@@ -17,6 +17,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 const (
@@ -66,7 +69,7 @@ func topRow(dm DisplayModel) string {
 }
 
 func pressSpace(dm DisplayModel) DisplayModel {
-	dm, _ = dm.Update(KeyPressMsg(Key{Code: KeySpace}))
+	dm, _ = dm.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeySpace}))
 	return dm
 }
 
@@ -235,7 +238,7 @@ func TestMarkdownToggleWhilePinnedKeepsTheHeaderAtTheTop(t *testing.T) {
 		t.Fatalf("fixture: expected the pinned ASSISTANT line at the top, got %q", row)
 	}
 
-	dm, _ = dm.Update(KeyPressMsg(Key{Code: 'r'}))
+	dm, _ = dm.Update(elm.KeyPressMsg(keys.Key{Code: 'r'}))
 
 	startAfter, _ := wb.GetWindowLineRange(1)
 	if got := startAfter - dm.YOffset(); got != 0 {

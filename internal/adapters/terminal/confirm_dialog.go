@@ -7,6 +7,8 @@ import (
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	ansi "github.com/charmbracelet/x/ansi"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
@@ -272,12 +274,12 @@ func (cd ConfirmDialog) Close() ConfirmDialog {
 // display-only (its one key is handled by the Terminal, which sends
 // :mcp-skip — see handleMCPInitKeys), so there is no branch for it here, and
 // adding one would be unreachable.
-func (cd ConfirmDialog) Update(msg Msg) (ConfirmDialog, []Result) {
+func (cd ConfirmDialog) Update(msg elm.Msg) (ConfirmDialog, []Result) {
 	if !cd.IsOpen() {
 		return cd, nil
 	}
 
-	keyMsg, ok := msg.(KeyMsg)
+	keyMsg, ok := msg.(elm.KeyMsg)
 	if !ok {
 		return cd, nil
 	}
@@ -335,7 +337,7 @@ func (cd ConfirmDialog) Update(msg Msg) (ConfirmDialog, []Result) {
 //     only way back once the first step has been answered. It reports a result
 //     with neither flag set — "no decision" is a decision here, and it is how the
 //     owner knows to put the focus back without sending anything.
-func (cd ConfirmDialog) updateCancelSteering(key Chord) (ConfirmDialog, []Result) {
+func (cd ConfirmDialog) updateCancelSteering(key keys.Chord) (ConfirmDialog, []Result) {
 	switch key {
 	case keyY, keyYCapital:
 		cd.confirmed = true
@@ -361,7 +363,7 @@ func (cd ConfirmDialog) isQuitWait() bool {
 // back, so nothing — not Esc, not n — undoes it, and the escape hatch is
 // canceling the task, which lets the session end now. In the canceling phase
 // there is not even that: no key does anything.
-func (cd ConfirmDialog) updateQuitWaiting(key Chord) (ConfirmDialog, []Result) {
+func (cd ConfirmDialog) updateQuitWaiting(key keys.Chord) (ConfirmDialog, []Result) {
 	if cd.kind == ConfirmQuitCanceling {
 		return cd, nil
 	}
@@ -418,9 +420,9 @@ type ConfirmResult struct {
 // return. Sharing state across copies needs a pointer, the way
 // Terminal.renderedStatusBarCache shares its map; this dialog does not
 // warrant that, and no other overlay caches its rendering.)
-func (cd ConfirmDialog) View() View {
+func (cd ConfirmDialog) View() elm.View {
 	if !cd.IsOpen() {
-		return NewView("")
+		return elm.NewView("")
 	}
 
 	msgLines := cd.buildContentLines()
@@ -429,7 +431,7 @@ func (cd ConfirmDialog) View() View {
 	}
 	content := strings.Join(msgLines, "\n")
 	box := cd.styles.RenderOpenBox(content, cd.Width, cd.styles.ColorWarning, ConfirmContentRows)
-	return NewView(box)
+	return elm.NewView(box)
 }
 
 // buildContentLines returns the display lines for the dialog content.

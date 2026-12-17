@@ -14,6 +14,9 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // TestPickerSeparatorsAreTheOperatingSystems pins the contract the rest rests
@@ -176,8 +179,8 @@ func TestPickerListsTheDirectoryTheInputNames(t *testing.T) {
 	}
 
 	// Two characters: the last component becomes a filter over the listing.
-	aw, _ = aw.Update(KeyPressMsg{Text: "d", Code: 'd'})
-	aw, _ = aw.Update(KeyPressMsg{Text: "o", Code: 'o'})
+	aw, _ = aw.Update(elm.KeyPressMsg{Text: "d", Code: 'd'})
+	aw, _ = aw.Update(elm.KeyPressMsg{Text: "o", Code: 'o'})
 	if names := entryNames(aw.filtered); len(names) != 1 || names[0] != "docs" {
 		t.Fatalf("filtered by the typed segment = %v, want [docs]", names)
 	}
@@ -187,7 +190,7 @@ func TestPickerListsTheDirectoryTheInputNames(t *testing.T) {
 
 	// Plain Backspace deletes one character, as the field beneath always has:
 	// "do" loses the "o", and the listing stays where it was.
-	aw, _ = aw.Update(KeyPressMsg{Text: "backspace", Code: KeyBackspace})
+	aw, _ = aw.Update(elm.KeyPressMsg{Text: "backspace", Code: keys.KeyBackspace})
 	if want := dirValue(root) + "d"; aw.FilterInput.Value() != want {
 		t.Errorf("after Backspace the input holds %q, want %q", aw.FilterInput.Value(), want)
 	}
@@ -341,21 +344,21 @@ func TestNoDeleteRemovesThePathRoot(t *testing.T) {
 		name  string
 		value string
 		caret int // -1: at the end of the value
-		key   KeyMsg
+		key   elm.KeyMsg
 		want  string
 	}{
 		// At the root there is nothing left to take: the root is what the box
 		// keeps so that it still names a directory.
 		{"backspace at the root", wantRoot, -1, parseKeyBytes(t, []byte{0x7f}, keyBackspace), wantRoot},
 		{"ctrl+h at the root", wantRoot, -1, parseKeyBytes(t, []byte{0x08}, keyCtrlH), wantRoot},
-		{"delete at the root", wantRoot, 0, KeyPressMsg{Code: KeyDelete}, wantRoot},
+		{"delete at the root", wantRoot, 0, elm.KeyPressMsg{Code: keys.KeyDelete}, wantRoot},
 		{"ctrl+w at the root", wantRoot, -1, parseKeyBytes(t, []byte{0x17}, keyCtrlW), wantRoot},
 		{"ctrl+u at the root", wantRoot, -1, parseKeyBytes(t, []byte{0x15}, keyCtrlU), wantRoot},
 
 		// Above it the same keys are the field's again: one character, whichever
 		// side of the caret it is on.
 		{"backspace inside the path", wantRoot + "docs", -1, parseKeyBytes(t, []byte{0x7f}, keyBackspace), wantRoot + "doc"},
-		{"delete inside the path", wantRoot + "docs", rootRunes, KeyPressMsg{Code: KeyDelete}, wantRoot + "ocs"},
+		{"delete inside the path", wantRoot + "docs", rootRunes, elm.KeyPressMsg{Code: keys.KeyDelete}, wantRoot + "ocs"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			aw := NewAttachmentOverlay(DefaultStyles()).Open()
@@ -378,14 +381,14 @@ func TestNoDeleteRemovesThePathRoot(t *testing.T) {
 // decode to, so the picker tests ride the same path the keyboard does. It fails
 // if the bytes decode to anything other than `want`, which is what keeps the
 // binding honest about the wire form rather than about a hand-built Key.
-func parseKeyBytes(t *testing.T, seq []byte, want Chord) KeyMsg {
+func parseKeyBytes(t *testing.T, seq []byte, want keys.Chord) elm.KeyMsg {
 	t.Helper()
-	var p KeyParser
+	var p elm.KeyParser
 	msgs := p.Parse(seq)
 	if len(msgs) != 1 {
 		t.Fatalf("%q parsed to %d messages, want one key press", seq, len(msgs))
 	}
-	kp, ok := msgs[0].(KeyPressMsg)
+	kp, ok := msgs[0].(elm.KeyPressMsg)
 	if !ok {
 		t.Fatalf("%q parsed to %T, want KeyPressMsg", seq, msgs[0])
 	}

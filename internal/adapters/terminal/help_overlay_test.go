@@ -2,6 +2,9 @@ package terminal
 
 import (
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 func TestHelpOverlayOpenClose(t *testing.T) {
@@ -29,24 +32,24 @@ func TestHelpOverlayNavigation(t *testing.T) {
 	hw = hw.Open()
 
 	// Initially search box is focused; Tab to list to navigate
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 
 	// First selectable item should be index 1 (index 0 is a section header)
 	if hw.SelectedIdx != 1 {
 		t.Errorf("Expected selectedIdx to be 1 (first non-header), got %d", hw.SelectedIdx)
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'j'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 	if hw.SelectedIdx != 2 {
 		t.Errorf("Expected selectedIdx to be 2 after j, got %d", hw.SelectedIdx)
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'j'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 	if hw.SelectedIdx != 3 {
 		t.Errorf("Expected selectedIdx to be 3 after second j, got %d", hw.SelectedIdx)
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'k'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'k'}))
 	if hw.SelectedIdx != 2 {
 		t.Errorf("Expected selectedIdx to be 2 after k, got %d", hw.SelectedIdx)
 	}
@@ -66,19 +69,19 @@ func TestHelpOverlaySkipsSectionHeaders(t *testing.T) {
 	hw = hw.Open()
 
 	// Tab to list
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 
 	// Should start at index 1 (first non-header)
 	if hw.SelectedIdx != 1 {
 		t.Errorf("Expected selectedIdx to be 1, got %d", hw.SelectedIdx)
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'j'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 	if hw.SelectedIdx != 3 {
 		t.Errorf("Expected selectedIdx to be 3 (skipping header), got %d", hw.SelectedIdx)
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'k'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'k'}))
 	if hw.SelectedIdx != 1 {
 		t.Errorf("Expected selectedIdx to be 1 (skipping header up), got %d", hw.SelectedIdx)
 	}
@@ -95,23 +98,23 @@ func TestHelpOverlayNavigationBoundary(t *testing.T) {
 	}
 	hw = hw.Open()
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 
 	if hw.SelectedIdx != 1 {
 		t.Errorf("Expected selectedIdx to be 1, got %d", hw.SelectedIdx)
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'k'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'k'}))
 	if hw.SelectedIdx != 1 {
 		t.Errorf("Expected selectedIdx to stay at 1 at top, got %d", hw.SelectedIdx)
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'j'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 	if hw.SelectedIdx != 2 {
 		t.Errorf("Expected selectedIdx to be 2, got %d", hw.SelectedIdx)
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'j'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'j'}))
 	if hw.SelectedIdx != 2 {
 		t.Errorf("Expected selectedIdx to stay at 2 at bottom, got %d", hw.SelectedIdx)
 	}
@@ -126,9 +129,9 @@ func TestHelpOverlayCloseKeys(t *testing.T) {
 	for _, listFocused := range []bool{true, false} {
 		hw := NewHelpOverlay(styles).Open()
 		if listFocused {
-			hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
+			hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 		}
-		hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyEscape}))
+		hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEscape}))
 		if hw.IsOpen() {
 			t.Errorf("esc did not close the help window (list focused: %v)", listFocused)
 		}
@@ -138,7 +141,7 @@ func TestHelpOverlayCloseKeys(t *testing.T) {
 	// state — where `q` used to close — is covered for every list overlay by
 	// overlay_nav_test.go.
 	hw := NewHelpOverlay(styles).Open()
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'q'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'q'}))
 	if !hw.IsOpen() {
 		t.Fatal("q closed the help window from the filter input")
 	}
@@ -186,7 +189,7 @@ func TestHelpOverlayViewWhenOpen(t *testing.T) {
 	}
 
 	// Tab to list, then RenderOverlay should contain navigation help text
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 	overlay := hw.RenderOverlay("base", 80, 24)
 	if !containsStr(overlay, "j/k") || !containsStr(overlay, "navigate") {
 		t.Error("RenderOverlay should contain navigation help text")
@@ -262,14 +265,14 @@ func TestHelpOverlayEnterOnCommand(t *testing.T) {
 	}
 	hw = hw.Open()
 	// Tab to list first (search is initially focused)
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 	// Should start at index 1 (first non-header)
 	if hw.SelectedIdx != 1 {
 		t.Fatalf("Expected selectedIdx to be 1, got %d", hw.SelectedIdx)
 	}
 
 	// Press Enter on :quit
-	hw, results := hw.Update(KeyPressMsg(Key{Code: KeyEnter}))
+	hw, results := hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter}))
 
 	// Window should be closed
 	if hw.IsOpen() {
@@ -303,8 +306,8 @@ func TestHelpOverlayEnterOnCommandStripsArgs(t *testing.T) {
 
 	// Helper to extract command from the results (must Tab to list first)
 	getCmd := func(hw HelpOverlay) string {
-		hw2, _ := hw.Update(KeyPressMsg(Key{Code: KeyTab}))
-		hw2, results := hw2.Update(KeyPressMsg(Key{Code: KeyEnter}))
+		hw2, _ := hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
+		hw2, results := hw2.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter}))
 		_ = hw2
 		for _, r := range results {
 			if hc, ok := r.(HelpCmdMsg); ok {
@@ -347,7 +350,7 @@ func TestHelpOverlayEnterOnKeyBinding(t *testing.T) {
 	hw = hw.Open()
 
 	// Press Enter on Ctrl+H (not a :command)
-	hw, results := hw.Update(KeyPressMsg(Key{Code: KeyEnter}))
+	hw, results := hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter}))
 
 	// Window should stay open - Enter on non-command does nothing
 	if !hw.IsOpen() {
@@ -374,10 +377,10 @@ func TestHelpOverlayFilter(t *testing.T) {
 	// Type "quit" into filter
 	hw.FilterInputFocused = true
 	hw.FilterInput = hw.FilterInput.WithActive(true)
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'q'}))
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'u'}))
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'i'}))
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 't'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'q'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'u'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'i'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 't'}))
 
 	// Should have filtered items (section header + :quit)
 	if hw.filteredLen() == 0 {
@@ -396,7 +399,7 @@ func TestHelpOverlayFilter(t *testing.T) {
 		t.Error("Expected ':quit' in filtered items after typing 'quit'")
 	}
 
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'c', Mod: ModCtrl}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'c', Mod: keys.ModCtrl}))
 	if hw.filteredLen() != totalItems {
 		t.Errorf("Expected all items after clear, got %d", hw.filteredLen())
 	}
@@ -410,10 +413,10 @@ func TestHelpOverlayFilterSectionHeaders(t *testing.T) {
 	// Filter for "Ctrl" - should only show Global Shortcuts section (has Ctrl+ entries)
 	hw.FilterInputFocused = true
 	hw.FilterInput = hw.FilterInput.WithActive(true)
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'C'}))
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 't'}))
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'r'}))
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: 'l'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'C'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 't'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'r'}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: 'l'}))
 
 	// Should include Global Shortcuts section header
 	hasGlobalShortcuts := false
@@ -446,13 +449,13 @@ func TestHelpOverlayTabToggle(t *testing.T) {
 	}
 
 	// Tab to list
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 	if hw.FilterInputFocused {
 		t.Error("Expected list focused after Tab")
 	}
 
 	// Tab back to search
-	hw, _ = hw.Update(KeyPressMsg(Key{Code: KeyTab}))
+	hw, _ = hw.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyTab}))
 	if !hw.FilterInputFocused {
 		t.Error("Expected search focused after second Tab")
 	}

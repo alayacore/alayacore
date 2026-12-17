@@ -16,6 +16,8 @@ package elm
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // feedReads hands the stream to the parser as reads cut at the given byte
@@ -44,7 +46,7 @@ func describeMsgs(msgs []Msg) []string {
 		case PasteMsg:
 			out = append(out, "paste("+v.Content+")")
 		case KeyPressMsg:
-			out = append(out, "key:"+Key(v).String())
+			out = append(out, "key:"+keys.Key(v).String())
 		default:
 			out = append(out, describeMsg(m))
 		}
@@ -54,13 +56,13 @@ func describeMsgs(msgs []Msg) []string {
 
 // onePaste asserts the messages are one paste of want followed by exactly the
 // named keys, and that the parser left paste mode behind.
-func onePaste(tb *testing.T, msgs []Msg, inPaste bool, want string, keys string) {
+func onePaste(tb *testing.T, msgs []Msg, inPaste bool, want string, wantKeys string) {
 	tb.Helper()
 	if inPaste {
 		tb.Fatalf("parser left inside the paste: %v", describeMsgs(msgs))
 	}
-	if len(msgs) != 1+len(keys) {
-		tb.Fatalf("got %v, want one paste and %d key(s)", describeMsgs(msgs), len(keys))
+	if len(msgs) != 1+len(wantKeys) {
+		tb.Fatalf("got %v, want one paste and %d key(s)", describeMsgs(msgs), len(wantKeys))
 	}
 	paste, ok := msgs[0].(PasteMsg)
 	if !ok {
@@ -69,12 +71,12 @@ func onePaste(tb *testing.T, msgs []Msg, inPaste bool, want string, keys string)
 	if paste.Content != want {
 		tb.Errorf("paste content = %q, want %q", paste.Content, want)
 	}
-	for i, r := range keys {
+	for i, r := range wantKeys {
 		key, ok := msgs[i+1].(KeyPressMsg)
 		if !ok {
 			tb.Fatalf("msg[%d] = %T, want KeyPressMsg", i+1, msgs[i+1])
 		}
-		if got := Key(key).String(); got != string(r) {
+		if got := keys.Key(key).String(); got != string(r) {
 			tb.Errorf("msg[%d] = %q, want %q", i+1, got, string(r))
 		}
 	}
@@ -165,7 +167,7 @@ func TestPasteWithoutItsMarkerResolvesOnSilence(t *testing.T) {
 	if len(typed) != 1 {
 		t.Fatalf("a byte typed after the resolved paste produced %v, want one key", describeMsgs(typed))
 	}
-	if key, isKey := typed[0].(KeyPressMsg); !isKey || Key(key).String() != "h" {
+	if key, isKey := typed[0].(KeyPressMsg); !isKey || keys.Key(key).String() != "h" {
 		t.Fatalf("a byte typed after the resolved paste arrived as %v, want the key h", describeMsgs(typed))
 	}
 }
@@ -210,7 +212,7 @@ func TestPasteWithNoMarkerHeadResolvesOnSilence(t *testing.T) {
 	if len(typed) != 1 {
 		t.Fatalf("a byte typed after the resolved paste produced %v, want one key", describeMsgs(typed))
 	}
-	if key, isKey := typed[0].(KeyPressMsg); !isKey || Key(key).String() != "h" {
+	if key, isKey := typed[0].(KeyPressMsg); !isKey || keys.Key(key).String() != "h" {
 		t.Fatalf("a byte typed after the resolved paste arrived as %v, want the key h", describeMsgs(typed))
 	}
 }

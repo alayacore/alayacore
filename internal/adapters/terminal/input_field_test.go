@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
@@ -13,7 +15,7 @@ func TestInputFieldInsertion(t *testing.T) {
 
 	// Simulate real app flow: call Update with KeyPressMsg
 	// passed as Msg interface, the way updateFromMsg does it.
-	var msg Msg = KeyPressMsg{Text: "h", Code: 'h'}
+	var msg elm.Msg = elm.KeyPressMsg{Text: "h", Code: 'h'}
 	f, _ = f.Update(msg)
 	if f.Value() != "h" {
 		t.Errorf("expected value 'h', got %q", f.Value())
@@ -22,7 +24,7 @@ func TestInputFieldInsertion(t *testing.T) {
 		t.Errorf("expected pos=1, got %d", f.pos)
 	}
 
-	msg = KeyPressMsg{Text: "e", Code: 'e'}
+	msg = elm.KeyPressMsg{Text: "e", Code: 'e'}
 	f, _ = f.Update(msg)
 	if f.Value() != "he" {
 		t.Errorf("expected value 'he', got %q", f.Value())
@@ -32,10 +34,10 @@ func TestInputFieldInsertion(t *testing.T) {
 	}
 
 	// Type "l", "l", "o"
-	msg = KeyPressMsg{Text: "l", Code: 'l'}
+	msg = elm.KeyPressMsg{Text: "l", Code: 'l'}
 	f, _ = f.Update(msg)
 	f, _ = f.Update(msg)
-	msg = KeyPressMsg{Text: "o", Code: 'o'}
+	msg = elm.KeyPressMsg{Text: "o", Code: 'o'}
 	f, _ = f.Update(msg)
 
 	if f.Value() != "hello" {
@@ -50,14 +52,14 @@ func TestInputFieldBackspace(t *testing.T) {
 	f := NewInputField()
 	f.WithWidth(20)
 
-	f, _ = f.Update(KeyPressMsg{Text: "a", Code: 'a'})
-	f, _ = f.Update(KeyPressMsg{Text: "b", Code: 'b'})
+	f, _ = f.Update(elm.KeyPressMsg{Text: "a", Code: 'a'})
+	f, _ = f.Update(elm.KeyPressMsg{Text: "b", Code: 'b'})
 
 	if f.Value() != "ab" || f.pos != 2 {
 		t.Fatalf("expected 'ab' pos=2, got %q pos=%d", f.Value(), f.pos)
 	}
 
-	f, _ = f.Update(KeyPressMsg{Text: "backspace", Code: KeyBackspace})
+	f, _ = f.Update(elm.KeyPressMsg{Text: "backspace", Code: keys.KeyBackspace})
 	if f.Value() != "a" {
 		t.Errorf("expected value 'a', got %q", f.Value())
 	}
@@ -70,7 +72,7 @@ func TestInputFieldCJKInsertion(t *testing.T) {
 	f := NewInputField()
 	f.WithWidth(20)
 
-	var msg Msg = KeyPressMsg{Text: "你", Code: '你'}
+	var msg elm.Msg = elm.KeyPressMsg{Text: "你", Code: '你'}
 	f, _ = f.Update(msg)
 	if f.Value() != "你" {
 		t.Errorf("expected value '你', got %q", f.Value())
@@ -79,7 +81,7 @@ func TestInputFieldCJKInsertion(t *testing.T) {
 		t.Errorf("expected pos=1, got %d", f.pos)
 	}
 
-	msg = KeyPressMsg{Text: "好", Code: '好'}
+	msg = elm.KeyPressMsg{Text: "好", Code: '好'}
 	f, _ = f.Update(msg)
 	if f.Value() != "你好" {
 		t.Errorf("expected value '你好', got %q", f.Value())
@@ -202,7 +204,7 @@ func TestInputFieldTabCells(t *testing.T) {
 	// Tab is the focus toggle).
 	f = NewMultilineInputField()
 	f = f.WithWidth(40)
-	f = f.handlePaste(PasteMsg{Content: "if x {\n\treturn\n}\n"})
+	f = f.handlePaste(elm.PasteMsg{Content: "if x {\n\treturn\n}\n"})
 	if want := "if x {\n\treturn\n}"; f.Value() != want {
 		t.Fatalf("pasted value = %q, want %q", f.Value(), want)
 	}
@@ -233,10 +235,10 @@ func TestInputFieldCaretCellAlignedWithVisibleText(t *testing.T) {
 	f = f.WithWidth(20)
 
 	for _, r := range "你好世界你好世界你好世" {
-		f, _ = f.Update(KeyPressMsg{Text: string(r), Code: r})
+		f, _ = f.Update(elm.KeyPressMsg{Text: string(r), Code: r})
 	}
-	f, _ = f.Update(KeyPressMsg{Text: "a", Code: 'a'})
-	f, _ = f.Update(KeyPressMsg{Text: "你", Code: '你'})
+	f, _ = f.Update(elm.KeyPressMsg{Text: "a", Code: 'a'})
+	f, _ = f.Update(elm.KeyPressMsg{Text: "你", Code: '你'})
 
 	vis := f.buildVisibleText()
 	if cell, want := f.CaretCell(), runesWidth(vis); cell != want {
@@ -255,7 +257,7 @@ func TestInputFieldCaretCellAlignedWithVisibleText(t *testing.T) {
 			g := NewInputField()
 			g = g.WithWidth(width)
 			for _, r := range chars[:n] {
-				g, _ = g.Update(KeyPressMsg{Text: string(r), Code: r})
+				g, _ = g.Update(elm.KeyPressMsg{Text: string(r), Code: r})
 			}
 			vis := g.buildVisibleText()
 			if cell, want := g.CaretCell(), runesWidth(vis); cell != want {
@@ -272,7 +274,7 @@ func TestInputFieldCaretCellAlignedWithVisibleText(t *testing.T) {
 		g := NewInputField()
 		g = g.WithWidth(width)
 		for _, r := range "你好世界" {
-			g, _ = g.Update(KeyPressMsg{Text: string(r), Code: r})
+			g, _ = g.Update(elm.KeyPressMsg{Text: string(r), Code: r})
 		}
 		vis := g.buildVisibleText()
 		if cell, want := g.CaretCell(), runesWidth(vis); cell != want {
@@ -380,11 +382,11 @@ func TestInputFieldCaretNeverClipsWideRune(t *testing.T) {
 			g = g.WithValue(val).CaretEnd()
 			assertCursorRuneVisible(t, g)
 			for p := n - 1; p >= 0; p-- {
-				g, _ = g.handleKeyMsg(KeyPressMsg{Code: KeyLeft})
+				g, _ = g.handleKeyMsg(elm.KeyPressMsg{Code: keys.KeyLeft})
 				assertCursorRuneVisible(t, g)
 			}
 			for p := 1; p <= n; p++ {
-				g, _ = g.handleKeyMsg(KeyPressMsg{Code: KeyRight})
+				g, _ = g.handleKeyMsg(elm.KeyPressMsg{Code: keys.KeyRight})
 				assertCursorRuneVisible(t, g)
 			}
 		}
@@ -401,9 +403,9 @@ func TestInputFieldViewCursorPosition(t *testing.T) {
 
 	// Type "hello" through Update calls
 	keys := []string{"h", "e", "l", "l", "o"}
-	var msg Msg
+	var msg elm.Msg
 	for _, k := range keys {
-		msg = KeyPressMsg{Text: k, Code: rune(k[0])}
+		msg = elm.KeyPressMsg{Text: k, Code: rune(k[0])}
 		f, _ = f.Update(msg)
 	}
 
@@ -637,21 +639,21 @@ func TestInputFieldGraphemeWidths(t *testing.T) {
 func TestInputFieldIgnoresEscapeKeys(t *testing.T) {
 	tests := []struct {
 		name string
-		key  Key
+		key  keys.Key
 	}{
-		{"escape", Key{Code: KeyEscape}},
-		{"raw ESC code", Key{Code: 0x1b}},
-		{"up", Key{Code: KeyUp}},
-		{"f1", Key{Code: KeyF1}},
-		{"alt chord", Key{Code: 'a', Mod: ModAlt}},
+		{"escape", keys.Key{Code: keys.KeyEscape}},
+		{"raw ESC code", keys.Key{Code: 0x1b}},
+		{"up", keys.Key{Code: keys.KeyUp}},
+		{"f1", keys.Key{Code: keys.KeyF1}},
+		{"alt chord", keys.Key{Code: 'a', Mod: keys.ModAlt}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := NewInputField().WithWidth(40)
-			after, _ := f.Update(KeyPressMsg(tt.key))
+			after, _ := f.Update(elm.KeyPressMsg(tt.key))
 			if got := after.Value(); got != "" {
 				t.Errorf("key %q inserted %q into the prompt; only printable text may be inserted",
-					KeyPressMsg(tt.key).String(), got)
+					elm.KeyPressMsg(tt.key).String(), got)
 			}
 		})
 	}
@@ -659,7 +661,7 @@ func TestInputFieldIgnoresEscapeKeys(t *testing.T) {
 	// The control: a printable key still inserts, so the test above cannot pass
 	// by the field ignoring everything.
 	f := NewInputField().WithWidth(40)
-	after, _ := f.Update(KeyPressMsg{Code: 'a'})
+	after, _ := f.Update(elm.KeyPressMsg{Code: 'a'})
 	if after.Value() != "a" {
 		t.Errorf("printable key inserted %q, want %q", after.Value(), "a")
 	}

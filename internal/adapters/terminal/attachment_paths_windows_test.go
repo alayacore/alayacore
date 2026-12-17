@@ -9,6 +9,8 @@ package terminal
 // the POSIX cases is pinned on every platform by attachment_paths_test.go.
 
 import (
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,7 +125,7 @@ func TestPickerAcceptsEitherSeparatorOnWindows(t *testing.T) {
 		}
 
 		before := aw.FilterInput.Value()
-		aw, _ = aw.Update(KeyPressMsg{Text: "backspace", Code: KeyBackspace})
+		aw, _ = aw.Update(elm.KeyPressMsg{Text: "backspace", Code: keys.KeyBackspace})
 		if got := aw.FilterInput.Value(); len([]rune(got)) != len([]rune(before))-1 {
 			t.Errorf("plain Backspace on %q gave %q, want one character removed", before, got)
 		}

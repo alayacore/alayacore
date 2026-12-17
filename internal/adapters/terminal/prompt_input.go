@@ -6,6 +6,8 @@ package terminal
 import (
 	"image/color"
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // PromptInput handles text input.
@@ -48,17 +50,17 @@ func NewPromptInput(styles *Styles) PromptInput {
 		width:  DefaultWidth,
 	}
 }
-func (m PromptInput) Init() Cmd {
+func (m PromptInput) Init() elm.Cmd {
 	return nil
 }
 
 // Update handles messages for the prompt input.
-func (m PromptInput) Update(msg Msg) (PromptInput, []Result) {
-	if msg, ok := msg.(ScreenSizeMsg); ok {
+func (m PromptInput) Update(msg elm.Msg) (PromptInput, []Result) {
+	if msg, ok := msg.(elm.ScreenSizeMsg); ok {
 		m.width = msg.Width
 		m.field = m.field.WithWidth(max(0, msg.Width))
 	}
-	if keyMsg, ok := msg.(KeyMsg); ok && keyMsg.Chord() == keyCtrlO {
+	if keyMsg, ok := msg.(elm.KeyMsg); ok && keyMsg.Chord() == keyCtrlO {
 		return m, []Result{openEditorForPromptMsg{content: m.field.Value()}}
 	}
 	var results []Result
@@ -77,7 +79,7 @@ func (m PromptInput) Update(msg Msg) (PromptInput, []Result) {
 // message is ingested, so there is nothing to say yet (see userRenderer.mediaBadge).
 //
 // When blocked is true, content is dimmed (overlay active).
-func (m PromptInput) View() View {
+func (m PromptInput) View() elm.View {
 	borderColor := m.borderColor()
 
 	input := m.updateInputStyles()
@@ -93,12 +95,12 @@ func (m PromptInput) View() View {
 		sb.WriteString(styledMedia)
 		sb.WriteString("\n")
 		sb.WriteString(content)
-		return NewView(m.styles.RenderOpenBox(sb.String(), m.width, borderColor))
+		return elm.NewView(m.styles.RenderOpenBox(sb.String(), m.width, borderColor))
 	}
 	if m.blocked {
 		content = m.styles.Input.Foreground(m.styles.ColorDim).Render(content)
 	}
-	return NewView(m.styles.RenderOpenBox(content, m.width, borderColor))
+	return elm.NewView(m.styles.RenderOpenBox(content, m.width, borderColor))
 }
 
 // borderColor returns the prompt box's rule color. Multi-line content is the

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/commands"
 )
 
@@ -27,12 +29,12 @@ var _ io.WriteCloser = bufferWriteCloser{}
 func TestCancelWithQueuedSteeringAsksTwice(t *testing.T) {
 	cases := []struct {
 		name string
-		key  Key
+		key  keys.Key
 		want string // the frame the answer must produce; "" = nothing sent
 	}{
-		{"y drops the words", Key{Code: 'y'}, `"name":"cancel"}`},
-		{"n keeps them for the next prompt", Key{Code: 'n'}, `"name":"cancel","args":"` + commands.CancelArgKeepSteering + `"`},
-		{"esc withdraws the cancel", Key{Code: KeyEscape}, ""},
+		{"y drops the words", keys.Key{Code: 'y'}, `"name":"cancel"}`},
+		{"n keeps them for the next prompt", keys.Key{Code: 'n'}, `"name":"cancel","args":"` + commands.CancelArgKeepSteering + `"`},
+		{"esc withdraws the cancel", keys.Key{Code: keys.KeyEscape}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -44,7 +46,7 @@ func TestCancelWithQueuedSteeringAsksTwice(t *testing.T) {
 			steeringPhase(t, m.out, "queued", "")
 
 			// Ctrl+G: the first question, unchanged.
-			model, cmd := m.Update(KeyPressMsg(Key{Code: 'g', Mod: ModCtrl}))
+			model, cmd := m.Update(elm.KeyPressMsg(keys.Key{Code: 'g', Mod: keys.ModCtrl}))
 			m = model.(Terminal)
 			if cmd != nil {
 				t.Fatalf("Ctrl+G produced %T before the question was answered", cmd)
@@ -54,7 +56,7 @@ func TestCancelWithQueuedSteeringAsksTwice(t *testing.T) {
 			}
 
 			// y: the cancel is confirmed, so the queue is what is left to decide.
-			model, cmd = m.Update(KeyPressMsg(Key{Code: 'y'}))
+			model, cmd = m.Update(elm.KeyPressMsg(keys.Key{Code: 'y'}))
 			m = model.(Terminal)
 			if cmd != nil {
 				t.Fatal("the first answer sent the cancel before the queue was decided")
@@ -66,7 +68,7 @@ func TestCancelWithQueuedSteeringAsksTwice(t *testing.T) {
 				t.Fatalf("a frame went out before the second question was answered: %q", sent.String())
 			}
 
-			model, cmd = m.Update(KeyPressMsg(tc.key))
+			model, cmd = m.Update(elm.KeyPressMsg(tc.key))
 			m = model.(Terminal)
 
 			if tc.want == "" {
@@ -106,9 +108,9 @@ func TestCancelWithoutQueuedSteeringAsksOnce(t *testing.T) {
 	m.sessionPipe = bufferWriteCloser{&sent}
 	m.inProgress = true
 
-	model, _ := m.Update(KeyPressMsg(Key{Code: 'g', Mod: ModCtrl}))
+	model, _ := m.Update(elm.KeyPressMsg(keys.Key{Code: 'g', Mod: keys.ModCtrl}))
 	m = model.(Terminal)
-	model, cmd := m.Update(KeyPressMsg(Key{Code: 'y'}))
+	model, cmd := m.Update(elm.KeyPressMsg(keys.Key{Code: 'y'}))
 	m = model.(Terminal)
 
 	if cmd == nil {
@@ -141,10 +143,10 @@ func TestCancelSteeringDialogNamesBothOutcomes(t *testing.T) {
 
 // runSubmit runs the submit command out of a submit batch — Batch(submit, tick) —
 // without waiting out the tick, which only schedules a screen refresh.
-func runSubmit(t *testing.T, cmd Cmd) {
+func runSubmit(t *testing.T, cmd elm.Cmd) {
 	t.Helper()
 	msg := cmd()
-	batch, ok := msg.(BatchMsg)
+	batch, ok := msg.(elm.BatchMsg)
 	if !ok {
 		return // a single command already ran
 	}
@@ -166,7 +168,7 @@ func TestSubmitDuringRunIsSentForSteering(t *testing.T) {
 		t.Fatal("handleSubmit returned no command for a prompt submitted during a run")
 	}
 
-	batch, ok := cmd().(BatchMsg)
+	batch, ok := cmd().(elm.BatchMsg)
 	if !ok {
 		t.Fatalf("handleSubmit during a run returned %T, want the submit batch (not a refusal)", cmd())
 	}

@@ -11,61 +11,62 @@ package terminal
 // This is the single source of truth for the chords the UI binds.
 
 import (
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/commands"
 )
 
 // Navigation and editing keys.
 var (
-	keyUp        = Chord{Code: KeyUp}
-	keyDown      = Chord{Code: KeyDown}
-	keyLeft      = Chord{Code: KeyLeft}
-	keyRight     = Chord{Code: KeyRight}
-	keyTab       = Chord{Code: KeyTab}
-	keyEnter     = Chord{Code: KeyEnter}
-	keyEsc       = Chord{Code: KeyEscape}
-	keySpace     = Chord{Code: KeySpace}
-	keyHome      = Chord{Code: KeyHome}
-	keyEnd       = Chord{Code: KeyEnd}
-	keyPgUp      = Chord{Code: KeyPgUp}
-	keyPgDown    = Chord{Code: KeyPgDown}
-	keyF1        = Chord{Code: KeyF1}
-	keyBackspace = Chord{Code: KeyBackspace}
-	keyDelete    = Chord{Code: KeyDelete}
+	keyUp        = keys.Chord{Code: keys.KeyUp}
+	keyDown      = keys.Chord{Code: keys.KeyDown}
+	keyLeft      = keys.Chord{Code: keys.KeyLeft}
+	keyRight     = keys.Chord{Code: keys.KeyRight}
+	keyTab       = keys.Chord{Code: keys.KeyTab}
+	keyEnter     = keys.Chord{Code: keys.KeyEnter}
+	keyEsc       = keys.Chord{Code: keys.KeyEscape}
+	keySpace     = keys.Chord{Code: keys.KeySpace}
+	keyHome      = keys.Chord{Code: keys.KeyHome}
+	keyEnd       = keys.Chord{Code: keys.KeyEnd}
+	keyPgUp      = keys.Chord{Code: keys.KeyPgUp}
+	keyPgDown    = keys.Chord{Code: keys.KeyPgDown}
+	keyF1        = keys.Chord{Code: keys.KeyF1}
+	keyBackspace = keys.Chord{Code: keys.KeyBackspace}
+	keyDelete    = keys.Chord{Code: keys.KeyDelete}
 )
 
 // Letter and punctuation keys. An uppercase letter is the chord a terminal
 // reports for shift+<letter> — the modifier never reaches the program, the
 // case does.
 var (
-	keyJ = Chord{Code: 'j'}
-	keyK = Chord{Code: 'k'}
-	keyH = Chord{Code: 'H'}
-	keyL = Chord{Code: 'L'}
-	keyM = Chord{Code: 'M'}
-	keyB = Chord{Code: 'b'}
-	keyF = Chord{Code: 'f'}
-	keyR = Chord{Code: 'r'}
-	keyY = Chord{Code: 'y'}
-	keyN = Chord{Code: 'n'}
-	keyC = Chord{Code: 'c'}
+	keyJ = keys.Chord{Code: 'j'}
+	keyK = keys.Chord{Code: 'k'}
+	keyH = keys.Chord{Code: 'H'}
+	keyL = keys.Chord{Code: 'L'}
+	keyM = keys.Chord{Code: 'M'}
+	keyB = keys.Chord{Code: 'b'}
+	keyF = keys.Chord{Code: 'f'}
+	keyR = keys.Chord{Code: 'r'}
+	keyY = keys.Chord{Code: 'y'}
+	keyN = keys.Chord{Code: 'n'}
+	keyC = keys.Chord{Code: 'c'}
 
-	keyYCapital = Chord{Code: 'Y'}
-	keyNCapital = Chord{Code: 'N'}
-	keyCCapital = Chord{Code: 'C'}
+	keyYCapital = keys.Chord{Code: 'Y'}
+	keyNCapital = keys.Chord{Code: 'N'}
+	keyCCapital = keys.Chord{Code: 'C'}
 
 	// The endpoints of the transcript are `G`: bare for the last window, counted
 	// for an absolute window (`1G` is the first). It is vi's own letter for the
 	// last line.
-	keyG = Chord{Code: 'G'}
+	keyG = keys.Chord{Code: 'G'}
 
-	keyColon = Chord{Code: ':'}
+	keyColon = keys.Chord{Code: ':'}
 )
 
 // countDigit reports the digit a chord spells, for the count prefix typed in the
 // display pane. Digits are read as themselves — no chord constant per digit —
 // and a modified digit is not one: Alt+<digit> arrives ESC-prefixed and is
 // decoded as its own chord, which is unbound (this file has no Alt chord).
-func countDigit(c Chord) (int, bool) {
+func countDigit(c keys.Chord) (int, bool) {
 	if c.Mod != 0 || c.Code < '0' || c.Code > '9' {
 		return 0, false
 	}
@@ -74,24 +75,24 @@ func countDigit(c Chord) (int, bool) {
 
 // Control combinations.
 var (
-	keyCtrlA = Chord{Code: 'a', Mod: ModCtrl}
-	keyCtrlC = Chord{Code: 'c', Mod: ModCtrl}
-	keyCtrlD = Chord{Code: 'd', Mod: ModCtrl}
-	keyCtrlE = Chord{Code: 'e', Mod: ModCtrl}
-	keyCtrlG = Chord{Code: 'g', Mod: ModCtrl}
-	keyCtrlH = Chord{Code: 'h', Mod: ModCtrl}
-	keyCtrlJ = Chord{Code: 'j', Mod: ModCtrl}
-	keyCtrlL = Chord{Code: 'l', Mod: ModCtrl}
-	keyCtrlO = Chord{Code: 'o', Mod: ModCtrl}
-	keyCtrlP = Chord{Code: 'p', Mod: ModCtrl}
-	keyCtrlR = Chord{Code: 'r', Mod: ModCtrl}
-	keyCtrlS = Chord{Code: 's', Mod: ModCtrl}
-	keyCtrlT = Chord{Code: 't', Mod: ModCtrl}
-	keyCtrlU = Chord{Code: 'u', Mod: ModCtrl}
-	keyCtrlW = Chord{Code: 'w', Mod: ModCtrl}
-	keyCtrlX = Chord{Code: 'x', Mod: ModCtrl}
-	keyCtrlY = Chord{Code: 'y', Mod: ModCtrl}
-	keyCtrlZ = Chord{Code: 'z', Mod: ModCtrl}
+	keyCtrlA = keys.Chord{Code: 'a', Mod: keys.ModCtrl}
+	keyCtrlC = keys.Chord{Code: 'c', Mod: keys.ModCtrl}
+	keyCtrlD = keys.Chord{Code: 'd', Mod: keys.ModCtrl}
+	keyCtrlE = keys.Chord{Code: 'e', Mod: keys.ModCtrl}
+	keyCtrlG = keys.Chord{Code: 'g', Mod: keys.ModCtrl}
+	keyCtrlH = keys.Chord{Code: 'h', Mod: keys.ModCtrl}
+	keyCtrlJ = keys.Chord{Code: 'j', Mod: keys.ModCtrl}
+	keyCtrlL = keys.Chord{Code: 'l', Mod: keys.ModCtrl}
+	keyCtrlO = keys.Chord{Code: 'o', Mod: keys.ModCtrl}
+	keyCtrlP = keys.Chord{Code: 'p', Mod: keys.ModCtrl}
+	keyCtrlR = keys.Chord{Code: 'r', Mod: keys.ModCtrl}
+	keyCtrlS = keys.Chord{Code: 's', Mod: keys.ModCtrl}
+	keyCtrlT = keys.Chord{Code: 't', Mod: keys.ModCtrl}
+	keyCtrlU = keys.Chord{Code: 'u', Mod: keys.ModCtrl}
+	keyCtrlW = keys.Chord{Code: 'w', Mod: keys.ModCtrl}
+	keyCtrlX = keys.Chord{Code: 'x', Mod: keys.ModCtrl}
+	keyCtrlY = keys.Chord{Code: 'y', Mod: keys.ModCtrl}
+	keyCtrlZ = keys.Chord{Code: 'z', Mod: keys.ModCtrl}
 )
 
 // Command names (used with ":" prefix in input). cmdQuit and cmdCancel are

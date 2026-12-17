@@ -25,6 +25,8 @@ import (
 	"testing"
 	"unicode/utf16"
 	"unsafe"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // keyRecordOf writes a key event into the INPUT_RECORD layout, the way the
@@ -529,8 +531,8 @@ func TestEveryBoundCtrlChordIsReachable(t *testing.T) {
 	// The chords the model binds (keys.go, in the terminal package) as
 	// ctrl+<letter>: built here rather than read from there, because the
 	// bindings are the model's and this is the runtime's test.
-	ctrl := func(r rune) Chord { return Chord{Code: r, Mod: ModCtrl} }
-	bound := []Chord{
+	ctrl := func(r rune) keys.Chord { return keys.Chord{Code: r, Mod: keys.ModCtrl} }
+	bound := []keys.Chord{
 		ctrl('a'), ctrl('c'), ctrl('d'), ctrl('g'), ctrl('h'), ctrl('j'),
 		ctrl('l'), ctrl('o'), ctrl('p'), ctrl('r'), ctrl('s'), ctrl('t'), ctrl('u'), ctrl('w'),
 		ctrl('x'), ctrl('z'),
@@ -542,7 +544,7 @@ func TestEveryBoundCtrlChordIsReachable(t *testing.T) {
 	for _, chord := range bound {
 		t.Run(chord.String(), func(t *testing.T) {
 			r := chord.Code
-			if chord.Mod != ModCtrl || r < 'a' || r > 'z' {
+			if chord.Mod != keys.ModCtrl || r < 'a' || r > 'z' {
 				t.Fatalf("%q is not a ctrl+<letter> binding this test knows how to build", chord)
 			}
 			// The event the console reports for Ctrl+<letter>: the key code is

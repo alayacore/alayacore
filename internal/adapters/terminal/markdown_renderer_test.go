@@ -13,6 +13,8 @@ import (
 	"github.com/alayacore/alayacore/internal/theme"
 	"github.com/alayacore/alayacore/internal/wire"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
@@ -272,7 +274,7 @@ func TestNoMarkdownFlagDefaultOff(t *testing.T) {
 		t.Fatal("--no-markdown windows should start in raw mode")
 	}
 	// Per-window toggle still works.
-	terminal.Update(KeyPressMsg(Key{Code: 'r'}))
+	terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'r'}))
 	if !w.MarkdownMode() {
 		t.Error("r must still enable markdown mode per window")
 	}
@@ -294,7 +296,7 @@ func TestRKeyTogglesMarkdownMode(t *testing.T) {
 	}
 
 	// r → markdown off (raw)
-	if _, cmd := terminal.Update(KeyPressMsg(Key{Code: 'r'})); cmd != nil {
+	if _, cmd := terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'r'})); cmd != nil {
 		t.Error("r should not emit a command")
 	}
 	if w.MarkdownMode() {
@@ -306,7 +308,7 @@ func TestRKeyTogglesMarkdownMode(t *testing.T) {
 	}
 
 	// r again → markdown on
-	terminal.Update(KeyPressMsg(Key{Code: 'r'}))
+	terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'r'}))
 	if !w.MarkdownMode() {
 		t.Error("r should re-enable markdown mode")
 	}
@@ -326,7 +328,7 @@ func TestRKeyNoopWhenFolded(t *testing.T) {
 		t.Fatal("window should be folded")
 	}
 	before := w.MarkdownMode()
-	terminal.Update(KeyPressMsg(Key{Code: 'r'}))
+	terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'r'}))
 	if w.MarkdownMode() != before {
 		t.Error("r must be a no-op on folded windows")
 	}
@@ -343,7 +345,7 @@ func TestRKeyNoopOnNonTextWindow(t *testing.T) {
 	if w == nil {
 		t.Fatal("tool window missing")
 	}
-	terminal.Update(KeyPressMsg(Key{Code: 'r'}))
+	terminal.Update(elm.KeyPressMsg(keys.Key{Code: 'r'}))
 	if w.MarkdownMode() {
 		t.Error("r must be a no-op on tool windows")
 	}

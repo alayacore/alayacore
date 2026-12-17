@@ -28,6 +28,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
@@ -40,7 +42,7 @@ var cupRe = regexp.MustCompile(`\x1b\[\d+;\d+H`)
 func TestConfirmDialogIgnoresEnter(t *testing.T) {
 	cd := NewConfirmDialog(DefaultStyles()).OpenQuit()
 
-	cd, results := cd.Update(KeyPressMsg(Key{Code: KeyEnter}))
+	cd, results := cd.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter}))
 	if len(results) != 0 {
 		t.Fatalf("Enter on a confirm dialog produced %#v", results)
 	}
@@ -429,7 +431,7 @@ func TestConfirmQuitWaitingDialog(t *testing.T) {
 
 	// Esc and n are the cancel keys of every other dialog here; in this one
 	// they must change nothing.
-	for _, key := range []KeyPressMsg{{Code: KeyEscape}, {Code: 'n'}, {Code: 'y'}} {
+	for _, key := range []elm.KeyPressMsg{{Code: keys.KeyEscape}, {Code: 'n'}, {Code: 'y'}} {
 		after, results := cd.Update(key)
 		if len(results) != 0 || !after.IsOpen() {
 			t.Errorf("key %v closed or answered the wait window: results=%v open=%v", key, results, after.IsOpen())
@@ -438,7 +440,7 @@ func TestConfirmQuitWaitingDialog(t *testing.T) {
 
 	// 'c' is the way out: the task is canceled, which is what lets the session
 	// end now.
-	after, results := cd.Update(KeyPressMsg{Code: 'c'})
+	after, results := cd.Update(elm.KeyPressMsg{Code: 'c'})
 	if after.IsOpen() {
 		t.Error("'c' should close the wait window")
 	}
@@ -458,7 +460,7 @@ func TestConfirmQuitWaitingDialog(t *testing.T) {
 // this window is up the task is the only thing left to cancel.
 func TestConfirmQuitWaitingCtrlG(t *testing.T) {
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(60, 24).OpenQuitWaiting()
-	after, results := cd.Update(KeyPressMsg{Code: 'g', Mod: ModCtrl})
+	after, results := cd.Update(elm.KeyPressMsg{Code: 'g', Mod: keys.ModCtrl})
 	if after.IsOpen() {
 		t.Error("Ctrl+G should close the wait window")
 	}

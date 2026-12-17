@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/theme"
 )
@@ -26,16 +28,16 @@ func TestPageScrollNoResidueBelowDisplay(t *testing.T) {
 		Theme: theme.DefaultTheme(), ThemeName: "theme-dark",
 	})
 	m.out.SetScreenWidth(W)
-	mm, _ := m.Update(ScreenSizeMsg{Width: W, Height: H})
+	mm, _ := m.Update(elm.ScreenSizeMsg{Width: W, Height: H})
 	m = mm.(Terminal)
 	wb := m.out.WindowBuffer()
 	wb.AppendOrUpdate(tagAssistantText, "a1", strings.Repeat("long assistant row content here\n", 20))
 	wb.AppendOrUpdate(tagAssistantReasoning, "r1", `The user says "say hello".`)
-	mm, _ = m.Update(ScreenSizeMsg{Width: W, Height: H})
+	mm, _ = m.Update(elm.ScreenSizeMsg{Width: W, Height: H})
 	m = mm.(Terminal)
 
 	frame1 := m.View().Content
-	mm, _ = m.Update(KeyPressMsg(Key{Code: KeyPgDown}))
+	mm, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: keys.KeyPgDown}))
 	m = mm.(Terminal)
 	frame2 := m.View().Content
 

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -141,7 +143,7 @@ func TestModelSelectorCtrlCClearsSearch(t *testing.T) {
 	}
 
 	// Press Ctrl+C
-	msg := KeyPressMsg(Key{Code: 'c', Mod: ModCtrl})
+	msg := elm.KeyPressMsg(keys.Key{Code: 'c', Mod: keys.ModCtrl})
 	ms, results := ms.Update(msg)
 
 	if ms.FilterInput.Value() != "" {

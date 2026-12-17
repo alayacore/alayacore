@@ -176,7 +176,7 @@ func TestModelSelectorVersionUnchanged(t *testing.T) {
 func TestForceRepaintMsgBypassesIdentityCheck(t *testing.T) {
 	// elm.ForceRepaintMsg is unexported (an internal protocol message);
 	// we exercise the public Cmd helper instead.
-	cmd := ForceRepaintCmd()
+	cmd := elm.ForceRepaintCmd()
 	if cmd == nil {
 		t.Fatal("ForceRepaintCmd must return a non-nil Cmd")
 	}

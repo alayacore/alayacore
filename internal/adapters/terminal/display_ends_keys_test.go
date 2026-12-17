@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // windowOnScreen reports whether any row of [start,end) is inside the viewport.
@@ -31,7 +34,7 @@ func TestEndKeysJumpToFirstAndLastWindow(t *testing.T) {
 	display = display.updateContent()
 
 	// `G`: the last window, following again.
-	display = pressWithCount(t, display, 0, Key{Code: 'G'})
+	display = pressWithCount(t, display, 0, keys.Key{Code: 'G'})
 	if got, want := display.GetWindowCursor(), 4; got != want {
 		t.Errorf("`G` moved the cursor to window %d, want %d (the last one)", got, want)
 	}
@@ -43,14 +46,14 @@ func TestEndKeysJumpToFirstAndLastWindow(t *testing.T) {
 	}
 
 	// Move away, so the jump back to the first window has somewhere to go.
-	display, _ = display.Update(KeyPressMsg(Key{Code: 'k'}))
+	display, _ = display.Update(elm.KeyPressMsg(keys.Key{Code: 'k'}))
 	if display.autoFollow {
 		t.Fatal("`k` did not disable auto-follow; the fixture is not in the state under test")
 	}
 
 	// `1G`: the first window. Following stays off — a counted G is a jump, and a
 	// jump to an absolute window is never a request to watch the live edge.
-	display = pressWithCount(t, display, 1, Key{Code: 'G'})
+	display = pressWithCount(t, display, 1, keys.Key{Code: 'G'})
 	if got := display.GetWindowCursor(); got != 0 {
 		t.Errorf("`1G` moved the cursor to window %d, want 0 (the first one)", got)
 	}
@@ -76,12 +79,12 @@ func TestFirstWindowJumpLeavesTheLiveEdge(t *testing.T) {
 	display = display.WithHeight(10)
 	display = display.WithDisplayFocused(true)
 
-	display = pressWithCount(t, display, 0, Key{Code: 'G'})
+	display = pressWithCount(t, display, 0, keys.Key{Code: 'G'})
 	if !display.autoFollow || display.GetWindowCursor() != 0 {
 		t.Fatal("`G` left the fixture outside the state under test (following, cursor on the first window)")
 	}
 
-	display = pressWithCount(t, display, 1, Key{Code: 'G'})
+	display = pressWithCount(t, display, 1, keys.Key{Code: 'G'})
 	if display.autoFollow {
 		t.Error("`1G` left auto-follow on; the next tick would put the viewport back at the bottom")
 	}
@@ -98,8 +101,8 @@ func TestGAtTheTopOnlyWhenTheFirstMessageFits(t *testing.T) {
 	short.AppendOrUpdate(tagAssistantText, "first", strings.Repeat("line\n", 3))
 	short.AppendOrUpdate(tagAssistantText, "second", strings.Repeat("line\n", 40))
 	m := NewDisplayModel(short, DefaultStyles()).WithHeight(10).WithDisplayFocused(true)
-	m = pressWithCount(t, m, 0, Key{Code: 'G'})
-	m = pressWithCount(t, m, 1, Key{Code: 'G'})
+	m = pressWithCount(t, m, 0, keys.Key{Code: 'G'})
+	m = pressWithCount(t, m, 1, keys.Key{Code: 'G'})
 	if got := m.YOffset(); got != 0 {
 		t.Errorf("`1G` with a first message that fits: yOffset %d, want 0 (the top)", got)
 	}
@@ -109,8 +112,8 @@ func TestGAtTheTopOnlyWhenTheFirstMessageFits(t *testing.T) {
 	tall := NewWindowBuffer(80, DefaultStyles())
 	tall.AppendOrUpdate(tagAssistantText, "first", strings.Repeat("line\n", 40))
 	m = NewDisplayModel(tall, DefaultStyles()).WithHeight(10).WithDisplayFocused(true)
-	m = pressWithCount(t, m, 0, Key{Code: 'G'})
-	m = pressWithCount(t, m, 1, Key{Code: 'G'})
+	m = pressWithCount(t, m, 0, keys.Key{Code: 'G'})
+	m = pressWithCount(t, m, 1, keys.Key{Code: 'G'})
 	_, end := tall.GetWindowLineRange(0)
 	if got, want := m.YOffset(), end-m.GetHeight(); got != want {
 		t.Errorf("`1G` with a first message taller than the viewport: yOffset %d, want %d", got, want)
@@ -129,14 +132,14 @@ func TestZeroIsNotACount(t *testing.T) {
 		wb.AppendOrUpdate(tagAssistantText, fmt.Sprintf("w-%d", i), strings.Repeat("line\n", 4))
 	}
 	m := NewDisplayModel(wb, DefaultStyles()).WithHeight(5).WithDisplayFocused(true)
-	m, _ = m.Update(KeyPressMsg(Key{Code: 'k'})) // leave the live edge
+	m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: 'k'})) // leave the live edge
 
-	m, _ = m.Update(KeyPressMsg(Key{Code: '0'}))
+	m, _ = m.Update(elm.KeyPressMsg(keys.Key{Code: '0'}))
 	if got := m.PendingCount(); got != 0 {
 		t.Fatalf("`0` armed a count of %d; a leading zero is not a count", got)
 	}
 
-	m = pressWithCount(t, m, 0, Key{Code: 'G'})
+	m = pressWithCount(t, m, 0, keys.Key{Code: 'G'})
 	if got, want := m.GetWindowCursor(), 2; got != want {
 		t.Errorf("`0G` left the cursor on window %d, want %d (the same as `G`)", got, want)
 	}

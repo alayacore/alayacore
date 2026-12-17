@@ -2,6 +2,9 @@ package terminal
 
 import (
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 func TestQuitCommandRequiresConfirm(t *testing.T) {
@@ -10,7 +13,7 @@ func TestQuitCommandRequiresConfirm(t *testing.T) {
 
 	// Press Enter to submit the command
 	terminal = terminal.focusPrompt()
-	msg := KeyPressMsg(Key{Code: KeyEnter})
+	msg := elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter})
 
 	model, cmd := terminal.Update(msg)
 	terminal = model.(Terminal)
@@ -44,7 +47,7 @@ func TestQuitCommandCanceledClearsInput(t *testing.T) {
 
 	// Press Enter to submit the command
 	terminal = terminal.focusPrompt()
-	msg := KeyPressMsg(Key{Code: KeyEnter})
+	msg := elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter})
 	model, _ := terminal.Update(msg)
 	terminal = model.(Terminal)
 
@@ -57,7 +60,7 @@ func TestQuitCommandCanceledClearsInput(t *testing.T) {
 	}
 
 	// Press 'n' to cancel
-	msg = KeyPressMsg(Key{Code: 'n'})
+	msg = elm.KeyPressMsg(keys.Key{Code: 'n'})
 	model, _ = terminal.Update(msg)
 	terminal = model.(Terminal)
 
@@ -78,7 +81,7 @@ func TestQuitCommandEscapeCancels(t *testing.T) {
 
 	// Press Enter to submit the command
 	terminal = terminal.focusPrompt()
-	msg := KeyPressMsg(Key{Code: KeyEnter})
+	msg := elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter})
 	model, _ := terminal.Update(msg)
 	terminal = model.(Terminal)
 
@@ -91,7 +94,7 @@ func TestQuitCommandEscapeCancels(t *testing.T) {
 	}
 
 	// Press Escape to cancel
-	msg = KeyPressMsg(Key{Code: KeyEscape})
+	msg = elm.KeyPressMsg(keys.Key{Code: keys.KeyEscape})
 	model, _ = terminal.Update(msg)
 	terminal = model.(Terminal)
 
@@ -112,7 +115,7 @@ func TestQuitCommandConfirmed(t *testing.T) {
 
 	// Press Enter to submit the command
 	terminal = terminal.focusPrompt()
-	msg := KeyPressMsg(Key{Code: KeyEnter})
+	msg := elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter})
 	model, _ := terminal.Update(msg)
 	terminal = model.(Terminal)
 
@@ -125,7 +128,7 @@ func TestQuitCommandConfirmed(t *testing.T) {
 	}
 
 	// Press 'y' to confirm
-	msg = KeyPressMsg(Key{Code: 'y'})
+	msg = elm.KeyPressMsg(keys.Key{Code: 'y'})
 	model, cmd := terminal.Update(msg)
 	terminal = model.(Terminal)
 
@@ -150,7 +153,7 @@ func TestFullQuitCommandRequiresConfirm(t *testing.T) {
 
 	// Press Enter to submit the command
 	terminal = terminal.focusPrompt()
-	msg := KeyPressMsg(Key{Code: KeyEnter})
+	msg := elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter})
 
 	model, cmd := terminal.Update(msg)
 	terminal = model.(Terminal)

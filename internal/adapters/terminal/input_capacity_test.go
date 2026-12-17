@@ -8,7 +8,11 @@ package terminal
 // holding a stranded newline matches no item, and the attachment box uses its
 // value as a path.
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+)
 
 // TestSingleLineFieldStripsBreaksFromEveryDoor walks the doors a line break can
 // arrive by — bracketed paste, an editor block, a whole-value set, an explicit
@@ -18,7 +22,7 @@ func TestSingleLineFieldStripsBreaksFromEveryDoor(t *testing.T) {
 	f := NewInputField().WithWidth(40)
 
 	// The paste door (block text, inserted at the caret).
-	if got := f.handlePaste(PasteMsg{Content: "alpha\nbeta\n"}).Value(); got != "alphabeta" {
+	if got := f.handlePaste(elm.PasteMsg{Content: "alpha\nbeta\n"}).Value(); got != "alphabeta" {
 		t.Errorf("paste kept a break: %q, want %q", got, "alphabeta")
 	}
 
@@ -44,7 +48,7 @@ func TestSingleLineFieldStripsBreaksFromEveryDoor(t *testing.T) {
 func TestMultilineFieldKeepsBreaks(t *testing.T) {
 	f := NewMultilineInputField().WithWidth(40)
 
-	if got := f.handlePaste(PasteMsg{Content: "alpha\nbeta\n"}).Value(); got != "alpha\nbeta" {
+	if got := f.handlePaste(elm.PasteMsg{Content: "alpha\nbeta\n"}).Value(); got != "alpha\nbeta" {
 		t.Errorf("paste lost a break: %q, want %q", got, "alpha\nbeta")
 	}
 	if got := f.WithBlockValue("one\r\ntwo\r\n").Value(); got != "one\ntwo" {
@@ -64,7 +68,7 @@ func TestMultilineFieldKeepsBreaks(t *testing.T) {
 // multi-line warning border exclusive to the prompt.
 func TestSingleLineFieldLineCountStaysOne(t *testing.T) {
 	f := NewInputField().WithWidth(40)
-	f, _ = f.Update(PasteMsg{Content: "a\nb\nc"})
+	f, _ = f.Update(elm.PasteMsg{Content: "a\nb\nc"})
 	if n := f.LineCount(); n != 1 {
 		t.Errorf("LineCount = %d after a multi-line paste, want 1", n)
 	}

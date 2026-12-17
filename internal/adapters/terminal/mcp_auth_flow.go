@@ -13,6 +13,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/mcpauth"
 )
@@ -67,12 +68,12 @@ func newMCPAuthFlow(out OutputWriter, input io.WriteCloser) *mcpauth.Flow {
 // through the output writer and submits its command itself. A Terminal built
 // outside NewTerminal has no flow, and declines so the pending authorization
 // settles instead of waiting forever.
-func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
+func (m Terminal) startMCPAuthFlow(serverName, authURL string) elm.Cmd {
 	flow := m.mcpAuthFlow
 	if flow == nil {
 		return m.emitCommand(":" + commands.CommandNameMCPDecline + " " + commands.EncodeServerToken(serverName))
 	}
-	return func() Msg {
+	return func() elm.Msg {
 		flow.Start(serverName, authURL)
 		return nil
 	}

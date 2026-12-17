@@ -29,6 +29,7 @@ import (
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
@@ -41,7 +42,7 @@ func openOverlay(t *testing.T, name string, w, h int) Terminal {
 		Width: w, Height: h,
 		Theme: theme.DefaultTheme(), ThemeName: "theme-dark",
 	})
-	mm, _ := m.Update(ScreenSizeMsg{Width: w, Height: h})
+	mm, _ := m.Update(elm.ScreenSizeMsg{Width: w, Height: h})
 	m = mm.(Terminal)
 	m = m.updateComponentSizes(w, h)
 

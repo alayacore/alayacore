@@ -11,6 +11,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
@@ -54,7 +56,7 @@ func TestModalSwallowsGlobalKeys(t *testing.T) {
 	if m.confirmOverlay.Kind() != ConfirmTool {
 		t.Fatalf("fixture is not on the tool-confirm modal: %v", m.confirmOverlay.Kind())
 	}
-	after := feedMsg(t, m, KeyPressMsg{Code: 'g', Mod: ModCtrl})
+	after := feedMsg(t, m, elm.KeyPressMsg{Code: 'g', Mod: keys.ModCtrl})
 	if after.confirmOverlay.Kind() != ConfirmTool {
 		t.Fatalf("Ctrl+G leaked past the modal to the global layer: kind = %v", after.confirmOverlay.Kind())
 	}
@@ -64,7 +66,7 @@ func TestModalSwallowsGlobalKeys(t *testing.T) {
 // it works from inside a dialog, and the dialog is left as it was.
 func TestUniversalSuspendOutranksModal(t *testing.T) {
 	m := openModal(t)
-	after, cmd := m.handleKeyMsg(KeyPressMsg{Code: 'z', Mod: ModCtrl})
+	after, cmd := m.handleKeyMsg(elm.KeyPressMsg{Code: 'z', Mod: keys.ModCtrl})
 	if cmd == nil {
 		t.Fatal("Ctrl+Z must suspend even with a modal open")
 	}
@@ -81,7 +83,7 @@ func TestOverlayOutranksGlobalKeys(t *testing.T) {
 	if !m.modelSelector.IsOpen() {
 		t.Fatal("fixture is not on the model selector")
 	}
-	after := feedMsg(t, m, KeyPressMsg{Code: 'g', Mod: ModCtrl})
+	after := feedMsg(t, m, elm.KeyPressMsg{Code: 'g', Mod: keys.ModCtrl})
 	if after.confirmOverlay.IsOpen() {
 		t.Fatal("Ctrl+G leaked past the overlay to the global layer")
 	}
@@ -99,7 +101,7 @@ func TestMCPInitModalOwnsTheKeyboard(t *testing.T) {
 	m := openMCPInit(t)
 	m.sessionPipe = cap
 
-	after, cmd := m.Update(KeyPressMsg{Code: 'g', Mod: ModCtrl})
+	after, cmd := m.Update(elm.KeyPressMsg{Code: 'g', Mod: keys.ModCtrl})
 	m = after.(Terminal)
 	if m.confirmOverlay.IsOpen() {
 		t.Fatalf("Ctrl+G reached the global layer: the cancel dialog opened (kind %v)", m.confirmOverlay.Kind())
@@ -115,7 +117,7 @@ func TestMCPInitModalOwnsTheKeyboard(t *testing.T) {
 		t.Fatal("Ctrl+G should emit :mcp-skip")
 	}
 	switch msg := cmd().(type) {
-	case BatchMsg:
+	case elm.BatchMsg:
 		for _, c := range msg {
 			if c != nil {
 				_ = c()
@@ -141,7 +143,7 @@ func TestMCPInitModalOwnsTheKeyboard(t *testing.T) {
 
 	// Any other global chord is swallowed too: the modal is the keyboard's owner
 	// while it is up.
-	if leaked := feedMsg(t, m, KeyPressMsg{Code: 'p', Mod: ModCtrl}); leaked.modelSelector.IsOpen() {
+	if leaked := feedMsg(t, m, elm.KeyPressMsg{Code: 'p', Mod: keys.ModCtrl}); leaked.modelSelector.IsOpen() {
 		t.Error("Ctrl+P leaked past the MCP-init modal and opened the model selector")
 	}
 }

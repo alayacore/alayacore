@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
@@ -179,11 +181,11 @@ func isDirEntry(dir string, e os.DirEntry) bool {
 }
 
 // Update handles all messages for the attachment window: key events and paste.
-func (aw AttachmentOverlay) Update(msg Msg) (AttachmentOverlay, []Result) {
+func (aw AttachmentOverlay) Update(msg elm.Msg) (AttachmentOverlay, []Result) {
 	switch msg := msg.(type) {
-	case KeyMsg:
+	case elm.KeyMsg:
 		return aw.updateForKeyMsg(msg)
-	case PasteMsg:
+	case elm.PasteMsg:
 		var changed bool
 		aw.FilteredListCore, changed = aw.InsertBlockText(msg.Content)
 		if changed && aw.mode == modeLocal {
@@ -195,7 +197,7 @@ func (aw AttachmentOverlay) Update(msg Msg) (AttachmentOverlay, []Result) {
 }
 
 //nolint:gocyclo // key dispatch over local/URL/autocomplete modes; each case is simple
-func (aw AttachmentOverlay) updateForKeyMsg(msg KeyMsg) (AttachmentOverlay, []Result) {
+func (aw AttachmentOverlay) updateForKeyMsg(msg elm.KeyMsg) (AttachmentOverlay, []Result) {
 	if aw.State == FilteredListClosed {
 		return aw, nil
 	}
@@ -283,7 +285,7 @@ func (aw AttachmentOverlay) updateForKeyMsg(msg KeyMsg) (AttachmentOverlay, []Re
 	return aw, nil
 }
 
-func (aw AttachmentOverlay) handleLocalModeKeys(filterChanged bool, key Chord, inputWasFocused bool) AttachmentOverlay {
+func (aw AttachmentOverlay) handleLocalModeKeys(filterChanged bool, key keys.Chord, inputWasFocused bool) AttachmentOverlay {
 	if filterChanged && aw.FilterInputFocused {
 		aw = aw.updateFiltered()
 	}
@@ -405,7 +407,7 @@ func (aw AttachmentOverlay) handleSearchEnter() AttachmentOverlay {
 	return aw
 }
 
-func (aw AttachmentOverlay) handleListKeys(key Chord) AttachmentOverlay {
+func (aw AttachmentOverlay) handleListKeys(key keys.Chord) AttachmentOverlay {
 	switch key {
 	case keyJ:
 		if aw.SelectedIdx < len(aw.filtered)-1 {
@@ -615,7 +617,7 @@ func (aw AttachmentOverlay) deleteToRootEnd() AttachmentOverlay {
 // deleteCharacter answers Backspace, ^H and Delete while the path input has focus,
 // one character at a time and never one of the root's (rootEnd). At the floor the
 // chord is answered rather than handed on: the field below has no floor of its own.
-func (aw AttachmentOverlay) deleteCharacter(key Chord) (AttachmentOverlay, bool) {
+func (aw AttachmentOverlay) deleteCharacter(key keys.Chord) (AttachmentOverlay, bool) {
 	if aw.mode != modeLocal || !aw.FilterInputFocused {
 		return aw, false
 	}
@@ -636,11 +638,11 @@ func (aw AttachmentOverlay) deleteCharacter(key Chord) (AttachmentOverlay, bool)
 	return aw.updateFiltered(), true
 }
 
-func (aw AttachmentOverlay) View() View {
+func (aw AttachmentOverlay) View() elm.View {
 	if aw.State == FilteredListClosed {
-		return NewView("")
+		return elm.NewView("")
 	}
-	return NewView(aw.render())
+	return elm.NewView(aw.render())
 }
 
 func (aw AttachmentOverlay) render() string {

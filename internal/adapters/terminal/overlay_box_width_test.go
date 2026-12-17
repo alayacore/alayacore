@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
@@ -63,7 +65,7 @@ func TestTabKeepsOverlayAtWideTerminal(t *testing.T) {
 	m.display = m.display.updateContent()
 	m = m.openModelSelector()
 
-	tab := KeyPressMsg(Key{Code: KeyTab})
+	tab := elm.KeyPressMsg(keys.Key{Code: keys.KeyTab})
 	buf := &bytes.Buffer{}
 	s := screen.New(buf)
 	grid := make([][]rune, 50)
@@ -117,7 +119,7 @@ func TestTabKeepsOverlayNarrowTerminal(t *testing.T) {
 	m.display = m.display.updateContent()
 	m = m.openModelSelector()
 
-	tab := KeyPressMsg(Key{Code: KeyTab})
+	tab := elm.KeyPressMsg(keys.Key{Code: keys.KeyTab})
 	buf := &bytes.Buffer{}
 	s := screen.New(buf)
 	grid := make([][]rune, 20)

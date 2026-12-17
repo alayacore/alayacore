@@ -22,11 +22,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // keyCtrlJMsg builds the KeyMsg a terminal delivers for Ctrl+J (LF).
-func keyCtrlJMsg() KeyMsg { return KeyPressMsg(Key{Code: 'j', Mod: ModCtrl}) }
+func keyCtrlJMsg() elm.KeyMsg { return elm.KeyPressMsg(keys.Key{Code: 'j', Mod: keys.ModCtrl}) }
 
 // TestInputFieldCtrlJNotHandledGenerically pins the scope of the Ctrl+J
 // binding: it lives in the prompt's key routing, not in InputField's generic
@@ -84,7 +86,7 @@ func TestPromptCtrlJInsertsNewlineWithoutSubmitting(t *testing.T) {
 	}
 
 	// Text typed after the break continues on the new line.
-	m, _ = m.handlePromptKeys(KeyPressMsg(Key{Code: 'b'}))
+	m, _ = m.handlePromptKeys(elm.KeyPressMsg(keys.Key{Code: 'b'}))
 	if got := m.promptBox.Value(); got != "\nb" {
 		t.Errorf("value after typing = %q, want %q", got, "\nb")
 	}
@@ -96,7 +98,7 @@ func TestPromptEnterStillSubmits(t *testing.T) {
 	m := newTestTerminal()
 	m.promptBox = m.promptBox.WithValue("hello")
 
-	updated, cmd := m.handlePromptKeys(KeyPressMsg(Key{Code: KeyEnter}))
+	updated, cmd := m.handlePromptKeys(elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter}))
 	if cmd == nil {
 		t.Fatal("Enter produced no command; a submit must be scheduled")
 	}
@@ -114,11 +116,11 @@ func TestPromptEnterStillSubmits(t *testing.T) {
 func TestInputFieldLoneNewlinePasteIsTrimmed(t *testing.T) {
 	f := NewMultilineInputField().WithWidth(20)
 
-	if after := f.handlePaste(PasteMsg{Content: "\n"}); after.Value() != "" {
+	if after := f.handlePaste(elm.PasteMsg{Content: "\n"}); after.Value() != "" {
 		t.Errorf("lone-newline paste produced %q, want the field left empty", after.Value())
 	}
 	// ... while a real multi-line paste keeps its inner breaks.
-	if after := f.handlePaste(PasteMsg{Content: "a\nb\n"}); after.Value() != "a\nb" {
+	if after := f.handlePaste(elm.PasteMsg{Content: "a\nb\n"}); after.Value() != "a\nb" {
 		t.Errorf("multi-line paste produced %q, want %q", after.Value(), "a\nb")
 	}
 }
@@ -172,13 +174,13 @@ func TestPasteThenEnterSubmitsEverything(t *testing.T) {
 
 	// "line1\nline2\n" as raw keystrokes: chars, LF, chars, LF.
 	for _, r := range "line1\nline2\n" {
-		var msg KeyMsg
+		var msg elm.KeyMsg
 		if r == '\n' {
 			msg = keyCtrlJMsg()
 		} else {
-			msg = KeyPressMsg(Key{Text: string(r), Code: r})
+			msg = elm.KeyPressMsg(keys.Key{Text: string(r), Code: r})
 		}
-		var cmd Cmd
+		var cmd elm.Cmd
 		m, cmd = m.handlePromptKeys(msg)
 		if cmd != nil {
 			t.Fatalf("pasted byte %q triggered a command; nothing may submit until Enter", r)
@@ -189,7 +191,7 @@ func TestPasteThenEnterSubmitsEverything(t *testing.T) {
 		t.Errorf("value = %q, want %q", got, "line1\nline2\n")
 	}
 
-	_, cmd := m.handlePromptKeys(KeyPressMsg(Key{Code: KeyEnter}))
+	_, cmd := m.handlePromptKeys(elm.KeyPressMsg(keys.Key{Code: keys.KeyEnter}))
 	if cmd == nil {
 		t.Fatal("Enter after a pasted block did not submit")
 	}
@@ -206,7 +208,7 @@ func TestPastedTabsReachTheWireAsTabs(t *testing.T) {
 	m := newTestTerminal()
 	var sent bytes.Buffer
 	m.sessionPipe = bufferWriteCloser{&sent}
-	m = feedMsg(t, m, PasteMsg{Content: block})
+	m = feedMsg(t, m, elm.PasteMsg{Content: block})
 
 	if want := strings.TrimSuffix(block, "\n"); m.promptBox.Value() != want {
 		t.Fatalf("draft = %q, want %q — the paste lost a character", m.promptBox.Value(), want)
@@ -215,8 +217,8 @@ func TestPastedTabsReachTheWireAsTabs(t *testing.T) {
 	// The indentation is drawn, not dropped: the line the caret is on paints its
 	// tab as cells. Two Up presses from the closing brace reach the "return" line,
 	// which sits behind two tabs.
-	m = feedMsg(t, m, KeyPressMsg{Code: KeyUp, Text: "up"})
-	m = feedMsg(t, m, KeyPressMsg{Code: KeyUp, Text: "up"})
+	m = feedMsg(t, m, elm.KeyPressMsg{Code: keys.KeyUp, Text: "up"})
+	m = feedMsg(t, m, elm.KeyPressMsg{Code: keys.KeyUp, Text: "up"})
 	if frame := m.View().Content; !strings.Contains(frame, strings.Repeat(" ", 2*text.TabWidth)+"return") {
 		t.Fatalf("frame does not draw the pasted indentation:\n%q", frame)
 	}
@@ -279,7 +281,7 @@ func TestBlockTextIsTheRuleForBothBlockSources(t *testing.T) {
 		{"multi-line", NewMultilineInputField().WithWidth(20)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			pasted := tt.field.handlePaste(PasteMsg{Content: content})
+			pasted := tt.field.handlePaste(elm.PasteMsg{Content: content})
 			edited := tt.field.WithBlockValue(content)
 
 			if pasted.Value() != edited.Value() {

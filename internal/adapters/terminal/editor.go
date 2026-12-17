@@ -42,23 +42,23 @@ func NewEditor() *Editor {
 }
 
 // Open opens an external editor for multi-line input.
-func (e *Editor) Open(currentContent string) Cmd {
-	return e.openWithAction(currentContent, EditorActionUpdateInput)
+func (e *Editor) Open(currentContent string) elm.Cmd {
+	return e.openWithAction(currentContent, elm.EditorActionUpdateInput)
 }
 
 // OpenForDisplay opens an external editor to view display window content.
 // Content is NOT read back — this is a view-only operation.
-func (e *Editor) OpenForDisplay(content string) Cmd {
-	return e.openWithAction(content, EditorActionNone)
+func (e *Editor) OpenForDisplay(content string) elm.Cmd {
+	return e.openWithAction(content, elm.EditorActionNone)
 }
 
 // openWithAction is the shared implementation for all editor operations
 // that require temp file creation (input, display viewing).
-func (e *Editor) openWithAction(content string, action EditorAction) Cmd {
+func (e *Editor) openWithAction(content string, action elm.EditorAction) elm.Cmd {
 	editorCmd := getEditorCommand(os.Getenv("EDITOR"))
 
 	if editorCmd == "" {
-		return func() Msg {
+		return func() elm.Msg {
 			return elm.EditorFinishedMsg{Err: errEditorNotFound(), Action: action}
 		}
 	}
@@ -68,7 +68,7 @@ func (e *Editor) openWithAction(content string, action EditorAction) Cmd {
 	// The content travels in the message (not on the shared Editor): the
 	// temp file is created later in handleEditorStart, and a value message
 	// cannot be clobbered by a second editor request.
-	return func() Msg {
+	return func() elm.Msg {
 		return elm.EditorStartMsg{
 			EditorCmd:  cmd,
 			EditorArgs: args,
@@ -105,10 +105,10 @@ func (e *Editor) createTempFile(content string) (string, error) {
 
 // handleEditorStart handles the lazy start of the external editor.
 // Temp file is created here, ensuring cleanup happens properly.
-func (m Terminal) handleEditorStart(msg elm.EditorStartMsg) (Terminal, Cmd) {
+func (m Terminal) handleEditorStart(msg elm.EditorStartMsg) (Terminal, elm.Cmd) {
 	tmpFileName, err := m.editor.createTempFile(msg.Content)
 	if err != nil {
-		return m, func() Msg {
+		return m, func() elm.Msg {
 			return elm.DisplayErrorMsg{
 				Message: fmt.Sprintf("Failed to create temp file: %v", err),
 			}
@@ -123,7 +123,7 @@ func (m Terminal) handleEditorStart(msg elm.EditorStartMsg) (Terminal, Cmd) {
 	// cooked mode — while the editor runs in the foreground, then re-enters
 	// raw mode + alt screen and repaints. The result message is delivered
 	// after re-acquisition.
-	return m, ExecProcess(cmd, func(err error) Msg {
+	return m, elm.ExecProcess(cmd, func(err error) elm.Msg {
 		defer os.Remove(tmpFileName)
 
 		result := elm.EditorFinishedMsg{
@@ -136,7 +136,7 @@ func (m Terminal) handleEditorStart(msg elm.EditorStartMsg) (Terminal, Cmd) {
 		}
 
 		// For view-only (display), don't read content back
-		if msg.Action == EditorActionNone {
+		if msg.Action == elm.EditorActionNone {
 			return result
 		}
 

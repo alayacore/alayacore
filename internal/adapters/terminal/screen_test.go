@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
 )
 
@@ -270,7 +272,7 @@ func TestScreenRenderOverlayResidueCleanup(t *testing.T) {
 func TestScreenTabRepaintsOnlyChangedRows(t *testing.T) {
 	m := newTestTerminal()
 	m = m.openModelSelector()
-	tab := KeyPressMsg(Key{Code: KeyTab})
+	tab := elm.KeyPressMsg(keys.Key{Code: keys.KeyTab})
 
 	v1 := m.View()
 	buf := &bytes.Buffer{}

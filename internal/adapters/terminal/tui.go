@@ -87,8 +87,8 @@ type openEditorForPromptMsg struct {
 // session as a CI frame when executed by the event loop.
 // Errors are silently ignored — commands are best-effort and the
 // session may close the input stream at any time.
-func (m Terminal) emitCommand(cmd string) Cmd {
-	return func() Msg {
+func (m Terminal) emitCommand(cmd string) elm.Cmd {
+	return func() elm.Msg {
 		_, _ = tuiCommands.Write(m.sessionPipe, cmd)
 		return nil
 	}
@@ -98,8 +98,8 @@ func (m Terminal) emitCommand(cmd string) Cmd {
 // as a complete user message. Runs outside Update when executed by the event
 // loop. Anything that stopped the message from being sent is returned as
 // elm.DisplayErrorMsg so the event loop handles the display write.
-func submitCmd(w io.WriteCloser, attachments []attachment, prompt string) Cmd {
-	return func() Msg {
+func submitCmd(w io.WriteCloser, attachments []attachment, prompt string) elm.Cmd {
+	return func() elm.Msg {
 		var errs []string
 
 		// send reports a failed write instead of dropping it. The frame stream is
@@ -188,7 +188,7 @@ func attachmentValue(a attachment) (value, problem string) {
 
 // reportErrs tasks accumulated failures into the message the event loop shows,
 // or nil when there is nothing to say.
-func reportErrs(errs []string) Msg {
+func reportErrs(errs []string) elm.Msg {
 	if len(errs) == 0 {
 		return nil
 	}
@@ -441,21 +441,21 @@ func NewTerminal(opts Options) Terminal {
 
 // Init starts the periodic tick loop for processing session updates.
 // When loading is true, it also kicks off async session loading.
-func (m Terminal) Init() Cmd {
-	var cmds []Cmd
+func (m Terminal) Init() elm.Cmd {
+	var cmds []elm.Cmd
 
 	// Display any buffered init errors via messages so OutputWriter
 	// mutations go through Terminal.Update like all other display writes.
 	if m.themeManager != nil {
 		for _, msg := range m.themeManager.GetLoadErrors() {
-			cmds = append(cmds, func() Msg {
+			cmds = append(cmds, func() elm.Msg {
 				return elm.DisplayErrorMsg{Message: msg}
 			})
 		}
 	}
 
 	cmds = append(cmds,
-		Tick(TickInterval, func(_ time.Time) Msg {
+		elm.Tick(TickInterval, func(_ time.Time) elm.Msg {
 			return elm.TickMsg{}
 		}),
 	)
@@ -465,13 +465,13 @@ func (m Terminal) Init() Cmd {
 		cmds = append(cmds, m.loadSessionCmd())
 	}
 
-	return Batch(cmds...)
+	return elm.Batch(cmds...)
 }
 
 // loadSessionCmd returns a Cmd that runs app.StartSession in a goroutine.
 // It is only used when the TUI starts in loading mode (m.loading == true).
-func (m Terminal) loadSessionCmd() Cmd {
-	return func() Msg {
+func (m Terminal) loadSessionCmd() elm.Cmd {
+	return func() elm.Msg {
 		_, _, err := app.StartSession(m.appConfig, m.out, m.pipeReader)
 		if err != nil {
 			return elm.SessionLoadingErrorMsg{Err: err}
@@ -497,7 +497,7 @@ func (m Terminal) loadSessionCmd() Cmd {
 // from the runtime and the session.
 //
 //nolint:gocyclo // message dispatch over many Msg types; each case is a simple handler call
-func (m Terminal) Update(msg Msg) (Model, Cmd) {
+func (m Terminal) Update(msg elm.Msg) (elm.Model, elm.Cmd) {
 	// Sync display dim state at the start of every update cycle.
 	m.display = m.display.WithBlocked(m.isBlocked())
 
@@ -511,10 +511,10 @@ func (m Terminal) Update(msg Msg) (Model, Cmd) {
 	}
 
 	switch msg := msg.(type) {
-	case KeyMsg:
+	case elm.KeyMsg:
 		return m.handleKeyMsg(msg)
 
-	case ScreenSizeMsg:
+	case elm.ScreenSizeMsg:
 		return m.handleScreenSize(msg), nil
 
 	case elm.TickMsg:
@@ -542,13 +542,13 @@ func (m Terminal) Update(msg Msg) (Model, Cmd) {
 	case elm.EditorFinishedMsg:
 		return m.handleEditorFinished(msg)
 
-	case BlurMsg:
+	case elm.BlurMsg:
 		return m.handleBlur(), nil
 
-	case FocusMsg:
+	case elm.FocusMsg:
 		return m.handleFocus(), nil
 
-	case PasteMsg:
+	case elm.PasteMsg:
 		return m.handlePaste(msg)
 
 	default:
@@ -564,7 +564,7 @@ func (m Terminal) Update(msg Msg) (Model, Cmd) {
 }
 
 // handleScreenSize handles terminal resize events.
-func (m Terminal) handleScreenSize(msg ScreenSizeMsg) Terminal {
+func (m Terminal) handleScreenSize(msg elm.ScreenSizeMsg) Terminal {
 	m.screenWidth = msg.Width
 	m.screenHeight = msg.Height
 
@@ -583,7 +583,7 @@ func (m Terminal) handleScreenSize(msg ScreenSizeMsg) Terminal {
 // reports the command that ends the program when the beat ended it (Quit).
 // It never schedules anything, so it can be run without touching the periodic
 // chain — that is what a submit's one-shot refresh does (submitTickMsg).
-func (m Terminal) tickWork() (Terminal, Cmd) {
+func (m Terminal) tickWork() (Terminal, elm.Cmd) {
 	// During async loading, the only periodic task is to re-render the
 	// loading screen (spinner animation). Skip all session-driven updates.
 	if m.loading {
@@ -594,7 +594,7 @@ func (m Terminal) tickWork() (Terminal, Cmd) {
 	// releasing the input pipe on the way out. The last task's output is
 	// already in the WindowBuffer — see handleSessionClosed.
 	if m.out.ConsumeSessionClosed() {
-		return m.handleSessionClosed(), Quit
+		return m.handleSessionClosed(), elm.Quit
 	}
 
 	// A quit that has been sent but not honored yet.
@@ -622,7 +622,7 @@ func (m Terminal) tickWork() (Terminal, Cmd) {
 // permanent 250ms chain — every submit used to do that, because the one-shot
 // tick it arms (keybinds.go → scheduleTick) was answered here with another
 // tickCmd. That tick is submitTickMsg now, and it runs tickWork alone.
-func (m Terminal) handleTick() (Terminal, Cmd) {
+func (m Terminal) handleTick() (Terminal, elm.Cmd) {
 	m, quit := m.tickWork()
 	if quit != nil {
 		return m, quit
@@ -631,8 +631,8 @@ func (m Terminal) handleTick() (Terminal, Cmd) {
 }
 
 // tickCmd arms the next beat of the periodic chain.
-func tickCmd() Cmd {
-	return Tick(TickInterval, func(_ time.Time) Msg {
+func tickCmd() elm.Cmd {
+	return elm.Tick(TickInterval, func(_ time.Time) elm.Msg {
 		return elm.TickMsg{}
 	})
 }
@@ -749,11 +749,11 @@ func (m Terminal) handleSessionLoadedMsg() Terminal {
 
 // handleSessionLoadingError is called when the async session loading fails.
 // It transitions the UI to a quitting state with the error recorded.
-func (m Terminal) handleSessionLoadingError(err error) (Terminal, Cmd) {
+func (m Terminal) handleSessionLoadingError(err error) (Terminal, elm.Cmd) {
 	m.loading = false
 	m.loadingError = err
 	m.quitting = true
-	return m, Quit
+	return m, elm.Quit
 }
 
 // handleDisplayRefresh checks if the display needs updating and rebuilds the
@@ -814,9 +814,9 @@ func (m Terminal) handleDisplayRefresh() Terminal {
 //
 //   - EditorActionNone:          view-only (display), no side effects
 //   - EditorActionUpdateInput:  update input field with editor content
-func (m Terminal) handleEditorFinished(msg elm.EditorFinishedMsg) (Terminal, Cmd) {
+func (m Terminal) handleEditorFinished(msg elm.EditorFinishedMsg) (Terminal, elm.Cmd) {
 	if msg.Err != nil {
-		return m, func() Msg {
+		return m, func() elm.Msg {
 			return elm.DisplayErrorMsg{
 				Message: fmt.Sprintf("Editor error: %v", msg.Err),
 			}
@@ -824,11 +824,11 @@ func (m Terminal) handleEditorFinished(msg elm.EditorFinishedMsg) (Terminal, Cmd
 	}
 
 	switch msg.Action {
-	case EditorActionNone:
+	case elm.EditorActionNone:
 		// View-only (display window viewing) — nothing to do
 		return m, nil
 
-	case EditorActionUpdateInput:
+	case elm.EditorActionUpdateInput:
 		// What the file holds is what the prompt holds, empty included: saving an
 		// empty buffer is how a reader clears a draft in $EDITOR, and ignoring it
 		// left the old text standing with nothing to say why. A failed editor
@@ -886,7 +886,7 @@ func (m Terminal) syncThemeFromSession(sessionTheme string, themeData *theme.The
 }
 
 // View renders the complete terminal UI.
-func (m Terminal) View() View {
+func (m Terminal) View() elm.View {
 	// Loading screen: shown while the session is being loaded asynchronously.
 	if m.loading {
 		return m.renderLoadingView()
@@ -894,7 +894,7 @@ func (m Terminal) View() View {
 	if m.loadingError != nil {
 		// Should not normally be reached since we quit on error,
 		// but provide a fallback view just in case.
-		v := NewView(fmt.Sprintf("Session loading failed: %v\n", m.loadingError))
+		v := elm.NewView(fmt.Sprintf("Session loading failed: %v\n", m.loadingError))
 		v.AltScreen = true
 		return v
 	}
@@ -1000,7 +1000,7 @@ func (m Terminal) View() View {
 	// Render all overlay layers through the overlay manager.
 	overlayContent, _ := m.renderOverlays(baseContent, m.screenWidth, m.screenHeight)
 
-	v := NewView(overlayContent)
+	v := elm.NewView(overlayContent)
 	v.AltScreen = true
 	// The frame soft-wraps to exactly the screen height (viewport padded,
 	// its base rows spanning the terminal width, with the live edge, the
@@ -1092,7 +1092,7 @@ func (m Terminal) overlayCaretPosition() (x, y int, ok bool) {
 // advance based on wall clock, so any re-render — the 250ms tick, a content
 // arrival, an overlay open — picks up the current frame without a
 // separate timer.
-func (m Terminal) renderLoadingView() View {
+func (m Terminal) renderLoadingView() elm.View {
 	spinnerChar := spinnerFrame()
 
 	msg := fmt.Sprintf(" %s Loading session...", spinnerChar)
@@ -1118,14 +1118,14 @@ func (m Terminal) renderLoadingView() View {
 		lines = append(lines, blankRow)
 	}
 
-	v := NewView(strings.Join(lines, "\n"))
+	v := elm.NewView(strings.Join(lines, "\n"))
 	v.AltScreen = true
 	v.FullScreen = true
 	return v
 }
 
 // ensure Terminal implements Model
-var _ Model = Terminal{}
+var _ elm.Model = Terminal{}
 
 func (m Terminal) applyTheme(theme *theme.Theme) Terminal {
 	m.styles = NewStyles(theme)

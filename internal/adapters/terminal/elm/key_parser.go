@@ -46,17 +46,17 @@ type KeyMsg interface {
 	// (shift+a is "A"), not what it is — so a binding matches the same chord
 	// whichever route produced it. Handlers switch on Chord, never on String:
 	// a mistyped string is a binding that silently never fires.
-	Chord() Chord
+	Chord() keys.Chord
 }
 
 // KeyPressMsg is a message that represents a key press.
 type KeyPressMsg keys.Key
 
 // String implements fmt.Stringer.
-func (k KeyPressMsg) String() string { return Key(k).String() }
+func (k KeyPressMsg) String() string { return keys.Key(k).String() }
 
 // Chord implements KeyMsg.
-func (k KeyPressMsg) Chord() Chord { return Key(k).Chord() }
+func (k KeyPressMsg) Chord() keys.Chord { return keys.Key(k).Chord() }
 
 // compile-time check: KeyPressMsg implements KeyMsg.
 var _ KeyMsg = KeyPressMsg{}
@@ -218,14 +218,14 @@ func (p *KeyParser) Parse(data []byte) []Msg {
 // of one character. Without that, a burst longer than inputReadSize puts a boundary
 // inside a multi-byte encoding as a matter of course, and a CJK character typed
 // into the prompt arrives as three U+FFFD.
-func decodePrintable(data []byte) (key Key, n int, held bool) {
+func decodePrintable(data []byte) (key keys.Key, n int, held bool) {
 	if data[0] < 0x20 || data[0] == 0x7f {
 		return decodeC0(data[0]), 1, false
 	}
 	r, size := utf8.DecodeRune(data)
 	if r == utf8.RuneError && size == 1 {
 		if !utf8.FullRune(data) {
-			return Key{}, 0, true
+			return keys.Key{}, 0, true
 		}
 		// Ill-formed, and not because it is unfinished: the terminal draws one
 		// replacement for the run this lead byte is owed and takes the run's bytes
@@ -233,9 +233,9 @@ func decodePrintable(data []byte) (key Key, n int, held bool) {
 		// rule the render path applies to a Window's content (sanitize.go), and the
 		// same measurements decide both — sanitize_test.go's table is asserted of
 		// this path in key_replacement_test.go.
-		return Key{Code: utf8.RuneError}, text.IllFormedRun(data), false
+		return keys.Key{Code: utf8.RuneError}, text.IllFormedRun(data), false
 	}
-	return Key{Code: r}, size, false
+	return keys.Key{Code: r}, size, false
 }
 
 const (
@@ -307,31 +307,31 @@ func (p *KeyParser) closePaste() string {
 }
 
 // decodeC0 decodes a single C0/C1 control byte (not ESC).
-func decodeC0(b byte) Key {
+func decodeC0(b byte) keys.Key {
 	switch b {
 	case 0x00:
-		return Key{Code: KeySpace, Mod: ModCtrl} // ctrl+space (ctrl+@)
+		return keys.Key{Code: keys.KeySpace, Mod: keys.ModCtrl} // ctrl+space (ctrl+@)
 	case 0x09:
-		return Key{Code: KeyTab} // ctrl+i or tab → tab (default flags)
+		return keys.Key{Code: keys.KeyTab} // ctrl+i or tab → tab (default flags)
 	case 0x0d:
-		return Key{Code: KeyEnter} // ctrl+m or enter → enter (default flags)
+		return keys.Key{Code: keys.KeyEnter} // ctrl+m or enter → enter (default flags)
 	case 0x7f:
-		return Key{Code: KeyBackspace}
+		return keys.Key{Code: keys.KeyBackspace}
 	}
 	if b >= 0x01 && b <= 0x1a {
-		return Key{Code: rune('a' + b - 0x01), Mod: ModCtrl}
+		return keys.Key{Code: rune('a' + b - 0x01), Mod: keys.ModCtrl}
 	}
 	switch b {
 	case 0x1c:
-		return Key{Code: '\\', Mod: ModCtrl}
+		return keys.Key{Code: '\\', Mod: keys.ModCtrl}
 	case 0x1d:
-		return Key{Code: ']', Mod: ModCtrl}
+		return keys.Key{Code: ']', Mod: keys.ModCtrl}
 	case 0x1e:
-		return Key{Code: '^', Mod: ModCtrl}
+		return keys.Key{Code: '^', Mod: keys.ModCtrl}
 	case 0x1f:
-		return Key{Code: '_', Mod: ModCtrl}
+		return keys.Key{Code: '_', Mod: keys.ModCtrl}
 	}
-	return Key{Code: rune(b)}
+	return keys.Key{Code: rune(b)}
 }
 
 // Recognized sequence families — the decoder's vocabulary. Every byte that
@@ -559,9 +559,9 @@ func consumeSS3(data []byte) (string, int, bool) {
 // ("\x1b[A" → up; "\x1b\x1b[A" → alt+up). Not Alt are the five bytes that can
 // begin a string control — ] P X ^ _ — which consumeEscape holds instead
 // (consumeStringControl), because their other reading is a reply's body.
-func escapeKey(seq string) (Key, bool) {
+func escapeKey(seq string) (keys.Key, bool) {
 	if len(seq) == 1 {
-		return Key{Code: KeyEscape}, true
+		return keys.Key{Code: keys.KeyEscape}, true
 	}
 	// An X10 mouse report is `CSI M` plus three coordinate bytes, and those
 	// bytes are what consumeX10Mouse took with it — not CSI parameters. The
@@ -571,14 +571,14 @@ func escapeKey(seq string) (Key, bool) {
 	// the length test is one byte out, which is how a report whose last
 	// coordinate byte is a CSI final turns into an arrow key nobody pressed.
 	if len(seq) == x10MouseLen && seq[0] == 0x1b && seq[2] == 'M' {
-		return Key{}, false
+		return keys.Key{}, false
 	}
 	inner := seq[1:]
 	// ESC followed by another escape sequence (ESC ESC [ A → alt+up).
 	// A double ESC alone is just the Escape key.
 	if inner[0] == 0x1b {
-		if k, ok := escapeKey(inner); ok && k.Code != KeyEscape {
-			k.Mod |= ModAlt
+		if k, ok := escapeKey(inner); ok && k.Code != keys.KeyEscape {
+			k.Mod |= keys.ModAlt
 			k.Text = ""
 			return k, true
 		}
@@ -588,27 +588,27 @@ func escapeKey(seq string) (Key, bool) {
 		// ESC + a single character (printable, control byte, or UTF-8
 		// rune) is Alt+that key; full CSI/SS3 sequences are not.
 		if utf8.RuneCountInString(inner) == 1 {
-			k.Mod |= ModAlt
+			k.Mod |= keys.ModAlt
 			k.Text = ""
 		}
 		return k, true
 	}
-	return Key{}, false
+	return keys.Key{}, false
 }
 
 // escapeKeyInner maps a sequence without the leading ESC.
-func escapeKeyInner(seq string) (Key, bool) {
+func escapeKeyInner(seq string) (keys.Key, bool) {
 	// C0/printable single byte (e.g. ESC 'a' → alt+a).
 	if len(seq) == 1 {
 		b := seq[0]
 		if b < 0x20 || b == 0x7f {
 			if b == 0x1b {
-				return Key{Code: KeyEscape}, true
+				return keys.Key{Code: keys.KeyEscape}, true
 			}
 			return decodeC0(b), true
 		}
 		r, _ := utf8.DecodeRuneInString(seq)
-		return Key{Code: r}, true
+		return keys.Key{Code: r}, true
 	}
 
 	switch seq[0] {
@@ -619,21 +619,21 @@ func escapeKeyInner(seq string) (Key, bool) {
 	case ']', 'P', 'X', '^', '_':
 		// A string control consumed through its terminator: a reply, not a key
 		// (consumeStringControl).
-		return Key{}, false
+		return keys.Key{}, false
 	default:
 		// Multi-byte UTF-8 rune after ESC → alt+rune.
 		r, _ := utf8.DecodeRuneInString(seq)
 		if r != utf8.RuneError {
-			return Key{Code: r, Mod: ModAlt}, true
+			return keys.Key{Code: r, Mod: keys.ModAlt}, true
 		}
 	}
-	return Key{}, false
+	return keys.Key{}, false
 }
 
 // parseCSI parses "[...<final>" sequences (no ESC prefix) into keys.
 //
 //nolint:gocyclo // CSI final-byte dispatch covers VT100/SS3/URxvt/XTerm variants
-func parseCSI(seq string) (Key, bool) {
+func parseCSI(seq string) (keys.Key, bool) {
 	final := seq[len(seq)-1]
 	params := seq[1 : len(seq)-1] // between '[' and final
 
@@ -641,13 +641,13 @@ func parseCSI(seq string) (Key, bool) {
 	if len(seq) == 2 {
 		switch seq[1] {
 		case 'a':
-			return Key{Code: KeyUp, Mod: ModShift}, true
+			return keys.Key{Code: keys.KeyUp, Mod: keys.ModShift}, true
 		case 'b':
-			return Key{Code: KeyDown, Mod: ModShift}, true
+			return keys.Key{Code: keys.KeyDown, Mod: keys.ModShift}, true
 		case 'c':
-			return Key{Code: KeyRight, Mod: ModShift}, true
+			return keys.Key{Code: keys.KeyRight, Mod: keys.ModShift}, true
 		case 'd':
-			return Key{Code: KeyLeft, Mod: ModShift}, true
+			return keys.Key{Code: keys.KeyLeft, Mod: keys.ModShift}, true
 		}
 	}
 
@@ -658,7 +658,7 @@ func parseCSI(seq string) (Key, bool) {
 	// (some terminals emit the explicit form). Any extra modifier bits
 	// (e.g. "[1;4Z" = shift+alt+tab) are combined.
 	if final == 'Z' {
-		k := Key{Code: KeyTab, Mod: ModShift}
+		k := keys.Key{Code: keys.KeyTab, Mod: keys.ModShift}
 		if len(nums) > 1 {
 			k.Mod |= xtermMod(nums[1])
 		}
@@ -668,19 +668,19 @@ func parseCSI(seq string) (Key, bool) {
 	switch final {
 	case '~':
 		if len(nums) == 0 {
-			return Key{}, false
+			return keys.Key{}, false
 		}
 		switch nums[0] {
 		case 200, 201:
 			// bracketed paste — handled by the caller.
-			return Key{}, false
+			return keys.Key{}, false
 		case 27:
 			// XTerm modifyOtherKeys — not supported (matches app needs).
-			return Key{}, false
+			return keys.Key{}, false
 		}
 		k, ok := csiTildeKeys[nums[0]]
 		if !ok {
-			return Key{}, false
+			return keys.Key{}, false
 		}
 		if len(nums) > 1 {
 			k.Mod = xtermMod(nums[1])
@@ -689,27 +689,27 @@ func parseCSI(seq string) (Key, bool) {
 	case 'A', 'B', 'C', 'D', 'E', 'F', 'H', 'P', 'Q', 'R', 'S':
 		k, ok := csiFuncKeys[final]
 		if !ok {
-			return Key{}, false
+			return keys.Key{}, false
 		}
 		if len(nums) > 1 {
 			k.Mod = xtermMod(nums[1])
 		}
 		return k, true
 	}
-	return Key{}, false
+	return keys.Key{}, false
 }
 
 // parseSS3 parses "O<final>" / "O1;<mod><final>" sequences (no ESC prefix).
 // Per xterm, anything past the second numeric parameter is metadata and
 // is ignored here — the modifier is always nums[1] when present.
-func parseSS3(seq string) (Key, bool) {
+func parseSS3(seq string) (keys.Key, bool) {
 	final := seq[len(seq)-1]
 	params := seq[1 : len(seq)-1]
 	if params == "" {
 		if k, ok := ss3Keys[final]; ok {
 			return k, true
 		}
-		return Key{}, false
+		return keys.Key{}, false
 	}
 	nums := parseParams(params)
 	if len(nums) > 1 {
@@ -718,7 +718,7 @@ func parseSS3(seq string) (Key, bool) {
 			return k, true
 		}
 	}
-	return Key{}, false
+	return keys.Key{}, false
 }
 
 // parseParams parses semicolon-separated decimal parameters.
@@ -746,90 +746,90 @@ func parseParams(s string) []int {
 }
 
 // xtermMod converts an XTerm modifier parameter (offset by 1) to KeyMod bits.
-func xtermMod(m int) KeyMod {
+func xtermMod(m int) keys.KeyMod {
 	// Modifiers list matches uv: 1 shift, 2 alt, 4 ctrl, 8 meta, 16 hyper,
 	// 32 super — but in uv's bit layout ModShift=1, ModAlt=2, ModCtrl=4 ...
 	// the XTerm param is (bits+1).
 	bits := m - 1
-	var mod KeyMod
+	var mod keys.KeyMod
 	if bits&0x01 != 0 {
-		mod |= ModShift
+		mod |= keys.ModShift
 	}
 	if bits&0x02 != 0 {
-		mod |= ModAlt
+		mod |= keys.ModAlt
 	}
 	if bits&0x04 != 0 {
-		mod |= ModCtrl
+		mod |= keys.ModCtrl
 	}
 	if bits&0x08 != 0 {
-		mod |= ModMeta
+		mod |= keys.ModMeta
 	}
 	if bits&0x10 != 0 {
-		mod |= ModHyper
+		mod |= keys.ModHyper
 	}
 	if bits&0x20 != 0 {
-		mod |= ModSuper
+		mod |= keys.ModSuper
 	}
 	return mod
 }
 
 // CSI final-byte function keys (VT100/VT200 + XTerm).
-var csiFuncKeys = map[byte]Key{
-	'A': {Code: KeyUp},
-	'B': {Code: KeyDown},
-	'C': {Code: KeyRight},
-	'D': {Code: KeyLeft},
-	'F': {Code: KeyEnd},
-	'H': {Code: KeyHome},
-	'P': {Code: KeyF1},
-	'Q': {Code: KeyF2},
-	'R': {Code: KeyF3},
-	'S': {Code: KeyF4},
+var csiFuncKeys = map[byte]keys.Key{
+	'A': {Code: keys.KeyUp},
+	'B': {Code: keys.KeyDown},
+	'C': {Code: keys.KeyRight},
+	'D': {Code: keys.KeyLeft},
+	'F': {Code: keys.KeyEnd},
+	'H': {Code: keys.KeyHome},
+	'P': {Code: keys.KeyF1},
+	'Q': {Code: keys.KeyF2},
+	'R': {Code: keys.KeyF3},
+	'S': {Code: keys.KeyF4},
 }
 
 // CSI "~" keys.
-var csiTildeKeys = map[int]Key{
-	1:  {Code: KeyHome},
-	2:  {Code: KeyInsert},
-	3:  {Code: KeyDelete},
-	4:  {Code: KeyEnd},
-	5:  {Code: KeyPgUp},
-	6:  {Code: KeyPgDown},
-	7:  {Code: KeyHome},
-	8:  {Code: KeyEnd},
-	11: {Code: KeyF1},
-	12: {Code: KeyF2},
-	13: {Code: KeyF3},
-	14: {Code: KeyF4},
-	15: {Code: KeyF5},
-	17: {Code: KeyF6},
-	18: {Code: KeyF7},
-	19: {Code: KeyF8},
-	20: {Code: KeyF9},
-	21: {Code: KeyF10},
-	23: {Code: KeyF11},
-	24: {Code: KeyF12},
+var csiTildeKeys = map[int]keys.Key{
+	1:  {Code: keys.KeyHome},
+	2:  {Code: keys.KeyInsert},
+	3:  {Code: keys.KeyDelete},
+	4:  {Code: keys.KeyEnd},
+	5:  {Code: keys.KeyPgUp},
+	6:  {Code: keys.KeyPgDown},
+	7:  {Code: keys.KeyHome},
+	8:  {Code: keys.KeyEnd},
+	11: {Code: keys.KeyF1},
+	12: {Code: keys.KeyF2},
+	13: {Code: keys.KeyF3},
+	14: {Code: keys.KeyF4},
+	15: {Code: keys.KeyF5},
+	17: {Code: keys.KeyF6},
+	18: {Code: keys.KeyF7},
+	19: {Code: keys.KeyF8},
+	20: {Code: keys.KeyF9},
+	21: {Code: keys.KeyF10},
+	23: {Code: keys.KeyF11},
+	24: {Code: keys.KeyF12},
 }
 
 // SS3 (ESC O) keys: application cursor mode + keypad.
-var ss3Keys = map[byte]Key{
-	'A': {Code: KeyUp},
-	'B': {Code: KeyDown},
-	'C': {Code: KeyRight},
-	'D': {Code: KeyLeft},
-	'F': {Code: KeyEnd},
-	'H': {Code: KeyHome},
-	'P': {Code: KeyF1},
-	'Q': {Code: KeyF2},
-	'R': {Code: KeyF3},
-	'S': {Code: KeyF4},
-	'M': {Code: KeyEnter}, // keypad enter
+var ss3Keys = map[byte]keys.Key{
+	'A': {Code: keys.KeyUp},
+	'B': {Code: keys.KeyDown},
+	'C': {Code: keys.KeyRight},
+	'D': {Code: keys.KeyLeft},
+	'F': {Code: keys.KeyEnd},
+	'H': {Code: keys.KeyHome},
+	'P': {Code: keys.KeyF1},
+	'Q': {Code: keys.KeyF2},
+	'R': {Code: keys.KeyF3},
+	'S': {Code: keys.KeyF4},
+	'M': {Code: keys.KeyEnter}, // keypad enter
 
 	// URxvt ctrl+arrows: ESC O a/b/c/d → ctrl+up/down/right/left.
-	'a': {Code: KeyUp, Mod: ModCtrl},
-	'b': {Code: KeyDown, Mod: ModCtrl},
-	'c': {Code: KeyRight, Mod: ModCtrl},
-	'd': {Code: KeyLeft, Mod: ModCtrl},
+	'a': {Code: keys.KeyUp, Mod: keys.ModCtrl},
+	'b': {Code: keys.KeyDown, Mod: keys.ModCtrl},
+	'c': {Code: keys.KeyRight, Mod: keys.ModCtrl},
+	'd': {Code: keys.KeyLeft, Mod: keys.ModCtrl},
 }
 
 // Flush force-resolves whatever is outstanding. The program's input loop calls
@@ -867,7 +867,7 @@ func (p *KeyParser) Flush() []Msg {
 		if allESC(pending) {
 			msgs := make([]Msg, len(pending))
 			for i := range pending {
-				msgs[i] = KeyPressMsg(Key{Code: KeyEscape})
+				msgs[i] = KeyPressMsg(keys.Key{Code: keys.KeyEscape})
 			}
 			return msgs
 		}
