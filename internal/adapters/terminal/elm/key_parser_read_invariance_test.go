@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // Reading a stream in pieces must be indistinguishable from reading it at once.
 //

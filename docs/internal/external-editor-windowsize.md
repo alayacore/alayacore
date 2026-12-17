@@ -8,7 +8,7 @@ This file documents how, and when it does not.
 
 ### 1. Editor starts — the input loop parks, then the terminal is released
 
-`ExecProcess` (`internal/adapters/terminal/exec.go`) returns a `Cmd` that
+`ExecProcess` (`internal/adapters/terminal/elm/exec.go`) returns a `Cmd` that
 the runtime dispatches via `Program.exec`. `exec` calls `p.releaseTerminal()`,
 which waits for the input loop to report that it is between reads, leaves the
 alt screen, and restores the terminal to its pre-program state. The external
@@ -40,7 +40,7 @@ size changes come from `Program.refreshSize` on the model tick.
 ### 3. Editor exits — terminal is restored — the size is re-checked
 
 After the editor process finishes, `exec` calls `p.acquireTerminal()`
-(`internal/adapters/terminal/exec.go`), which re-enters raw mode and the
+(`internal/adapters/terminal/elm/exec.go`), which re-enters raw mode and the
 alt screen, resumes the input loop, forces a full repaint, and re-checks the
 size through the same function the model tick uses:
 

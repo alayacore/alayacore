@@ -15,6 +15,8 @@ import (
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 func visibleLength(s string) int {
@@ -68,7 +70,7 @@ func TestCtrlOWithExistingContent(t *testing.T) {
 func TestEditorFinishedMsg(t *testing.T) {
 	terminal := testTUI()
 
-	msg := EditorFinishedMsg{
+	msg := elm.EditorFinishedMsg{
 		Action:  EditorActionUpdateInput,
 		Content: "test content from editor",
 		Err:     nil,
@@ -95,7 +97,7 @@ func TestEditorEmptyBufferClearsThePrompt(t *testing.T) {
 	terminal := testTUI()
 	terminal.promptBox = terminal.promptBox.WithValue("a draft, emptied in the editor")
 
-	model, _ := terminal.Update(EditorFinishedMsg{
+	model, _ := terminal.Update(elm.EditorFinishedMsg{
 		Action:  EditorActionUpdateInput,
 		Content: "",
 		Err:     nil,
@@ -110,7 +112,7 @@ func TestEditorEmptyBufferClearsThePrompt(t *testing.T) {
 func TestEditorFinishedMsgWithWhitespace(t *testing.T) {
 	terminal := testTUI()
 
-	msg := EditorFinishedMsg{
+	msg := elm.EditorFinishedMsg{
 		Action:  EditorActionUpdateInput,
 		Content: "  content with leading and trailing spaces  \n",
 		Err:     nil,
@@ -132,7 +134,7 @@ func TestEditorFinishedMsgWithWhitespace(t *testing.T) {
 func TestEditorFinishedMsgWithMultipleTrailingNewlines(t *testing.T) {
 	terminal := testTUI()
 
-	msg := EditorFinishedMsg{
+	msg := elm.EditorFinishedMsg{
 		Action:  EditorActionUpdateInput,
 		Content: "content with multiple trailing newlines\n\n\n",
 		Err:     nil,
@@ -154,7 +156,7 @@ func TestEditorFinishedMsgWithMultipleTrailingNewlines(t *testing.T) {
 func TestEditorFinishedMsgMultiline(t *testing.T) {
 	terminal := testTUI()
 
-	msg := EditorFinishedMsg{
+	msg := elm.EditorFinishedMsg{
 		Action:  EditorActionUpdateInput,
 		Content: "line1\nline2\nline3",
 		Err:     nil,
@@ -177,7 +179,7 @@ func TestEditorFinishedMsgWithError(t *testing.T) {
 	terminal := testTUI()
 	terminal.promptBox = terminal.promptBox.WithValue("original content")
 
-	msg := EditorFinishedMsg{
+	msg := elm.EditorFinishedMsg{
 		Action:  EditorActionUpdateInput,
 		Content: "",
 		Err:     fmt.Errorf("editor failed"),
@@ -185,9 +187,9 @@ func TestEditorFinishedMsgWithError(t *testing.T) {
 
 	model, cmd := terminal.Update(msg)
 
-	// Execute the cmd to get the displayErrorMsg
+	// Execute the cmd to get the elm.DisplayErrorMsg
 	if cmd != nil {
-		// cmd() returns a displayErrorMsg; feed it back through Update
+		// cmd() returns a elm.DisplayErrorMsg; feed it back through Update
 		// so the error write happens on the event loop (consistent with
 		// real runtime behavior).
 		result := cmd()
@@ -241,7 +243,7 @@ func TestEditorSelectionOrder(t *testing.T) {
 }
 
 // TestEditorContentCarriedInMessage verifies the editor content travels in
-// the editorStartMsg (not on the shared *Editor): two opens in a row must
+// the elm.EditorStartMsg (not on the shared *Editor): two opens in a row must
 // each carry their own content — a regression guard for the shared-mutable
 // e.content field, which could be clobbered by a second open before the
 // first temp file was created.
@@ -250,25 +252,25 @@ func TestEditorContentCarriedInMessage(t *testing.T) {
 	e := NewEditor()
 
 	msgA := e.Open("content A")()
-	startA, ok := msgA.(editorStartMsg)
+	startA, ok := msgA.(elm.EditorStartMsg)
 	if !ok {
-		t.Fatalf("open A produced %T, want editorStartMsg", msgA)
+		t.Fatalf("open A produced %T, want elm.EditorStartMsg", msgA)
 	}
-	if startA.content != "content A" {
-		t.Errorf("open A content = %q, want %q", startA.content, "content A")
+	if startA.Content != "content A" {
+		t.Errorf("open A content = %q, want %q", startA.Content, "content A")
 	}
 
 	msgB := e.Open("content B")()
-	startB, ok := msgB.(editorStartMsg)
+	startB, ok := msgB.(elm.EditorStartMsg)
 	if !ok {
-		t.Fatalf("open B produced %T, want editorStartMsg", msgB)
+		t.Fatalf("open B produced %T, want elm.EditorStartMsg", msgB)
 	}
-	if startB.content != "content B" {
-		t.Errorf("open B content = %q, want %q", startB.content, "content B")
+	if startB.Content != "content B" {
+		t.Errorf("open B content = %q, want %q", startB.Content, "content B")
 	}
 	// The first message must not have been clobbered by the second open.
-	if startA.content != "content A" {
-		t.Errorf("first message content clobbered: %q", startA.content)
+	if startA.Content != "content A" {
+		t.Errorf("first message content clobbered: %q", startA.Content)
 	}
 }
 
@@ -779,15 +781,15 @@ func TestCtrlOInThePromptEditsTheDraft(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("^O in the prompt returned no command")
 	}
-	start, ok := cmd().(editorStartMsg)
+	start, ok := cmd().(elm.EditorStartMsg)
 	if !ok {
-		t.Fatalf("^O in the prompt produced %T, want editorStartMsg", cmd())
+		t.Fatalf("^O in the prompt produced %T, want elm.EditorStartMsg", cmd())
 	}
-	if start.action != EditorActionUpdateInput {
-		t.Errorf("action = %v, want EditorActionUpdateInput (the draft, not the window)", start.action)
+	if start.Action != EditorActionUpdateInput {
+		t.Errorf("action = %v, want EditorActionUpdateInput (the draft, not the window)", start.Action)
 	}
-	if start.content != "a draft" {
-		t.Errorf("content = %q, want the prompt's draft", start.content)
+	if start.Content != "a draft" {
+		t.Errorf("content = %q, want the prompt's draft", start.Content)
 	}
 
 	// The key is passed to input handler - we don't verify input value here
@@ -799,7 +801,7 @@ func TestDisplayEditorFinishedDoesNotPopulateInput(t *testing.T) {
 	terminal.promptBox = terminal.promptBox.WithValue("original input")
 
 	// Simulate display editor finishing (user viewed content, then quit)
-	msg := EditorFinishedMsg{Action: EditorActionNone, Err: nil}
+	msg := elm.EditorFinishedMsg{Action: EditorActionNone, Err: nil}
 
 	model, _ := terminal.Update(msg)
 	terminal = model.(Terminal)
@@ -819,7 +821,7 @@ func TestDisplayEditorFinishedWithError(t *testing.T) {
 	terminal.promptBox = terminal.promptBox.WithValue("original input")
 
 	// Simulate display editor finishing with error
-	msg := EditorFinishedMsg{Action: EditorActionNone, Err: fmt.Errorf("editor failed")}
+	msg := elm.EditorFinishedMsg{Action: EditorActionNone, Err: fmt.Errorf("editor failed")}
 
 	model, _ := terminal.Update(msg)
 	terminal = model.(Terminal)
@@ -891,7 +893,7 @@ func TestGetWindowContentRegular(t *testing.T) {
 func TestEditorBufferLandsAsNewlines(t *testing.T) {
 	terminal := testTUI()
 
-	model, _ := terminal.Update(EditorFinishedMsg{
+	model, _ := terminal.Update(elm.EditorFinishedMsg{
 		Action:  EditorActionUpdateInput,
 		Content: "first line\r\nsecond line\r\n",
 	})

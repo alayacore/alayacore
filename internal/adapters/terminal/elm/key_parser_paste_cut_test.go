@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // A bracketed paste whose END marker is cut by a read boundary.
 //

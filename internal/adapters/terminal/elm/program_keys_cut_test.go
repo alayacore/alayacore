@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // Tests for how the input loop resolves an escape sequence that a read boundary
 // cuts in half. This is the reported bug's home: the loop is the only reader, so

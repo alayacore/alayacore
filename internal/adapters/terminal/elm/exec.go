@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // External process execution and terminal suspension. This is module 5 of
 // the self-built TUI stack (see docs/tui-architecture.md): the editor handoff

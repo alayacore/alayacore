@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // Key parser: byte stream → message sequence.
 // This is module 2 of the self-built TUI stack (see docs/tui-architecture.md).

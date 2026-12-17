@@ -1,6 +1,6 @@
 //go:build !windows
 
-package terminal
+package elm
 
 // Cost measurements for the size re-read on the model tick
 // (program.go → refreshSize). The question these answer: on Unix, where

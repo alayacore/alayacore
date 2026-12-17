@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // Windows console input events: the record layout the console API fills in, and
 // the translation of a record into the bytes this program reads input as.

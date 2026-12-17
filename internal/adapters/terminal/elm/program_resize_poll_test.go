@@ -1,7 +1,7 @@
-package terminal
+package elm
 
 // Tests for Program.refreshSize — the size re-read that runs on the model's
-// tick (see program.go → run, case tickMsg).
+// tick (see program.go → run, case TickMsg).
 //
 // This is the only resize source on Windows: there is no SIGWINCH, and a
 // pseudo console (Windows Terminal, and the ConPTY-backed conhost on Windows
@@ -140,9 +140,9 @@ func TestConsecutiveTicksQueueOneResizeMessage(t *testing.T) {
 	p.width, p.height = 80, 24
 	m := &fakeModel{}
 
-	msgs <- tickMsg{}
-	msgs <- tickMsg{}
-	msgs <- tickMsg{}
+	msgs <- TickMsg{}
+	msgs <- TickMsg{}
+	msgs <- TickMsg{}
 	msgs <- QuitMsg{}
 
 	if _, err := p.run(m); err != nil {
@@ -169,7 +169,7 @@ drain:
 	}
 }
 
-// TestTickDrivesSizeRefresh runs the real loop: a tickMsg must be enough to
+// TestTickDrivesSizeRefresh runs the real loop: a TickMsg must be enough to
 // deliver a ScreenSizeMsg to the model, which is the whole point — nothing on
 // Windows sends that message any other way.
 func TestTickDrivesSizeRefresh(t *testing.T) {
@@ -180,7 +180,7 @@ func TestTickDrivesSizeRefresh(t *testing.T) {
 
 	// One message only: the loop is what queues the resize, and the model
 	// quits from inside it.
-	msgs <- tickMsg{}
+	msgs <- TickMsg{}
 
 	if _, err := p.run(m); err != nil {
 		t.Fatalf("run: %v", err)

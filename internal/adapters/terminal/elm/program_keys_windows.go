@@ -1,6 +1,6 @@
 //go:build windows
 
-package terminal
+package elm
 
 // Windows input source (module 2): the console input buffer read as events, and
 // translated into the byte stream the parser reads (console_events.go).

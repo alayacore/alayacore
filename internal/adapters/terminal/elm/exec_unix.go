@@ -1,6 +1,6 @@
 //go:build !windows
 
-package terminal
+package elm
 
 // Unix suspend support (module 5, S2): SIGTSTP/SIGCONT for Ctrl-Z.
 //

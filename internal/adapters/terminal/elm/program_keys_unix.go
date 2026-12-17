@@ -1,6 +1,6 @@
 //go:build !windows
 
-package terminal
+package elm
 
 // Unix input source (module 2): the TTY read as the byte stream it already is.
 //

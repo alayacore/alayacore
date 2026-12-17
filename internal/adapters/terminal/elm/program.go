@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // Program: the event loop that drives the TUI — Update/Cmd dispatch, ticks,
 // rendering, and terminal lifecycle. This is module 3 of the self-built TUI
@@ -106,7 +106,7 @@ func Suspend() Msg { return SuspendMsg{} }
 // SuspendMsg signals the program should suspend.
 type SuspendMsg struct{}
 
-// forceRepaintMsg is an internal message that asks the program to clear
+// ForceRepaintMsg is an internal message that asks the program to clear
 // its frame caches (Program.lastView and Screen caches) and immediately
 // repaint the current model. It is the modern equivalent of the old
 // `\x1b[0m` content-suffix trick — that approach appended an "invisible"
@@ -116,7 +116,7 @@ type SuspendMsg struct{}
 //
 // ForceRepaintCmd returns this message from a Cmd dispatched by the event
 // loop, so the Program can clear caches and call render synchronously.
-type forceRepaintMsg struct{}
+type ForceRepaintMsg struct{}
 
 // ForceRepaintCmd returns a Cmd that, when dispatched by the event loop,
 // clears the frame caches and forces a full repaint of the current view.
@@ -124,7 +124,7 @@ type forceRepaintMsg struct{}
 // underlying terminal state requires a redraw (Ctrl-R, terminal reset,
 // garbage on screen, etc.).
 func ForceRepaintCmd() Cmd {
-	return func() Msg { return forceRepaintMsg{} }
+	return func() Msg { return ForceRepaintMsg{} }
 }
 
 // BatchMsg is a message used to perform a bunch of commands concurrently.
@@ -421,7 +421,7 @@ func (p *Program) handleMsg(model Model, msg Msg, ctxDone <-chan struct{}) (m Mo
 	case sequenceMsg:
 		go p.execSequence(msg, ctxDone)
 		return model, false, nil
-	case forceRepaintMsg:
+	case ForceRepaintMsg:
 		// Clear the frame caches so the next render is a full
 		// clear+repaint instead of a no-op identity-skip. Replaces
 		// the old `\x1b[0m` content-suffix trick — that approach
@@ -436,7 +436,7 @@ func (p *Program) handleMsg(model Model, msg Msg, ctxDone <-chan struct{}) (m Mo
 		p.width, p.height = msg.Width, msg.Height
 		p.screen.Resize(msg.Width, msg.Height)
 
-	case tickMsg:
+	case TickMsg:
 		// The model's heartbeat is also where the terminal size is
 		// re-read; see refreshSize.
 		p.refreshSize()

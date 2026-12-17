@@ -9,6 +9,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/tools"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // TestAttachmentValue_RejectsAnOversizedFile covers the bound that keeps a user
@@ -64,8 +66,8 @@ func TestAttachmentValue_ALinkIsItsOwnValue(t *testing.T) {
 // watching an attachment vanish while the text around it is sent.
 func TestSubmitCmd_ReportsWriteFailure(t *testing.T) {
 	msg := submitCmd(failingWriteCloser{}, nil, "hello")()
-	if _, ok := msg.(displayErrorMsg); !ok {
-		t.Fatalf("submitCmd() = %T, want displayErrorMsg", msg)
+	if _, ok := msg.(elm.DisplayErrorMsg); !ok {
+		t.Fatalf("submitCmd() = %T, want elm.DisplayErrorMsg", msg)
 	}
 }
 
@@ -74,8 +76,8 @@ func TestSubmitCmd_ReportsWriteFailure(t *testing.T) {
 func TestSubmitCmd_ReportsAMissingAttachment(t *testing.T) {
 	attachments := []attachment{{path: filepath.Join(t.TempDir(), "gone.png"), kind: wire.KindImage}}
 	msg := submitCmd(nopWriteCloser{}, attachments, "")()
-	if _, ok := msg.(displayErrorMsg); !ok {
-		t.Fatalf("submitCmd() = %T, want displayErrorMsg", msg)
+	if _, ok := msg.(elm.DisplayErrorMsg); !ok {
+		t.Fatalf("submitCmd() = %T, want elm.DisplayErrorMsg", msg)
 	}
 }
 

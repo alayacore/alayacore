@@ -5,7 +5,7 @@ package terminal
 //
 //   - Loading view is full-screen (padded), so spinner changes only
 //     repaint one row instead of doing ED2-clear every tick.
-//   - forceRedraw (Ctrl-R) uses a dedicated forceRepaintMsg that clears
+//   - forceRedraw (Ctrl-R) uses a dedicated elm.ForceRepaintMsg that clears
 //     the frame caches directly, producing exactly one full repaint
 //     instead of two diff renders per toggle.
 //   - updateStatus skips the rebuild when the status snapshot's
@@ -24,6 +24,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/protocol"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // TestUpdateStatusSkipsWhenVersionUnchanged verifies that calling
@@ -167,20 +169,20 @@ func TestModelSelectorVersionUnchanged(t *testing.T) {
 }
 
 // TestForceRepaintMsgBypassesIdentityCheck verifies the dedicated
-// forceRepaintMsg is recognized by Program.run and clears both
+// elm.ForceRepaintMsg is recognized by Program.run and clears both
 // Program.lastView and the Screen caches, triggering a full repaint on
 // the next render. The previous `\x1b[0m` content-suffix trick has
 // been removed; this test locks the replacement.
 func TestForceRepaintMsgBypassesIdentityCheck(t *testing.T) {
-	// forceRepaintMsg is unexported (an internal protocol message);
+	// elm.ForceRepaintMsg is unexported (an internal protocol message);
 	// we exercise the public Cmd helper instead.
 	cmd := ForceRepaintCmd()
 	if cmd == nil {
 		t.Fatal("ForceRepaintCmd must return a non-nil Cmd")
 	}
 	msg := cmd()
-	if _, ok := msg.(forceRepaintMsg); !ok {
-		t.Errorf("ForceRepaintCmd must produce a forceRepaintMsg, got %T", msg)
+	if _, ok := msg.(elm.ForceRepaintMsg); !ok {
+		t.Errorf("ForceRepaintCmd must produce a elm.ForceRepaintMsg, got %T", msg)
 	}
 }
 

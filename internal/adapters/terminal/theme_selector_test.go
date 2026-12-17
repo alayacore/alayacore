@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/theme"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // selectedThemeEntry returns the theme at SelectedIdx, or nil when there is
@@ -136,9 +138,9 @@ func TestThemePreviewStaleTickIgnoredAfterCancel(t *testing.T) {
 			}
 		}
 	}
-	pm, ok := msg.(themePreviewMsg)
+	pm, ok := msg.(elm.ThemePreviewMsg)
 	if !ok {
-		t.Fatalf("pending Cmd produced %T, want themePreviewMsg", msg)
+		t.Fatalf("pending Cmd produced %T, want elm.ThemePreviewMsg", msg)
 	}
 	m, _ = terminal.Update(pm)
 	terminal = m.(Terminal)

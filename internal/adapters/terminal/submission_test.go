@@ -11,6 +11,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 func TestParseSubmission(t *testing.T) {
@@ -60,12 +62,12 @@ func TestBlankDraftIsRefusedOutLoud(t *testing.T) {
 		t.Fatal("a whitespace-only draft was accepted in silence")
 	}
 	msg := cmd()
-	refusal, ok := msg.(displayErrorMsg)
+	refusal, ok := msg.(elm.DisplayErrorMsg)
 	if !ok {
 		t.Fatalf("a whitespace-only draft answered %T, want a refusal", msg)
 	}
-	if !strings.Contains(refusal.message, "whitespace") {
-		t.Errorf("refusal = %q, want it to say the draft is whitespace", refusal.message)
+	if !strings.Contains(refusal.Message, "whitespace") {
+		t.Errorf("refusal = %q, want it to say the draft is whitespace", refusal.Message)
 	}
 	if sent.Len() != 0 {
 		t.Errorf("a whitespace-only draft sent a frame: %q", sent.String())
@@ -137,12 +139,12 @@ func TestLocalCommandsWithoutASessionCommandRefuseTheirArguments(t *testing.T) {
 				t.Fatalf(":%s with an argument was accepted in silence", lc.name)
 			}
 			msg := cmd()
-			refusal, ok := msg.(displayErrorMsg)
+			refusal, ok := msg.(elm.DisplayErrorMsg)
 			if !ok {
 				t.Fatalf(":%s with an argument answered %T, want a refusal", lc.name, msg)
 			}
-			if want := ":" + lc.name + " takes no arguments"; !strings.Contains(refusal.message, want) {
-				t.Errorf("refusal = %q, want it to say %q", refusal.message, want)
+			if want := ":" + lc.name + " takes no arguments"; !strings.Contains(refusal.Message, want) {
+				t.Errorf("refusal = %q, want it to say %q", refusal.Message, want)
 			}
 			// Nothing acted and nothing was sent, but the line is consumed like
 			// every other command's: a refusal that left it in the box would be

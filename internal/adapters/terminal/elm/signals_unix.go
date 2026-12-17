@@ -1,6 +1,6 @@
 //go:build !windows
 
-package terminal
+package elm
 
 // Unix signal watcher: SIGINT/SIGTERM quit the program, SIGWINCH resizes.
 // SIGWINCH is the immediate resize path; Program.refreshSize is the net under

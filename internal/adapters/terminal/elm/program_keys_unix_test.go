@@ -1,6 +1,6 @@
 //go:build !windows
 
-package terminal
+package elm
 
 // The Unix input source's share of the parking protocol (program_keys.go). The
 // protocol itself is tested against a source the test controls; what is asserted

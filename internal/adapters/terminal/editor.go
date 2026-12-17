@@ -8,37 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // ============================================================================
 // Editor Action Types
 // ============================================================================
-
-// EditorAction classifies what should happen after the editor closes.
-type EditorAction int
-
-const (
-	EditorActionNone        EditorAction = iota // e.g. display viewing — no side effects
-	EditorActionUpdateInput                     // update input field with editor content
-)
-
-// EditorFinishedMsg is sent when an external editor closes.
-//
-// - For EditorActionNone: content is empty, no side effects.
-// - For EditorActionUpdateInput: content contains the editor's text.
-type EditorFinishedMsg struct {
-	Content string
-	Err     error
-	Action  EditorAction
-}
-
-// editorStartMsg is sent to trigger actual editor execution (lazy temp file creation)
-type editorStartMsg struct {
-	editorCmd  string
-	editorArgs []string
-	action     EditorAction
-	content    string // content to write to the temp file (captured at open time)
-}
 
 // ============================================================================
 // Editor Message Helpers
@@ -83,7 +59,7 @@ func (e *Editor) openWithAction(content string, action EditorAction) Cmd {
 
 	if editorCmd == "" {
 		return func() Msg {
-			return EditorFinishedMsg{Err: errEditorNotFound(), Action: action}
+			return elm.EditorFinishedMsg{Err: errEditorNotFound(), Action: action}
 		}
 	}
 
@@ -93,11 +69,11 @@ func (e *Editor) openWithAction(content string, action EditorAction) Cmd {
 	// temp file is created later in handleEditorStart, and a value message
 	// cannot be clobbered by a second editor request.
 	return func() Msg {
-		return editorStartMsg{
-			editorCmd:  cmd,
-			editorArgs: args,
-			action:     action,
-			content:    content,
+		return elm.EditorStartMsg{
+			EditorCmd:  cmd,
+			EditorArgs: args,
+			Action:     action,
+			Content:    content,
 		}
 	}
 }
@@ -129,19 +105,19 @@ func (e *Editor) createTempFile(content string) (string, error) {
 
 // handleEditorStart handles the lazy start of the external editor.
 // Temp file is created here, ensuring cleanup happens properly.
-func (m Terminal) handleEditorStart(msg editorStartMsg) (Terminal, Cmd) {
-	tmpFileName, err := m.editor.createTempFile(msg.content)
+func (m Terminal) handleEditorStart(msg elm.EditorStartMsg) (Terminal, Cmd) {
+	tmpFileName, err := m.editor.createTempFile(msg.Content)
 	if err != nil {
 		return m, func() Msg {
-			return displayErrorMsg{
-				message: fmt.Sprintf("Failed to create temp file: %v", err),
+			return elm.DisplayErrorMsg{
+				Message: fmt.Sprintf("Failed to create temp file: %v", err),
 			}
 		}
 	}
 
-	cmdArgs := append([]string{tmpFileName}, msg.editorArgs...)
+	cmdArgs := append([]string{tmpFileName}, msg.EditorArgs...)
 	//nolint:gosec // G204: Editor command from user config is intentional
-	cmd := exec.Command(msg.editorCmd, cmdArgs...)
+	cmd := exec.Command(msg.EditorCmd, cmdArgs...)
 
 	// ExecProcess (module 5) suspends the TUI — exit alt screen, restore
 	// cooked mode — while the editor runs in the foreground, then re-enters
@@ -150,9 +126,9 @@ func (m Terminal) handleEditorStart(msg editorStartMsg) (Terminal, Cmd) {
 	return m, ExecProcess(cmd, func(err error) Msg {
 		defer os.Remove(tmpFileName)
 
-		result := EditorFinishedMsg{
+		result := elm.EditorFinishedMsg{
 			Err:    err,
-			Action: msg.action,
+			Action: msg.Action,
 		}
 
 		if err != nil {
@@ -160,7 +136,7 @@ func (m Terminal) handleEditorStart(msg editorStartMsg) (Terminal, Cmd) {
 		}
 
 		// For view-only (display), don't read content back
-		if msg.action == EditorActionNone {
+		if msg.Action == EditorActionNone {
 			return result
 		}
 

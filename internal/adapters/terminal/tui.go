@@ -25,6 +25,8 @@ import (
 	"github.com/alayacore/alayacore/internal/tools"
 	"github.com/alayacore/alayacore/internal/wire"
 	ansi "github.com/charmbracelet/x/ansi"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // ============================================================================
@@ -39,14 +41,6 @@ var tuiCommands = commands.NewWriter("tui")
 // ============================================================================
 // Async Session Loading Messages
 // ============================================================================
-
-// sessionLoadedMsg is sent when the async session loading completes.
-type sessionLoadedMsg struct{}
-
-// sessionLoadingErrorMsg is sent when the async session loading fails.
-type sessionLoadingErrorMsg struct {
-	err error
-}
 
 // ============================================================================
 // Overlay Result Messages
@@ -69,18 +63,6 @@ type AttachmentSelectedMsg struct{ Path string }
 
 // ConfirmResultMsg is sent when a confirm dialog produces a result.
 type ConfirmResultMsg struct{ Result *ConfirmResult }
-
-// displayErrorMsg carries an error message to be written to the display output
-// via Terminal.Update, ensuring all OutputWriter mutations happen on the event loop.
-type displayErrorMsg struct {
-	message string
-}
-
-// displayNoticeMsg carries a notification message to be written to the display
-// output via Terminal.Update.
-type displayNoticeMsg struct {
-	message string
-}
 
 // openEditorForDisplayMsg is sent by DisplayModel when the user presses ^O
 // to edit the currently selected window's content in an external editor.
@@ -115,7 +97,7 @@ func (m Terminal) emitCommand(cmd string) Cmd {
 // submitCmd returns a Cmd that sends staged content (attachments + text)
 // as a complete user message. Runs outside Update when executed by the event
 // loop. Anything that stopped the message from being sent is returned as
-// displayErrorMsg so the event loop handles the display write.
+// elm.DisplayErrorMsg so the event loop handles the display write.
 func submitCmd(w io.WriteCloser, attachments []attachment, prompt string) Cmd {
 	return func() Msg {
 		var errs []string
@@ -210,7 +192,7 @@ func reportErrs(errs []string) Msg {
 	if len(errs) == 0 {
 		return nil
 	}
-	return displayErrorMsg{message: strings.Join(errs, "\n")}
+	return elm.DisplayErrorMsg{Message: strings.Join(errs, "\n")}
 }
 
 // addAttachment adds a local file path to pending attachments.
@@ -467,14 +449,14 @@ func (m Terminal) Init() Cmd {
 	if m.themeManager != nil {
 		for _, msg := range m.themeManager.GetLoadErrors() {
 			cmds = append(cmds, func() Msg {
-				return displayErrorMsg{message: msg}
+				return elm.DisplayErrorMsg{Message: msg}
 			})
 		}
 	}
 
 	cmds = append(cmds,
 		Tick(TickInterval, func(_ time.Time) Msg {
-			return tickMsg{}
+			return elm.TickMsg{}
 		}),
 	)
 
@@ -492,9 +474,9 @@ func (m Terminal) loadSessionCmd() Cmd {
 	return func() Msg {
 		_, _, err := app.StartSession(m.appConfig, m.out, m.pipeReader)
 		if err != nil {
-			return sessionLoadingErrorMsg{err: err}
+			return elm.SessionLoadingErrorMsg{Err: err}
 		}
-		return sessionLoadedMsg{}
+		return elm.SessionLoadedMsg{}
 	}
 }
 
@@ -521,11 +503,11 @@ func (m Terminal) Update(msg Msg) (Model, Cmd) {
 
 	// Loading message handling — these take priority during startup.
 	switch msg := msg.(type) {
-	case sessionLoadedMsg:
+	case elm.SessionLoadedMsg:
 		return m.handleSessionLoadedMsg(), nil
 
-	case sessionLoadingErrorMsg:
-		return m.handleSessionLoadingError(msg.err)
+	case elm.SessionLoadingErrorMsg:
+		return m.handleSessionLoadingError(msg.Err)
 	}
 
 	switch msg := msg.(type) {
@@ -535,29 +517,29 @@ func (m Terminal) Update(msg Msg) (Model, Cmd) {
 	case ScreenSizeMsg:
 		return m.handleScreenSize(msg), nil
 
-	case tickMsg:
+	case elm.TickMsg:
 		return m.handleTick()
 
-	case submitTickMsg:
+	case elm.SubmitTickMsg:
 		// A submit's one early refresh: the work of a beat, without arming a
 		// chain of its own (see keybinds.go → scheduleTick).
 		return m.tickWork()
 
-	case themePreviewMsg:
+	case elm.ThemePreviewMsg:
 		return m.handleThemePreview(msg), nil
 
-	case editorStartMsg:
+	case elm.EditorStartMsg:
 		return m.handleEditorStart(msg)
 
-	case displayErrorMsg:
-		m.out.WriteError(msg.message)
+	case elm.DisplayErrorMsg:
+		m.out.WriteError(msg.Message)
 		return m, nil
 
-	case displayNoticeMsg:
-		m.out.WriteNotice(msg.message)
+	case elm.DisplayNoticeMsg:
+		m.out.WriteNotice(msg.Message)
 		return m, nil
 
-	case EditorFinishedMsg:
+	case elm.EditorFinishedMsg:
 		return m.handleEditorFinished(msg)
 
 	case BlurMsg:
@@ -580,15 +562,6 @@ func (m Terminal) Update(msg Msg) (Model, Cmd) {
 		return m, nil
 	}
 }
-
-// tickMsg is sent periodically to update the display. It is the only message
-// that keeps that periodicity going: Update answers it with another tickCmd.
-type tickMsg struct{}
-
-// submitTickMsg is one early refresh requested by a submit (keybinds.go →
-// scheduleTick). It runs the same work as tickMsg but schedules nothing, so a
-// submit cannot seed a second periodic chain.
-type submitTickMsg struct{}
 
 // handleScreenSize handles terminal resize events.
 func (m Terminal) handleScreenSize(msg ScreenSizeMsg) Terminal {
@@ -660,7 +633,7 @@ func (m Terminal) handleTick() (Terminal, Cmd) {
 // tickCmd arms the next beat of the periodic chain.
 func tickCmd() Cmd {
 	return Tick(TickInterval, func(_ time.Time) Msg {
-		return tickMsg{}
+		return elm.TickMsg{}
 	})
 }
 
@@ -841,11 +814,11 @@ func (m Terminal) handleDisplayRefresh() Terminal {
 //
 //   - EditorActionNone:          view-only (display), no side effects
 //   - EditorActionUpdateInput:  update input field with editor content
-func (m Terminal) handleEditorFinished(msg EditorFinishedMsg) (Terminal, Cmd) {
+func (m Terminal) handleEditorFinished(msg elm.EditorFinishedMsg) (Terminal, Cmd) {
 	if msg.Err != nil {
 		return m, func() Msg {
-			return displayErrorMsg{
-				message: fmt.Sprintf("Editor error: %v", msg.Err),
+			return elm.DisplayErrorMsg{
+				Message: fmt.Sprintf("Editor error: %v", msg.Err),
 			}
 		}
 	}

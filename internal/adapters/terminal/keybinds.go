@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/alayacore/alayacore/internal/commands"
-	"github.com/alayacore/alayacore/internal/theme"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
 
 // ============================================================================
@@ -148,24 +149,18 @@ func (m Terminal) handleThemeSelectorKeys(msg KeyMsg) (Terminal, Cmd) {
 		id := m.themePreviewID
 		p := previewTheme
 		return m, Batch(cmd, Tick(ThemePreviewDebounce, func(_ time.Time) Msg {
-			return themePreviewMsg{theme: p, id: id}
+			return elm.ThemePreviewMsg{Theme: p, ID: id}
 		}))
 	}
 
 	return m, cmd
 }
 
-// themePreviewMsg is sent when a theme preview should be applied
-type themePreviewMsg struct {
-	theme *theme.Theme
-	id    int // ID to check if this preview is still current
-}
-
-func (m Terminal) handleThemePreview(msg themePreviewMsg) Terminal {
+func (m Terminal) handleThemePreview(msg elm.ThemePreviewMsg) Terminal {
 	// Only apply if this preview is still the current one (debouncing)
-	if msg.id == m.themePreviewID {
-		m = m.applyTheme(msg.theme)
-		m.previewAppliedTheme = msg.theme
+	if msg.ID == m.themePreviewID {
+		m = m.applyTheme(msg.Theme)
+		m.previewAppliedTheme = msg.Theme
 	}
 	return m
 }
@@ -573,7 +568,7 @@ func (m Terminal) handleSubmit() (Terminal, Cmd) {
 		}
 		m.promptBox = m.promptBox.WithValue("")
 		return m, func() Msg {
-			return displayErrorMsg{message: "Nothing to send: the prompt is only whitespace."}
+			return elm.DisplayErrorMsg{Message: "Nothing to send: the prompt is only whitespace."}
 		}
 	}
 
@@ -696,7 +691,7 @@ func localHelp(m Terminal, sub CommandSubmission) (Terminal, Cmd, bool) {
 // is consumed like any other command's: a refusal that left it in the box would
 // be the only one that did.
 func localRefusal(name string) Cmd {
-	return func() Msg { return displayErrorMsg{message: ":" + name + " takes no arguments"} }
+	return func() Msg { return elm.DisplayErrorMsg{Message: ":" + name + " takes no arguments"} }
 }
 
 // handleCommand processes a command line (the ":"-form, already parsed).
@@ -752,6 +747,6 @@ func (m Terminal) submitCommand(command string, clearInput bool) (Terminal, Cmd)
 // 20.0/s. submitTickMsg runs the same work and schedules nothing.
 func scheduleTick() Cmd {
 	return Tick(SubmitTickDelay, func(_ time.Time) Msg {
-		return submitTickMsg{}
+		return elm.SubmitTickMsg{}
 	})
 }

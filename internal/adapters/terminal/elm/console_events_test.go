@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // Tests for the Windows console event layer (console_events.go): the record
 // layout the Win32 API fills in, and the byte stream this program reads keys from.
@@ -526,10 +526,14 @@ func TestEncodedBracketedPasteSurvivesTheParser(t *testing.T) {
 // — the quietest possible failure, and the reason this is derived from the
 // constants instead of being a list of examples that can drift from them.
 func TestEveryBoundCtrlChordIsReachable(t *testing.T) {
+	// The chords the model binds (keys.go, in the terminal package) as
+	// ctrl+<letter>: built here rather than read from there, because the
+	// bindings are the model's and this is the runtime's test.
+	ctrl := func(r rune) Chord { return Chord{Code: r, Mod: ModCtrl} }
 	bound := []Chord{
-		keyCtrlA, keyCtrlC, keyCtrlD, keyCtrlG, keyCtrlH, keyCtrlJ,
-		keyCtrlL, keyCtrlO, keyCtrlP, keyCtrlR, keyCtrlS, keyCtrlT, keyCtrlU, keyCtrlW,
-		keyCtrlX, keyCtrlZ,
+		ctrl('a'), ctrl('c'), ctrl('d'), ctrl('g'), ctrl('h'), ctrl('j'),
+		ctrl('l'), ctrl('o'), ctrl('p'), ctrl('r'), ctrl('s'), ctrl('t'), ctrl('u'), ctrl('w'),
+		ctrl('x'), ctrl('z'),
 	}
 	if len(bound) == 0 {
 		t.Fatal("no ctrl chords to check")

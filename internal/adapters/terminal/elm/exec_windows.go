@@ -1,6 +1,6 @@
 //go:build windows
 
-package terminal
+package elm
 
 // Windows suspend support (module 5, S2): Ctrl-Z does not suspend, because
 // there is no process-group stop signal to send (matching Bubble Tea's

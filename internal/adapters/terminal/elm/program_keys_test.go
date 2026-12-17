@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // Tests for the input loop and its parking protocol (program_keys.go).
 //

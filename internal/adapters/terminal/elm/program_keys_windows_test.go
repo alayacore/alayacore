@@ -1,6 +1,6 @@
 //go:build windows
 
-package terminal
+package elm
 
 // The one decision program_keys_windows.go makes that a CI runner can observe.
 //

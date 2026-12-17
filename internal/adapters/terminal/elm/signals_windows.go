@@ -1,6 +1,6 @@
 //go:build windows
 
-package terminal
+package elm
 
 // Windows signal watcher: SIGINT/SIGTERM quit the program. There is no
 // SIGWINCH on Windows — and no resize signal of any kind, including under a

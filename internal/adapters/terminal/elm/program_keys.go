@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // The input loop: read from the terminal, parse the bytes into messages, deliver
 // them to the event loop — and the park protocol that lets the program stop

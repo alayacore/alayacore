@@ -1,4 +1,4 @@
-package terminal
+package elm
 
 // Fuzzing the two sequence bodies whose bytes are arbitrary.
 //

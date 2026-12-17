@@ -19,11 +19,13 @@ The terminal adapter runs on a self-hosted minimal TUI stack (see
 `docs/tui-architecture.md`), replacing the former Bubble Tea + Lip Gloss
 dependency:
 
-- **`program.go`** — event loop: `Update`/`Cmd`/`Msg` dispatch, batches and
-  sequences, timers (`Tick`), quit, panic recovery (terminal always
-  restored)
-- **`key_parser.go`** — byte stream → key messages; streaming escape
-  sequence state machine; bracketed paste passthrough; UTF-8
+- **`elm/` (the Elm package)** — the core: `Msg`/`Cmd`/`Model`/`View`, the
+  event loop (`program.go`: `Update`/`Cmd`/`Msg` dispatch, batches and
+  sequences, timers (`Tick`), quit, panic recovery — terminal always
+  restored), the sealed message set, the key vocabulary and the input reader
+  (`key_parser.go`: byte stream → key messages, streaming escape sequence
+  state machine, bracketed paste passthrough, UTF-8), the editor handoff and
+  Ctrl-Z suspend (`exec.go`)
 - **`termio/` (the terminal I/O package)** — TTY opening (`/dev/tty` fallback,
   `CONIN$`/`CONOUT$` on Windows), raw mode via `golang.org/x/term`, and the
   platform's sequence-processing mode via the `enterVT`/`exitVT` hooks in
@@ -31,9 +33,6 @@ dependency:
 - **`screen/` (the screen package)** — alternate screen, cursor management, and
   the raw passthrough frame renderer, in `screen/screen.go` (frame shape and its
   wrapping in one synchronized update: [Line Wrapping](tui.md#line-wrapping))
-- **`exec.go`** — external editor handoff (`ExecProcess`) and Ctrl-Z
-  suspend: release the terminal (exit alt screen, restore cooked mode),
-  run the child in the foreground, then re-acquire and repaint
 - **`text/` (the text package)** — the wrap that keeps ANSI styles across a
   line break (`wrap.go`), tab expansion, markdown tables (`markdown.go`) and
   the edit-file line diff (`diff.go`); everything it measures and cuts comes
