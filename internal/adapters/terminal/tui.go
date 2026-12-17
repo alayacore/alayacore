@@ -165,21 +165,40 @@ func submitCmd(w io.WriteCloser, attachments []attachment, prompt string) Cmd {
 // base64 data URI, or its URL — or, as the second result, the message to show
 // the user instead. The message is a string rather than an error because it is
 // shown as written, not wrapped into a diagnostic.
+//
+// The file is opened once and both questions are asked of that handle: the size
+// the limit is checked against and the bytes that are read come from the same
+// file. Stat-by-path then ReadFile-by-path named it twice, so a file replaced in
+// between was measured as one thing and sent as another; and the read is capped
+// at the limit in any case, because a file that grows after the stat (or one
+// whose reported size says nothing, like a pipe) must not become a frame the
+// wire cannot hold.
 func attachmentValue(a attachment) (value, problem string) {
 	if a.isURL {
 		return a.path, ""
 	}
-	info, err := os.Stat(a.path)
+	f, err := os.Open(a.path)
 	if err != nil {
 		return "", fmt.Sprintf("Failed to read attachment: %s", err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", fmt.Sprintf("Failed to read attachment: %s", err)
+	}
+	tooLarge := func(size int64) string {
+		return fmt.Sprintf("Attachment %s is %.1fMB — over the %dMB media limit. Media is embedded as base64 and cannot be truncated; attach a smaller file, or attach a URL and let the model's provider fetch it.",
+			filepath.Base(a.path), float64(size)/(1024*1024), tools.MaxMediaBytes/(1024*1024))
 	}
 	if info.Size() > tools.MaxMediaBytes {
-		return "", fmt.Sprintf("Attachment %s is %.1fMB — over the %dMB media limit. Media is embedded as base64 and cannot be truncated; attach a smaller file, or attach a URL and let the model's provider fetch it.",
-			filepath.Base(a.path), float64(info.Size())/(1024*1024), tools.MaxMediaBytes/(1024*1024))
+		return "", tooLarge(info.Size())
 	}
-	data, err := os.ReadFile(a.path)
+	data, err := io.ReadAll(io.LimitReader(f, tools.MaxMediaBytes+1))
 	if err != nil {
 		return "", fmt.Sprintf("Failed to read attachment: %s", err)
+	}
+	if len(data) > tools.MaxMediaBytes {
+		return "", tooLarge(int64(len(data)))
 	}
 	return fmt.Sprintf("data:%s;base64,%s",
 		wire.MimeTypeForPath(a.path), base64.StdEncoding.EncodeToString(data)), ""

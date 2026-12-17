@@ -521,7 +521,11 @@ AlayaCore supports multi-modal input — attaching images, audio, video, or docu
 
 A local file is read and embedded as a base64 data URI, so it is bounded by the
 media limit (`tools.MaxMediaBytes`, 16MB): the whole file is loaded, base64 costs a
-third more again, and the frame it becomes has to fit a frame. Media cannot be
+third more again, and the frame it becomes has to fit a frame. The file is opened
+once and both questions are asked of that handle — the size the limit is checked
+against and the bytes that are read are the same file — and the read is capped at
+the limit, so a file whose reported size says nothing (a character device, a pipe)
+is bounded too. Media cannot be
 truncated, so a file above the limit is refused with a message saying so — and the
 route for media that large is the picker's **URL mode** (its own size is then the
 provider's to bound, since the provider fetches it), or a tool the model can drive
