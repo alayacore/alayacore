@@ -1310,6 +1310,58 @@ func TestCancelKeepsQueuedSteeringWhenAsked(t *testing.T) {
 	}
 }
 
+// The cancel reaches the task by canceling its context, which wakes the task
+// goroutine at once: processPrompt's deferred discard runs as soon as the signal
+// lands, not after run() gets control back. The queue's fate is therefore
+// settled before the context is canceled — the cancel function below drains the
+// queue the way that deferred discard does, at the instant of the cancel. A kept
+// batch must survive it, and a dropped one must be reported as the cancel's.
+func TestCancelSettlesSteeringBeforeTheTaskUnwinds(t *testing.T) {
+	tests := []struct {
+		name string
+		fate steeringOnCancel
+	}{
+		{"keep-steering", keepQueuedSteering},
+		{"bare cancel", dropQueuedSteering},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			output := &syncOutput{}
+			provider := &steeringProvider{steps: []steeringStep{{text: "never runs"}}}
+			s := steeringSession(t, output, provider, nil, nil)
+			// Canceling the context wakes the task goroutine; its deferred
+			// discard reads steeringDrained at that moment.
+			s.activeTask = &taskHandle{cancel: func() { s.discardQueuedSteering() }}
+
+			if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+				t.Fatal("queueSteering refused a prompt that fits")
+			}
+			cancelNow(t, s, tt.fate)
+
+			got := output.String()
+			switch tt.fate {
+			case keepQueuedSteering:
+				if n := queuedParts(s); n != 1 {
+					t.Fatalf("the batch keep-steering spared was dropped while the task unwound: %d parts left", n)
+				}
+				if strings.Contains(got, `"phase":"dropped"`) {
+					t.Errorf("keep-steering reported the batch dropped: %q", got)
+				}
+			case dropQueuedSteering:
+				if n := queuedParts(s); n != 0 {
+					t.Fatalf("cancel left %d parts queued, want none", n)
+				}
+				if !strings.Contains(got, `"reason":"canceled"`) {
+					t.Errorf("the drop is not reported as the cancel's: %q", got)
+				}
+				if strings.Contains(got, "the task ended before it could be delivered") {
+					t.Errorf("the task's deferred discard settled the queue before the cancel: %q", got)
+				}
+			}
+		})
+	}
+}
+
 // keep-steering with an empty queue is the same event as a bare cancel, and it
 // must stay silent: a "delivered" for words nobody queued would be a report of a
 // submission that never happened, and the terminal-phase contract counts

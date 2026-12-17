@@ -957,7 +957,7 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 		return nil, nil
 	}
 	if s.activeTask != nil {
-		if s.cancelRunningTask() {
+		if s.activeTask.cancel != nil {
 			// Canceling means stop, so by default anything the user steered into
 			// the task being canceled goes with it: leaving it queued would start
 			// a new task on its own the instant this one unwinds, which is a
@@ -980,7 +980,17 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 			// to the adapter, so they are part of the conversation. A cancel
 			// stops the task; it cannot unsend what the model was given (see
 			// session_steering.go).
-			if s.cancelSteering(fate) {
+			//
+			// The queue is settled *before* the task's context is canceled. The
+			// cancel wakes the task goroutine, whose deferred discard settles the
+			// queue when steeringDrained is not yet set — a kept batch would be
+			// dropped there and a dropped one reported "failed" instead of
+			// "canceled", and cancelSteering would arrive at an empty queue. The
+			// two are one event, and this order makes the cancel's decision the
+			// only one made.
+			dropped := s.cancelSteering(fate)
+			s.cancelRunningTask()
+			if dropped {
 				s.writeSteering(protocol.SteeringDropped, protocol.SteeringDroppedCanceled,
 					"steering dropped — the task was canceled before it was delivered")
 			}
