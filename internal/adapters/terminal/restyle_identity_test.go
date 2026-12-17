@@ -108,7 +108,7 @@ func TestNothingWithAnEscapeIsSkipped(t *testing.T) {
 			default:
 				written++
 				if !hasESC {
-					// Not a failure — hasEscape also answers true for a DEL and for
+					// Not a failure — cellwidth.HasEscape also answers true for a DEL and for
 					// a C1 control in its two-byte UTF-8 form, neither of which is
 					// an introducer. Both are counted so the tally below says the
 					// branch was reached for the reason that matters as well.

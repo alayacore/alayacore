@@ -19,6 +19,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // cupRows returns the 1-indexed rows of every absolute-CUP anchor in
@@ -164,7 +166,7 @@ func TestInputBoxPositionInvariantUnderOversizeAttachment(t *testing.T) {
 // position. A runaway status text used to leak a soft-wrap onto the
 // row above and visually smash into the input box bottom rule.
 //
-// Asserts on display width (cellWidth), not byte count: the
+// Asserts on display width (cellwidth.Width), not byte count: the
 // indicator and ellipsis are multi-byte UTF-8 characters whose byte
 // length exceeds their cell width.
 func TestStatusBarSingleRow(t *testing.T) {
@@ -180,7 +182,7 @@ func TestStatusBarSingleRow(t *testing.T) {
 	// Find the last non-empty row — should be the status bar.
 	rows := strings.Split(strings.TrimRight(content, "\n"), "\n")
 	last := rows[len(rows)-1]
-	if w := cellWidth(last); w > m.screenWidth {
+	if w := cellwidth.Width(last); w > m.screenWidth {
 		t.Errorf("status bar row display width = %d, want ≤ %d (status text must be truncated)",
 			w, m.screenWidth)
 	}

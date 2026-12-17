@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/app"
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -18,9 +19,9 @@ import (
 // soft-wraps to exactly the screen height at various sizes, with and
 // without window content, with and without a typed input.
 //
-// The row count is measured with hardwrapCells, so it is not the same call the
+// The row count is measured with cellwidth.Hardwrap, so it is not the same call the
 // layout makes — a check that measured with whatever the renderer used could
-// not fail (see width.go's header, point 3).
+// not fail (see cellwidth.go's header, point 3).
 func TestViewAlwaysFillsScreen(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -38,7 +39,7 @@ func TestViewAlwaysFillsScreen(t *testing.T) {
 			{tagAssistantText, strings.Repeat("line of text here\n", 30)},
 		}, "the screen looks weird"},
 		// Keycaps: the cluster whose width the library wrapper got wrong
-		// (width.go's header, point 3).
+		// (cellwidth.go's header, point 3).
 		{"keycap list", 40, 20, [][2]string{
 			{tagAssistantText, "步骤如下：\n1️⃣ 第一步：安装依赖并确认环境变量\n2️⃣ 第二步：运行测试\n3️⃣ 第三步：部署上线\n"},
 			{tagAssistantText, strings.Repeat("9️⃣", 30)},
@@ -80,7 +81,7 @@ func TestViewAlwaysFillsScreen(t *testing.T) {
 			if len(tc.windows) > 0 && !strings.Contains(stripANSI(v.Content), "ASSISTANT") {
 				t.Fatal("the window content never reached the frame, so the row count proves nothing")
 			}
-			rows := strings.Count(hardwrapCells(stripANSI(v.Content), tc.width), "\n") + 1
+			rows := strings.Count(cellwidth.Hardwrap(stripANSI(v.Content), tc.width), "\n") + 1
 			if rows != tc.height {
 				t.Errorf("soft-wrap rows = %d, want screen height %d", rows, tc.height)
 			}
@@ -134,7 +135,7 @@ func TestViewLoadingFullScreen(t *testing.T) {
 	// rows that the diff parser would not cover). Measured with the same
 	// primitive the layout uses — see TestViewAlwaysFillsScreen for why a
 	// second width table here would make the check unable to fail.
-	rows := strings.Count(hardwrapCells(stripANSI(v.Content), 80), "\n") + 1
+	rows := strings.Count(cellwidth.Hardwrap(stripANSI(v.Content), 80), "\n") + 1
 	if rows != 24 {
 		t.Errorf("soft-wrap rows = %d, want screen height 24", rows)
 	}

@@ -8,13 +8,13 @@ package terminal
 //
 // So the number is checked against a measurement of the text it describes, at
 // every point a row is made. The measurement is the oracle and it is deliberately
-// the expensive one — cellWidth strips a styled row's escapes and walks what is
+// the expensive one — cellwidth.Width strips a styled row's escapes and walks what is
 // left, which is exactly what a frame used to do per padded row per frame. Paying
 // it here is the point of not paying it there.
 //
 // The rule being checked is the one the frame used to compute for itself:
 //
-//	pad == max(0, width - cellWidth(text))   for a row a continuation follows
+//	pad == max(0, width - cellwidth.Width(text))   for a row a continuation follows
 //	pad == 0                                 for every other row
 //
 // Stated that way it also pins the assumption Pad makes — that a row was wrapped
@@ -28,6 +28,7 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -73,7 +74,7 @@ func wantPad(cells, width int) int {
 func checkPaddedRows(t *testing.T, where string, rows []visualLine, width int) {
 	t.Helper()
 	for i, vl := range rows {
-		if got, want := int(vl.Cells), cellWidth(vl.Text); got != want {
+		if got, want := int(vl.Cells), cellwidth.Width(vl.Text); got != want {
 			t.Errorf("%s: row %d carries %d cells, want %d: %q", where, i, got, want, vl.Text)
 		}
 		followed := i+1 < len(rows) && rows[i+1].Cont
@@ -103,16 +104,16 @@ func TestRowsPadToTheWidthTheyDraw(t *testing.T) {
 }
 
 // TestHardwrapWidthsMatchTheRowsItBroke pins the two halves of the wrap to each
-// other: hardwrapCellsWidths must break exactly where hardwrapCells does, and
+// other: cellwidth.HardwrapWidths must break exactly where cellwidth.Hardwrap does, and
 // report one width per row it made. The break rule lives in hardwrapWalk and is
 // shared, but "is shared" is a claim about the code and this is a claim about the
 // output.
 func TestHardwrapWidthsMatchTheRowsItBroke(t *testing.T) {
 	for _, width := range rowPadWidths {
 		for _, s := range rowPadCorpus {
-			joined, cells := hardwrapCellsWidths(s, width, nil)
-			if want := hardwrapCells(s, width); joined != want {
-				t.Fatalf("width %d, %q: hardwrapCellsWidths broke differently from hardwrapCells:\n got %q\nwant %q",
+			joined, cells := cellwidth.HardwrapWidths(s, width, nil)
+			if want := cellwidth.Hardwrap(s, width); joined != want {
+				t.Fatalf("width %d, %q: cellwidth.HardwrapWidths broke differently from cellwidth.Hardwrap:\n got %q\nwant %q",
 					width, s, joined, want)
 			}
 			rows := strings.Split(joined, "\n")
@@ -120,7 +121,7 @@ func TestHardwrapWidthsMatchTheRowsItBroke(t *testing.T) {
 				t.Fatalf("width %d, %q: %d widths for %d rows", width, s, len(cells), len(rows))
 			}
 			for i, r := range rows {
-				if got, want := cells[i], cellWidth(r); got != want {
+				if got, want := cells[i], cellwidth.Width(r); got != want {
 					t.Errorf("width %d, %q: row %d reports %d cells but measures %d: %q",
 						width, s, i, got, want, r)
 				}
@@ -144,7 +145,7 @@ func TestWrapRowsMatchesWrapContent(t *testing.T) {
 					width, s, got, want)
 			}
 			for i, r := range rows {
-				if got, want := cells[i], cellWidth(r); got != want {
+				if got, want := cells[i], cellwidth.Width(r); got != want {
 					t.Errorf("width %d, %q: row %d reports %d cells but measures %d: %q",
 						width, s, i, got, want, r)
 				}
@@ -352,7 +353,7 @@ func countPadded(rows []visualLine, width int) int {
 // conhost erases (screen.go → fillsLastColumn). Written from the measurement here
 // rather than by calling the frame's helper, so the rule is stated twice.
 func wantTailErase(row string, width int) string {
-	if w := cellWidth(row); w > 0 && w%width == 0 {
+	if w := cellwidth.Width(row); w > 0 && w%width == 0 {
 		return ""
 	}
 	return "\x1b[K"
@@ -424,7 +425,7 @@ func TestFrameWritesThePaddingARowAsksFor(t *testing.T) {
 					case i < len(rows)-1 && rows[i+1].Cont:
 						// Measured, not read from the row: this rebuilds the frame
 						// from the text, so a count the frame trusted too far shows.
-						b.WriteString(strings.Repeat(" ", wantPad(cellWidth(vl.Text), width)))
+						b.WriteString(strings.Repeat(" ", wantPad(cellwidth.Width(vl.Text), width)))
 					case i < len(rows)-1:
 						b.WriteString(wantTailErase(vl.Text, width))
 					}

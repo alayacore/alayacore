@@ -38,12 +38,13 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/clipperhouse/displaywidth"
 )
 
 type glyphClass struct {
 	// cells is what the layout reserves for the glyph, under the width
-	// model the renderer measures with (width.go's table).
+	// model the renderer measures with (cellwidth.go's table).
 	cells int
 	// ambiguous records "East_Asian_Width = A": a double-width-ambiguous
 	// terminal draws it two cells, which is policy waiver 2 (constants.go).
@@ -121,7 +122,7 @@ func TestDrawnGlyphsMatchPolicy(t *testing.T) {
 	for r, files := range drawn {
 		if _, ok := drawnGlyphs[r]; !ok {
 			unclassified = append(unclassified, fmt.Sprintf("%q U+%04X (EAW=%s, cells=%d) in %s",
-				r, r, eastAsianClass(r), cellWidth(string(r)), strings.Join(files, ", ")))
+				r, r, eastAsianClass(r), cellwidth.Width(string(r)), strings.Join(files, ", ")))
 		}
 	}
 	for r := range drawnGlyphs {
@@ -148,14 +149,14 @@ func TestDrawnGlyphsMatchPolicy(t *testing.T) {
 		// The two paths through the one table must agree: measuring the
 		// glyph whole, and summing it cluster by cluster. This is the
 		// invariant that replaced the cross-library check when the
-		// measurement and the cut became the same table (width.go) — the
-		// version of it that mattered is in width_test.go, over a corpus of
+		// measurement and the cut became the same table (cellwidth.go) — the
+		// version of it that mattered is in cellwidth_test.go, over a corpus of
 		// multi-codepoint clusters.
 		cs := clusters(g)
-		if len(cs) != 1 || cs[0].cells != cellWidth(g) {
-			t.Errorf("%q U+%04X: whole-string measure is %d cells, clustering gives %v — one table, two answers", g, r, cellWidth(g), cs)
+		if len(cs) != 1 || cs[0].cells != cellwidth.Width(g) {
+			t.Errorf("%q U+%04X: whole-string measure is %d cells, clustering gives %v — one table, two answers", g, r, cellwidth.Width(g), cs)
 		}
-		if got := cellWidth(g); got != want.cells {
+		if got := cellwidth.Width(g); got != want.cells {
 			t.Errorf("%q U+%04X: measures %d cells, policy reserves %d (%s)", g, r, got, want.cells, want.why)
 		}
 		if n := utf8.RuneCountInString(g); n != 1 {
@@ -186,7 +187,7 @@ func TestStatusIdleGlyphIsStillCell(t *testing.T) {
 	if isEastAsianAmbiguous([]rune(statusIdleGlyph)[0]) {
 		t.Errorf("statusIdleGlyph %q is East-Asian Ambiguous — the status row is truncated to exactly the terminal width", statusIdleGlyph)
 	}
-	if w := cellWidth(statusIdleGlyph); w != 1 {
+	if w := cellwidth.Width(statusIdleGlyph); w != 1 {
 		t.Errorf("statusIdleGlyph measures %d cells, the status row reserves 1", w)
 	}
 }
@@ -262,7 +263,7 @@ func eastAsianClass(r rune) string {
 	if isEastAsianAmbiguous(r) {
 		return "A"
 	}
-	if cellWidth(string(r)) == 2 {
+	if cellwidth.Width(string(r)) == 2 {
 		return "W"
 	}
 	return "N"

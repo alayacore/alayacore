@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -63,8 +64,8 @@ func TestTimeStampWidthIsPinned(t *testing.T) {
 		time.Date(2026, 12, 31, 23, 59, 0, 0, time.FixedZone("X", -5*3600)), // west of Greenwich
 	} {
 		got := tm.Format(timeStampLayout)
-		if cellWidth(got) != timeStampWidth {
-			t.Errorf("%q formats to %d cells, layout reserves %d", got, cellWidth(got), timeStampWidth)
+		if cellwidth.Width(got) != timeStampWidth {
+			t.Errorf("%q formats to %d cells, layout reserves %d", got, cellwidth.Width(got), timeStampWidth)
 		}
 		if !shape.MatchString(got) {
 			t.Errorf("%q is not the layout's shape %s: seconds and a numeric offset, nothing more",
@@ -93,7 +94,7 @@ func TestWindowLineNeverExceedsWidth(t *testing.T) {
 		if row.Cont {
 			t.Errorf("width %d: a window's own line must start a new original row (Cont=false)", width)
 		}
-		got := cellWidth(row.Text)
+		got := cellwidth.Width(row.Text)
 		if got > width {
 			t.Errorf("width %d: row 0 measures %d cells: %q", width, got, stripANSI(row.Text))
 		}
@@ -144,7 +145,7 @@ func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
 	// The tool label is "TOOL CALL ⠋" padded to the label column, then the
 	// name.
 	label := padLabel(toolLabelWithIndicator("✓")) + "execute-command"
-	fits := foldedPrefixWidth + cellWidth(label) + 1 + timeStampWidth
+	fits := foldedPrefixWidth + cellwidth.Width(label) + 1 + timeStampWidth
 
 	open := func(width int) string {
 		wb := NewWindowBuffer(width, styles)
@@ -174,7 +175,7 @@ func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
 	if !strings.HasSuffix(firstRow(plain), pinnedTime.Format(timeStampLayout)) {
 		t.Errorf("at %d cells the timestamp fits and must be shown: %q", fits, firstRow(plain))
 	}
-	if got := cellWidth(firstRow(plain)); got != fits {
+	if got := cellwidth.Width(firstRow(plain)); got != fits {
 		t.Errorf("row with a timestamp = %d cells, want %d (right-aligned to the edge): %q",
 			got, fits, firstRow(plain))
 	}

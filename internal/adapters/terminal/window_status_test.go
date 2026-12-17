@@ -7,6 +7,7 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/theme"
 	"github.com/alayacore/alayacore/internal/wire"
@@ -369,7 +370,7 @@ func TestToolRendererUfPreviewTabs(t *testing.T) {
 	if i := strings.IndexByte(firstLine, '\n'); i >= 0 {
 		firstLine = firstLine[:i]
 	}
-	if w := cellWidth(firstLine); w > 80 {
+	if w := cellwidth.Width(firstLine); w > 80 {
 		t.Errorf("first line width = %d, want <= 80 (inner width)", w)
 	}
 }

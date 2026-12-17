@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	ansi "github.com/charmbracelet/x/ansi"
 )
 
@@ -519,7 +520,7 @@ func (cd ConfirmDialog) buildTitleText() string {
 func (cd ConfirmDialog) renderTitleLine(titleText string, innerWidth int) string {
 	// A dialog with no inner width has no title row: there is no cell to put a
 	// glyph in, and every row of the box is written cell-for-cell against this
-	// width. Without this the title still renders — hardwrapCells has no width
+	// width. Without this the title still renders — cellwidth.Hardwrap has no width
 	// to cut to and returns the text as it is — so the row is at least one
 	// cell in a zero-cell box and the trailing padding goes negative, which
 	// takes the whole program down with "strings: negative Repeat count".
@@ -533,7 +534,7 @@ func (cd ConfirmDialog) renderTitleLine(titleText string, innerWidth int) string
 	// Truncate the plain title first, then render it with the Confirm style and the
 	// marker it cut with in the dim register, like every other truncation marker
 	// (renderCut).
-	plainWrapped := hardwrapCells(titleText, innerWidth)
+	plainWrapped := cellwidth.Hardwrap(titleText, innerWidth)
 	lines := strings.Split(plainWrapped, "\n")
 	line := lines[0]
 	cut := false
@@ -542,7 +543,7 @@ func (cd ConfirmDialog) renderTitleLine(titleText string, innerWidth int) string
 		// the first row and mark the cut with the marker — a
 		// truncateWithSuffix call on an exactly-full row is a no-op, and
 		// the overflow would otherwise be dropped silently.
-		line = takeCells(line, max(0, innerWidth-1)) + cutMarker
+		line = cellwidth.Take(line, max(0, innerWidth-1)) + cutMarker
 		cut = true
 	}
 	w := Width(line)
@@ -571,7 +572,7 @@ func (cd ConfirmDialog) renderDescriptionRows(innerWidth int) []string {
 	// draws cell-for-cell: a tab reaching it would move the cursor and leave the
 	// cells it crossed holding what the frame had drawn there (a tab paints
 	// nothing — see expandTabs), so it is spent before the cut.
-	rawWrapped := hardwrapCells(expandTabs(cd.Description), innerWidth)
+	rawWrapped := cellwidth.Hardwrap(expandTabs(cd.Description), innerWidth)
 	rawLines := strings.Split(rawWrapped, "\n")
 	// A trailing '\n' produces an empty final row that is not content —
 	// drop it so it neither fills a preview row nor triggers a false
@@ -585,7 +586,7 @@ func (cd ConfirmDialog) renderDescriptionRows(innerWidth int) []string {
 		// The preview cannot show everything: keep the first two rows
 		// and reserve the last cell of the second for the marker.
 		rawDesc = rawDesc[:2]
-		rawDesc[1] = takeCells(rawDesc[1], max(0, innerWidth-1)) + cutMarker
+		rawDesc[1] = cellwidth.Take(rawDesc[1], max(0, innerWidth-1)) + cutMarker
 		cut = true
 	}
 	for len(rawDesc) < 2 {
@@ -703,13 +704,13 @@ func (cd ConfirmDialog) RenderOverlay(baseContent string, screenWidth, screenHei
 			// erase the rest of the row so no dimmed base content shows
 			// through beside it.
 			sb.WriteString(row)
-			if w := cellWidth(row); w < boxWidth {
+			if w := cellwidth.Width(row); w < boxWidth {
 				sb.WriteString(ansi.EraseLine(0))
 			}
 			continue
 		}
 		// Pad to the box width so the row fully covers the base content.
-		if w := cellWidth(row); w < boxWidth {
+		if w := cellwidth.Width(row); w < boxWidth {
 			row += strings.Repeat(" ", boxWidth-w)
 		}
 		// Absolute cursor position (1-based rows/cols). The run's first

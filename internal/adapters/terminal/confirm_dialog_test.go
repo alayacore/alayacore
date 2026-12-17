@@ -23,6 +23,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // cupRe matches a CUP cursor-position sequence "\x1b[<row>;<col>H".
@@ -104,7 +106,7 @@ func TestConfirmToolPreviewWrapAndEllipsis(t *testing.T) {
 	// No row may exceed the box width — the preview rows run exactly to
 	// the wrap boundary like message-window rows.
 	for i, row := range rows {
-		if w := cellWidth(row); w > boxW {
+		if w := cellwidth.Width(row); w > boxW {
 			t.Errorf("row %d is %d cells wide, exceeds box width %d: %q", i, w, boxW, row)
 		}
 	}
@@ -124,7 +126,7 @@ func TestConfirmToolPreviewWrapAndEllipsis(t *testing.T) {
 			len(markerRows), rows)
 	}
 	markerRow := rows[markerRows[0]]
-	if w := cellWidth(markerRow); w != boxW {
+	if w := cellwidth.Width(markerRow); w != boxW {
 		t.Errorf("marker row width = %d, want %d (full row with '…' in the last cell): %q",
 			w, boxW, markerRow)
 	}
@@ -192,7 +194,7 @@ func TestConfirmDialogNarrowWidthMarkers(t *testing.T) {
 	)
 	rows := confirmDialogRows(t, cd)
 	for i, row := range rows {
-		if w := cellWidth(row); w > boxW {
+		if w := cellwidth.Width(row); w > boxW {
 			t.Errorf("row %d is %d cells wide, exceeds box width %d: %q", i, w, boxW, row)
 		}
 	}

@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 // familyEmoji is the ZWJ family sequence 👨‍👩‍👧‍👦 — a multi-codepoint
-// grapheme cluster used to verify takeCells / tailCells never split it
+// grapheme cluster used to verify cellwidth.Take / cellwidth.Tail never split it
 // mid-cluster. 7 codepoints (4 emoji + 3 ZWJ), 1 grapheme, 2 display cols.
 const familyEmoji = "\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466"
 
@@ -109,7 +110,7 @@ func TestUnfoldedWindowHasHeaderAndBox(t *testing.T) {
 	if !strings.HasPrefix(ownLine, "- ASSISTANT") {
 		t.Errorf("Window line should carry the ASSISTANT label, got %q", ownLine)
 	}
-	if w := cellWidth(ownLine); w != 80 {
+	if w := cellwidth.Width(ownLine); w != 80 {
 		t.Errorf("Window line width = %d, want 80 (timestamp right-aligned): %q", w, ownLine)
 	}
 	if !strings.Contains(lines[1], "All edits are in place.") {
@@ -316,7 +317,7 @@ func contentColumn(plain string) int {
 	col := 0
 	limit := 2 + FoldedLabelWidth
 	for _, r := range plain {
-		w := cellWidth(string(r))
+		w := cellwidth.Width(string(r))
 		if col < limit {
 			col += w
 			continue
@@ -365,7 +366,7 @@ func TestFoldedToolStatusIndicatorNoReplacementChar(t *testing.T) {
 }
 
 func TestTakeHeadAndTakeTailClusterAware(t *testing.T) {
-	// takeCells and tailCells must drop whole grapheme clusters rather
+	// cellwidth.Take and cellwidth.Tail must drop whole grapheme clusters rather
 	// than splitting individual runes — multi-codepoint glyphs like ZWJ
 	// emoji, combining marks, and variation selectors would render as
 	// U+FFFD if cut mid-cluster.
@@ -433,26 +434,26 @@ func TestTakeHeadAndTakeTailClusterAware(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := takeCells(tt.input, tt.width)
+			h := cellwidth.Take(tt.input, tt.width)
 			if h != tt.head {
-				t.Errorf("takeCells(%q, %d) = %q, want %q", tt.input, tt.width, h, tt.head)
+				t.Errorf("cellwidth.Take(%q, %d) = %q, want %q", tt.input, tt.width, h, tt.head)
 			}
-			if w := cellWidth(h); w > tt.width {
-				t.Errorf("takeCells width = %d, want <= %d: %q", w, tt.width, h)
+			if w := cellwidth.Width(h); w > tt.width {
+				t.Errorf("cellwidth.Take width = %d, want <= %d: %q", w, tt.width, h)
 			}
-			tl := tailCells(tt.input, tt.width)
+			tl := cellwidth.Tail(tt.input, tt.width)
 			if tl != tt.tail {
-				t.Errorf("tailCells(%q, %d) = %q, want %q", tt.input, tt.width, tl, tt.tail)
+				t.Errorf("cellwidth.Tail(%q, %d) = %q, want %q", tt.input, tt.width, tl, tt.tail)
 			}
-			if w := cellWidth(tl); w > tt.width {
-				t.Errorf("tailCells width = %d, want <= %d: %q", w, tt.width, tl)
+			if w := cellwidth.Width(tl); w > tt.width {
+				t.Errorf("cellwidth.Tail width = %d, want <= %d: %q", w, tt.width, tl)
 			}
 			// Critical: no replacement characters (U+FFFD) from cluster splits.
 			if strings.Contains(h, "\uFFFD") {
-				t.Errorf("takeCells produced replacement char (cluster split): %q", h)
+				t.Errorf("cellwidth.Take produced replacement char (cluster split): %q", h)
 			}
 			if strings.Contains(tl, "\uFFFD") {
-				t.Errorf("tailCells produced replacement char (cluster split): %q", tl)
+				t.Errorf("cellwidth.Tail produced replacement char (cluster split): %q", tl)
 			}
 		})
 	}
@@ -831,7 +832,7 @@ func TestWindowCursorArrowColor(t *testing.T) {
 
 // displayWidth returns the terminal display width of a plain string.
 func displayWidth(s string) int {
-	return cellWidth(s)
+	return cellwidth.Width(s)
 }
 
 // TestFoldedTextHeadAndTailEqualWeight: regression test for a bug where

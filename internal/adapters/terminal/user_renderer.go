@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
@@ -215,7 +216,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 
 	userLabel := labelForTag(tagUserText)
 	label := padLabel(userLabel)
-	room := max(0, width-foldedPrefixWidth-cellWidth(label))
+	room := max(0, width-foldedPrefixWidth-cellwidth.Width(label))
 
 	// Combine media + text into a single content string and run head+tail
 	// truncation on it (same rule as all other non-delta text windows).
@@ -241,7 +242,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 		plainLine += "…" + tail
 	}
 	line, cut := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net, as in textRenderer
-	cells := cellWidth(line)
+	cells := cellwidth.Width(line)
 
 	return foldedRow{
 		line: line, label: label, labelText: userLabel, head: head, tail: tail,
@@ -301,7 +302,7 @@ func (row foldedRow) style(styles *Styles) string {
 	// register and the padding plain, so the cursor's underline marks the label
 	// and stops at it. The text end is a rune boundary — a truncation can leave
 	// an ellipsis where the text ends.
-	textEnd := runeBoundary(line, len(row.labelText))
+	textEnd := cellwidth.RuneBoundary(line, len(row.labelText))
 	var rendered strings.Builder
 	rendered.WriteString(labelStyle.Render(line[:textEnd]))
 	rendered.WriteString(line[textEnd:len(row.label)])

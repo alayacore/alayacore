@@ -23,6 +23,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // oldHeadAndTailParts is headAndTailParts before the reorder: escape
@@ -34,11 +36,11 @@ func oldHeadAndTailParts(content string, maxWidth int) (head, tail string, trunc
 	escaped := strings.ReplaceAll(content, "\n", "\\n")
 	escaped = strings.ReplaceAll(escaped, "\r", "")
 
-	if cellWidth(escaped) <= maxWidth {
+	if cellwidth.Width(escaped) <= maxWidth {
 		return escaped, "", false
 	}
 	if maxWidth <= 2 {
-		return takeCells(escaped, maxWidth), "", true
+		return cellwidth.Take(escaped, maxWidth), "", true
 	}
 	headWidth := maxWidth * 40 / 100
 	if headWidth < 1 {
@@ -46,9 +48,9 @@ func oldHeadAndTailParts(content string, maxWidth int) (head, tail string, trunc
 	}
 	tailWidth := maxWidth - headWidth - 1
 	if tailWidth < 1 {
-		return takeCells(escaped, maxWidth), "", true
+		return cellwidth.Take(escaped, maxWidth), "", true
 	}
-	return takeCells(escaped, headWidth), tailCells(escaped, tailWidth), true
+	return cellwidth.Take(escaped, headWidth), cellwidth.Tail(escaped, tailWidth), true
 }
 
 // escapeThenCut is the previous order for a single cut: escape the whole message,
@@ -57,9 +59,9 @@ func oldHeadAndTailParts(content string, maxWidth int) (head, tail string, trunc
 func escapeThenCut(content string, budget int, fromTail bool) string {
 	escaped := escapeBreaks(content)
 	if fromTail {
-		return tailCells(escaped, budget)
+		return cellwidth.Tail(escaped, budget)
 	}
-	return takeCells(escaped, budget)
+	return cellwidth.Take(escaped, budget)
 }
 
 // oldTailParts is tailParts before the reorder: escape everything, convert to
@@ -70,14 +72,14 @@ func oldTailParts(content string, maxWidth int) (string, bool) {
 	}
 	escaped := strings.ReplaceAll(content, "\n", "\\n")
 	escaped = strings.ReplaceAll(escaped, "\r", "")
-	if cellWidth(escaped) <= maxWidth {
+	if cellwidth.Width(escaped) <= maxWidth {
 		return escaped, false
 	}
 	runes := []rune(escaped)
 	width := 0
 	start := len(runes)
 	for i := len(runes) - 1; i >= 0; i-- {
-		w := cellWidth(string(runes[i]))
+		w := cellwidth.Width(string(runes[i]))
 		if width+w > maxWidth {
 			break
 		}
@@ -138,7 +140,7 @@ func TestSummaryEscapeOrderIsEquivalent(t *testing.T) {
 	compared := 0
 	for _, raw := range summaryCorpus() {
 		for _, content := range []string{raw, prepareContent(raw)} {
-			m := measure(content)
+			m := cellwidth.Measure(content)
 			for _, fromTail := range []bool{false, true} {
 				for budget := 0; budget <= 40; budget++ {
 					want := escapeThenCut(content, budget, fromTail)
@@ -188,25 +190,25 @@ func TestFoldedSummaryFillsItsColumns(t *testing.T) {
 				}
 				headWidth := min(max(1, w*40/100), w-1)
 				tailWidth := w - headWidth - 1
-				if cells := cellWidth(gotH); cells != headWidth {
+				if cells := cellwidth.Width(gotH); cells != headWidth {
 					t.Errorf("headAndTailParts(%q, %d) head is %d cells, want its %d-cell column: %q",
 						content, w, cells, headWidth, gotH)
 					continue
 				}
-				if cells := cellWidth(gotT); cells != tailWidth {
+				if cells := cellwidth.Width(gotT); cells != tailWidth {
 					t.Errorf("headAndTailParts(%q, %d) tail is %d cells, want its %d-cell column: %q",
 						content, w, cells, tailWidth, gotT)
 					continue
 				}
-				if row := gotH + "…" + gotT; cellWidth(row) != w {
-					t.Errorf("headAndTailParts(%q, %d) draws a %d-cell row: %q", content, w, cellWidth(row), row)
+				if row := gotH + "…" + gotT; cellwidth.Width(row) != w {
+					t.Errorf("headAndTailParts(%q, %d) draws a %d-cell row: %q", content, w, cellwidth.Width(row), row)
 				}
 				if w < 3 {
 					continue // the reservation, not the split, decides these rows
 				}
 				oldH, oldT, _ := oldHeadAndTailParts(content, w)
-				wantH := oldH + strings.Repeat(" ", headWidth-cellWidth(oldH))
-				wantT := strings.Repeat(" ", tailWidth-cellWidth(oldT)) + oldT
+				wantH := oldH + strings.Repeat(" ", headWidth-cellwidth.Width(oldH))
+				wantT := strings.Repeat(" ", tailWidth-cellwidth.Width(oldT)) + oldT
 				if gotH != wantH {
 					t.Errorf("headAndTailParts(%q, %d) head = %q, want the planned head padded: %q",
 						content, w, gotH, wantH)
@@ -251,9 +253,9 @@ func TestTailPartsEscapeOrderIsEquivalent(t *testing.T) {
 						content, w, want, wantTrunc, got, gotTrunc)
 					continue
 				}
-				if cellWidth(got) > w {
+				if cellwidth.Width(got) > w {
 					t.Errorf("tailParts(%q, %d) = %q measures %d cells — over budget",
-						content, w, got, cellWidth(got))
+						content, w, got, cellwidth.Width(got))
 				}
 				compared++
 			}
@@ -289,9 +291,9 @@ func TestTailPartsNeverSplitsACluster(t *testing.T) {
 					t.Errorf("tailParts(%q, %d) = %q is not valid UTF-8", content, w, got)
 					continue
 				}
-				if cellWidth(got) > w {
+				if cellwidth.Width(got) > w {
 					t.Errorf("tailParts(%q, %d) = %q measures %d cells — over budget",
-						content, w, got, cellWidth(got))
+						content, w, got, cellwidth.Width(got))
 				}
 				whole := false
 				for k := 0; k <= len(cs); k++ {

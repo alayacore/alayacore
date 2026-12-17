@@ -7,6 +7,8 @@ package terminal
 import (
 	"fmt"
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // overlayCloseTracker tracks whether an overlay was open before key handling,
@@ -68,12 +70,12 @@ func renderOverlay(baseContent string, box string, screenWidth, screenHeight int
 			break
 		}
 		// Bound the row to the space available, then pad to it so the row
-		// fully covers the base content beneath. keepCells preserves the
+		// fully covers the base content beneath. cellwidth.Keep preserves the
 		// escapes past the cut, so a truncated row keeps its SGR reset.
-		if w := cellWidth(row); w > target {
-			row = keepCells(row, target)
+		if w := cellwidth.Width(row); w > target {
+			row = cellwidth.Keep(row, target)
 		}
-		if w := cellWidth(row); w < target {
+		if w := cellwidth.Width(row); w < target {
 			row += strings.Repeat(" ", target-w)
 		}
 		// Absolute cursor position (1-based rows/cols).
@@ -124,7 +126,7 @@ func renderHelpBar(hints []helpHint, boxWidth int, styles *Styles) string {
 	}
 
 	var body strings.Builder
-	used := cellWidth(plain.String())
+	used := cellwidth.Width(plain.String())
 	if used <= budget {
 		for _, r := range runs {
 			body.WriteString(r.style.Render(r.text))
@@ -133,7 +135,7 @@ func renderHelpBar(hints []helpHint, boxWidth int, styles *Styles) string {
 		// Too wide for the terminal: keep what fits, end with the marker, and leave a
 		// cell for the rule that closes the row. A terminal is a resizable window, so
 		// the marker is the useful instruction — drag it wider.
-		rest := takeCells(plain.String(), max(0, budget-cellWidth(cutMarker)-1))
+		rest := cellwidth.Take(plain.String(), max(0, budget-cellwidth.Width(cutMarker)-1))
 		used = 0
 		for _, r := range runs {
 			if rest == "" {
@@ -141,7 +143,7 @@ func renderHelpBar(hints []helpHint, boxWidth int, styles *Styles) string {
 			}
 			if strings.HasPrefix(rest, r.text) {
 				body.WriteString(r.style.Render(r.text))
-				used += cellWidth(r.text)
+				used += cellwidth.Width(r.text)
 				rest = rest[len(r.text):]
 				continue
 			}
@@ -153,12 +155,12 @@ func renderHelpBar(hints []helpHint, boxWidth int, styles *Styles) string {
 				break
 			}
 			body.WriteString(r.style.Render(rest))
-			used += cellWidth(rest)
+			used += cellwidth.Width(rest)
 			break
 		}
-		if budget-used >= cellWidth(cutMarker) {
+		if budget-used >= cellwidth.Width(cutMarker) {
 			body.WriteString(markerStyle(styles, rule).Render(cutMarker))
-			used += cellWidth(cutMarker)
+			used += cellwidth.Width(cutMarker)
 		}
 	}
 

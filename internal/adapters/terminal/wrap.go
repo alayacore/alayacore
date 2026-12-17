@@ -18,6 +18,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	ansi "github.com/charmbracelet/x/ansi"
 )
 
@@ -29,10 +30,10 @@ func wrapContent(s string, width int) string {
 		return s
 	}
 	// Step 1: hard-wrap at cluster boundaries (like a terminal), measured
-	// with the same table cellWidth uses — see width.go's header for why
+	// with the same table cellwidth.Width uses — see cellwidth.go's header for why
 	// this is not ansi.Hardwrap.
 	// Step 2: re-apply ANSI styles after each inserted newline
-	return restyleBreaks(hardwrapCells(s, width))
+	return restyleBreaks(cellwidth.Hardwrap(s, width))
 }
 
 // restyleBreaks re-applies the style in force across each '\n' in s. A terminal
@@ -74,12 +75,12 @@ func restyleBreaks(s string) string {
 // Every byte the writer adds beyond the ones it is given is guarded by the pen or
 // the hyperlink being set, and only a CSI 'm' or an OSC 8 sets either. Both are
 // introduced by ESC, which is the only introducer a terminal in UTF-8 mode reads,
-// so the question is exactly "does s contain an ESC" — and hasEscape answers it.
+// so the question is exactly "does s contain an ESC" — and cellwidth.HasEscape answers it.
 // No ESC means the pen cannot have moved, which means there is no style to carry
 // across a break, which means the writer would copy s to a buffer and hand back an
 // equal string.
 //
-// It is deliberately not `!hasEscape(s) && utf8.ValidString(s)`, which is what a
+// It is deliberately not `!cellwidth.HasEscape(s) && utf8.ValidString(s)`, which is what a
 // first version of this said. The reasoning there was that the escape parser
 // inside the writer reads a LONE byte in 0x80..9F as a C1 introducer, so
 // ill-formed content had to be sent through it. That gets the authority backwards:
@@ -91,7 +92,7 @@ func restyleBreaks(s string) string {
 // measurements are in sanitize_test.go, and content reaching here is well-formed
 // anyway (sanitize.go), so the case is one the invariant already excludes.
 func canRestyleNothing(s string) bool {
-	return !hasEscape(s)
+	return !cellwidth.HasEscape(s)
 }
 
 // wrapRows is wrapContent returning the rows it produced and the width of each.
@@ -103,23 +104,23 @@ func canRestyleNothing(s string) bool {
 // lines in a loop; pass cells[:0].
 //
 // It is not wrapContent with an extra return value, and the two are not one
-// function, for the measured reason given on hardwrapCellsWidths: a caller that
+// function, for the measured reason given on cellwidth.HardwrapWidths: a caller that
 // wants one string should not pay for a rows slice and a join to get back to it.
 // Expressing wrapContent as strings.Join over wrapRows costs BenchmarkWrapContent
 // 5,624 B and 10 allocations per call where it now has none, and 4.02μs where it
 // now takes 1.37μs.
 func wrapRows(s string, width int, cells []int) (rows []string, widths []int) {
-	joined, widths := hardwrapCellsWidths(s, width, cells)
+	joined, widths := cellwidth.HardwrapWidths(s, width, cells)
 	rows = strings.Split(restyleBreaks(joined), "\n")
 	if len(widths) != len(rows) {
-		// Cannot happen: hardwrapCellsWidths emits one width per row and
+		// Cannot happen: cellwidth.HardwrapWidths emits one width per row and
 		// restyleBreaks adds no break of its own. Recomputing rather than
 		// indexing out of range keeps a rendering path from panicking should
 		// that ever stop holding, and TestWrapRowsMatchesWrapContent is what
 		// says it stopped.
 		widths = make([]int, len(rows))
 		for i, r := range rows {
-			widths[i] = cellWidth(r)
+			widths[i] = cellwidth.Width(r)
 		}
 	}
 	return rows, widths
@@ -452,10 +453,10 @@ func readLink(p []byte, l *link) {
 // at zero, which is the right answer rather than an absent one, and is why no
 // construction site has to work out a width it does not need.
 //
-// The wrap fills it in for free: hardwrapCells charges cells per cluster to find
+// The wrap fills it in for free: cellwidth.Hardwrap charges cells per cluster to find
 // the breaks, so the cells a row took are known at the moment it is made and
 // expensive at every point after (measuring a styled row copies it, since
-// cellWidth strips the escapes first). It is int32 because that fits in the padding
+// cellwidth.Width strips the escapes first). It is int32 because that fits in the padding
 // Cont's bool already leaves in this struct, so carrying it costs no memory —
 // 24 bytes a row either way, against 32 for an int.
 //
@@ -542,7 +543,7 @@ func wrapVisualLinesFrom(s string, width int, col int) []visualLine {
 			rows, widths = wrapRows(part, width, widths[:0])
 		case part != "":
 			rows = []string{part}
-			widths = append(widths[:0], cellWidth(part))
+			widths = append(widths[:0], cellwidth.Width(part))
 		default:
 			rows = []string{""}
 			widths = append(widths[:0], 0)
@@ -590,7 +591,7 @@ func appendDeltaToVisualLines(lines []visualLine, delta string, width int) []vis
 		// (fillsLastColumn wants a positive width), but the row still carries a
 		// count, and a count that stopped matching its row would be a lie waiting
 		// for a width.
-		last.Cells = int32(cellWidth(last.Text)) //nolint:gosec // G115: a row's width, far below the int32 ceiling
+		last.Cells = int32(cellwidth.Width(last.Text)) //nolint:gosec // G115: a row's width, far below the int32 ceiling
 		lines[len(lines)-1] = last
 		return lines
 	}
@@ -682,7 +683,7 @@ func wrapLabels(labels []string, width int, style Style) string {
 		if label == "" {
 			continue
 		}
-		labelWidth := cellWidth(label)
+		labelWidth := cellwidth.Width(label)
 
 		// Single label wider than width: hard-wrap it into multiple lines
 		// first. Without this, the label would land on one line wider
@@ -693,7 +694,7 @@ func wrapLabels(labels []string, width int, style Style) string {
 		// the displayed rows matching the computed row count exactly).
 		if labelWidth > width {
 			flushCurrent()
-			for _, part := range strings.Split(hardwrapCells(label, width), "\n") {
+			for _, part := range strings.Split(cellwidth.Hardwrap(label, width), "\n") {
 				if part != "" {
 					lines = append(lines, style.Render(part))
 				}
@@ -702,7 +703,7 @@ func wrapLabels(labels []string, width int, style Style) string {
 		}
 
 		if currentLine.Len() > 0 {
-			currentWidth := cellWidth(currentLine.String())
+			currentWidth := cellwidth.Width(currentLine.String())
 			sepWidth := 2 // "  "
 			if currentWidth+sepWidth+labelWidth > width {
 				flushCurrent()
@@ -744,13 +745,13 @@ func truncateWithSuffix(content string, maxWidth int) (string, bool) {
 		return "", false
 	}
 	content = expandTabs(content)
-	if cellWidth(content) <= maxWidth {
+	if cellwidth.Width(content) <= maxWidth {
 		return content, false
 	}
 	// The marker's own cells come off the budget through the same table
 	// that cuts the content — an env-tuned answer for one and a pinned one
 	// for the other is exactly the off-by-one this file used to have.
-	return takeCells(content, maxWidth-cellWidth(cutMarker)) + cutMarker, true
+	return cellwidth.Take(content, maxWidth-cellwidth.Width(cutMarker)) + cutMarker, true
 }
 
 // cutMarker is the glyph a cut appends: the one mark this UI draws for "there is

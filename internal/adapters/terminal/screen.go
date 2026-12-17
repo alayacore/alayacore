@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 )
@@ -495,11 +496,11 @@ func positionedRows(content string, width int) []positionedRow {
 		pr := positionedRow{frameRow: r, terminalRows: 1}
 		if r.base {
 			pr.frameRow.row = term
-			pr.cells = cellWidth(r.text)
+			pr.cells = cellwidth.Width(r.text)
 			pr.terminalRows = rowsForCells(pr.cells, width)
 			term += pr.terminalRows
 		} else {
-			pr.cells = cellWidth(r.text)
+			pr.cells = cellwidth.Width(r.text)
 			pr.terminalRows = rowsForCells(pr.cells, width)
 		}
 		out = append(out, pr)
@@ -876,7 +877,7 @@ func overlayTextAt(ov positionedRow, width, termRow int) string {
 		return ov.frameRow.text
 	}
 	start := (termRow - ov.frameRow.row) * width
-	return cutCells(ov.frameRow.text, start, start+width)
+	return cellwidth.Cut(ov.frameRow.text, start, start+width)
 }
 
 // baseRowTextAt returns the text that renders on the given terminal row
@@ -892,7 +893,7 @@ func baseRowTextAt(rows []positionedRow, width, termRow int) (string, bool) {
 		return r.frameRow.text, true
 	}
 	start := (termRow - r.frameRow.row) * width
-	return cutCells(r.frameRow.text, start, start+width), true
+	return cellwidth.Cut(r.frameRow.text, start, start+width), true
 }
 
 // boolInt converts a bool to an int (0/1) for use in map keys.
@@ -950,7 +951,7 @@ func needTailErase(oldContent, newContent string, width int) bool {
 // than guessing: leaving residue is repaired by the next full redraw, erasing a
 // row that is still in use is not.
 func tailErase(lr frameRow, width, height int) string {
-	if col := cellWidth(lr.text) + 1; col <= width {
+	if col := cellwidth.Width(lr.text) + 1; col <= width {
 		return ansi.CursorPosition(col, lr.row+1) + ansi.EraseDisplay(0)
 	}
 	if height > 0 && lr.row+2 <= height {
@@ -993,7 +994,7 @@ func eraseTailAfter(block string, width int) string {
 	if i := strings.LastIndexByte(block, '\n'); i >= 0 {
 		block = block[i+1:]
 	}
-	return eraseTailAfterCells(cellWidth(block), width)
+	return eraseTailAfterCells(cellwidth.Width(block), width)
 }
 
 // eraseTailAfterCells is eraseTailAfter for a row whose width is already known.

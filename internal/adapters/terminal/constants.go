@@ -153,7 +153,7 @@ const statusIdleGlyph = "⠿"
 // Glyph policy
 // ============================================================================
 //
-// Cell arithmetic has one home: width.go measures a string and cuts it from
+// Cell arithmetic has one home: cellwidth.go measures a string and cuts it from
 // the same table (displaywidth's, its options constructed there — see the
 // reasons in that file's header). What one table cannot know is what the
 // terminal does with a character whose East_Asian_Width is "A" (Ambiguous):

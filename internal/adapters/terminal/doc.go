@@ -35,7 +35,10 @@
 //
 //	One flat directory. Start at tui.go (the root model) and program.go (the
 //	event loop); everything else groups by concern rather than by file, so a
-//	new file rarely needs a line here:
+//	new file rarely needs a line here. The cell arithmetic — the one width
+//	table, its cutters and its breakers — is the exception below it:
+//	internal/cellwidth, which this package imports and nothing here
+//	re-implements:
 //
 //	  - input     — bytes → keys (key_parser.go, console_events.go), then
 //	                the bindings and the dispatch stack (keys.go,

@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -217,7 +218,7 @@ func TestOverlayTakesTheUnderlineWithTheColor(t *testing.T) {
 // text instead of ruling the column (renderFoldedLineWithEllipsis,
 // foldedRow.style).
 func columnLabel(st Style, label string) string {
-	return st.Render(label) + strings.Repeat(" ", FoldedLabelWidth-cellWidth(label))
+	return st.Render(label) + strings.Repeat(" ", FoldedLabelWidth-cellwidth.Width(label))
 }
 
 // styleRun returns the escape-delimited run a plain token is painted with

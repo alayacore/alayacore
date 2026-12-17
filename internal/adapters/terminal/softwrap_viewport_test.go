@@ -10,6 +10,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // fragmentRows returns the number of terminal rows a soft-wrap fragment
@@ -23,7 +25,7 @@ func fragmentRows(fragment string) int {
 		if line == "" {
 			continue // fragment boundary newline, not a row
 		}
-		w := cellWidth(line)
+		w := cellwidth.Width(line)
 		rows += max(1, (w+width-1)/width)
 	}
 	return rows
@@ -89,7 +91,7 @@ func TestRenderVirtualFragmentOutput(t *testing.T) {
 	}
 	// 25 words = 125 cells: rows of 40 + 40 + 40 + 5 (the last row is not
 	// padded — it ends the original line, and the window ends with it).
-	if w := cellWidth(trimmed); w != 125 {
+	if w := cellwidth.Width(trimmed); w != 125 {
 		t.Errorf("AT content display width = %d, want 125 (25 words)", w)
 	}
 	if fragmentRows(plain) != 6 {
@@ -142,7 +144,7 @@ func TestRenderVirtualScrolledIntoWindowPinsItsLine(t *testing.T) {
 	}
 	// 3 visual rows: the pinned line (40 cells) + content rows 1,2 (40
 	// each, padded so the soft-wrap lands on the row boundary).
-	if w := cellWidth(out); w != 3*40 {
+	if w := cellwidth.Width(out); w != 3*40 {
 		t.Errorf("fragment display width = %d, want %d (3 rows × 40)", w, 3*40)
 	}
 	// The fragment's last row is exactly the width, so it has no tail and the
@@ -295,8 +297,8 @@ func TestDisplayViewSoftWrapRows(t *testing.T) {
 	}
 	v := dm.View().Content
 	// Simulate the terminal soft-wrap at the display width, with the table
-	// the terminal was measured against (width.go's header).
-	wrapped := hardwrapCells(v, 40)
+	// the terminal was measured against (cellwidth.go's header).
+	wrapped := cellwidth.Hardwrap(v, 40)
 	rows := strings.Count(wrapped, "\n") + 1
 	if rows != 5 {
 		t.Errorf("terminal soft-wrap of View() = %d rows, want 5 (viewport height)", rows)

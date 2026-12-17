@@ -24,6 +24,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // stickyFixture returns a width-40 buffer holding one tall unfolded window
@@ -316,12 +318,12 @@ func TestPinnedAnnotationYieldsToTheTimestamp(t *testing.T) {
 				t.Errorf("width %d: the pinned row should end with %q, got %q", width, want, row)
 			}
 		}
-		if cellWidth(row) > width {
-			t.Errorf("width %d: row = %d cells: %q", width, cellWidth(row), row)
+		if cellwidth.Width(row) > width {
+			t.Errorf("width %d: row = %d cells: %q", width, cellwidth.Width(row), row)
 		}
-		if hasStamp && cellWidth(row) != width {
+		if hasStamp && cellwidth.Width(row) != width {
 			t.Errorf("width %d: a row with a timestamp is right-aligned to the edge, got %d cells: %q",
-				width, cellWidth(row), row)
+				width, cellwidth.Width(row), row)
 		}
 	}
 	if firstWithCount == 0 {
@@ -466,7 +468,7 @@ func measureScrollStep(body int) frameCost {
 // survives the cheapest-of-three sampling in measureScrollStep, and is still
 // orders of magnitude below both regressions: 360 more body rows at one
 // allocation a row is hundreds of allocations, and copied rows at visualLine's
-// 24 bytes are ~8 KB a frame. (width_test.go's cuts and
+// 24 bytes are ~8 KB a frame. (cellwidth_test.go's cuts and
 // cluster_structural_test.go's walks trade the same way.)
 func TestStickyPinCostIsIndependentOfTheWindowSize(t *testing.T) {
 	requireQuietAllocMeasurement(t)
@@ -490,7 +492,7 @@ func TestStickyPinCostIsIndependentOfTheWindowSize(t *testing.T) {
 // pinned row has been built for a position, the pin is a read of that row
 // plus one write into the fragment, so it must allocate exactly as much as
 // the same viewport with the line in its natural place. A per-frame rebuild
-// (Style.Render), a re-measure (cellWidth) or a copied row slice would all
+// (Style.Render), a re-measure (cellwidth.Width) or a copied row slice would all
 // show up here. Both widths are measured: at 80 the pinned row carries the
 // count, so this also pins that the count's memo — not its absence — is what
 // keeps the frame free.

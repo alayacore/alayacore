@@ -1,7 +1,7 @@
-package terminal
+package cellwidth
 
-// width_test.go holds the invariants of the single cell-arithmetic table
-// (width.go). The point of these tests is not that displaywidth's numbers
+// cellwidth_test.go holds the invariants of the single cell-arithmetic table
+// (cellwidth.go). The point of these tests is not that displaywidth's numbers
 // are right — no table is right for every terminal — but that the adapter
 // uses exactly one of them for measuring and for cutting, and that no
 // environment setting can move one half of that pair without the other.
@@ -24,7 +24,7 @@ var widthCorpus = []string{
 	"",
 	"hello",
 	"a你b",                // CJK: 2 cells under every table
-	"\\nescaped newline", // what tailParts/takeCells actually receive
+	"\\nescaped newline", // what tailParts/Take actually receive
 	"1️⃣ abcd",           // keycap: 1 cell to uniseg, 2 here (the mismatch that overflowed)
 	"✓️ done",            // text glyph + VS16: 1 to uniseg, 2 here
 	"❤️ heart",           // VS16 emoji: 2 under both
@@ -50,7 +50,7 @@ var styledCorpus = []string{
 // allCorpus is widthCorpus plus the styled rows.
 func allCorpus() []string { return append(append([]string{}, widthCorpus...), styledCorpus...) }
 
-// TestCellWidthMatchesAnsi pins width.go's table against the library the
+// TestCellWidthMatchesAnsi pins cellwidth.go's table against the library the
 // rest of the ecosystem measures with, so swapping the two halves of a
 // measurement could not silently change any number that already had both
 // answers. It only holds while RUNEWIDTH_EASTASIAN is unset — that is the
@@ -60,8 +60,8 @@ func TestCellWidthMatchesAnsi(t *testing.T) {
 		t.Skip("RUNEWIDTH_EASTASIAN set: ansi.StringWidth is deliberately not the pinned table")
 	}
 	for _, s := range allCorpus() {
-		if got, want := cellWidth(s), ansi.StringWidth(s); got != want {
-			t.Errorf("cellWidth(%q) = %d, ansi.StringWidth = %d", s, got, want)
+		if got, want := Width(s), ansi.StringWidth(s); got != want {
+			t.Errorf("Width(%q) = %d, ansi.StringWidth = %d", s, got, want)
 		}
 	}
 }
@@ -77,12 +77,12 @@ func tailByForwardWalk(s string, cells int) string {
 	if cells <= 0 || s == "" {
 		return ""
 	}
-	total := cellWidth(s)
+	total := Width(s)
 	if total <= cells {
 		return s
 	}
 	remaining, start := total, 0
-	walkCells(s, func(text string, cw int) bool {
+	Walk(s, func(text string, cw int) bool {
 		if remaining <= cells {
 			return false
 		}
@@ -99,7 +99,7 @@ func tailByForwardWalk(s string, cells int) string {
 // nothing, so the backward count absorbs it into the tail and the forward walk
 // has to reach the same start by a different argument.
 func TestTailCutsAgreeAcrossRoutes(t *testing.T) {
-	corpus := append(append(breakerCorpus(), allCorpus()...), summaryCorpus()...)
+	corpus := append(breakerCorpus(), allCorpus()...)
 	// The corpus is short; the backward route exists for long bodies, and a
 	// disagreement there is the expensive kind. Both routes are exercised: the
 	// ASCII ones take the backward count, the CJK one the forward walk.
@@ -111,7 +111,7 @@ func TestTailCutsAgreeAcrossRoutes(t *testing.T) {
 		strings.Repeat("中文内容 mixed with ascii\n", 200),
 	)
 	for _, s := range corpus {
-		m := measure(s)
+		m := Measure(s)
 		if m.escape {
 			// A styled string takes the escape-aware route, whose contract is
 			// different by design: escapes travel with the tail on BOTH sides of
@@ -122,7 +122,7 @@ func TestTailCutsAgreeAcrossRoutes(t *testing.T) {
 			continue
 		}
 		for _, n := range []int{-1, 0, 1, 2, 3, 5, 8, 13, 40, 41, 79, 1000, 100000} {
-			if got, want := m.tail(n), tailByForwardWalk(s, n); got != want {
+			if got, want := m.Tail(n), tailByForwardWalk(s, n); got != want {
 				t.Errorf("measure(%d bytes, ascii=%v).tail(%d) = %q, the forward walk gives %q",
 					len(s), m.ascii, n, got, want)
 			}
@@ -131,8 +131,8 @@ func TestTailCutsAgreeAcrossRoutes(t *testing.T) {
 }
 
 // TestMeasuredWalkIsWalkCells pins the dispatch, which is the only thing that
-// could part measured.walk from walkCells: measure picks a route once and walk
-// takes it, while walkCells picks per call. The two must visit the same
+// could part measured.walk from Walk: measure picks a route once and walk
+// takes it, while Walk picks per call. The two must visit the same
 // clusters in the same order, or a cut made from a measurement would be cut
 // somewhere other than where the width was priced.
 func TestMeasuredWalkIsWalkCells(t *testing.T) {
@@ -144,42 +144,42 @@ func TestMeasuredWalkIsWalkCells(t *testing.T) {
 		})
 		return
 	}
-	for _, s := range append(append(breakerCorpus(), allCorpus()...), summaryCorpus()...) {
-		wantText, wantCells := collect(func(fn func(string, int) bool) { walkCells(s, fn) })
-		gotText, gotCells := collect(measure(s).walk)
+	for _, s := range append(breakerCorpus(), allCorpus()...) {
+		wantText, wantCells := collect(func(fn func(string, int) bool) { Walk(s, fn) })
+		gotText, gotCells := collect(Measure(s).Walk)
 		if !slices.Equal(gotText, wantText) || !slices.Equal(gotCells, wantCells) {
-			t.Errorf("measure(%q).walk and walkCells disagree:\n got  %q %v\n want %q %v",
+			t.Errorf("measure(%q).walk and Walk disagree:\n got  %q %v\n want %q %v",
 				s, gotText, gotCells, wantText, wantCells)
 		}
 	}
 }
 
 // TestMeasuredCutsMatchTheOneShotCutters pins the measured/one-shot split.
-// measure(s).head(n) IS takeCells(s, n) and .tail(n) IS tailCells(s, n), at
+// measure(s).head(n) IS Take(s, n) and .tail(n) IS Tail(s, n), at
 // every budget including the degenerate ones, and measure's escape route is the
-// one hasEscape picks. The summary paths cut one message twice from a single
+// one HasEscape picks. The summary paths cut one message twice from a single
 // measurement, so the two forms are the same cut reached by two doors: were
 // they ever to part, a folded row would be cut by a rule no cutter test covers.
 func TestMeasuredCutsMatchTheOneShotCutters(t *testing.T) {
-	corpus := append(append(breakerCorpus(), allCorpus()...), summaryCorpus()...)
+	corpus := append(breakerCorpus(), allCorpus()...)
 	for _, s := range corpus {
-		m := measure(s)
-		if got, want := m.escape, hasEscape(s); got != want {
-			t.Errorf("measure(%q).escape = %v, hasEscape says %v", s, got, want)
+		m := Measure(s)
+		if got, want := m.escape, HasEscape(s); got != want {
+			t.Errorf("measure(%q).escape = %v, HasEscape says %v", s, got, want)
 		}
 		for _, n := range []int{-1, 0, 1, 2, 3, 5, 8, 13, 40, 1000} {
-			if got, want := m.head(n), takeCells(s, n); got != want {
-				t.Errorf("measure(%q).head(%d) = %q, takeCells = %q", s, n, got, want)
+			if got, want := m.Head(n), Take(s, n); got != want {
+				t.Errorf("measure(%q).head(%d) = %q, Take = %q", s, n, got, want)
 			}
-			if got, want := m.tail(n), tailCells(s, n); got != want {
-				t.Errorf("measure(%q).tail(%d) = %q, tailCells = %q", s, n, got, want)
+			if got, want := m.Tail(n), Tail(s, n); got != want {
+				t.Errorf("measure(%q).tail(%d) = %q, Tail = %q", s, n, got, want)
 			}
 		}
 	}
 }
 
 // TestCellWidthAgreesWithTheTableOnASCII is the anchor for the byte-wise route.
-// cellWidth and walkCells both price plain ASCII through asciiCells, so
+// Width and Walk both price plain ASCII through ASCIICells, so
 // TestWalkCellsAgreesWithCellWidth can no longer catch a rule that is wrong for
 // the two of them alike — a byte the table bills differently would move every
 // row it appears in, consistently and invisibly. This compares the rule against
@@ -193,8 +193,8 @@ func TestCellWidthAgreesWithTheTableOnASCII(t *testing.T) {
 		if !plainASCIIFast(s) {
 			t.Fatalf("%q does not take the ASCII route; the comparison means nothing", s)
 		}
-		if got, want := cellWidth(s), widthModel.String(s); got != want {
-			t.Errorf("cellWidth(%q) = %d, the table says %d", s, got, want)
+		if got, want := Width(s), widthModel.String(s); got != want {
+			t.Errorf("Width(%q) = %d, the table says %d", s, got, want)
 		}
 	}
 
@@ -232,14 +232,14 @@ func TestCellWidthAgreesWithTheTableOnASCII(t *testing.T) {
 	// happen to be plain ASCII.
 	for _, s := range append(breakerCorpus(), allCorpus()...) {
 		if plainASCIIFast(s) {
-			if got, want := cellWidth(s), widthModel.String(s); got != want {
-				t.Errorf("cellWidth(%q) = %d, the table says %d", s, got, want)
+			if got, want := Width(s), widthModel.String(s); got != want {
+				t.Errorf("Width(%q) = %d, the table says %d", s, got, want)
 			}
 		}
 	}
 }
 
-// TestCellWidthIgnoresRunewidthEastAsian proves the second reason width.go
+// TestCellWidthIgnoresRunewidthEastAsian proves the second reason cellwidth.go
 // exists: charmbracelet/x/ansi reads RUNEWIDTH_EASTASIAN in its own package
 // init and charges East-Asian-Ambiguous glyphs two cells when it is true,
 // and nothing we can do afterwards turns that back off (an init in this
@@ -250,7 +250,7 @@ func TestCellWidthAgreesWithTheTableOnASCII(t *testing.T) {
 func TestCellWidthIgnoresRunewidthEastAsian(t *testing.T) {
 	if os.Getenv("ALAYACORE_WIDTH_CHILD") == "1" {
 		// Child: report both measurements under the env var.
-		fmt.Printf("cell=%d ansi=%d\n", cellWidth("─"), ansi.StringWidth("─"))
+		fmt.Printf("cell=%d ansi=%d\n", Width("─"), ansi.StringWidth("─"))
 		return
 	}
 	out, err := runWidthChild()
@@ -262,7 +262,7 @@ func TestCellWidthIgnoresRunewidthEastAsian(t *testing.T) {
 		t.Fatalf("child output %q: %v", out, cerr)
 	}
 	if cell != 1 {
-		t.Errorf("with RUNEWIDTH_EASTASIAN=1: cellWidth(%q) = %d, want 1 — the pinned table leaked the environment", "─", cell)
+		t.Errorf("with RUNEWIDTH_EASTASIAN=1: Width(%q) = %d, want 1 — the pinned table leaked the environment", "─", cell)
 	}
 	if ansiW != 2 {
 		// Not a skip: the whole point of this test is the case where the
@@ -297,13 +297,13 @@ func runWidthChild() (string, error) {
 // on every route through the cutters, whichever of them a given string takes.
 func TestCutNeverOverrunsItsBudget(t *testing.T) {
 	for _, s := range breakerCorpus() {
-		full := cellWidth(s)
+		full := Width(s)
 		for n := 0; n <= full+2; n++ {
-			if got := cellWidth(takeCells(s, n)); got > n {
-				t.Errorf("takeCells(%q, %d) measures %d cells — over budget", s, n, got)
+			if got := Width(Take(s, n)); got > n {
+				t.Errorf("Take(%q, %d) measures %d cells — over budget", s, n, got)
 			}
-			if got := cellWidth(tailCells(s, n)); got > n {
-				t.Errorf("tailCells(%q, %d) measures %d cells — over budget", s, n, got)
+			if got := Width(Tail(s, n)); got > n {
+				t.Errorf("Tail(%q, %d) measures %d cells — over budget", s, n, got)
 			}
 		}
 	}
@@ -316,12 +316,12 @@ func TestCutNeverOverrunsItsBudget(t *testing.T) {
 func TestCutIsMaximalAndClusterAligned(t *testing.T) {
 	for _, s := range widthCorpus { // plain text only: see styledCorpus
 		cs := clusters(s)
-		full := cellWidth(s)
+		full := Width(s)
 		for n := 1; n <= full+1; n++ {
-			h := takeCells(s, n)
-			checkCut(t, "takeCells", s, n, h, cs, true)
-			tl := tailCells(s, n)
-			checkCut(t, "tailCells", s, n, tl, cs, false)
+			h := Take(s, n)
+			checkCut(t, "Take", s, n, h, cs, true)
+			tl := Tail(s, n)
+			checkCut(t, "Tail", s, n, tl, cs, false)
 		}
 	}
 }
@@ -354,9 +354,9 @@ func checkCut(t *testing.T, what, s string, n int, got string, cs []cluster, fro
 	} else if !fromHead && k < len(cs) {
 		next = len(cs) - k - 1
 	}
-	if next >= 0 && cellWidth(whole)+cs[next].cells <= n {
+	if next >= 0 && Width(whole)+cs[next].cells <= n {
 		t.Errorf("%s(%q, %d) = %q left %d cells unused that the next cluster (%d) would have used",
-			what, s, n, got, n-cellWidth(whole), cs[next].cells)
+			what, s, n, got, n-Width(whole), cs[next].cells)
 	}
 }
 
@@ -371,8 +371,8 @@ func concatClusters(cs []cluster) string {
 // cluster is one grapheme cluster: its text, the cells it occupies, and its
 // rune range within the string it came from.
 //
-// This is the test oracle, not production code. width.go answers every
-// question with a fold over walkCells — a sum, a max, a prefix, a suffix, one
+// This is the test oracle, not production code. cellwidth.go answers every
+// question with a fold over Walk — a sum, a max, a prefix, a suffix, one
 // position — and never builds this list, because building it is O(len(s)) in
 // time and ~120 B per cluster in garbage for answers that are O(1). The tests
 // keep the materializing form on purpose: an oracle that shares an
@@ -385,8 +385,8 @@ type cluster struct {
 }
 
 // clusters returns s's grapheme clusters in order, over plain text: escape
-// sequences are not text and are not treated as units here (takeCells and
-// tailCells route styled strings elsewhere). Cutting a string to a cell
+// sequences are not text and are not treated as units here (Take and
+// Tail route styled strings elsewhere). Cutting a string to a cell
 // budget must never split a cluster — a base character and its
 // combining mark, or an emoji and its variation selector, are drawn as one
 // unit and half of one is garbage on screen — and the input chain moves the
@@ -407,80 +407,7 @@ func clusters(s string) []cluster {
 	return out
 }
 
-// TestCutsCostTheCutNotTheString is the allocation contract behind the
-// cutters, and the guard on the bug it replaced. takeCells and tailCells used
-// to answer from a materialized []cluster of the whole string, so a 30-cell
-// head of a long message cost one struct and one substring per cluster —
-// 245 KB and 45μs for a 2 KB string, twice, on the per-frame path of every
-// folded text window, and ~1 ms and 4 MB per keystroke at the end of a long
-// prompt line (docs/internal/virtual-rendering-performance.md records both).
-//
-// A cut's cost has to follow its own budget, not the length of what it cuts.
-// Time is machine-dependent and the budgets above are already covered by
-// TestCutIsMaximalAndClusterAligned; the allocation count is the part a test
-// can state exactly, and it is the part that regressed: one string returned,
-// whatever the input, and zero for a fold that returns a number.
-func TestCutsCostTheCutNotTheString(t *testing.T) {
-	requireQuietAllocMeasurement(t)
-
-	inputs := []struct {
-		name string
-		s    string
-	}{
-		{"100 wide clusters", strings.Repeat("中", 100)},
-		{"10000 wide clusters", strings.Repeat("中", 10000)},
-		{"200 ascii bytes", strings.Repeat("a", 200)},
-		{"20000 ascii bytes", strings.Repeat("a", 20000)},
-	}
-	cuts := []struct {
-		name string
-		fn   func(string, int) string
-	}{
-		{"takeCells", takeCells},
-		{"tailCells", tailCells},
-		// The measured pair is what the summary paths actually cut with, so it
-		// carries the same promise: measure allocates nothing, and the cut
-		// allocates the piece it returns.
-		{"measured.head", func(s string, n int) string { return measure(s).head(n) }},
-		{"measured.tail", func(s string, n int) string { return measure(s).tail(n) }},
-	}
-	// The bound is a ceiling rather than an exact count because AllocsPerRun
-	// reads process-wide mallocs and a shared machine adds noise to them. It
-	// does not need to be tight to do its job: an implementation that
-	// materializes the clusters reports one allocation per cluster, so ~10,000 on
-	// the long inputs against a ceiling of 8. Same budget, 100x the clusters,
-	// same bound — that pairing is what makes the cost follow the cut. (The
-	// quiet build is the only one that measures: requireQuietAllocMeasurement.)
-	const ceiling = 8
-	for _, cut := range cuts {
-		for _, budget := range []int{1, 20} {
-			for _, in := range inputs {
-				n := testing.AllocsPerRun(10, func() { _ = cut.fn(in.s, budget) })
-				if n > ceiling {
-					t.Errorf("%s(%s, %d) allocated %.0f times; a cut returns one string, it does not build a cluster per cell",
-						cut.name, in.name, budget, n)
-				}
-			}
-		}
-	}
-	folds := []struct {
-		name string
-		fn   func(string) int
-	}{
-		{"widestCellCluster", widestCellCluster},
-		{"cellWidth", cellWidth},
-		{"measure", func(s string) int { return measure(s).cells }},
-	}
-	for _, fold := range folds {
-		for _, in := range inputs {
-			if n := testing.AllocsPerRun(10, func() { _ = fold.fn(in.s) }); n > ceiling {
-				t.Errorf("%s(%s) allocated %.0f times; a fold over clusters builds nothing", fold.name, in.name, n)
-			}
-		}
-	}
-}
-
-// TestClustersMatchCellWidth guards against a table split inside width.go
+// TestClustersMatchCellWidth guards against a table split inside cellwidth.go
 // itself: summing per-cluster widths must equal the whole-string measure.
 func TestClustersMatchCellWidth(t *testing.T) {
 	for _, s := range widthCorpus { // plain text only: clusters() is not escape-aware
@@ -488,8 +415,8 @@ func TestClustersMatchCellWidth(t *testing.T) {
 		for _, c := range clusters(s) {
 			sum += c.cells
 		}
-		if got := cellWidth(s); got != sum {
-			t.Errorf("cluster sum for %q = %d, cellWidth = %d — two paths, one table, disagreeing", s, sum, got)
+		if got := Width(s); got != sum {
+			t.Errorf("cluster sum for %q = %d, Width = %d — two paths, one table, disagreeing", s, sum, got)
 		}
 	}
 }
@@ -501,28 +428,28 @@ func TestClustersMatchCellWidth(t *testing.T) {
 // rest of the window in the wrong color.
 func TestStyledCutsKeepTheirBudgetAndTheirEscapes(t *testing.T) {
 	for _, s := range styledCorpus {
-		full := cellWidth(s)
+		full := Width(s)
 		plain := ansi.Strip(s)
 		for n := 1; n <= full; n++ {
-			h := takeCells(s, n)
-			if got := cellWidth(h); got > n {
-				t.Errorf("takeCells(%q, %d) measures %d cells — over budget", s, n, got)
+			h := Take(s, n)
+			if got := Width(h); got > n {
+				t.Errorf("Take(%q, %d) measures %d cells — over budget", s, n, got)
 			}
 			if !escapesWhole(h) {
-				t.Errorf("takeCells(%q, %d) = %q — a truncated escape sequence", s, n, h)
+				t.Errorf("Take(%q, %d) = %q — a truncated escape sequence", s, n, h)
 			}
 			if hp := ansi.Strip(h); !strings.HasPrefix(plain, hp) {
-				t.Errorf("takeCells(%q, %d) = %q — visible text is not a prefix of %q", s, n, h, plain)
+				t.Errorf("Take(%q, %d) = %q — visible text is not a prefix of %q", s, n, h, plain)
 			}
-			tl := tailCells(s, n)
-			if got := cellWidth(tl); got > n {
-				t.Errorf("tailCells(%q, %d) measures %d cells — over budget", s, n, got)
+			tl := Tail(s, n)
+			if got := Width(tl); got > n {
+				t.Errorf("Tail(%q, %d) measures %d cells — over budget", s, n, got)
 			}
 			if !escapesWhole(tl) {
-				t.Errorf("tailCells(%q, %d) = %q — a truncated escape sequence", s, n, tl)
+				t.Errorf("Tail(%q, %d) = %q — a truncated escape sequence", s, n, tl)
 			}
 			if tp := ansi.Strip(tl); !strings.HasSuffix(plain, tp) {
-				t.Errorf("tailCells(%q, %d) = %q — visible text is not a suffix of %q", s, n, tl, plain)
+				t.Errorf("Tail(%q, %d) = %q — visible text is not a suffix of %q", s, n, tl, plain)
 			}
 		}
 	}
@@ -579,27 +506,27 @@ func TestWidestCellClusterFeedsTheTableShrinker(t *testing.T) {
 		{"", 0},
 	}
 	for _, c := range cases {
-		if got := widestCellCluster(c.s); got != c.want {
-			t.Errorf("widestCellCluster(%q) = %d, want %d", c.s, got, c.want)
+		if got := WidestCluster(c.s); got != c.want {
+			t.Errorf("WidestCluster(%q) = %d, want %d", c.s, got, c.want)
 		}
 	}
 }
 
-// The breakers — hardwrapCells, keepCells/dropCells/cutCells — are held to the
+// The breakers — Hardwrap, Keep/Drop/Cut — are held to the
 // same two promises the cutters already were: nothing they return may measure
 // wider than the budget it was given, and nothing they return may be half a
 // character. Why they are this file's and not the library's is point 3 of
-// width.go's header; these are the tests that make the promise checkable.
+// cellwidth.go's header; these are the tests that make the promise checkable.
 
 // breakerCorpus is the corpus plus the shapes a wrapper meets and a cutter
 // does not: runs long enough to wrap, and the same runs already styled.
 func breakerCorpus() []string {
 	out := allCorpus()
 	// The three forms an ECMA-48 C1 control can arrive in. A raw 0x9B byte is
-	// the one that caught a real disagreement: hasEscape recognizes only the
-	// UTF-8 form, so cellWidth never strips the raw one, and a walker with
+	// the one that caught a real disagreement: HasEscape recognizes only the
+	// UTF-8 form, so Width never strips the raw one, and a walker with
 	// ControlSequences8Bit enabled folded it into a zero-width cluster instead
-	// of billing it the visible characters cellWidth saw (see breakerModel).
+	// of billing it the visible characters Width saw (see breakerModel).
 	out = append(out,
 		"a"+string([]byte{0x9b})+"[m b",
 		"a\u009b[m b",
@@ -619,27 +546,27 @@ func breakerCorpus() []string {
 }
 
 // TestHardwrapNeverOverrunsItsBudget is the invariant the frame's height
-// depends on: every row hardwrapCells returns fits the width it was given, so
+// depends on: every row Hardwrap returns fits the width it was given, so
 // the row count the layout charges is the row count the terminal draws.
 func TestHardwrapNeverOverrunsItsBudget(t *testing.T) {
 	for _, s := range breakerCorpus() {
 		for width := 1; width <= 80; width++ {
-			got := hardwrapCells(s, width)
+			got := Hardwrap(s, width)
 			for i, line := range strings.Split(got, "\n") {
 				// A single cluster wider than the budget cannot be
 				// broken; that row is alone and documented.
-				if widestCellCluster(line) > width {
+				if WidestCluster(line) > width {
 					continue
 				}
-				if w := cellWidth(line); w > width {
-					t.Errorf("hardwrapCells(%q, %d) row %d measures %d cells: %q", s, width, i, w, line)
+				if w := Width(line); w > width {
+					t.Errorf("Hardwrap(%q, %d) row %d measures %d cells: %q", s, width, i, w, line)
 				}
 			}
 			// Half a character is only a defect if the input was whole
 			// characters: the corpus carries a raw C1 byte, which is not
 			// valid UTF-8 to begin with and cannot be made so by a wrapper.
 			if utf8.ValidString(s) && !utf8.ValidString(got) {
-				t.Errorf("hardwrapCells(%q, %d) is not valid UTF-8: %q", s, width, got)
+				t.Errorf("Hardwrap(%q, %d) is not valid UTF-8: %q", s, width, got)
 			}
 		}
 	}
@@ -651,10 +578,10 @@ func TestHardwrapNeverOverrunsItsBudget(t *testing.T) {
 func TestHardwrapKeepsTheContent(t *testing.T) {
 	for _, s := range breakerCorpus() {
 		for _, width := range []int{1, 3, 7, 12, 20, 40, 80} {
-			got := strings.ReplaceAll(hardwrapCells(s, width), "\n", "")
+			got := strings.ReplaceAll(Hardwrap(s, width), "\n", "")
 			want := strings.ReplaceAll(s, "\n", "")
 			if got != want {
-				t.Errorf("hardwrapCells(%q, %d) changed the content:\n got %q\nwant %q", s, width, got, want)
+				t.Errorf("Hardwrap(%q, %d) changed the content:\n got %q\nwant %q", s, width, got, want)
 			}
 		}
 	}
@@ -669,28 +596,28 @@ func TestHardwrapKeepsTheContent(t *testing.T) {
 // string, and never half a character.
 func TestCutCellsFitsBudgetAndKeepsRunesWhole(t *testing.T) {
 	for _, s := range breakerCorpus() {
-		full := cellWidth(s)
+		full := Width(s)
 		edges := clusterEdges(ansi.Strip(s))
 		for left := 0; left <= full+2; left++ {
 			for right := left; right <= full+2; right++ {
-				got := cutCells(s, left, right)
+				got := Cut(s, left, right)
 				// As above: a raw C1 byte in the corpus is not valid UTF-8
 				// before the cut either.
 				if utf8.ValidString(s) && !utf8.ValidString(got) {
-					t.Fatalf("cutCells(%q, %d, %d) is not valid UTF-8: %q", s, left, right, got)
+					t.Fatalf("Cut(%q, %d, %d) is not valid UTF-8: %q", s, left, right, got)
 				}
-				if w := cellWidth(got); w > min(right, full) {
-					t.Errorf("cutCells(%q, %d, %d) measures %d cells, past the right edge", s, left, right, w)
+				if w := Width(got); w > min(right, full) {
+					t.Errorf("Cut(%q, %d, %d) measures %d cells, past the right edge", s, left, right, w)
 				}
 				if edges[left] && edges[right] && right <= full {
-					if w := cellWidth(got); w != right-left {
-						t.Errorf("cutCells(%q, %d, %d) on cluster edges measures %d cells, want %d",
+					if w := Width(got); w != right-left {
+						t.Errorf("Cut(%q, %d, %d) on cluster edges measures %d cells, want %d",
 							s, left, right, w, right-left)
 					}
 				}
-				if cellWidth(keepCells(s, right)) > right {
-					t.Errorf("keepCells(%q, %d) measures %d cells — over budget",
-						s, right, cellWidth(keepCells(s, right)))
+				if Width(Keep(s, right)) > right {
+					t.Errorf("Keep(%q, %d) measures %d cells — over budget",
+						s, right, Width(Keep(s, right)))
 				}
 			}
 		}
@@ -710,38 +637,38 @@ func clusterEdges(s string) map[int]bool {
 	return edges
 }
 
-// TestKeepAndDropPartitionTheString is what makes cutCells exact rather than
+// TestKeepAndDropPartitionTheString is what makes Cut exact rather than
 // approximate: the two halves meet at one cluster boundary and put the whole
 // string back together.
 func TestKeepAndDropPartitionTheString(t *testing.T) {
 	for _, s := range widthCorpus { // plain text: the escape-preserving halves do not re-join byte-for-byte
-		full := cellWidth(s)
+		full := Width(s)
 		for n := 0; n <= full; n++ {
-			keep, drop := keepCells(s, n), dropCells(s, n)
+			keep, drop := Keep(s, n), Drop(s, n)
 			if keep+drop != s {
-				t.Errorf("keepCells(%q,%d)=%q + dropCells=%q does not reassemble the input", s, n, keep, drop)
+				t.Errorf("Keep(%q,%d)=%q + Drop=%q does not reassemble the input", s, n, keep, drop)
 			}
-			if cellWidth(keep) > n {
-				t.Errorf("keepCells(%q, %d) measures %d cells", s, n, cellWidth(keep))
+			if Width(keep) > n {
+				t.Errorf("Keep(%q, %d) measures %d cells", s, n, Width(keep))
 			}
-			if cellWidth(keep)+cellWidth(drop) != full {
+			if Width(keep)+Width(drop) != full {
 				t.Errorf("the halves of %q at %d measure %d cells, the whole measures %d",
-					s, n, cellWidth(keep)+cellWidth(drop), full)
+					s, n, Width(keep)+Width(drop), full)
 			}
 		}
 	}
 }
 
 // TestWalkCellsAgreesWithCellWidth is the guard on the escape-aware route
-// itself: summing the clusters walkCells yields must give the number cellWidth
+// itself: summing the clusters Walk yields must give the number Width
 // reports, or the breakers would be measuring with a second table again —
 // which is the defect they were written to end.
 func TestWalkCellsAgreesWithCellWidth(t *testing.T) {
 	for _, s := range breakerCorpus() {
 		sum := 0
-		walkCells(s, func(_ string, cells int) bool { sum += cells; return true })
-		if sum != cellWidth(s) {
-			t.Errorf("walkCells(%q) sums to %d cells, cellWidth says %d", s, sum, cellWidth(s))
+		Walk(s, func(_ string, cells int) bool { sum += cells; return true })
+		if sum != Width(s) {
+			t.Errorf("Walk(%q) sums to %d cells, Width says %d", s, sum, Width(s))
 		}
 	}
 }
@@ -751,22 +678,7 @@ func TestWalkCellsAgreesWithCellWidth(t *testing.T) {
 // viewport will pad it to. renderVirtual pads a row to the width only when it
 // is under it, so a row that arrives over budget is a row the terminal wraps
 // into a line the layout never counted.
-func TestWrapVisualLinesRowsFitTheBudget(t *testing.T) {
-	for _, s := range breakerCorpus() {
-		for _, width := range []int{1, 3, 7, 12, 20, 24, 40, 80} {
-			for i, vl := range wrapVisualLines(s, width) {
-				if widestCellCluster(vl.Text) > width {
-					continue // unbreakable cluster: documented, alone on its row
-				}
-				if w := cellWidth(vl.Text); w > width {
-					t.Errorf("wrapVisualLines(%q, %d) row %d measures %d cells: %q", s, width, i, w, vl.Text)
-				}
-			}
-		}
-	}
-}
-
-// TestHardwrapIsGreedyAndPathIndependent holds walkCells' two speeds to each
+// TestHardwrapIsGreedyAndPathIndependent holds Walk' two speeds to each
 // other. The break rule exists once, but the byte walk for plain ASCII and the
 // cluster walk for everything else are two tokenizers, and a token they
 // disagreed about would move a break. Two properties are asked, and together
@@ -797,22 +709,22 @@ func TestHardwrapIsGreedyAndPathIndependent(t *testing.T) {
 	for _, s := range corpus {
 		for width := 1; width <= 40; width++ {
 			for _, src := range strings.Split(s, "\n") {
-				lines := strings.Split(hardwrapCells(src, width), "\n")
+				lines := strings.Split(Hardwrap(src, width), "\n")
 				for i := 0; i+1 < len(lines); i++ {
 					next := firstClusterOf(lines[i+1])
 					if next == "" {
 						continue
 					}
-					if cellWidth(lines[i])+cellWidth(next) <= width {
-						t.Errorf("hardwrapCells(%q, %d) broke early: row %d (%d cells) could have taken %q (%d cells) from row %d",
-							src, width, i, cellWidth(lines[i]), next, cellWidth(next), i+1)
+					if Width(lines[i])+Width(next) <= width {
+						t.Errorf("Hardwrap(%q, %d) broke early: row %d (%d cells) could have taken %q (%d cells) from row %d",
+							src, width, i, Width(lines[i]), next, Width(next), i+1)
 					}
 				}
 			}
 			if plainASCIIFast(s) {
-				want := strings.ReplaceAll(hardwrapCells(s, width), "a", "ä")
-				if got := hardwrapCells(strings.ReplaceAll(s, "a", "ä"), width); got != want {
-					t.Errorf("hardwrapCells(%q, %d) breaks differently from its ASCII route:\n got %q\nwant %q",
+				want := strings.ReplaceAll(Hardwrap(s, width), "a", "ä")
+				if got := Hardwrap(strings.ReplaceAll(s, "a", "ä"), width); got != want {
+					t.Errorf("Hardwrap(%q, %d) breaks differently from its ASCII route:\n got %q\nwant %q",
 						s, width, got, want)
 				}
 			}

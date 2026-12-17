@@ -493,7 +493,7 @@ func TestInputFieldWithValuePreservesAllContent(t *testing.T) {
 
 // TestInputFieldUnifiedWidthSource verifies the full View rendering path
 // with a multi-rune cluster: every width calculation (truncation, caret,
-// padding) comes from the single width table in width.go, so ❤️ (a 2-cell
+// padding) comes from the single width table in cellwidth.go, so ❤️ (a 2-cell
 // cluster) can never make the view overflow or produce negative padding.
 func TestInputFieldUnifiedWidthSource(t *testing.T) {
 	g := NewInputField()
@@ -593,7 +593,7 @@ func TestInputFieldGraphemeWidth(t *testing.T) {
 }
 
 // TestInputFieldGraphemeWidths verifies the grapheme-aware width model for
-// multi-rune clusters. Clusters and cell counts both come from width.go's
+// multi-rune clusters. Clusters and cell counts both come from cellwidth.go's
 // table — the one the rest of the adapter measures and cuts with — so an
 // emoji cluster and a combining sequence are measured as one unit.
 // A few edge characters (Devanagari vowel signs, keycaps) are counted
@@ -602,7 +602,7 @@ func TestInputFieldGraphemeWidth(t *testing.T) {
 func TestInputFieldGraphemeWidths(t *testing.T) {
 	cases := []struct {
 		s    string
-		want int // cluster width in cells (width.go's table)
+		want int // cluster width in cells (cellwidth.go's table)
 	}{
 		{"👧\U0001F3FB", 2},            // skin tone
 		{"\u05D1\u0591", 1},           // Hebrew cantillation
@@ -617,7 +617,7 @@ func TestInputFieldGraphemeWidths(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := runesWidth([]rune(c.s)); got != c.want {
-			t.Errorf("runesWidth(%q)=%d, want %d (width.go cluster width)", c.s, got, c.want)
+			t.Errorf("runesWidth(%q)=%d, want %d (cellwidth.go cluster width)", c.s, got, c.want)
 		}
 	}
 }

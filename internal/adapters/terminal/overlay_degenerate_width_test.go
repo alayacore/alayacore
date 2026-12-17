@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/app"
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -122,7 +123,7 @@ func TestOverlaysRenderAtAnyWidth(t *testing.T) {
 					}
 					rows := max(1, r.terminalRows)
 					avail := (w - r.frameRow.col) + (rows-1)*w
-					if cw := cellWidth(stripANSI(r.frameRow.text)); cw > avail {
+					if cw := cellwidth.Width(stripANSI(r.frameRow.text)); cw > avail {
 						t.Errorf("row %d anchored at column %d is %d cells, %d available over %d terminal row(s) of %d columns: %q",
 							r.frameRow.row+1, r.frameRow.col+1, cw, avail, rows, w,
 							truncatedForReport(stripANSI(r.frameRow.text), 40))

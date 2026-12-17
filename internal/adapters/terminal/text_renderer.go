@@ -12,6 +12,8 @@ package terminal
 
 import (
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // textRenderer handles simple text content with optional streaming deltas.
@@ -339,7 +341,7 @@ func (r *textRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	line, cut := truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
 	// The row is measured where it is plain and short — at most the column budget
 	// — so its width costs a walk of what is drawn, not of the message behind it.
-	cells := cellWidth(line)
+	cells := cellwidth.Width(line)
 	return renderFoldedLineWithEllipsis(line, label, ellipsisOffset, cut, r.tag, styles), cells
 }
 
@@ -373,12 +375,12 @@ func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, cut bo
 	// The label column is a byte offset into a line a later truncation may
 	// have shortened into the middle of the column — and the ellipsis it
 	// cut with is multi-byte, so the offset has to land on a rune boundary
-	// (see runeBoundary).
-	labelEnd := runeBoundary(line, len(labelPart))
+	// (see cellwidth.RuneBoundary).
+	labelEnd := cellwidth.RuneBoundary(line, len(labelPart))
 	// The padding that widens the label to its column belongs to the column, not
 	// to the label: it goes out unstyled, so the cursor's underline marks the
 	// text and stops at it (buildUnfoldedHeader pads the same way).
-	textEnd := runeBoundary(line, len(label))
+	textEnd := cellwidth.RuneBoundary(line, len(label))
 	styledLabel := lineStyleForTag(tag, styles).Render(line[:textEnd])
 	if textEnd < labelEnd {
 		styledLabel += line[textEnd:labelEnd]

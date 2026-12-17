@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/app"
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/config"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/theme"
@@ -394,7 +395,7 @@ func TestMarkdownModeTableCellSplitAcrossDeltas(t *testing.T) {
 // TestMarkdownTableWideChars covers unicode handling in markdown table
 // cells: CJK (width 2), ZWJ emoji clusters (👨‍👩‍👧‍👦), and combining
 // marks (é). The rendering pipeline sizes columns and breaks rows with one
-// table (width.go's cellWidth and hardwrapCells), so we expect:
+// table (cellwidth.go's cellwidth.Width and cellwidth.Hardwrap), so we expect:
 //   - column widths sized by display columns (not byte length)
 //   - overflow hard-wrapped, never truncated (no "…" at all)
 //   - wrapping never splits mid-rune or mid-cluster (no U+FFFD artifacts)
@@ -493,7 +494,7 @@ func TestMarkdownTableWideChars(t *testing.T) {
 			}
 			// Every rendered line must respect the width budget.
 			for _, line := range lines {
-				if w := cellWidth(line.Text); w > tt.width {
+				if w := cellwidth.Width(line.Text); w > tt.width {
 					t.Errorf("line width %d exceeds budget %d: %q", w, tt.width, line.Text)
 				}
 			}
@@ -540,7 +541,7 @@ func TestMarkdownTableRowAlignment(t *testing.T) {
 				}
 				var expectedWidth int
 				for i, line := range lines {
-					w := cellWidth(line.Text)
+					w := cellwidth.Width(line.Text)
 					if i == 0 {
 						expectedWidth = w
 						continue

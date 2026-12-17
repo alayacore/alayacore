@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -37,7 +38,7 @@ func TestFoldMarkersAreAscii(t *testing.T) {
 				t.Errorf("%s = %q is not ASCII — the marker's width is then a table's opinion, not the character set's", tc.name, tc.glyph)
 			}
 		}
-		if w := cellWidth(tc.glyph); w != arrowCellWidth {
+		if w := cellwidth.Width(tc.glyph); w != arrowCellWidth {
 			t.Errorf("%s measures %d cells, layout reserves %d", tc.name, w, arrowCellWidth)
 		}
 	}

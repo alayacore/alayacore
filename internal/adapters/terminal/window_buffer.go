@@ -1086,9 +1086,9 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 // redraws WITHOUT rebuilding then re-measures them every frame, and a dimmed row is
 // measured through ansi.Strip, which copies it: BenchmarkGetAllDimmed/dimmed
 // (20 windows, viewport 30) went 2.4μs → 5.8μs and 13,104 B → 15,824 B. Summing
-// the row's clusters with walkCells avoids the copy and is not the fix either:
+// the row's clusters with cellwidth.Walk avoids the copy and is not the fix either:
 // breakerModel's escape-aware iterator is slower than the table's ASCII run, 6.8μs
-// against 5.8μs. What wins is not measuring at all. hardwrapCells charges cells per
+// against 5.8μs. What wins is not measuring at all. cellwidth.Hardwrap charges cells per
 // cluster in order to find the breaks, so what a row needs after it is known at the
 // moment the row is made and expensive at every point after; and an int32 fits in
 // the padding Cont's bool already leaves in the struct, so carrying it costs no

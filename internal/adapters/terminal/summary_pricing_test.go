@@ -23,6 +23,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // summaryPricingCorpus is summaryCorpus — the shapes that reach the summary paths,
@@ -195,15 +197,15 @@ func TestFoldedSummaryIsPricedTheSameWhicheverWay(t *testing.T) {
 			// The counts themselves, against a measurement of the same content.
 			want := prepareContent(raw)
 			got := a.summaryContent(raw)
-			if wantM := measure(want); got.m.cells != wantM.cells || got.m.s != want {
+			if wantM := cellwidth.Measure(want); got.m.Cells() != wantM.Cells() || got.m.Text() != want {
 				t.Errorf("%q split %d: summaryContent measured %d cells of %q, want %d cells of %q",
-					content, split, got.m.cells, got.m.s, wantM.cells, want)
+					content, split, got.m.Cells(), got.m.Text(), wantM.Cells(), want)
 			}
 			// The escaped half is checked against what escaping actually draws,
 			// not against escapedWidth or the counts' own arithmetic: it is the
 			// number a fit check spends, and it is the half the cached path
 			// assembles by hand.
-			if wantEscaped := cellWidth(escapeBreaks(want)); got.escaped != wantEscaped {
+			if wantEscaped := cellwidth.Width(escapeBreaks(want)); got.escaped != wantEscaped {
 				t.Errorf("%q split %d: summaryContent priced the escaped row at %d cells, want %d",
 					content, split, got.escaped, wantEscaped)
 			}
@@ -248,7 +250,7 @@ func TestSummaryFitsWhatEscapeBreaksDraws(t *testing.T) {
 		prepared := prepareContent(content)
 		priced := priceSummary(prepared)
 		drawn := escapeBreaks(prepared)
-		drawnCells := cellWidth(drawn)
+		drawnCells := cellwidth.Width(drawn)
 		for _, w := range []int{1, 2, 3, 4, 5, 8, 13, 40, 79, 80, 120} {
 			head, tail, truncated := headAndTailParts(priced, w)
 			if fits := drawnCells <= w; fits == truncated {

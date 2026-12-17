@@ -308,11 +308,11 @@ memory is the join.
 ### The folded summary is priced from counts
 
 A folded text window's row is head + "…" + tail of its content:
-`textRenderer.BuildFolded` → `foldedSummary` → `headAndTailParts` → `takeCells`
-(head) and `tailCells` (tail). Two rules make that cheap enough to run on every
+`textRenderer.BuildFolded` → `foldedSummary` → `headAndTailParts` → `cellwidth.Take`
+(head) and `cellwidth.Tail` (tail). Two rules make that cheap enough to run on every
 delta.
 
-**The cutters stream.** Both cuts are folds over `walkCells`, the streaming
+**The cutters stream.** Both cuts are folds over `cellwidth.Walk`, the streaming
 cluster walk the wrap already used: a prefix question ends at its budget instead
 of at the end of the string, and the tail is one forward pass that stops at the
 first boundary whose remainder fits. Each returns its cut as a **copy**, not as
@@ -320,7 +320,7 @@ a substring of the message: the summary is cached on the window, and a 30-cell
 prefix must not hold 128 KB alive. `clusters` — which returned every grapheme
 cluster of a string as a slice, so keeping ~75 cells built the whole message's
 cluster list twice, ~120 B of garbage per input byte — exists only in
-`width_test.go` now, as the oracle the cutters are checked against. An oracle
+`cellwidth_test.go` now, as the oracle the cutters are checked against. An oracle
 that shares an implementation with the code under test cannot disagree with it.
 
 **The escape runs on the cut, not on the message.** `headAndTailParts` used to
@@ -329,7 +329,7 @@ cells of the result. Escaping can only widen a character — a `\n` is 0 cells a
 its marker is 2, a `\r` is 0 cells and is deleted, everything else keeps its
 width — so the escaped text that fits a budget always sits inside the raw cut, and
 cutting first and escaping the cut lands on the same boundary. `escapedWidth`
-answers "would it all fit once escaped" as `cellWidth(s) + 2·count("\n")`, which
+answers "would it all fit once escaped" as `cellwidth.Width(s) + 2·count("\n")`, which
 needs no escaped string to exist.
 `TestSummaryEscapeOrderIsEquivalent` keeps the escape-first implementation as an
 oracle and runs both orders over the summary corpus at every budget from 0 to 40;
@@ -338,7 +338,7 @@ oracle and runs both orders over the summary corpus at every budget from 0 to 40
 **The tail cut is cluster-aligned.** `tailParts` — the tail used by the streaming
 tool previews (`Af` argument deltas, `Uf` execution snapshots) — walked `[]rune`
 backwards, so it split multi-rune clusters: it could return the back half of a
-family emoji on the row a user watches while a command runs. It is `tailCells`
+family emoji on the row a user watches while a command runs. It is `cellwidth.Tail`
 now, cluster-aligned like every other cut in the adapter, and
 `TestTailPartsNeverSplitsACluster` states the invariant (an escaped `\n` is two
 clusters, so a 2-cell budget may keep only its `n`; a grapheme cluster may never
@@ -513,7 +513,7 @@ rebuild is [the folded summary](#the-folded-summary-is-priced-from-counts).
 ### wrapContent
 
 `wrapContent` is the only wrapping path in the adapter, and every line break it
-makes is measured with `width.go`'s table.
+makes is measured with `cellwidth.go`'s table.
 `BenchmarkWrapContent` measures it on 1,760 bytes of code-like content whose
 lines all already fit, wrapping to 101 rows at 60 columns:
 
@@ -524,7 +524,7 @@ lines all already fit, wrapping to 101 rows at 60 columns:
 
 Both rows were taken on the reference machine at `-benchtime 1s`. This input now
 costs nothing, and that is the correct answer rather than a lucky one: every line
-already fits, so `hardwrapCells` returns the string it was given (`linesFit`
+already fits, so `cellwidth.Hardwrap` returns the string it was given (`linesFit`
 early-out), and the content carries no escape, so the style pass has nothing to
 re-apply and returns that same string (`canRestyleNothing`). Two functions each
 handing back their input is what 0 B and 0 allocs mean.
@@ -543,7 +543,7 @@ slope rather than a count, because counts move and slopes do not.
 **Skipping the style pass needs a condition, and it is not the obvious one.** Every
 byte the writer adds beyond the ones it is given is guarded by the pen or the
 hyperlink being set, and only a CSI `m` or an OSC 8 sets either, so the question
-is whether the string carries an introducer — which is what `hasEscape` answers.
+is whether the string carries an introducer — which is what `cellwidth.HasEscape` answers.
 Well-formedness is *not* part of it: the writer's escape parser is byte-oriented
 and reads a lone byte in `0x80..0x9F` as a C1 introducer, so
 `"\x9b31m red\nacross a break"` came back restyled and a `utf8.ValidString` guard
@@ -558,7 +558,7 @@ such a string to the writer produced SGR sequences nothing had asked for.
 **Ill-formed content is repaired on its way in.** Three components in this package
 gave three different answers for the same bytes and only one of them is what a
 user sees (`sanitize_test.go` has all seventeen measurements and the harness):
-`"a" + 0x9B + "[m b"` draws 6 cells, and `cellWidth` agrees while `ansi.Strip`
+`"a" + 0x9B + "[m b"` draws 6 cells, and `cellwidth.Width` agrees while `ansi.Strip`
 bills 4 and the escape parser sees a red foreground; `"a" + 0xF5 + "b"` draws 3
 cells and `displaywidth` bills **1**, because it takes `0xF5` for the lead of a
 4-byte encoding and consumes what follows. No option fixes that, because the byte

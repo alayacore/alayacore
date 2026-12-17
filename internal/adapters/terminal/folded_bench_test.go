@@ -146,7 +146,7 @@ func BenchmarkFoldedToolStreamingDelta(b *testing.B) {
 // and a substring per cluster, twice per frame — so this frame cost 99μs and
 // 503 KB at 2 KB of content and 13.5ms and 56.8 MB at 128 KB: 12x to 81x more
 // than the same content EXPANDED, which is the inversion this benchmark exists
-// to make visible. Four rounds of that came out: width.go's cluster list, the
+// to make visible. Four rounds of that came out: cellwidth.go's cluster list, the
 // whole-message escape copy the summary cut 75 cells out of, the repeated
 // measuring (the frame priced the same message four times over — three widths
 // and an escape probe each cutter repeated — before the cuts became O(budget)),

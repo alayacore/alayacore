@@ -21,7 +21,7 @@ package terminal
 // Fitting: a table wider than the terminal is re-flowed, never truncated.
 // Columns are allocated by marginal gain and cells that no longer fit are
 // HARD-WRAPPED with the same primitive as ordinary body text (wrapContent →
-// hardwrapCells), so a row may occupy several terminal rows and a horizontal
+// cellwidth.Hardwrap), so a row may occupy several terminal rows and a horizontal
 // rule separates each pair of records. The frame is kept however cramped the
 // columns get; only when a column cannot even hold its widest unbreakable
 // grapheme cluster does the layout fall back to a vertical record form
@@ -35,6 +35,8 @@ package terminal
 
 import (
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // hasPipePrefix reports whether a line starts with '|' after trimming
@@ -468,7 +470,7 @@ func renderRecord(row []string, widths []int, align []mdAlign) []string {
 }
 
 // wrapCell hard-wraps a cell to width display columns using the same
-// primitive as ordinary body text (wrapContent → hardwrapCells), so it breaks
+// primitive as ordinary body text (wrapContent → cellwidth.Hardwrap), so it breaks
 // at the same offsets the terminal would break a line of prose.
 //
 // Not byte-identical to prose, deliberately: the space a break landed on is
@@ -480,7 +482,7 @@ func wrapCell(s string, width int) []string {
 	if s == "" || width <= 0 {
 		return []string{s}
 	}
-	if cellWidth(s) <= width {
+	if cellwidth.Width(s) <= width {
 		return []string{s}
 	}
 	out := make([]string, 0, 4)
@@ -497,8 +499,8 @@ func wrapCell(s string, width int) []string {
 		// accounting. wrapContent should already have bounded it; a lone
 		// grapheme cluster wider than width is the one case that cannot be
 		// (see the file header), and it is emitted rather than dropped.
-		for cellWidth(line) > width {
-			head := takeCells(line, width)
+		for cellwidth.Width(line) > width {
+			head := cellwidth.Take(line, width)
 			if head == "" {
 				break
 			}
@@ -507,7 +509,7 @@ func wrapCell(s string, width int) []string {
 		}
 		out = append(out, line)
 	}
-	// Drop empty lines. hardwrapCells gives an unbreakable cluster (a CJK
+	// Drop empty lines. cellwidth.Hardwrap gives an unbreakable cluster (a CJK
 	// glyph in a 1-cell column) a line to itself rather than an empty line
 	// ahead of it, but an input that ends in a newline still yields a trailing
 	// empty one, and as a table cell or a field line it is pure blank noise —
@@ -637,10 +639,10 @@ func fieldLines(label, value string, maxWidth int) []string {
 // was being split for no reason.
 func wrappedAt(text string, maxWidth int, first, every string) []string {
 	firstRoom := max(1, maxWidth-len(first))
-	if cellWidth(text) <= firstRoom {
+	if cellwidth.Width(text) <= firstRoom {
 		return []string{first + text}
 	}
-	head := takeCells(text, firstRoom)
+	head := cellwidth.Take(text, firstRoom)
 	if head == "" {
 		// Not even one grapheme cluster fits on line 0. Hand the whole text to
 		// the ordinary wrapper, which gives one cluster per line; grabbing all
@@ -669,7 +671,7 @@ func wrappedAt(text string, maxWidth int, first, every string) []string {
 // anyTooWide reports whether any line exceeds maxWidth display columns.
 func anyTooWide(lines []string, maxWidth int) bool {
 	for _, l := range lines {
-		if cellWidth(l) > maxWidth {
+		if cellwidth.Width(l) > maxWidth {
 			return true
 		}
 	}
@@ -678,17 +680,17 @@ func anyTooWide(lines []string, maxWidth int) bool {
 
 // padRight pads a cell to width with trailing spaces (left aligned).
 func padRight(cell string, width int) string {
-	return cell + strings.Repeat(" ", max(0, width-cellWidth(cell)))
+	return cell + strings.Repeat(" ", max(0, width-cellwidth.Width(cell)))
 }
 
 // padLeft pads a cell to width with leading spaces (right aligned).
 func padLeft(cell string, width int) string {
-	return strings.Repeat(" ", max(0, width-cellWidth(cell))) + cell
+	return strings.Repeat(" ", max(0, width-cellwidth.Width(cell))) + cell
 }
 
 // padCenter pads a cell to width with spaces on both sides (centered).
 func padCenter(cell string, width int) string {
-	pad := max(0, width-cellWidth(cell))
+	pad := max(0, width-cellwidth.Width(cell))
 	left := pad / 2
 	return strings.Repeat(" ", left) + cell + strings.Repeat(" ", pad-left)
 }
@@ -709,10 +711,10 @@ func measureColumns(rows [][]string, n int) (maxc, minw []int) {
 	maxc, minw = make([]int, n), make([]int, n)
 	for _, row := range rows {
 		for i := 0; i < n && i < len(row); i++ {
-			if w := cellWidth(row[i]); w > maxc[i] {
+			if w := cellwidth.Width(row[i]); w > maxc[i] {
 				maxc[i] = w
 			}
-			if w := widestCellCluster(row[i]); w > minw[i] {
+			if w := cellwidth.WidestCluster(row[i]); w > minw[i] {
 				minw[i] = w
 			}
 		}

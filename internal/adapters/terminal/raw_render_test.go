@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // TestRawViewSoftWrapEndToEnd verifies the fixed end-to-end layout with the
@@ -36,7 +38,7 @@ func TestRawViewSoftWrapEndToEnd(t *testing.T) {
 	// window separator is ONE row — a wrap on bare '\n' would insert a
 	// spurious blank row at that boundary. The wrapped text is used below
 	// for the content assertions (row count comes from terminalRows).
-	wrapped := hardwrapCells(stripANSI(content), 80)
+	wrapped := cellwidth.Hardwrap(stripANSI(content), 80)
 	rows := terminalRows(stripANSI(content), 80)
 	t.Logf("TERMINAL ROWS=%d", rows)
 	if rows != 24 {
@@ -128,7 +130,7 @@ func terminalRows(s string, width int) int {
 	for _, line := range strings.Split(s, "\n") {
 		// '\r' has no display width; remaining runes occupy 1 column each
 		// (the test content is ASCII + box-drawing rules).
-		w := cellWidth(line)
+		w := cellwidth.Width(line)
 		rows += max(1, (w+width-1)/width)
 	}
 	return rows

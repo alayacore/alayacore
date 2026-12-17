@@ -6,7 +6,7 @@ package terminal
 // The frame is a raw passthrough: rows are written to the terminal and the
 // terminal soft-wraps them, so a row boundary is the HOST's decision (docs/tui.md
 // → Line Wrapping). A host that bills a cluster a different number of cells than
-// width.go does therefore wraps a row somewhere else than the layout counted —
+// cellwidth.go does therefore wraps a row somewhere else than the layout counted —
 // and what this file checks is the part of that the frame controls: the damage
 // must not reach the rows the frame owns from column 0, and a row a write
 // touched must not leave a stray cell on the row below it.
@@ -28,6 +28,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
 )
@@ -39,7 +40,7 @@ import (
 // short. Test-only: production needs the upper bound, not the measured sum.
 func hostCells(s string) int {
 	cells := 0
-	walkCells(s, func(text string, w int) bool {
+	cellwidth.Walk(s, func(text string, w int) bool {
 		cells += w + hostDelta(text)
 		return true
 	})
@@ -355,7 +356,7 @@ func TestHostDeltaMatchesTheMeasuredHost(t *testing.T) {
 		{"box rule", "─", 1, 1},
 		{"braille", "⠿", 1, 1},
 	} {
-		if got := cellWidth(tc.in); got != tc.app {
+		if got := cellwidth.Width(tc.in); got != tc.app {
 			t.Errorf("%s: this table bills %q %d cells, the recorded number is %d", tc.name, tc.in, got, tc.app)
 			continue
 		}
@@ -433,11 +434,11 @@ func TestHostMayBillDifferentlyWaivesTheDisputedClasses(t *testing.T) {
 // a cell, so measured classes alone can never wrap past the row below.
 func TestHostModelsTheWorseCaseForZWJSequences(t *testing.T) {
 	const family = "👨\u200D👩\u200D👧\u200D👦"
-	if cellWidth(family) != 2 {
-		t.Fatalf("fixture: this table bills the family %d cells, want 2", cellWidth(family))
+	if cellwidth.Width(family) != 2 {
+		t.Fatalf("fixture: this table bills the family %d cells, want 2", cellwidth.Width(family))
 	}
-	if got := hostCells(family); got <= cellWidth(family) {
-		t.Errorf("the host model bills the family %d cells, want more than this table's %d (a host that does not cluster draws every emoji)", got, cellWidth(family))
+	if got := hostCells(family); got <= cellwidth.Width(family) {
+		t.Errorf("the host model bills the family %d cells, want more than this table's %d (a host that does not cluster draws every emoji)", got, cellwidth.Width(family))
 	}
 }
 

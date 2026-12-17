@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -128,7 +129,7 @@ type Style struct {
 // carried all three; this layer inherited them, and nothing ever set the width
 // (Style.Width had no caller outside its own test), so both branches were dead
 // — and the wrapper they reached was the last line break in the adapter not
-// measured with width.go's table. Deleting them is what makes that table the
+// measured with cellwidth.go's table. Deleting them is what makes that table the
 // only opinion about where a line ends. A row that has to be padded to a width
 // is padded where the width is known (renderOverlay, padLabel, renderHelpBar),
 // not inside the pen.
@@ -232,7 +233,7 @@ func (s Style) Render(strs ...string) string {
 func Width(str string) int {
 	width := 0
 	for l := range strings.SplitSeq(str, "\n") {
-		if w := cellWidth(l); w > width {
+		if w := cellwidth.Width(l); w > width {
 			width = w
 		}
 	}

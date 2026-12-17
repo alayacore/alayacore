@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 func TestWrapVisualLines(t *testing.T) {
@@ -471,5 +473,24 @@ func BenchmarkIncrementalWrap(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		lines = appendDeltaToVisualLines(lines, delta, width)
+	}
+}
+
+// Every row wrapVisualLines returns fits the width it was given, as measured by
+// the one table — or holds a single cluster wider than the budget, which the
+// rule leaves alone on its row. The measuring side is internal/cellwidth's; the
+// wrap is what has to agree with it.
+func TestWrapVisualLinesRowsFitTheBudget(t *testing.T) {
+	for _, s := range rowPadCorpus {
+		for _, width := range rowPadWidths {
+			for i, vl := range wrapVisualLines(s, width) {
+				if cellwidth.WidestCluster(vl.Text) > width {
+					continue // unbreakable cluster: documented, alone on its row
+				}
+				if w := cellwidth.Width(vl.Text); w > width {
+					t.Errorf("wrapVisualLines(%q, %d) row %d measures %d cells: %q", s, width, i, w, vl.Text)
+				}
+			}
+		}
 	}
 }

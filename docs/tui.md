@@ -662,7 +662,7 @@ rather than painting half a bold badge:
 
 The label column is padded to `FoldedLabelWidth` by `padLabel`, the fold
 marker is prefixed by the window layer, and the tail is cut by
-`tailCells`/`tailParts` (see
+`cellwidth.Tail`/`tailParts` (see
 [Folded Summary Truncation](#folded-summary-truncation)). Unfold the
 window (`Space`) to see the full attachment labels and content — the marker
 becomes `-`, the timestamp appears on the right, and the content follows.
@@ -1069,7 +1069,7 @@ contains ANSI codes with a new style and expect it to work.
 
 ## Glyphs and Terminal Width
 
-Cell arithmetic lives in one file. `internal/adapters/terminal/width.go`
+Cell arithmetic lives in one file. `internal/cellwidth/cellwidth.go`
 owns all three questions — "how many cells does this occupy", "cut this
 string at N cells", "break this string into rows of at most N cells" — and
 answers them from one width table (displaywidth's, with the options
@@ -1078,10 +1078,10 @@ row exceeds its budget" is a property of the code rather than an assumption
 about somebody else's cluster walk.
 
 That took three rounds, and each round is written down once, where the code
-is: `width.go`'s header lists the three disagreements it exists to prevent
+is: `cellwidth.go`'s header lists the three disagreements it exists to prevent
 (two width tables measuring against each other, then cutting against
 measuring, then breaking against measuring) and what each one cost on screen.
-The tests are `width_test.go` (every string in a corpus of the disputed
+The tests are `cellwidth_test.go` (every string in a corpus of the disputed
 clusters, cut and wrapped at every budget and re-measured),
 `TestViewAlwaysFillsScreen` and `screen_repaint_invariant_test.go` (the
 frame-level consequence: a frame that does not fill the screen exactly is a
@@ -1116,7 +1116,7 @@ ignores the request draws one cell where the table reserves two, and a ZWJ
 family is one cluster here and several there.
 
 That is a measured fact about hosts, not a worry, and it applies to content
-the app does not own — a model's keycap list, a user's paste. `width.go`
+the app does not own — a model's keycap list, a user's paste. `cellwidth.go`
 bills `1️⃣` two cells, which is what UAX #29 and #11 say and what tmux 3.7c
 draws; the tmux 3.4 that `ubuntu-latest` ships came back with a 2-cell
 `1`+VS16 followed by a separate combining keycap, three cells, so on that
@@ -1139,8 +1139,8 @@ where a host and the table disagree, over the classes measured with
 One environment variable is worth naming, because it looks like support and
 is not: `RUNEWIDTH_EASTASIAN` is read by `x/ansi` at init and makes it charge
 Ambiguous glyphs two cells. Nothing in the adapter reads `x/ansi`'s copy of the
-options any more — `width.go` holds its own, and every breaker and cutter is
-`width.go`'s too — so the variable cannot move a row. **Double-width-ambiguous is
+options any more — `cellwidth.go` holds its own, and every breaker and cutter is
+`cellwidth.go`'s too — so the variable cannot move a row. **Double-width-ambiguous is
 not a supported mode**; the assumption is
 written down here rather than left to a library default. Making it a real mode
 means either a capability probe for what the terminal actually does, or an
@@ -1238,7 +1238,7 @@ behaves.
 
 Width calculation is **Unicode-aware**:
 
-Measuring and cutting both go through `width.go`, against one table
+Measuring and cutting both go through `cellwidth.go`, against one table
 (`displaywidth`'s, options pinned there — see
 [Glyphs and Terminal Width](#glyphs-and-terminal-width)):
 
@@ -1265,7 +1265,7 @@ Measuring and cutting both go through `width.go`, against one table
 - ANSI escape codes (colors, bold, etc.) occupy **0 cells**
 - Tabs are unfolded to the **next 8-cell stop** (`TabWidth`) via `expandTabs`
   **before** any width-sensitive operation (truncation, wrapping), because the
-  table in `width.go` counts a tab as 0 cells while a terminal renders it at the
+  table in `cellwidth.go` counts a tab as 0 cells while a terminal renders it at the
   tab stop — expanding first keeps truncation budgets and the final render
   consistent. The column it advances by is measured in **cells, not runes**: a
   wide character before a tab spends two of them, so a line of CJK text needs two
@@ -1273,9 +1273,9 @@ Measuring and cutting both go through `width.go`, against one table
 
 `RUNEWIDTH_EASTASIAN=1` is worth naming precisely, because it is not a
 terminal setting: it changes what the Go width libraries report, not what the
-terminal draws. `width.go` ignores it by construction, and so does every
-breaker and cutter, which are all `width.go`'s (`hardwrapCells`,
-`keepCells`/`dropCells`/`cutCells`). Double-width Ambiguous is therefore
+terminal draws. `cellwidth.go` ignores it by construction, and so does every
+breaker and cutter, which are all `cellwidth.go`'s (`cellwidth.Hardwrap`,
+`cellwidth.Keep`/`cellwidth.Drop`/`cellwidth.Cut`). Double-width Ambiguous is therefore
 **not a supported mode**, and setting the variable on an ordinary terminal
 changes nothing the layout depends on.
 
@@ -1283,7 +1283,7 @@ changes nothing the layout depends on.
 
 The breakpoints above are this package's; the row **boundary** is the host's. A
 row is padded to the frame width and the terminal wraps it, so a host whose width
-table disagrees with `width.go`'s wraps the row somewhere else than the layout
+table disagrees with `cellwidth.go`'s wraps the row somewhere else than the layout
 counted. The disagreement is measured, not hypothetical
 (`misc/probe-tmux-widths.sh`, tmux 3.7c): a cluster carrying a spacing mark the
 host does not combine onto its base (the vowel signs of the Indic and South-East

@@ -3,6 +3,7 @@ package terminal
 import (
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -87,11 +88,11 @@ func TestTerminalResizeUpdatesDisplayContent(t *testing.T) {
 	// Verify the window's opening line spans the new, narrower width. The
 	// rule carries the window's label, so this measures the row instead of
 	// looking for a magic run of dashes.
-	if first := firstRow(stripANSI(resizedContent)); cellWidth(first) != 40 {
-		t.Errorf("opening line width after resize = %d, want 40: %q", cellWidth(first), first)
+	if first := firstRow(stripANSI(resizedContent)); cellwidth.Width(first) != 40 {
+		t.Errorf("opening line width after resize = %d, want 40: %q", cellwidth.Width(first), first)
 	}
-	if first := firstRow(stripANSI(initialContent)); cellWidth(first) != 80 {
-		t.Errorf("opening line width before resize = %d, want 80: %q", cellWidth(first), first)
+	if first := firstRow(stripANSI(initialContent)); cellwidth.Width(first) != 80 {
+		t.Errorf("opening line width before resize = %d, want 80: %q", cellwidth.Width(first), first)
 	}
 
 	// Verify the window buffer width was updated

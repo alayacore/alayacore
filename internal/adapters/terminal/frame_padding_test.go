@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -90,7 +91,7 @@ func TestWindowCursorFramePadsTheRowsItDraws(t *testing.T) {
 		want += allLines[i].Text
 		switch {
 		case i < len(allLines)-1 && allLines[i+1].Cont:
-			want += strings.Repeat(" ", width-cellWidth(allLines[i].Text))
+			want += strings.Repeat(" ", width-cellwidth.Width(allLines[i].Text))
 		case i < len(allLines)-1:
 			want += "\x1b[K"
 		}

@@ -1,7 +1,9 @@
 package terminal
 
+import "github.com/alayacore/alayacore/internal/cellwidth"
+
 // The cells a HOST may charge a string, as opposed to the cells this package's
-// one table charges it (width.go).
+// one table charges it (cellwidth.go).
 //
 // Two callers need the same answer, which is why the classes live in the
 // adapter rather than in a test:
@@ -129,7 +131,7 @@ func isLoneRegionalIndicator(cluster string) bool {
 // hostReserve returns the cells a host may charge a string BEYOND what this
 // table bills it: the space a layout has to leave free for that string, and zero
 // for text no measured class touches.
-func hostReserve(s string) int { return hostMaxCells(s) - cellWidth(s) }
+func hostReserve(s string) int { return hostMaxCells(s) - cellwidth.Width(s) }
 
 // hostMaxCells returns the cells a host may charge s: this package's width plus
 // every cell the measured classes can add to it, and never less than this
@@ -138,7 +140,7 @@ func hostReserve(s string) int { return hostMaxCells(s) - cellWidth(s) }
 // so the space reserved for a string can never be less than what a host draws.
 func hostMaxCells(s string) int {
 	cells := 0
-	walkCells(s, func(text string, w int) bool {
+	cellwidth.Walk(s, func(text string, w int) bool {
 		if d := hostDelta(text); d > 0 {
 			w += d
 		}

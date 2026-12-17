@@ -15,6 +15,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // InputField is the Elm-style model for a text input with multi-line support
@@ -283,7 +285,7 @@ func (m InputField) insertNewline() InputField {
 // not this rule's: the value holds the character the user pasted, and
 // walkLineClusters unfolds it to the next TabWidth stop when the line is
 // measured or painted — the same split the rest of the tree makes, since the
-// width table bills a tab as zero cells (width.go) and every cutter here unfolds
+// width table bills a tab as zero cells (cellwidth.go) and every cutter here unfolds
 // before measuring (expandTabs).
 //
 // Each part of that is load-bearing on a Windows host, where the two sources
@@ -915,7 +917,7 @@ func (m InputField) WithStyles(focused, blurred inputFieldStyle) InputField {
 // agreement. The character itself stays in the value; only its width is spent
 // here (see blockText).
 //
-// Segmentation and widths come from width.go's one table (walkCells), so the
+// Segmentation and widths come from cellwidth.go's one table (cellwidth.Walk), so the
 // caret, the cutters and the renderer cannot disagree about where a cluster
 // starts or how wide it is. The line is encoded to a string once per walk,
 // because the table segments strings and the field holds runes: one allocation
@@ -932,7 +934,7 @@ func walkLineClusters(line []rune, fn func(start, end, width int) bool) {
 	}
 	runeStart := 0
 	col := 0
-	walkCells(string(line), func(text string, cells int) bool {
+	cellwidth.Walk(string(line), func(text string, cells int) bool {
 		n := utf8.RuneCountInString(text)
 		if text == "\t" {
 			cells = tabStop(col)
@@ -978,8 +980,8 @@ func isPrintableRune(r rune) bool {
 }
 
 // truncatePlaceholder cuts a placeholder to maxWidth cells without splitting a
-// cluster. It is takeCells — the one prefix cut in the adapter — under the name
-// this call site reads by; the rule and the table live in width.go.
+// cluster. It is cellwidth.Take — the one prefix cut in the adapter — under the name
+// this call site reads by; the rule and the table live in cellwidth.go.
 func truncatePlaceholder(s string, maxWidth int) string {
-	return takeCells(s, maxWidth)
+	return cellwidth.Take(s, maxWidth)
 }

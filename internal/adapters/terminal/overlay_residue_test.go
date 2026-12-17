@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/app"
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -83,7 +84,7 @@ func splitTerminalRows(s string, width int) []string {
 			col = 0
 			continue
 		}
-		w := cellWidth(string(r))
+		w := cellwidth.Width(string(r))
 		cur += string(r)
 		col += w
 		if col >= width {

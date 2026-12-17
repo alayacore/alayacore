@@ -10,6 +10,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // TestWindowVisualLinesUnfolded verifies that an unfolded window renders to
@@ -46,7 +48,7 @@ func TestWindowVisualLinesUnfolded(t *testing.T) {
 	// The window's line carries the timestamp, right-aligned to the window
 	// edge, so it fills the width. (The instant does not matter — the
 	// column is a fixed timeStampWidth cells.)
-	if got := cellWidth(lines[0].Text); got != width {
+	if got := cellwidth.Width(lines[0].Text); got != width {
 		t.Errorf("window line width = %d, want %d (timestamp right-aligned): %q", got, width, stripANSI(lines[0].Text))
 	}
 	// Every visual line is exactly one terminal row (no hard newline).

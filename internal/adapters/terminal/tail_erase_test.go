@@ -27,11 +27,13 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // fullWidthRow returns a row of exactly `width` cells ending in last.
 func fullWidthRow(width int, last string) string {
-	fill := width - cellWidth(last)
+	fill := width - cellwidth.Width(last)
 	if fill < 0 {
 		fill = 0
 	}
@@ -166,7 +168,7 @@ func TestTailEraseStartsOnTheTailWhenThereIsOne(t *testing.T) {
 	if len(cups) == 0 {
 		t.Fatalf("a shorter last row emitted no CUP at all:\n  %q", buf.String())
 	}
-	want := [2]int{2, cellWidth("shorter row") + 1}
+	want := [2]int{2, cellwidth.Width("shorter row") + 1}
 	if cups[len(cups)-1] != want {
 		t.Errorf("tail erase started at %v, want %v (the cell after the row's text):\n  %q",
 			cups[len(cups)-1], want, buf.String())

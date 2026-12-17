@@ -12,6 +12,7 @@ package terminal
 import (
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
@@ -24,8 +25,8 @@ import (
 // draws the marker with the cell it already reserved (see toolFoldedInput), and a
 // summary that hid its own cut would read as the whole message.
 func tailParts(content string, maxWidth int) (string, bool) {
-	m := measure(content)
-	if escapedWidth(content, m.cells) <= maxWidth {
+	m := cellwidth.Measure(content)
+	if escapedWidth(content, m.Cells()) <= maxWidth {
 		return escapeBreaks(content), false
 	}
 	if maxWidth <= 1 {
@@ -36,7 +37,7 @@ func tailParts(content string, maxWidth int) (string, bool) {
 	// 1 from its own budget before calling (see toolFoldedInput), since we
 	// don't know if it wants a marker at all.
 	//
-	// The cut is tailCells, so it lands on a cluster boundary. It used to be a
+	// The cut is cellwidth.Tail, so it lands on a cluster boundary. It used to be a
 	// backwards walk over []rune measuring one rune at a time, which split
 	// multi-rune clusters: tailParts("aaaa 👨‍👩‍👧‍👦", 2) returned
 	// ZWJ+boy, the back half of a family emoji, on the row a user watches while
@@ -201,7 +202,7 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	// The marker a cut appends is a run of its own — renderToolFoldedLine paints it —
 	// so the cut reports itself rather than being left inside the row's segments.
 	line, cutAtEnd := truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
-	cells := cellWidth(line)
+	cells := cellwidth.Width(line)
 
 	return renderToolFoldedLine(line, labelStyle, dotStyle, dot, r.name, inputFirstHasEllipsis, cutAtEnd, styles), cells
 }
@@ -225,7 +226,7 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 		if r.name != "" {
 			prefix += r.name + " "
 		}
-		room := max(0, width-foldedPrefixWidth-cellWidth(prefix))
+		room := max(0, width-foldedPrefixWidth-cellwidth.Width(prefix))
 		tail, hasEllipsis := tailParts(flattenDelta(r.deltaBuffer), room-1)
 		if hasEllipsis {
 			return "…" + tail, true
@@ -261,10 +262,10 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 //
 // Every offset here is a position in the line as BuildFolded BUILT it, and
 // the line it receives has been through truncateWithSuffix since — so each one
-// goes through cut (runeBoundary) before it is used, and the name segment is
+// goes through cut (cellwidth.RuneBoundary) before it is used, and the name segment is
 // measured against the line rather than against `name`, which the truncation
 // may have shortened (a 32-column pane does it to "execute-command"). See
-// runeBoundary for what an unaligned offset costs.
+// cellwidth.RuneBoundary for what an unaligned offset costs.
 func renderToolFoldedLine(
 	line string,
 	labelStyle, dotStyle Style,
@@ -302,7 +303,7 @@ func renderToolFoldedBody(
 	contentStart := len(padLabel(toolLabelWithIndicator(dot)))
 
 	// cut turns a built-position into a usable one.
-	cut := func(i int) int { return runeBoundary(line, i) }
+	cut := func(i int) int { return cellwidth.RuneBoundary(line, i) }
 
 	labelEnd := cut(toolLen)
 	if labelEnd == len(line) {
@@ -370,7 +371,7 @@ func sharedPrefixLen(s, prefix string) int {
 	for n < len(s) && n < len(prefix) && s[n] == prefix[n] {
 		n++
 	}
-	return runeBoundary(s, n)
+	return cellwidth.RuneBoundary(s, n)
 }
 
 // previewOutput renders the Uf preview snapshot (Pending status) as a

@@ -20,6 +20,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/clipperhouse/displaywidth"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -74,8 +77,8 @@ func TestSanitizeUTF8MatchesWhatATerminalDraws(t *testing.T) {
 		if n := strings.Count(got, replacementChar); n != tc.boxes {
 			t.Errorf("%s: %d replacements, the terminal drew %d", tc.name, n, tc.boxes)
 		}
-		if w := cellWidth(got); w != tc.cells {
-			t.Errorf("%s: cellWidth of the repaired %q is %d, the terminal drew %d cells", tc.name, got, w, tc.cells)
+		if w := cellwidth.Width(got); w != tc.cells {
+			t.Errorf("%s: cellwidth.Width of the repaired %q is %d, the terminal drew %d cells", tc.name, got, w, tc.cells)
 		}
 	}
 }
@@ -92,26 +95,30 @@ func TestSanitizeUTF8IsWhatTheComponentsDisagreeAbout(t *testing.T) {
 	// difference: the row is padded and wrapped to a width two cells short of
 	// what the terminal draws.
 	const raw = "a\xf5b"
-	if got := cellWidth(raw); got == 3 {
-		t.Errorf("cellWidth(%q) = 3, so the width table now agrees with the terminal and the repair may be unnecessary; re-check whether it still is", raw)
+	if got := cellwidth.Width(raw); got == 3 {
+		t.Errorf("cellwidth.Width(%q) = 3, so the width table now agrees with the terminal and the repair may be unnecessary; re-check whether it still is", raw)
 	}
-	if got := cellWidth(sanitizeUTF8(raw)); got != 3 {
-		t.Errorf("cellWidth of the repaired %q = %d, want the 3 the terminal draws", raw, got)
+	if got := cellwidth.Width(sanitizeUTF8(raw)); got != 3 {
+		t.Errorf("cellwidth.Width of the repaired %q = %d, want the 3 the terminal draws", raw, got)
 	}
 
 	// "a" + 0x9B + "[m b": the terminal draws six cells and stores a U+FFFD,
 	// because it does not read a lone 0x9B as a C1 introducer. ansi.Strip does,
-	// and removes the byte and the "[m" after it. hasEscape is what keeps Strip
+	// and removes the byte and the "[m" after it. cellwidth.HasEscape is what keeps Strip
 	// away from that input, and it is the reason the width is right today.
 	const c1 = "a\x9b[m b"
-	if hasEscape(c1) {
-		t.Errorf("hasEscape(%q) is true, so cellWidth would reach ansi.Strip, which does not agree with the terminal on a lone C1", c1)
+	if cellwidth.HasEscape(c1) {
+		t.Errorf("cellwidth.HasEscape(%q) is true, so cellwidth.Width would reach ansi.Strip, which does not agree with the terminal on a lone C1", c1)
 	}
-	if got := widthModel.String(ansi.Strip(c1)); got == 6 {
-		t.Errorf("ansi.Strip now agrees with the terminal on %q (%d cells); the gate in hasEscape may no longer be load-bearing", c1, got)
+	// The table, constructed here rather than reached through cellwidth: this
+	// line asserts what ansi.Strip does to the string, not what the package
+	// makes of it.
+	model := &displaywidth.Options{EastAsianWidth: false}
+	if got := model.String(ansi.Strip(c1)); got == 6 {
+		t.Errorf("ansi.Strip now agrees with the terminal on %q (%d cells); the gate in cellwidth.HasEscape may no longer be load-bearing", c1, got)
 	}
-	if got := cellWidth(c1); got != 6 {
-		t.Errorf("cellWidth(%q) = %d, want the 6 the terminal draws", c1, got)
+	if got := cellwidth.Width(c1); got != 6 {
+		t.Errorf("cellwidth.Width(%q) = %d, want the 6 the terminal draws", c1, got)
 	}
 }
 

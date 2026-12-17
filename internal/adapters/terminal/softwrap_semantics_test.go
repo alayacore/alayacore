@@ -9,6 +9,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // TestMultiLineContentStaysMultiLine verifies the core complaint: content
@@ -55,7 +57,7 @@ func TestLongSingleLineSoftWraps(t *testing.T) {
 		t.Errorf("long line must copy back intact:\n  got:  %q\n  want: %q", content, original)
 	}
 	// It occupies several terminal rows (soft-wrap), not one.
-	if w := cellWidth(content); w <= 40 {
+	if w := cellwidth.Width(content); w <= 40 {
 		t.Errorf("long line should exceed one row, width = %d", w)
 	}
 }

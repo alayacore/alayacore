@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -489,7 +490,7 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// output. For a text window the summary is head + "…" + tail of the
 		// whole content, so deriving it costs a pass over that content:
 		// O(content) in time, O(cut) in memory, because the cutters walk
-		// clusters rather than build a list of them (width.go). They used to
+		// clusters rather than build a list of them (cellwidth.go). They used to
 		// build it, twice per frame, at ~430 B per byte of message —
 		// BenchmarkFoldedTextStreamingDelta is the benchmark that prices it.
 		summary, cells := w.renderer.BuildFolded(width, styles)
@@ -781,11 +782,11 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 	if annotation != "" {
 		annBlock = annotation + " | "
 	}
-	annCells := cellWidth(annBlock)
+	annCells := cellwidth.Width(annBlock)
 
 	budget := width - foldedPrefixWidth // cells left for label + gap + time
 	if budget < 1 {
-		return takeCells(marker, width), min(1, width)
+		return cellwidth.Take(marker, width), min(1, width)
 	}
 	// The metadata that can follow the label, in the order it yields: the
 	// timestamp with the annotation, the timestamp alone, nothing. An
@@ -793,28 +794,28 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 	// with it — a narrow pinned row must still say when the message
 	// arrived.
 	fits := func(extra int) bool {
-		return !w.CreatedAt.IsZero() && cellWidth(plain)+extra <= budget-1-timeStampWidth
+		return !w.CreatedAt.IsZero() && cellwidth.Width(plain)+extra <= budget-1-timeStampWidth
 	}
 	// Both fitting branches spend the whole budget — the gap absorbs what the
 	// label and the timestamp do not — so the row is exactly the width.
 	switch {
 	case annotation != "" && fits(annCells):
-		gap := budget - cellWidth(plain) - annCells - timeStampWidth
+		gap := budget - cellwidth.Width(plain) - annCells - timeStampWidth
 		return marker + " " + styled + strings.Repeat(" ", gap) +
 			chrome.Render(annotation) + " " + chrome.Render("|") + " " +
 			lineStyle.Render(w.timeStamp()), width
 	case fits(0):
-		gap := budget - cellWidth(plain) - timeStampWidth
+		gap := budget - cellwidth.Width(plain) - timeStampWidth
 		return marker + " " + styled + strings.Repeat(" ", gap) + lineStyle.Render(w.timeStamp()), width
 	}
 	// No room for the timestamp: the label takes what is left and yields to the
 	// marker, which is drawn in the dim register like every other one — the row is
 	// as wide as what survived.
-	if cellWidth(plain) > budget {
-		plain = takeCells(plain, budget-1) + cutMarker
+	if cellwidth.Width(plain) > budget {
+		plain = cellwidth.Take(plain, budget-1) + cutMarker
 		styled = renderCut(plain, true, lineStyle, styles)
 	}
-	return marker + " " + styled, foldedPrefixWidth + cellWidth(plain)
+	return marker + " " + styled, foldedPrefixWidth + cellwidth.Width(plain)
 }
 
 // timeStamp returns the window's arrival time — when the adapter created

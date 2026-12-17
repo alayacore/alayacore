@@ -5,6 +5,8 @@ package terminal
 
 import (
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // ============================================================================
@@ -147,7 +149,7 @@ func expandTabsFrom(s string, col int) string {
 	// input's length is a lower bound on the result — the same bound stripANSI
 	// below sizes its builder from.
 	result.Grow(len(s))
-	walkCells(s, func(text string, cells int) bool {
+	cellwidth.Walk(s, func(text string, cells int) bool {
 		switch text {
 		case "\t":
 			n := tabStop(col)

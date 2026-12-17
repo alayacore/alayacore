@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
@@ -127,7 +128,7 @@ func TestUserPromptLongSingleLineSoftWraps(t *testing.T) {
 		t.Errorf("row 1 should be a soft-wrap continuation (Cont=true), got Cont=%v: %q",
 			lines[1].Cont, lines[1].Text)
 	}
-	if w := cellWidth(strings.TrimRight(joined, " ")); w != 124 {
+	if w := cellwidth.Width(strings.TrimRight(joined, " ")); w != 124 {
 		t.Errorf("joined display width = %d, want 124 (25 words × 5 cells − trailing space)", w)
 	}
 }
@@ -228,7 +229,7 @@ func TestUserPromptFoldedMediaSummary(t *testing.T) {
 	if got := stripANSI(line); got != want {
 		t.Errorf("BuildFolded() = %q, want %q", got, want)
 	}
-	if wantCells := cellWidth(want); cells != wantCells {
+	if wantCells := cellwidth.Width(want); cells != wantCells {
 		t.Errorf("BuildFolded() cells = %d, want %d (the row's width)", cells, wantCells)
 	}
 }
@@ -268,7 +269,7 @@ func TestUserPromptFoldedMediaOnlySummary(t *testing.T) {
 	if got := stripANSI(line); got != want {
 		t.Errorf("BuildFolded() = %q, want %q", got, want)
 	}
-	if width := cellWidth(stripANSI(line)); width > 28 {
+	if width := cellwidth.Width(stripANSI(line)); width > 28 {
 		t.Errorf("folded media summary width = %d, want <= 28", width)
 	}
 }
@@ -289,7 +290,7 @@ func TestUserPromptFoldedMediaSummaryFitsAndPrioritizesMedia(t *testing.T) {
 	if !strings.Contains(plain, "📷1") {
 		t.Errorf("folded media summary should retain the image badge, got %q", plain)
 	}
-	if width := cellWidth(plain); width > 32 {
+	if width := cellwidth.Width(plain); width > 32 {
 		t.Errorf("folded media summary width = %d, want <= 32", width)
 	}
 	if strings.Contains(plain, "\n") {

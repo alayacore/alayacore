@@ -14,6 +14,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 func TestOverlayHelpBarsFit(t *testing.T) {
@@ -148,7 +150,7 @@ func TestOverlayHelpBarsFit(t *testing.T) {
 			if rest := strings.TrimPrefix(row, prefix); strings.Trim(rest, "─") != "" {
 				t.Errorf("the row carries %q after the hints, want rule only: %q", rest, row)
 			}
-			if w := cellWidth(row); w != st.boxWidth {
+			if w := cellwidth.Width(row); w != st.boxWidth {
 				t.Errorf("the bar is %d cells, want the box's %d: %q", w, st.boxWidth, row)
 			}
 		})
@@ -175,7 +177,7 @@ func TestOverlayHelpBarCutsWithTheMarker(t *testing.T) {
 	if !strings.HasSuffix(plain, "─") {
 		t.Errorf("the rule should still close the row after the marker: %q", plain)
 	}
-	if w := cellWidth(plain); w != 32 {
+	if w := cellwidth.Width(plain); w != 32 {
 		t.Errorf("the bar is %d cells, want the box's 32: %q", w, plain)
 	}
 	if dim, total := countEllipsisStyles(styled, styles); dim != total || total == 0 {

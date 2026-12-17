@@ -28,6 +28,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -43,7 +44,7 @@ type frameHarness struct {
 	grid          *grid
 
 	// host is the same bytes painted by a host whose width table is not
-	// width.go's (nil unless the run is judging the containment contract —
+	// cellwidth.go's (nil unless the run is judging the containment contract —
 	// see host_width_test.go). Every frame asserts the chrome contract on it,
 	// and hostBefore is its screen as it stood before the frame being
 	// asserted (nil for a frame that painted nothing).
@@ -358,7 +359,7 @@ func rowDump(rows []positionedRow, around int) string {
 			kind = "CUP "
 		}
 		fmt.Fprintf(&b, "    %s row=%d span=%d col=%d cells=%d %q\n",
-			kind, r.frameRow.row, r.terminalRows, r.frameRow.col, cellWidth(r.frameRow.text), r.frameRow.text)
+			kind, r.frameRow.row, r.terminalRows, r.frameRow.col, cellwidth.Width(r.frameRow.text), r.frameRow.text)
 	}
 	return b.String()
 }
@@ -435,7 +436,7 @@ func (h *frameHarness) redraw() {
 // hid it — the live edge is CUP-anchored and paints over whatever flowed onto
 // its row — and the diff left it there, because the row's text had not changed.
 //
-// The width disagreement that produced the over-wide row is width.go's header,
+// The width disagreement that produced the over-wide row is cellwidth.go's header,
 // point 3. What this test adds is the frame-level consequence, and the reason
 // it needed no unusual configuration: numbered lists written with keycap emoji
 // are ordinary model output, and a pane narrow enough to reach the edge is a
@@ -461,7 +462,7 @@ func TestKeycapRowKeepsTheFrameHeight(t *testing.T) {
 			// was given — the property whose failure the frame height then
 			// reports as a misplaced row.
 			for _, vl := range wrapVisualLines(tc.content, tc.width) {
-				if w := cellWidth(vl.Text); w > tc.width {
+				if w := cellwidth.Width(vl.Text); w > tc.width {
 					t.Errorf("wrapVisualLines returned a row of %d cells for a %d-cell budget: %q",
 						w, tc.width, vl.Text)
 				}
@@ -532,7 +533,7 @@ func TestOverlayRowFitsTheScreen(t *testing.T) {
 			if r.base {
 				continue
 			}
-			if w := cellWidth(r.frameRow.text); w > screenWidth {
+			if w := cellwidth.Width(r.frameRow.text); w > screenWidth {
 				t.Errorf("screen %d wide: overlay row is %d cells and would soft-wrap: %q",
 					screenWidth, w, r.frameRow.text)
 			}

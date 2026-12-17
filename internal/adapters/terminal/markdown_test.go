@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 func TestRenderMarkdownTables_Basic(t *testing.T) {
@@ -244,7 +246,7 @@ func TestRenderMarkdownTables_FitToWidthInvariant(t *testing.T) {
 	for w := 19; w <= 120; w++ {
 		got := renderMarkdownTables(in, w)
 		for _, line := range strings.Split(got, "\n") {
-			if gotW := cellWidth(line); gotW > w {
+			if gotW := cellwidth.Width(line); gotW > w {
 				t.Errorf("width %d: row width %d exceeds terminal: %q", w, gotW, line)
 			}
 		}
@@ -323,7 +325,7 @@ func TestWrappedAtLineBudgets(t *testing.T) {
 
 // TestRecordLayoutHasNoBlankLines guards against a blank row in the record
 // layout, which reads as a stray gap between fields. The wrapper is no longer
-// a source of one — hardwrapCells gives an unbreakable cluster a line to
+// a source of one — cellwidth.Hardwrap gives an unbreakable cluster a line to
 // itself instead of an empty line ahead of it, where the library wrapper it
 // replaced emitted "\n中" for a CJK glyph in a 1-cell column — but the record
 // layout joins several pieces, and a blank can still arrive from any of them.
@@ -406,9 +408,9 @@ func TestRenderMarkdownTables_ContentGlyphsSurvive(t *testing.T) {
 		}
 		// The ambiguity is perceptual only: every row is still exactly as
 		// wide as every other, so alignment and line heights are unaffected.
-		w0 := cellWidth(got[0])
+		w0 := cellwidth.Width(got[0])
 		for i, l := range got {
-			if w := cellWidth(l); w != w0 {
+			if w := cellwidth.Width(l); w != w0 {
 				t.Errorf("%s: row %d is %d cells, row 0 is %d:\n%s", tc.name, i, w, w0, strings.Join(got, "\n"))
 			}
 		}

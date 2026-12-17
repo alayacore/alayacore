@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // TestFoldedTextRowFillsThePane pins the folded row's three layout facts where a
@@ -41,7 +43,7 @@ func TestFoldedTextRowFillsThePane(t *testing.T) {
 			wb.AppendOrUpdate(c.tag, c.id, c.text)
 			wb.ToggleFold(0) // a text window arrives unfolded
 			plain := stripANSI(strings.Split(wb.GetAll(-1, false), "\n")[0])
-			cells := cellWidth(plain)
+			cells := cellwidth.Width(plain)
 			if cells > width {
 				t.Fatalf("pane %d, %s: the row measures %d cells, wider than the pane: %q",
 					width, c.id, cells, plain)
@@ -62,7 +64,7 @@ func TestFoldedTextRowFillsThePane(t *testing.T) {
 				t.Errorf("pane %d, %s: a truncated row measures %d cells, want the pane's: %q",
 					width, c.id, cells, plain)
 			}
-			markerColumns[cellWidth(plain[:marker])+1] = true
+			markerColumns[cellwidth.Width(plain[:marker])+1] = true
 		}
 		if len(markerColumns) != 1 {
 			t.Errorf("pane %d: the marker sits in %d different columns %v, want exactly one",

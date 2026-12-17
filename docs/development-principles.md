@@ -86,6 +86,8 @@ internal/protocol/  ← System-message payloads and their decoder, the protocol
                       version (MessageVersion), tool data structures, ModelInfo
 internal/wire/      ← frame tags, encoding/decoding
 internal/lines/     ← splitting a byte stream into lines (the frame boundary)
+internal/cellwidth/ ← terminal cells: one width table, the cutters and the
+                      breakers that use it (the terminal adapter's bottom layer)
 internal/sse/       ← reading Server-Sent Events from a stream (both the
                       provider decoders and the MCP HTTP transport)
 internal/httpx/     ← the one HTTP transport this program builds: a clone of
@@ -184,7 +186,7 @@ Three corollaries:
   pointer to a file that is gone is worse than none.
 - **Keep a comment shorter than the code it explains.** Past roughly 20 lines it
   is a design note, not a line comment: it belongs in `docs/`, linked once.
-- **Don't write what a command can tell you.** No line numbers (`width.go:NNN`),
+- **Don't write what a command can tell you.** No line numbers (`cellwidth.go:NNN`),
   no line counts (`~N lines`): gofmt, a comment or a test split moves them, and
   the reader who wants the number runs the command. Say what is true of the
   design and let the number be derived.

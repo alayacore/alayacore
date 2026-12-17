@@ -4,12 +4,39 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
+
+// cluster is one grapheme cluster: its text, its cells, and its rune range.
+type cluster struct {
+	text               string
+	cells              int
+	runeStart, runeEnd int // rune indices, runeEnd exclusive
+}
+
+// clusters returns s's clusters by walking it with internal/cellwidth, whose
+// fold is the reference terminal's own walkers are held to here. The
+// materializing oracle for the table itself lives beside that table
+// (internal/cellwidth/cellwidth_test.go): an oracle cannot be the code it
+// checks, and here the code under test is terminal's, not the table's.
+func clusters(s string) []cluster {
+	var out []cluster
+	runes := 0
+	cellwidth.Walk(s, func(text string, cells int) bool {
+		n := utf8.RuneCountInString(text)
+		out = append(out, cluster{text: text, cells: cells, runeStart: runes, runeEnd: runes + n})
+		runes += n
+		return true
+	})
+	return out
+}
 
 // clusterInfo describes one grapheme cluster: its rune range within a line
 // and its terminal display width in cells.
 //
-// Like clusters in width_test.go, this is the materializing oracle for the
+// Like clusters in cellwidth_test.go, this is the materializing oracle for the
 // streaming walker the input chain actually uses (walkLineClusters). The
 // structural test below runs the two against each other over random lines; an
 // oracle built out of the code under test would prove nothing.
@@ -20,7 +47,7 @@ type clusterInfo struct {
 
 // graphemeClusters splits line into grapheme clusters and returns each
 // cluster's rune range and terminal display width, from the same table
-// walkLineClusters walks (width.go).
+// walkLineClusters walks (cellwidth.go).
 func graphemeClusters(line []rune) []clusterInfo {
 	if len(line) == 0 {
 		return nil
@@ -84,7 +111,7 @@ func TestGraphemeClustersStructural(t *testing.T) {
 }
 
 // TestLineQueriesCostOneEncoding pins the input chain's half of the contract
-// width_test.go's TestCutsCostTheCutNotTheString pins for the cutters: a
+// cellwidth_test.go's TestCutsCostTheCutNotTheString pins for the cutters: a
 // question about a line is one walk, and the only thing a walk allocates is the
 // string the table segments (the field holds runes, the table reads strings).
 //
@@ -127,4 +154,13 @@ func TestLineQueriesCostOneEncoding(t *testing.T) {
 			}
 		}
 	}
+}
+
+// concatClusters is the text of a run of clusters, in order.
+func concatClusters(cs []cluster) string {
+	var b strings.Builder
+	for _, c := range cs {
+		b.WriteString(c.text)
+	}
+	return b.String()
 }

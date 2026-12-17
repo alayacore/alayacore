@@ -11,6 +11,8 @@ package terminal
 
 import (
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // summaryCounts is the price of a text window's content, kept as that content
@@ -77,7 +79,7 @@ func (c summaryCounts) covers(n int) bool { return c.bytes == n }
 // cannot describe different messages.
 func (c summaryCounts) price(raw string) summaryPrice {
 	return summaryPrice{
-		m:       measured{s: raw, cells: c.cells, ascii: true},
+		m:       cellwidth.Priced(raw, c.cells),
 		escaped: c.cells + 2*c.newlines,
 	}
 }
@@ -91,10 +93,10 @@ func plainSummaryCounts(s string) (summaryCounts, bool) {
 	var c summaryCounts
 	for i := 0; i < len(s); i++ {
 		b := s[i]
-		if offASCIIRoute(b) || b == '\t' || b == '\r' {
+		if cellwidth.OffASCIIRoute(b) || b == '\t' || b == '\r' {
 			return summaryCounts{}, false
 		}
-		c.cells += asciiCells(b)
+		c.cells += cellwidth.ASCIICells(b)
 		if b == '\n' {
 			c.newlines++
 		}
@@ -144,10 +146,10 @@ func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 //   - if the full content already fits maxWidth cols, head is the whole thing
 //
 // Grapheme-cluster-aware: head and tail are bounded by grapheme cluster
-// boundaries (not runes) via measured.head/tail — takeCells/tailCells with the
+// boundaries (not runes) via Measured.Head/Tail — cellwidth.Take/cellwidth.Tail with the
 // whole-string measurement hoisted — so multi-codepoint clusters like ZWJ
 // emoji, combining marks, and variation selectors are never split
-// mid-cluster. The budget and the cut come from the same width table (width.go).
+// mid-cluster. The budget and the cut come from the same width table (cellwidth.go).
 //
 // When truncated is false, head is the full content and tail is "".
 // When truncated is true and tail is "", there was no room for a tail beside the
@@ -167,7 +169,7 @@ func headAndTailParts(p summaryPrice, maxWidth int) (head, tail string, truncate
 		return "", "", false
 	}
 	if p.escaped <= maxWidth {
-		return escapeBreaks(p.m.s), "", false
+		return escapeBreaks(p.m.Text()), "", false
 	}
 
 	// The marker is part of the row whenever the content did not fit, because it is
@@ -200,9 +202,9 @@ func headAndTailParts(p summaryPrice, maxWidth int) (head, tail string, truncate
 // the row ends exactly where the window's content width does. A cut spends at most
 // its budget and drops a straddling cluster whole, so the pad is that remainder —
 // zero for ASCII, at most one cell for the wide text people type.
-func cutToCells(m measured, cells int, fromTail bool) string {
+func cutToCells(m cellwidth.Measured, cells int, fromTail bool) string {
 	cut := cutMeasured(m, cells, fromTail)
-	pad := cells - cellWidth(cut)
+	pad := cells - cellwidth.Width(cut)
 	switch {
 	case pad <= 0:
 		return cut
@@ -250,14 +252,14 @@ func escapedWidth(s string, cells int) int {
 // That is the only place the pair is assembled by hand, and it is the only place
 // that can get it wrong.
 type summaryPrice struct {
-	m       measured
+	m       cellwidth.Measured
 	escaped int
 }
 
 // priceSummary prices s for a folded row.
 func priceSummary(s string) summaryPrice {
-	m := measure(s)
-	return summaryPrice{m: m, escaped: escapedWidth(s, m.cells)}
+	m := cellwidth.Measure(s)
+	return summaryPrice{m: m, escaped: escapedWidth(s, m.Cells())}
 }
 
 // cutMeasured returns budget cells from the wanted end of already-measured
@@ -281,16 +283,16 @@ func priceSummary(s string) summaryPrice {
 // The re-cut of the escaped text goes through the one-shot cutters: that string
 // is at most budget cells long, so there is nothing left to hoist. No budget or
 // empty content needs a guard here either — head and tail answer "" for both.
-func cutMeasured(m measured, budget int, fromTail bool) string {
-	cut := m.head(budget)
+func cutMeasured(m cellwidth.Measured, budget int, fromTail bool) string {
+	cut := m.Head(budget)
 	if fromTail {
-		cut = m.tail(budget)
+		cut = m.Tail(budget)
 	}
 	escaped := escapeBreaks(cut)
 	if fromTail {
-		return tailCells(escaped, budget)
+		return cellwidth.Tail(escaped, budget)
 	}
-	return takeCells(escaped, budget)
+	return cellwidth.Take(escaped, budget)
 }
 
 // padLabel left-justifies a folded-window label to the fixed label
@@ -302,7 +304,7 @@ func padLabel(label string) string {
 	if label == "" {
 		return ""
 	}
-	w := cellWidth(label)
+	w := cellwidth.Width(label)
 	if w >= FoldedLabelWidth {
 		return label
 	}

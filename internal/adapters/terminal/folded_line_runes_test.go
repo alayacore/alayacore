@@ -2,7 +2,7 @@ package terminal
 
 // A folded window line is assembled by slicing a plain line at byte offsets
 // derived from the pieces it was built from; a truncation between building and
-// slicing moves every piece after the cut (runeBoundary is the fix, and its doc
+// slicing moves every piece after the cut (cellwidth.RuneBoundary is the fix, and its doc
 // is the account). This file sweeps the widths and names where that happens — a
 // folded tool window on a 32-column pane, which is an ordinary tmux split,
 // holding "execute-command", used to emit E2 80, an SGR sequence, then A6.
@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // TestFoldedToolLineKeepsRunesWhole sweeps the widths where the row's
@@ -43,7 +45,7 @@ func TestFoldedToolLineKeepsRunesWhole(t *testing.T) {
 				line, cells := tr.BuildFolded(width, styles)
 				// The folded form is one row; what it reports is that row's width,
 				// which the frame pads and erases from without measuring it.
-				if want := cellWidth(line); cells != want {
+				if want := cellwidth.Width(line); cells != want {
 					t.Fatalf("name=%q width=%d: cells = %d, want %d (the row's width)", name, width, cells, want)
 				}
 				plain := stripANSI(line)
@@ -57,9 +59,9 @@ func TestFoldedToolLineKeepsRunesWhole(t *testing.T) {
 				}
 				// The folded line is one row of a window, which the
 				// viewport prefixes with the fold marker and a space.
-				if budget := max(0, width-foldedPrefixWidth); cellWidth(line) > budget {
+				if budget := max(0, width-foldedPrefixWidth); cellwidth.Width(line) > budget {
 					t.Errorf("name=%q input=%.12q width=%d: the row is %d cells for a %d-cell budget: %q",
-						name, input, width, cellWidth(line), budget, line)
+						name, input, width, cellwidth.Width(line), budget, line)
 				}
 			}
 		}
@@ -85,9 +87,9 @@ func TestFoldedTextLineKeepsRunesWhole(t *testing.T) {
 			if !utf8.ValidString(line) {
 				t.Errorf("width=%d content=%.16q: the line is not valid UTF-8: %q", width, content, line)
 			}
-			if budget := max(0, width-foldedPrefixWidth); cellWidth(line) > budget {
+			if budget := max(0, width-foldedPrefixWidth); cellwidth.Width(line) > budget {
 				t.Errorf("width=%d content=%.16q: the row is %d cells for a %d-cell budget: %q",
-					width, content, cellWidth(line), budget, line)
+					width, content, cellwidth.Width(line), budget, line)
 			}
 		}
 	}

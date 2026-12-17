@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
@@ -100,7 +101,7 @@ func TestFoldedBadgesFallBackWhenTheCutLandsInsideThem(t *testing.T) {
 		),
 	}
 	line := foldOf(t, ur, st, 24)
-	if w := cellWidth(stripANSI(line)); w > 24 {
+	if w := cellwidth.Width(stripANSI(line)); w > 24 {
 		t.Errorf("folded line overflows its width: %d cells, %q", w, stripANSI(line))
 	}
 	// One bold run only — the label column. The label is muted + bold, so it

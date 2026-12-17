@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/cellwidth"
 )
 
 // TestPromptInputAttachmentsOffset verifies AttachmentsOffset reports the
@@ -68,7 +70,7 @@ func TestWrapLabelsSingleOversizeLabel(t *testing.T) {
 				t.Fatalf("rows: got %d, want %d (output=%q)", gotRows, tc.wantRows, got)
 			}
 			for i, line := range strings.Split(got, "\n") {
-				w := cellWidth(line)
+				w := cellwidth.Width(line)
 				if w > tc.wantEachRow {
 					t.Fatalf("row %d width %d > %d: %q", i, w, tc.wantEachRow, line)
 				}

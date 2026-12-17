@@ -11,7 +11,7 @@ package terminal
 // terminal bills it, and it reports whether the screen scrolled.
 //
 // Its width table is displaywidth's with escapes folded into zero-width
-// clusters — the same numbers cellWidth produces. That is not circular, but it
+// clusters — the same numbers cellwidth.Width produces. That is not circular, but it
 // is not self-proving either, so it is checked against a real terminal: tmux
 // reports the cursor column on request (ESC [ 6 n), and a sweep of the glyphs
 // this UI draws — a keycap ("1" + U+FE0F + U+20E3), a ZWJ family, a flag pair,
@@ -90,7 +90,7 @@ func newGrid(width, height int) *grid {
 // their own here (zero cells), which is what lets the byte scanner below hand
 // a whole cluster — a keycap, a ZWJ sequence — to the grid in one step.
 //
-// This is a second copy of width.go's breaker options, and the duplication is
+// This is a second copy of cellwidth.go's breaker options, and the duplication is
 // the point: the grid is the oracle the renderer is judged against, so it must
 // not move when the code under test moves. A shared value would let a change
 // to the adapter's table quietly redefine what "correct" means. The copy is
@@ -143,7 +143,7 @@ func TestGridModelBillsIllFormedBytesAsTheTerminalDrew(t *testing.T) {
 	// the library's handling of a byte that cannot appear in UTF-8 at all, and
 	// sanitizeUTF8 is what keeps such a byte out of every string the adapter bills
 	// or emits. TestSanitizeUTF8IsWhatTheComponentsDisagreeAbout records the same
-	// defect in cellWidth, so it is a known library behavior written down in two
+	// defect in cellwidth.Width, so it is a known library behavior written down in two
 	// places rather than a difference of opinion discovered twice.
 	rawExceptions := map[string]string{
 		"a byte past U+10FFFF": "displaywidth consumes what follows a 0xF5 lead",
