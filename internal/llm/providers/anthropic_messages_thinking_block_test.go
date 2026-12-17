@@ -9,76 +9,11 @@ package providers_test
 
 import (
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/llm"
-	"github.com/alayacore/alayacore/internal/llm/providers"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
-
-// wireBlock and wireMessage are the parts of the Anthropic request these tests
-// read back.
-type wireBlock struct {
-	Type      string `json:"type"`
-	Text      string `json:"text"`
-	Thinking  string `json:"thinking"`
-	Signature string `json:"signature"`
-	Data      string `json:"data"`
-}
-
-type wireMessage struct {
-	Role    string      `json:"role"`
-	Content []wireBlock `json:"content"`
-}
-
-// anthropicRequestMessages runs one StreamMessages and returns the messages the
-// provider actually put on the wire.
-func anthropicRequestMessages(t *testing.T, history []llm.ContentPart) []wireMessage {
-	t.Helper()
-
-	var body []byte
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ = io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n")
-		_, _ = io.WriteString(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n")
-		_, _ = io.WriteString(w, "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n")
-		_, _ = io.WriteString(w, "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n")
-		_, _ = io.WriteString(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
-	}))
-	t.Cleanup(server.Close)
-
-	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
-		APIKey:         "k",
-		BaseURL:        server.URL,
-		Model:          "m",
-		ReasoningLevel: llm.NewReasoningLevel(1),
-	})
-	if err != nil {
-		t.Fatalf("NewAnthropicMessages: %v", err)
-	}
-
-	events, err := provider.StreamMessages(t.Context(), history, nil, "", "")
-	if err != nil {
-		t.Fatalf("StreamMessages: %v", err)
-	}
-	for _, err := range events {
-		if err != nil {
-			t.Fatalf("stream: %v", err)
-		}
-	}
-
-	var request struct {
-		Messages []wireMessage `json:"messages"`
-	}
-	if err := json.Unmarshal(body, &request); err != nil {
-		t.Fatalf("unmarshal the request body: %v\n%s", err, body)
-	}
-	return request.Messages
-}
 
 // An assistant message that produced no reasoning carries no thinking block, and
 // one that did carries exactly the block it produced — first, as the API wants.

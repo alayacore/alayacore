@@ -121,6 +121,117 @@ func captureAnthropicMessages(t *testing.T, contents []llm.ContentPart) []map[st
 	return captured
 }
 
+// postOpenAI sends one request through a capturing server and returns the body
+// the provider built. The response is a plain text task: only the request is
+// under test here. The two system prompts are parameters because callers differ
+// in whether they send them.
+func postOpenAI(t *testing.T, cfg providers.BaseConfig, tools []llm.ToolDefinition, systemPrompt, extraSystemPrompt string) map[string]any {
+	t.Helper()
+
+	bodyCh := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var got map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			bodyCh <- nil
+			t.Errorf("decoding request body: %v", err)
+			return
+		}
+		bodyCh <- got
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	cfg.APIKey = "test-key"
+	cfg.BaseURL = server.URL
+	provider, err := providers.NewOpenAIChatCompletions(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	events, err := provider.StreamMessages(context.Background(),
+		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools, systemPrompt, extraSystemPrompt)
+	if err != nil {
+		t.Fatalf("StreamMessages: %v", err)
+	}
+	for range events {
+	}
+
+	select {
+	case got := <-bodyCh:
+		if got == nil {
+			t.Fatal("no request body captured")
+		}
+		return got
+	default:
+		t.Fatal("the provider never reached the server")
+		return nil
+	}
+}
+
+// wireBlock and wireMessage are the parts of the Anthropic request these tests
+// read back.
+type wireBlock struct {
+	Type      string `json:"type"`
+	Text      string `json:"text"`
+	Thinking  string `json:"thinking"`
+	Signature string `json:"signature"`
+	Data      string `json:"data"`
+}
+
+type wireMessage struct {
+	Role    string      `json:"role"`
+	Content []wireBlock `json:"content"`
+}
+
+// anthropicRequestMessages runs one StreamMessages and returns the messages the
+// provider actually put on the wire.
+func anthropicRequestMessages(t *testing.T, history []llm.ContentPart) []wireMessage {
+	t.Helper()
+
+	var body []byte
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n")
+		_, _ = io.WriteString(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n")
+		_, _ = io.WriteString(w, "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n")
+		_, _ = io.WriteString(w, "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n")
+		_, _ = io.WriteString(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
+	}))
+	t.Cleanup(server.Close)
+
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
+		APIKey:         "k",
+		BaseURL:        server.URL,
+		Model:          "m",
+		ReasoningLevel: llm.NewReasoningLevel(1),
+	})
+	if err != nil {
+		t.Fatalf("NewAnthropicMessages: %v", err)
+	}
+
+	events, err := provider.StreamMessages(t.Context(), history, nil, "", "")
+	if err != nil {
+		t.Fatalf("StreamMessages: %v", err)
+	}
+	for _, err := range events {
+		if err != nil {
+			t.Fatalf("stream: %v", err)
+		}
+	}
+
+	var request struct {
+		Messages []wireMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(body, &request); err != nil {
+		t.Fatalf("unmarshal the request body: %v\n%s", err, body)
+	}
+	return request.Messages
+}
+
 // roles returns the role of each message, for order assertions.
 func roles(messages []map[string]any) []string {
 	out := make([]string, len(messages))

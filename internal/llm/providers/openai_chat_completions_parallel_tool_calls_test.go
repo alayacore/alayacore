@@ -11,7 +11,6 @@ package providers_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -23,57 +22,6 @@ import (
 // oneTool is enough to make the request a tool request.
 func oneTool() []llm.ToolDefinition {
 	return []llm.ToolDefinition{{Name: "read-file", Schema: json.RawMessage(`{"type":"object"}`)}}
-}
-
-// postOpenAI sends one request through a capturing server and returns the body
-// the provider built. The response is a plain text task: only the request is
-// under test here. The two system prompts are parameters because
-// openai_chat_completions_system_message_test.go is the other caller; the
-// tests in this file ask for none, and pass "".
-func postOpenAI(t *testing.T, cfg providers.BaseConfig, tools []llm.ToolDefinition, systemPrompt, extraSystemPrompt string) map[string]any {
-	t.Helper()
-
-	bodyCh := make(chan map[string]any, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var got map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-			bodyCh <- nil
-			t.Errorf("decoding request body: %v", err)
-			return
-		}
-		bodyCh <- got
-
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, "data: [DONE]\n\n")
-	}))
-	defer server.Close()
-
-	cfg.APIKey = "test-key"
-	cfg.BaseURL = server.URL
-	provider, err := providers.NewOpenAIChatCompletions(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	events, err := provider.StreamMessages(context.Background(),
-		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools, systemPrompt, extraSystemPrompt)
-	if err != nil {
-		t.Fatalf("StreamMessages: %v", err)
-	}
-	for range events {
-	}
-
-	select {
-	case got := <-bodyCh:
-		if got == nil {
-			t.Fatal("no request body captured")
-		}
-		return got
-	default:
-		t.Fatal("the provider never reached the server")
-		return nil
-	}
 }
 
 // The mode is stated, not left to the endpoint. Unconfigured means parallel,
