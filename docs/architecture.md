@@ -361,7 +361,7 @@ When skill container paths are provided via `--skill` and skills are discovered,
 `--system` gave something to send), so the API can cache the stable prefix
 independently. `openai-chat-completions` and `openai-responses` join them into
 one system message or `instructions` string instead (see
-[providers.md](providers.md#one-system-message-on-the-openai-protocol)).
+[providers.md](providers.md#one-system-message-on-the-openai-protocols)).
 
 ### Current Working Directory
 

@@ -36,8 +36,9 @@ type ProviderConfig struct {
 	// providers.DefaultReasoningField.
 	ReasoningField string
 
-	// SerialToolCalls runs a step's tool calls one at a time and asks the Chat
-	// Completions endpoint for the same. It arrives verbatim from model.conf
+	// SerialToolCalls runs a step's tool calls one at a time and asks the
+	// OpenAI-protocol endpoint (Chat Completions or Responses) for the same.
+	// It arrives verbatim from model.conf
 	// `serial-tool-calls`, whose negative spelling is what lets its absent form
 	// be the behavior alayacore has always had.
 	SerialToolCalls bool

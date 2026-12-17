@@ -45,9 +45,9 @@ type modelConfig struct {
 	// from "the user wrote false".
 	//
 	// The OpenAI request field it drives is spelled the other way round, since
-	// that is Chat Completions' name for it: the single inversion lives in
+	// that is Chat Completions' name for it: the inversion lives in
 	// providers/openai_chat_completions.go and providers/openai_responses.go,
-	// nowhere else.
+	// and nowhere else.
 	//
 	// The json tag has no omitempty so every JSON the domain takes part in —
 	// the :model-list broadcast — states the mode rather than leaving a

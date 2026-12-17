@@ -758,7 +758,7 @@ func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.Str
 		}
 		switch reason {
 		case "max_output_tokens":
-			// The output cap was reached: the same fact the other two protocols
+			// The output cap was reached: the same fact the other protocols
 			// report as a stop reason, and llm.Agent treats it as a truncation
 			// rather than an answer.
 			state.stopReason = stopReasonMaxTokens

@@ -5,6 +5,7 @@
 //   - Common configuration (BaseConfig)
 //   - Shared provider fields (baseProvider)
 //   - HTTP request construction and response handling
+//   - Joining the two system prompts for wires that take one text (joinSystemPrompts)
 //
 // Provider-specific wire formats (message conversion, event parsing, tool
 // formatting, and SSE scanning) live one to a file: anthropic_messages.go,

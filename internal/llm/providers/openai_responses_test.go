@@ -439,7 +439,7 @@ func TestResponsesIncompleteMaxTokensIsTruncation(t *testing.T) {
 }
 
 // A body that stops without a terminal event is a cut stream, and the error says
-// so — the same rule the other two protocols follow.
+// so — the same rule the other protocols follow.
 func TestResponsesStreamWithoutTerminalEventIsAnError(t *testing.T) {
 	server := newMockSSEServer(t, responsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,

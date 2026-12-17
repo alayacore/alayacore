@@ -3,8 +3,8 @@ package providers
 // The providers' SSE vocabulary.
 //
 // The reader is internal/sse, shared with the MCP HTTP transport. What stays here
-// is the one thing that is this package's: what an oversized event means for a
-// model.
+// is this package's own half: what an oversized event means for a model, and the
+// generic unmarshal from an event's data to its typed payload.
 
 import (
 	"encoding/json"
