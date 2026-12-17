@@ -58,7 +58,7 @@ All media types (image, audio, video, document) are stored as a **URI** in the d
 Key points:
 - **Image** and **video** use the `url` field with the URI value (accepts both data URIs and remote URLs).
 - **Audio** uses the `data` field with **raw base64 data** (not a data URI) plus a `format` field derived from the MIME type. **Remote URLs are not supported** for audio — if a plain URL is provided it is replaced with a text placeholder.
-- **Video** includes additional parameters `fps` and `media_resolution`. They come from the video part itself (`llm.VideoPart.FPS`/`Res`), fixed when the video entered the conversation; `:video-config-set` only sets the default applied to videos ingested afterwards, so changing it never rewrites an earlier block. Unset means this wire's default (`2` and `"default"`).
+- **Video** includes additional parameters `fps` and `media_resolution`. They come from the video part itself (`llm.VideoPart.FPS`/`Res`), fixed when the video entered the conversation; `:video-config-set` only sets the default applied to videos ingested afterwards, so changing it never rewrites an earlier block. Unset means this wire's default (`2` and `"default"`). A rate is sent as the part has it — the endpoint's own limits are the endpoint's, and a value it refuses is a 400 naming the field.
 - **Document** (e.g. PDF) becomes a text placeholder naming the file and MIME type, because OpenAI Chat Completions API has no document content block. It is the one media type that cannot be promoted out of a tool result either — there is no block to attach.
 
 > **Note:** These wire formats are compatible with providers that extend the OpenAI-style API to support multimodal input (e.g. DeepSeek, Qwen, MiniMax, StepFun, Xiaomi MiMo). Standard OpenAI Chat Completions API only supports `image_url` and `input_audio` natively; `video_url` is a non-standard extension.
@@ -507,6 +507,16 @@ name.
   else is a text note saying nothing was delivered: this API fetches media only
   from the Files API or Cloud Storage, and this client uploads to neither — a
   plain `https` URL is not fetched for it.
+- **A video's own settings travel with it.** `videoMetadata.fps` when the part
+  carries a rate, and a per-part `mediaResolution` level (`MEDIA_RESOLUTION_HIGH`)
+  for `res: 1`. Both are omitted when the part carries neither, and the API then
+  uses its own default — 1 fps, `MEDIA_RESOLUTION_UNSPECIFIED`. The values go out
+  as the part has them: the API's range is the API's (`fps` accepts (0, 24]) and
+  a rate it refuses is a 400 naming the field, not something this client clamps.
+  A video that degrades to a note carries no settings. Per-part `mediaResolution`
+  is the API's own Gemini 3 / Gemini 4 feature (and marked experimental there);
+  an older model is not documented to act on it, and this client still sends the
+  preference.
 - **Usage** is inclusive in the same way: `promptTokenCount` counts the cached
   tokens and `candidatesTokenCount` leaves the thought tokens out, so the cached
   count is subtracted and `thoughtsTokenCount` added, which is what puts the

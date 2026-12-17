@@ -479,6 +479,50 @@ func TestGoogleGenerateContentMediaMapping(t *testing.T) {
 	}
 }
 
+// A video's own settings go out in this wire's fields — fps as
+// videoMetadata.fps, res = max as a per-part mediaResolution level. A field the
+// part does not carry is omitted, so the API applies its own default, and a
+// video that degrades to a note carries none.
+func TestGoogleGenerateContentVideoSettings(t *testing.T) {
+	const video = "data:video/mp4;base64,AAAAIGZ0eXA="
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+		&llm.TextPart{Text: "watch", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+		&llm.VideoPart{URI: video, FPS: 5, Res: 1, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+		&llm.VideoPart{URI: video, Res: 1, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+		&llm.VideoPart{URI: video, FPS: 8, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+		&llm.VideoPart{URI: video, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+		&llm.VideoPart{URI: "https://example.com/a.mp4", FPS: 5, Res: 1, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	}, nil)
+	parts := googleGenerateContentParts(t, googleGenerateContentMessages(t, request)[0])
+	if len(parts) != 6 {
+		t.Fatalf("parts = %v, want a text and five video parts", parts)
+	}
+	settings := func(p map[string]any) (fps any, level any) {
+		vm, _ := p["videoMetadata"].(map[string]any)
+		mr, _ := p["mediaResolution"].(map[string]any)
+		return vm["fps"], mr["level"]
+	}
+
+	if fps, level := settings(parts[1]); fmt.Sprint(fps) != "5" || level != "MEDIA_RESOLUTION_HIGH" {
+		t.Errorf("both settings = fps %v, level %v; want 5 and MEDIA_RESOLUTION_HIGH", fps, level)
+	}
+	if fps, level := settings(parts[2]); fps != nil || level != "MEDIA_RESOLUTION_HIGH" {
+		t.Errorf("res alone = fps %v, level %v; want the level and no videoMetadata", fps, level)
+	}
+	if fps, level := settings(parts[3]); fmt.Sprint(fps) != "8" || level != nil {
+		t.Errorf("fps alone = fps %v, level %v; want 8 and no mediaResolution", fps, level)
+	}
+	if fps, level := settings(parts[4]); fps != nil || level != nil {
+		t.Errorf("unset video = fps %v, level %v; want both omitted", fps, level)
+	}
+	if note, _ := parts[5]["text"].(string); !strings.Contains(note, "NOT delivered to you") {
+		t.Errorf("the URL video did not degrade to a note: %v", parts[5])
+	}
+	if _, ok := parts[5]["videoMetadata"]; ok {
+		t.Errorf("a note carried video settings: %v", parts[5])
+	}
+}
+
 // maxOutputTokens and the thinking config share generationConfig, so the user's
 // reasoning_N merges into that object instead of replacing it.
 func TestGoogleGenerateContentGenerationConfigMergesWithReasoning(t *testing.T) {

@@ -368,7 +368,10 @@ the provider. Only a video that gives neither takes the session default pair,
 stamped by the core (from `:video-config-set`) when the video is ingested. `res`
 is 0 (default) or 1 (max), and `fps` must not be negative; any other value is
 refused as a malformed content frame. `fps`/`res` belong to the video alone — a
-content item of any other kind that carries one is refused the same way.
+content item of any other kind that carries one is refused the same way. A value
+the provider refuses (each provider has its own limits) comes back as an API
+error naming the field: the core passes the settings through as given and does
+not clamp them.
 
 ## Example: Session Replay Flow
 

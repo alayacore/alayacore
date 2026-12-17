@@ -34,6 +34,15 @@ package providers
 //    directly after the model content that asked. `functionResponse.response` is
 //    an object, so a tool's text is wrapped (`{"result": …}`) and a failure is an
 //    `error` key rather than a flag.
+//
+// 6. A VIDEO'S SETTINGS ARE TWO FIELDS OF ITS OWN. The part's fps is
+//    `videoMetadata.fps` (the API's default is 1 fps and it accepts (0, 24]); its
+//    res is a per-part `mediaResolution` level, `MEDIA_RESOLUTION_HIGH` for max
+//    (documented for Gemini 3 and 4, experimental; an older model is not
+//    documented to act on it, and the preference still goes out). Both are
+//    omitted when the part carries nothing, which is how "unset" travels here.
+//    Neither is clamped or rewritten on the way out: a rate this API does not
+//    accept comes back as a 400 naming the field.
 
 import (
 	"context"
@@ -91,6 +100,25 @@ type googleGenerateContentPart struct {
 	FunctionCall     *googleGenerateContentFunctionCall     `json:"functionCall,omitempty"`
 	FunctionResponse *googleGenerateContentFunctionResponse `json:"functionResponse,omitempty"`
 	InlineData       *googleGenerateContentBlob             `json:"inlineData,omitempty"`
+	VideoMetadata    *googleGenerateContentVideoMetadata    `json:"videoMetadata,omitempty"`
+	MediaResolution  *googleGenerateContentMediaResolution  `json:"mediaResolution,omitempty"`
+}
+
+// googleGenerateContentVideoMetadata carries a video's own sampling rate. The
+// API's field is a number it reads as a double (a fractional rate is allowed;
+// the core's is an integer), and both its default and its range are the API's
+// own — 1 fps unless told otherwise, (0, 24] accepted.
+type googleGenerateContentVideoMetadata struct {
+	FPS int `json:"fps,omitempty"`
+}
+
+// googleGenerateContentMediaResolution is a per-part resolution level: the
+// message shape (`{"level": …}`), unlike the plain string generationConfig
+// takes when the level applies to every media part of the request. The API
+// documents the per-part form for Gemini 3 and Gemini 4 (experimental, v1beta
+// only); an older model is not documented to act on it.
+type googleGenerateContentMediaResolution struct {
+	Level string `json:"level"`
 }
 
 type googleGenerateContentFunctionCall struct {
@@ -404,9 +432,12 @@ func googleGenerateContentToolOutputText(tr *llm.ToolOutputPart) string {
 // googleGenerateContentMediaPart maps a media part to an inline blob, or to a text note saying
 // it was not delivered. A data: URI carries its own bytes; any other URI would
 // have to be a Files API or Cloud Storage reference, which this client does not
-// issue — a plain https URL is not fetched by the API for media.
+// issue — a plain https URL is not fetched by the API for media. A video that is
+// delivered carries its own settings beside the blob (see
+// googleGenerateContentSetVideoSettings).
 func googleGenerateContentMediaPart(part llm.ContentPart) googleGenerateContentPart {
 	uri := ""
+	video, _ := part.(*llm.VideoPart)
 	switch v := part.(type) {
 	case *llm.ImagePart:
 		uri = v.URI
@@ -418,9 +449,30 @@ func googleGenerateContentMediaPart(part llm.ContentPart) googleGenerateContentP
 		uri = v.URI
 	}
 	if mediaType, b64, ok := llm.ParseDataURI(uri); ok {
-		return googleGenerateContentPart{InlineData: &googleGenerateContentBlob{MimeType: mediaType, Data: b64}}
+		out := googleGenerateContentPart{InlineData: &googleGenerateContentBlob{MimeType: mediaType, Data: b64}}
+		if video != nil {
+			googleGenerateContentSetVideoSettings(&out, video)
+		}
+		return out
 	}
 	return googleGenerateContentPart{Text: googleGenerateContentNotDeliveredNote(part)}
+}
+
+// googleGenerateContentSetVideoSettings puts a video's own settings on the part
+// it becomes, each in this wire's vocabulary: fps as videoMetadata.fps and
+// res = max as a per-part mediaResolution level. A field the part does not carry
+// is omitted rather than defaulted — the API then applies its own default (1 fps,
+// MEDIA_RESOLUTION_UNSPECIFIED), which is what "unset" means everywhere in this
+// core. The values go out as the part has them: the API's limits (fps accepts
+// (0, 24]) are the API's to enforce, and a rate it refuses comes back as a 400
+// naming the field.
+func googleGenerateContentSetVideoSettings(part *googleGenerateContentPart, v *llm.VideoPart) {
+	if v.FPS > 0 {
+		part.VideoMetadata = &googleGenerateContentVideoMetadata{FPS: v.FPS}
+	}
+	if v.Res == 1 {
+		part.MediaResolution = &googleGenerateContentMediaResolution{Level: "MEDIA_RESOLUTION_HIGH"}
+	}
 }
 
 func googleGenerateContentNotDeliveredNote(part llm.ContentPart) string {
