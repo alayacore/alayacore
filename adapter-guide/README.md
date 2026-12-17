@@ -59,7 +59,7 @@ be read as a complete one.
 The first `SM` frame of a session is the version frame:
 
 ```
-SM{"type":"version","data":{"message-version":22,"core-version":"<build-time version>"}}
+SM{"type":"version","data":{"message-version":23,"core-version":"<build-time version>"}}
 ```
 
 `message-version` identifies the wire format described in this document — the
@@ -116,7 +116,8 @@ dropped. `fps`/`res` are a video's own settings: they are fixed when the video
 enters the conversation, so a later `:video-config-set` never rewrites it. A
 video that gives either field keeps both as given (`fps` omitted = the provider
 picks its default rate); only a video that gives neither takes the session
-default pair.
+default pair. `fps` is a number, not only an integer: `0.5` is one frame every
+two seconds.
 
 Which kinds a plane admits is fixed by the protocol, not by the shape: `UX`
 bodies and `UF.output` elements carry `text`/`image`/`video`/`audio`/`document`
@@ -767,7 +768,7 @@ The system-message samples follow with their schema.
 Complete wire values:
 
 ```
-SM-message-version.txt         {"type":"version","data":{"message-version":22,"core-version":"(set at build time)"}}
+SM-message-version.txt         {"type":"version","data":{"message-version":23,"core-version":"(set at build time)"}}
 SM-model.txt                   {"type":"model","data":{"active-id":4,"active-name":"DeepSeek / DeepSeek-V4 Flash","context-limit":1000000}}
 SM-model-list.txt              {"type":"model-list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol-type":"anthropic-messages","base-url":"https://api.anthropic.com","api-key":"sk-ant-...","model-id":"claude-haiku-4-20260515","context-limit":200000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol-type":"openai-chat-completions","base-url":"https://api.deepseek.com/v1","api-key":"sk-ds-...","model-id":"deepseek-v4-flash","context-limit":1000000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null}]}}
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}

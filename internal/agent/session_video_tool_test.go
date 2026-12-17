@@ -35,7 +35,7 @@ func TestToolResultVideoTakesSessionDefaultAtReadTime(t *testing.T) {
 		t.Fatalf("handleToolOutput: %v", err)
 	}
 	if video.FPS != 5 || video.Res != 1 {
-		t.Fatalf("tool-result video fps/res = %d/%d, want the session default 5/1", video.FPS, video.Res)
+		t.Fatalf("tool-result video fps/res = %g/%d, want the session default 5/1", video.FPS, video.Res)
 	}
 	if body := out.String(); !strings.Contains(body, `"fps":5`) {
 		t.Errorf("the UF frame does not carry the video's settings: %q", body)
@@ -44,7 +44,7 @@ func TestToolResultVideoTakesSessionDefaultAtReadTime(t *testing.T) {
 	// A later default change leaves the already-read video alone.
 	s.modelService.SetVideoConfig(2, 0)
 	if video.FPS != 5 || video.Res != 1 {
-		t.Errorf("the video followed the default: now %d/%d, want 5/1", video.FPS, video.Res)
+		t.Errorf("the video followed the default: now %g/%d, want 5/1", video.FPS, video.Res)
 	}
 }
 
@@ -68,6 +68,6 @@ func TestToolResultVideoWithOwnSettingsIsNotOverwritten(t *testing.T) {
 		t.Fatalf("handleToolOutput: %v", err)
 	}
 	if video.FPS != 8 || video.Res != 0 {
-		t.Errorf("video fps/res = %d/%d, want its own 8/0", video.FPS, video.Res)
+		t.Errorf("video fps/res = %g/%d, want its own 8/0", video.FPS, video.Res)
 	}
 }

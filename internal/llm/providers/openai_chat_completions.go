@@ -1127,7 +1127,7 @@ func openAITextBlock(text string) map[string]any {
 // openAIVideoPart builds a video_url block. fps 0 is the core's "unset" and is
 // sent as 2 — this wire's own fallback, not a core default (the core only says
 // the provider decides) — and res 1 is "max" while everything else is "default".
-func openAIVideoPart(uri string, fps int, resolution int) map[string]any {
+func openAIVideoPart(uri string, fps float64, resolution int) map[string]any {
 	if fps == 0 {
 		fps = 2
 	}

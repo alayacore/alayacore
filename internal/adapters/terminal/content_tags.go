@@ -104,7 +104,7 @@ func mediaDetail(item protocol.ContentItem) string {
 	}
 	switch {
 	case item.FPS > 0:
-		return fmt.Sprintf("%d fps, %s", item.FPS, res)
+		return fmt.Sprintf("%g fps, %s", item.FPS, res)
 	case item.Res != 0:
 		// A resolution with no fps beside it: the one setting the part carries.
 		return res

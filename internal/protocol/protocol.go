@@ -254,11 +254,11 @@ func KnownProtocolType(s string) bool {
 // is exactly one content-item vocabulary. A field belonging to another kind is
 // refused where the item is read into a part — never quietly dropped.
 type ContentItem struct {
-	Type string `json:"type"`
-	Text string `json:"text,omitempty"`
-	URI  string `json:"uri,omitempty"`
-	FPS  int    `json:"fps,omitempty"` // video only
-	Res  int    `json:"res,omitempty"` // video only
+	Type string  `json:"type"`
+	Text string  `json:"text,omitempty"`
+	URI  string  `json:"uri,omitempty"`
+	FPS  float64 `json:"fps,omitempty"` // video only; 0 = unset, may be fractional (0.5)
+	Res  int     `json:"res,omitempty"` // video only
 }
 
 // ContentData is the JSON payload for a content frame (UX/AX): a content item

@@ -482,7 +482,8 @@ func TestGoogleGenerateContentMediaMapping(t *testing.T) {
 // A video's own settings go out in this wire's fields — fps as
 // videoMetadata.fps, res = max as a per-part mediaResolution level. A field the
 // part does not carry is omitted, so the API applies its own default, and a
-// video that degrades to a note carries none.
+// video that degrades to a note carries none. The rate is a number: a
+// fractional one goes out as written (0.5 is one frame every two seconds).
 func TestGoogleGenerateContentVideoSettings(t *testing.T) {
 	const video = "data:video/mp4;base64,AAAAIGZ0eXA="
 	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, []llm.ContentPart{
@@ -490,12 +491,13 @@ func TestGoogleGenerateContentVideoSettings(t *testing.T) {
 		&llm.VideoPart{URI: video, FPS: 5, Res: 1, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.VideoPart{URI: video, Res: 1, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.VideoPart{URI: video, FPS: 8, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+		&llm.VideoPart{URI: video, FPS: 0.5, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.VideoPart{URI: video, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.VideoPart{URI: "https://example.com/a.mp4", FPS: 5, Res: 1, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 	}, nil)
 	parts := googleGenerateContentParts(t, googleGenerateContentMessages(t, request)[0])
-	if len(parts) != 6 {
-		t.Fatalf("parts = %v, want a text and five video parts", parts)
+	if len(parts) != 7 {
+		t.Fatalf("parts = %v, want a text and six video parts", parts)
 	}
 	settings := func(p map[string]any) (fps any, level any) {
 		vm, _ := p["videoMetadata"].(map[string]any)
@@ -512,14 +514,17 @@ func TestGoogleGenerateContentVideoSettings(t *testing.T) {
 	if fps, level := settings(parts[3]); fmt.Sprint(fps) != "8" || level != nil {
 		t.Errorf("fps alone = fps %v, level %v; want 8 and no mediaResolution", fps, level)
 	}
-	if fps, level := settings(parts[4]); fps != nil || level != nil {
+	if fps, level := settings(parts[4]); fmt.Sprint(fps) != "0.5" || level != nil {
+		t.Errorf("fractional fps = fps %v, level %v; want 0.5 and no mediaResolution", fps, level)
+	}
+	if fps, level := settings(parts[5]); fps != nil || level != nil {
 		t.Errorf("unset video = fps %v, level %v; want both omitted", fps, level)
 	}
-	if note, _ := parts[5]["text"].(string); !strings.Contains(note, "NOT delivered to you") {
-		t.Errorf("the URL video did not degrade to a note: %v", parts[5])
+	if note, _ := parts[6]["text"].(string); !strings.Contains(note, "NOT delivered to you") {
+		t.Errorf("the URL video did not degrade to a note: %v", parts[6])
 	}
-	if _, ok := parts[5]["videoMetadata"]; ok {
-		t.Errorf("a note carried video settings: %v", parts[5])
+	if _, ok := parts[6]["videoMetadata"]; ok {
+		t.Errorf("a note carried video settings: %v", parts[6])
 	}
 }
 

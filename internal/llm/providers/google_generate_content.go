@@ -104,12 +104,12 @@ type googleGenerateContentPart struct {
 	MediaResolution  *googleGenerateContentMediaResolution  `json:"mediaResolution,omitempty"`
 }
 
-// googleGenerateContentVideoMetadata carries a video's own sampling rate. The
-// API's field is a number it reads as a double (a fractional rate is allowed;
-// the core's is an integer), and both its default and its range are the API's
-// own — 1 fps unless told otherwise, (0, 24] accepted.
+// googleGenerateContentVideoMetadata carries a video's own sampling rate: the
+// API's number is a double and accepts a fractional rate (0.5 = one frame every
+// two seconds), and both its default and its range are the API's own — 1 fps
+// unless told otherwise, (0, 24] accepted.
 type googleGenerateContentVideoMetadata struct {
-	FPS int `json:"fps,omitempty"`
+	FPS float64 `json:"fps,omitempty"`
 }
 
 // googleGenerateContentMediaResolution is a per-part resolution level: the

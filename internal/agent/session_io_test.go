@@ -917,7 +917,7 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 			t.Fatalf(":video-config-set was refused while a task runs: %s", joined)
 		}
 		if v := s.modelService.VideoConfig(); v.FPS != 5 || v.Res != 1 {
-			t.Errorf("video default = %d/%d, want 5/1 — the command takes effect at once", v.FPS, v.Res)
+			t.Errorf("video default = %g/%d, want 5/1 — the command takes effect at once", v.FPS, v.Res)
 		}
 	})
 
@@ -962,6 +962,28 @@ func TestVideoConfigRejectsExtraTokens(t *testing.T) {
 	// The declared shape still works.
 	if joined := runCI(t, s, commands.CommandNameVideoConfigSet, "5 1"); !strings.Contains(joined, `"fps":5`) {
 		t.Errorf("the declared shape should apply the setting, got: %s", joined)
+	}
+}
+
+// The rate is a number, not only an integer: 0.5 fps — one frame every two
+// seconds — is how a long video is sampled without paying for a frame a second.
+// Zero, a negative rate and a non-finite one are refused: zero is the "unset"
+// sentinel, and NaN/Inf are not rates at all (ParseFloat accepts their
+// spellings, and Inf would make the JSON marshal fail later).
+func TestVideoConfigTakesAFractionalRate(t *testing.T) {
+	s := newSettingsSession()
+	if joined := runCI(t, s, commands.CommandNameVideoConfigSet, "0.5 1"); !strings.Contains(joined, `"fps":0.5`) {
+		t.Errorf("a fractional fps should be applied, got: %s", joined)
+	}
+	if v := s.modelService.VideoConfig(); v.FPS != 0.5 || v.Res != 1 {
+		t.Errorf("video default = %g/%d, want 0.5/1", v.FPS, v.Res)
+	}
+
+	for _, arg := range []string{"0 1", "-1 1", "NaN 1", "inf 1"} {
+		s = newSettingsSession()
+		if joined := runCI(t, s, commands.CommandNameVideoConfigSet, arg); !strings.Contains(joined, `"code":"request-invalid-args"`) {
+			t.Errorf(":video-config-set %q should be refused, got: %s", arg, joined)
+		}
 	}
 }
 

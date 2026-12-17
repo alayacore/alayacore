@@ -73,13 +73,13 @@ func TestVideoSettingsSnapshotPerPart(t *testing.T) {
 	plain := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA"}
 	s.applyVideoDefault(plain)
 	if plain.FPS != 5 || plain.Res != 1 {
-		t.Fatalf("unset video got fps/res %d/%d, want 5/1", plain.FPS, plain.Res)
+		t.Fatalf("unset video got fps/res %g/%d, want 5/1", plain.FPS, plain.Res)
 	}
 
 	explicit := &llm.VideoPart{URI: "data:video/mp4;base64,BBBB", FPS: 8, Res: 0}
 	s.applyVideoDefault(explicit)
 	if explicit.FPS != 8 {
-		t.Fatalf("video with its own fps was overwritten to %d", explicit.FPS)
+		t.Fatalf("video with its own fps was overwritten to %g", explicit.FPS)
 	}
 
 	// Changing the default does not touch a part already stamped: this is the
@@ -136,6 +136,6 @@ func TestVideoSettingsLiveOnThePartNotTheFrontmatter(t *testing.T) {
 		t.Fatalf("part = %#v, want a VideoPart", loaded.Contents[0])
 	}
 	if v.FPS != 5 || v.Res != 1 {
-		t.Errorf("loaded video fps/res = %d/%d, want 5/1", v.FPS, v.Res)
+		t.Errorf("loaded video fps/res = %g/%d, want 5/1", v.FPS, v.Res)
 	}
 }

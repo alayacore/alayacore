@@ -157,7 +157,7 @@ var Defs = []Definition{
 	def(CommandNameSave, "Save session", Optional(Rest("filename"))),
 	def(CommandNameFork, "Fork session up to a history ID", Token("history-id"), Rest("filename")),
 	def(CommandNameVideoConfigSet, "Set video FPS and resolution", Token("fps"), Token("res")).
-		withHint("(fps: positive integer, res: 0=default, 1=max)"),
+		withHint("(fps: positive number, res: 0=default, 1=max)"),
 	def(CommandNameQuit, "End the session"),
 }
 

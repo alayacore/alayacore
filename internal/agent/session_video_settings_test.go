@@ -10,6 +10,34 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
+// TestFractionalVideoRateSurvivesTheWire: the rate is a number, so 0.5 goes out
+// as written and comes back the same, and a whole rate is still written as 5 —
+// no decimal point — so a reader that takes fps as an integer sees no change.
+func TestFractionalVideoRateSurvivesTheWire(t *testing.T) {
+	part, err := contentPartFromJSON(wire.TagUserX, []byte(`{"type":"video","uri":"data:video/mp4;base64,AAAA","fps":0.5,"res":1}`))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if v, ok := part.(*llm.VideoPart); !ok || v.FPS != 0.5 || v.Res != 1 {
+		t.Fatalf("parsed part = %#v, want a VideoPart at 0.5/1", part)
+	}
+	_, body, err := contentPartJSON(part, "")
+	if err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	if !strings.Contains(body, `"fps":0.5`) || !strings.Contains(body, `"res":1`) {
+		t.Errorf("serialized body = %s, want fps 0.5 and res 1", body)
+	}
+
+	_, whole, err := contentPartJSON(&llm.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 5, Res: 1}, "")
+	if err != nil {
+		t.Fatalf("serialize whole rate: %v", err)
+	}
+	if !strings.Contains(whole, `"fps":5,"res":1`) {
+		t.Errorf("whole-rate body = %s, want fps 5 with no decimal point", whole)
+	}
+}
+
 // TestVideoWithResAloneKeepsItsSettings: a video that names only a resolution
 // is carrying its own settings, not asking for the session default. The zero
 // pair — fps and res both unset — is what takes the default; res alone is a
@@ -23,7 +51,7 @@ func TestVideoWithResAloneKeepsItsSettings(t *testing.T) {
 	part := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}
 	s.applyVideoDefault(part)
 	if part.FPS != 0 || part.Res != 1 {
-		t.Fatalf("video with res alone = %d/%d, want 0/1 — the session default must not overwrite settings the part carries", part.FPS, part.Res)
+		t.Fatalf("video with res alone = %g/%d, want 0/1 — the session default must not overwrite settings the part carries", part.FPS, part.Res)
 	}
 
 	_, body, err := contentPartJSON(part, "")
@@ -90,6 +118,7 @@ func TestContentItemFieldsAreValidated(t *testing.T) {
 		{"unset video", wire.TagUserX, `{"type":"video","uri":"x"}`, false},
 		{"fps and res", wire.TagUserX, `{"type":"video","uri":"x","fps":5,"res":1}`, false},
 		{"res alone", wire.TagUserX, `{"type":"video","uri":"x","res":1}`, false},
+		{"fractional fps", wire.TagUserX, `{"type":"video","uri":"x","fps":0.5}`, false},
 		{"text", wire.TagUserX, `{"type":"text","text":"x"}`, false},
 		{"text without text", wire.TagUserX, `{"type":"text"}`, false},
 		{"image", wire.TagUserX, `{"type":"image","uri":"x"}`, false},

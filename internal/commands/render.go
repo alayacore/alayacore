@@ -24,11 +24,11 @@ import (
 // with — so the result is the only place its effect can be seen.
 func RenderResult(name string, result json.RawMessage) string {
 	var data struct {
-		Path      string `json:"path"`
-		HistoryID uint64 `json:"history-id"`
-		Server    string `json:"server"`
-		FPS       int    `json:"fps"`
-		Res       int    `json:"res"`
+		Path      string  `json:"path"`
+		HistoryID uint64  `json:"history-id"`
+		Server    string  `json:"server"`
+		FPS       float64 `json:"fps"`
+		Res       int     `json:"res"`
 	}
 	_ = json.Unmarshal(result, &data) // best-effort: a zero field renders as it is
 	switch name {
@@ -41,7 +41,7 @@ func RenderResult(name string, result json.RawMessage) string {
 		if data.Res == 1 {
 			res = "max"
 		}
-		return fmt.Sprintf("Video default: %d fps, resolution %s", data.FPS, res)
+		return fmt.Sprintf("Video default: %g fps, resolution %s", data.FPS, res)
 	case CommandNameMCPAuthorize:
 		return fmt.Sprintf("MCP auth code received for %q.", data.Server)
 	case CommandNameMCPDecline:

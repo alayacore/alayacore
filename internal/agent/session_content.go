@@ -89,7 +89,7 @@ func validateContentItem(item protocol.ContentItem) error {
 			return fmt.Errorf("content type %q cannot carry text", item.Type)
 		}
 		if item.FPS < 0 {
-			return fmt.Errorf("video fps %d is negative", item.FPS)
+			return fmt.Errorf("video fps %g is negative", item.FPS)
 		}
 		if item.Res != 0 && item.Res != 1 {
 			return fmt.Errorf("video res %d is neither 0 (default) nor 1 (max)", item.Res)

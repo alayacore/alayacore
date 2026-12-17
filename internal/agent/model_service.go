@@ -300,7 +300,7 @@ func (ms *modelService) ReasoningLevel() int {
 // reads could pair the new fps with the old res, a setting that never existed.
 // One pointer, swapped whole, makes the pair indivisible.
 type videoConfig struct {
-	FPS int
+	FPS float64
 	Res int
 }
 
@@ -313,7 +313,7 @@ type videoConfig struct {
 // Callable from run() while a task runs (:video-config-set can arrive mid-task): the task
 // goroutine stamps the video it is producing with whichever snapshot it loads,
 // and the next video stamped gets this one.
-func (ms *modelService) SetVideoConfig(fps int, resolution int) {
+func (ms *modelService) SetVideoConfig(fps float64, resolution int) {
 	ms.videoDefault.Store(&videoConfig{FPS: fps, Res: resolution})
 }
 

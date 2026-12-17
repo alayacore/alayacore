@@ -118,14 +118,15 @@ type ImagePart struct {
 // FPS and Res are the video's own encoding settings, captured when the part
 // enters the record (from the adapter, or the session default) and never read
 // from live global state at serialization time. Res is 0 (default) or 1 (max);
-// FPS 0 means "unset" and the provider picks its own default rate. The zero
-// pair (FPS and Res both 0) is "no settings of its own" — a part that carries
-// either field is carrying its own settings, both as given, so Res may appear
-// with FPS 0: the named resolution at the provider's default rate.
+// FPS 0 means "unset" and the provider picks its own default rate, and a rate
+// may be fractional (0.5 is a frame every two seconds). The zero pair (FPS and
+// Res both 0) is "no settings of its own" — a part that carries either field is
+// carrying its own settings, both as given, so Res may appear with FPS 0: the
+// named resolution at the provider's default rate.
 type VideoPart struct {
 	ContentPartMeta
 	URI string
-	FPS int
+	FPS float64
 	Res int
 }
 

@@ -511,12 +511,13 @@ name.
   carries a rate, and a per-part `mediaResolution` level (`MEDIA_RESOLUTION_HIGH`)
   for `res: 1`. Both are omitted when the part carries neither, and the API then
   uses its own default — 1 fps, `MEDIA_RESOLUTION_UNSPECIFIED`. The values go out
-  as the part has them: the API's range is the API's (`fps` accepts (0, 24]) and
-  a rate it refuses comes back as the API's own error, not something this client
-  clamps. A video that degrades to a note carries no settings. Per-part
-  `mediaResolution` is the API's own Gemini 3 / Gemini 4 feature (and marked
-  experimental there); an older model is not documented to act on it, and this
-  client still sends the preference.
+  as the part has them: the API's range is the API's (`fps` accepts (0, 24], a
+  fractional rate included — 0.5 is one frame every two seconds) and a rate it
+  refuses comes back as the API's own error, not something this client clamps. A
+  video that degrades to a note carries no settings. Per-part `mediaResolution`
+  is the API's own Gemini 3 / Gemini 4 feature (and marked experimental there);
+  an older model is not documented to act on it, and this client still sends the
+  preference.
 - **Usage** is inclusive in the same way: `promptTokenCount` counts the cached
   tokens and `candidatesTokenCount` leaves the thought tokens out, so the cached
   count is subtracted and `thoughtsTokenCount` added, which is what puts the

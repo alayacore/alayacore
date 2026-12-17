@@ -17,6 +17,7 @@ func TestRenderVideoConfigSet(t *testing.T) {
 	}{
 		{"default resolution", `{"fps":5,"res":0}`, "Video default: 5 fps, resolution default"},
 		{"max resolution", `{"fps":5,"res":1}`, "Video default: 5 fps, resolution max"},
+		{"fractional rate", `{"fps":0.5,"res":1}`, "Video default: 0.5 fps, resolution max"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

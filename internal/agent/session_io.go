@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -748,14 +749,15 @@ func (s *Session) handleReasoningLevelSet(values []string) (any, error) {
 // ingested from now on. The shape is the declaration's (commands.Defs: Token,
 // Token); what the two values mean is not:
 //
-//	fps: frames per second (positive integer, e.g. 2)
+//	fps: frames per second (positive number, e.g. 2, or 0.5 for one frame every
+//	     two seconds); the provider's limits are its own
 //	res: 0=default, 1=max
 func (s *Session) handleVideoConfig(values []string) (any, error) {
 	// The dispatcher has already checked the shape and split it; what is left to
 	// reject is a value that is not a number in range.
 	usage := commands.UsageLine(commands.CommandNameVideoConfigSet)
-	fps, err := strconv.Atoi(values[0])
-	if err != nil || fps < 1 {
+	fps, err := strconv.ParseFloat(values[0], 64)
+	if err != nil || !(fps > 0) || math.IsInf(fps, 0) {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: usage}
 	}
 	res, err := strconv.Atoi(values[1])

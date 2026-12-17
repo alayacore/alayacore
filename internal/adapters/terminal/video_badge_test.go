@@ -23,7 +23,7 @@ import (
 
 // userVideoBody is a UX body for a video content item carrying the given
 // settings — the shape the core echoes for a video part, and replays.
-func userVideoBody(t *testing.T, id string, fps, res int) string {
+func userVideoBody(t *testing.T, id string, fps float64, res int) string {
 	t.Helper()
 	body, err := json.Marshal(protocol.ContentData{
 		ContentMeta: protocol.ContentMeta{ID: id},
@@ -100,6 +100,7 @@ func TestMediaDetail(t *testing.T) {
 	}{
 		{"video with both", protocol.ContentItem{Type: protocol.TypeVideo, FPS: 5, Res: 1}, "5 fps, max"},
 		{"video, default resolution", protocol.ContentItem{Type: protocol.TypeVideo, FPS: 5, Res: 0}, "5 fps, default"},
+		{"video, fractional rate", protocol.ContentItem{Type: protocol.TypeVideo, FPS: 0.5, Res: 1}, "0.5 fps, max"},
 		{"video, unset", protocol.ContentItem{Type: protocol.TypeVideo}, ""},
 		{"video, resolution alone", protocol.ContentItem{Type: protocol.TypeVideo, Res: 1}, "max"},
 		{"image", protocol.ContentItem{Type: protocol.TypeImage}, ""},
