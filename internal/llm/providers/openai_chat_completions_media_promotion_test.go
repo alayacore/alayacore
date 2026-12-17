@@ -159,6 +159,21 @@ func TestOpenAIChatCompletionsToolResultVideoPromotedWithConfig(t *testing.T) {
 	}
 }
 
+// TestOpenAIChatCompletionsToolResultVideoFractionalFPS: a video's rate is a
+// number on this wire too, so a fraction goes out as written (0.5 = one frame
+// every two seconds) instead of being rounded by the core on the way.
+func TestOpenAIChatCompletionsToolResultVideoFractionalFPS(t *testing.T) {
+	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
+		ID:     "call-1",
+		Output: []llm.ContentPart{&llm.VideoPart{URI: testVideoURI, FPS: 0.5, Res: 0}},
+	}))
+
+	v := contentBlocks(t, msgs[3])[1]
+	if v["fps"] != 0.5 {
+		t.Errorf("fps = %v, want 0.5", v["fps"])
+	}
+}
+
 // TestOpenAIChatCompletionsToolResultAudioPromoted checks audio becomes input_audio with raw
 // base64 plus a format derived from the MIME type.
 func TestOpenAIChatCompletionsToolResultAudioPromoted(t *testing.T) {

@@ -36,8 +36,9 @@ package providers
 //    `error` key rather than a flag.
 //
 // 6. A VIDEO'S SETTINGS ARE TWO FIELDS OF ITS OWN. The part's fps is
-//    `videoMetadata.fps` (the API's default is 1 fps and it accepts (0, 24]); its
-//    res is a per-part `mediaResolution` level, `MEDIA_RESOLUTION_HIGH` for max
+//    `videoMetadata.fps` (the API's default is 1 fps and it accepts (0, 24], a
+//    fractional rate included — 0.5 is a frame every two seconds); its res is a
+//    per-part `mediaResolution` level, `MEDIA_RESOLUTION_HIGH` for max
 //    (documented for Gemini 3 and 4, experimental; an older model is not
 //    documented to act on it, and the preference still goes out). Both are
 //    omitted when the part carries nothing, which is how "unset" travels here.

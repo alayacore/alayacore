@@ -638,7 +638,8 @@ A video's badge carries its `fps`/`res` in a parenthesis after the label —
 `🎬 Video (5 fps, max)`. They are the part's own: the core stamps them when the
 video enters the record, so two videos in one message can differ, and
 `:video-config-set` — a default for videos ingested after it — never changes
-what an earlier badge says. The resolution is named as the provider's wire
+what an earlier badge says. A fractional rate prints as written (`0.5 fps`),
+never rounded. The resolution is named as the provider's wire
 names it (`default`/`max`), not by its number. A video the record holds no
 settings for (0/0) draws the bare label: what the provider falls back to then
 is the provider's, not the video's. The prompt box's pending attachments stay
