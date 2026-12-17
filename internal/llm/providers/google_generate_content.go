@@ -47,11 +47,15 @@ package providers
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"iter"
 	"net/url"
+	"sync/atomic"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
@@ -189,6 +193,15 @@ type googleGenerateContentChunk struct {
 
 type GoogleGenerateContentProvider struct {
 	baseProvider
+
+	// callIDPrefix and callIDSeq name the tool calls the server did not give an
+	// id to. The block count the id used to embed is per stream, so two steps
+	// of one task produced the same id, and a reloaded session already holds
+	// the ids an earlier process invented. A random prefix per provider
+	// instance plus a counter keeps them apart within a session and across
+	// runs, in characters every wire accepts; the model name is not part of it.
+	callIDPrefix string
+	callIDSeq    atomic.Uint64
 }
 
 // NewGoogleGenerateContent creates a Gemini provider from a BaseConfig. base-url is the host
@@ -199,10 +212,29 @@ func NewGoogleGenerateContent(cfg BaseConfig) (*GoogleGenerateContentProvider, e
 	}
 	p := &GoogleGenerateContentProvider{}
 	p.setBaseConfig(cfg, "gemini-2.5-flash")
+	p.callIDPrefix = newGoogleCallIDPrefix()
 	if p.apiKey == "" {
 		return nil, fmt.Errorf("API key is required")
 	}
 	return p, nil
+}
+
+// newGoogleCallIDPrefix returns the per-provider prefix for invented call ids.
+// Opaque to everyone: 8 hex characters, or the nanosecond clock if the random
+// source fails — both only need to differ between provider instances.
+func newGoogleCallIDPrefix() string {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%x", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// nextCallID names one call the server gave no id to. The server's own ids are
+// used untouched; this only fills the gap, and stays within the tool-call-id
+// characters every protocol accepts ([A-Za-z0-9_]).
+func (p *GoogleGenerateContentProvider) nextCallID() string {
+	return fmt.Sprintf("call_%s_%d", p.callIDPrefix, p.callIDSeq.Add(1))
 }
 
 // StreamMessages streams one step from the generateContent API.
@@ -693,7 +725,7 @@ func (p *GoogleGenerateContentProvider) handleFunctionCall(part googleGenerateCo
 	// was given.
 	id := fc.ID
 	if id == "" {
-		id = fmt.Sprintf("call_%s_%d", p.model, state.blocks)
+		id = p.nextCallID()
 	}
 	if !yield(llm.ToolInputStartEvent{ID: id, Name: fc.Name, Key: key, Position: position}, nil) {
 		return false

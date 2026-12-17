@@ -8,10 +8,12 @@ package providers_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -592,5 +594,49 @@ func TestGoogleGenerateContentToolCallStopReason(t *testing.T) {
 	}
 	if stop != "tool_use" {
 		t.Errorf("stop reason = %q, want tool_use", stop)
+	}
+}
+
+// A functionCall without an id is legal on this wire, and the client has to
+// invent one. The invented name is written into history, so it must be unique
+// beyond one stream: two steps of one task (and a session reloaded with ids an
+// earlier process invented) must not meet an id that is already there. The id
+// also has to be made of the characters every wire accepts, which the model
+// name is not.
+func TestGoogleGenerateContentInventedCallIDsAreUniqueAcrossSteps(t *testing.T) {
+	server := newMockSSEServer(t, googleGenerateContentBody(
+		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
+	))
+	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runStep := func() string {
+		var started, completed string
+		agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
+		_, err := agent.Stream(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), llm.StreamCallbacks{
+			OnToolInputStart:    func(id, _ string, _ uint64) error { started = id; return nil },
+			OnToolInputComplete: func(id string, _ json.RawMessage, _ uint64) error { completed = id; return nil },
+		})
+		if err != nil && !errors.Is(err, llm.ErrMaxStepsExceeded) {
+			t.Fatalf("agent step over this stream failed: %v", err)
+		}
+		if started == "" || started != completed {
+			t.Fatalf("invented call id start=%q complete=%q, want one non-empty id", started, completed)
+		}
+		return started
+	}
+
+	first := runStep()
+	second := runStep()
+	if first == second {
+		t.Fatalf("two steps invented the same call id %q", first)
+	}
+	safe := regexp.MustCompile(`^call_[0-9a-f]+_[0-9]+$`)
+	for _, id := range []string{first, second} {
+		if !safe.MatchString(id) {
+			t.Errorf("invented call id %q is not [A-Za-z0-9_]-safe with the call_ prefix", id)
+		}
 	}
 }
