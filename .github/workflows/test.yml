@@ -178,19 +178,19 @@ jobs:
       - name: Test the terminal adapter
         run: go test ./internal/adapters/terminal/...
 
-      # Lint here too, for the same package the job tests. It used to be left
-      # out because `GOOS=windows golangci-lint run ./...` reported one finding
-      # the Linux run could not see — Program.inputPaused, read only by the Unix
-      # input loop — and that went away when parking the loop became shared code
-      # (program_input.go). Scope is the adapter rather than ./... because
-      # internal/tools/shell/terminate_windows.go carries findings of its own
-      # (unchecked CloseHandle, a tainted taskkill argument), which are that
-      # file's change to make and not the console's.
+      # Lint here too, and over the whole tree: the Linux run reads no
+      # //go:build windows file, so a goimports finding in one — which is how the
+      # adapter's windows tests were caught — is this job's alone. It used to be
+      # scoped to the adapter because `GOOS=windows golangci-lint run ./...`
+      # reported findings in internal/tools/shell/terminate_windows.go; those are
+      # fixed, so ./... is what it runs, the same scope the Linux job uses.
+      # `make lint-windows` is the local half of this step: same GOOS, same
+      # scope, same pinned version.
       - name: Pinned linter version
         id: linter
         run: echo "version=$(cat .golangci-lint-version)" >> "$GITHUB_OUTPUT"
 
-      - name: Lint the terminal adapter (GOOS=windows)
+      - name: Lint every package (GOOS=windows)
         env:
           GOOS: windows
         uses: golangci/golangci-lint-action@v6
@@ -199,7 +199,7 @@ jobs:
           # Same reason as the Linux job: the release binary is an older-Go build
           # and cannot load this module at all.
           install-mode: goinstall
-          args: ./internal/adapters/terminal/...
+          args: ./...
 
   cross-compile:
     name: Build ${{ matrix.goos }}/${{ matrix.goarch }}${{ matrix.goarm && format('v{0}', matrix.goarm) || '' }}

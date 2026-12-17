@@ -63,7 +63,7 @@ func NewJob() (*Job, error) {
 		unsafe.Sizeof(info),
 	)
 	if ret == 0 {
-		windows.CloseHandle(windows.Handle(handle))
+		_ = windows.CloseHandle(windows.Handle(handle))
 		return nil, fmt.Errorf("SetInformationJobObject: %w", err)
 	}
 
@@ -83,11 +83,12 @@ func (j *Job) Assign(pid int) error {
 	// Open a process handle with the minimum access rights needed for
 	// AssignProcessToJobObject: PROCESS_TERMINATE and PROCESS_SET_QUOTA.
 	const access = uint32(syscall.PROCESS_TERMINATE | 0x0100) // PROCESS_SET_QUOTA = 0x0100
+	//nolint:gosec // G115: a Windows pid is a DWORD — the value syscall.OpenProcess takes — so an os.Process.Pid holds one
 	h, err := syscall.OpenProcess(access, false, uint32(pid))
 	if err != nil {
 		return fmt.Errorf("OpenProcess: %w", err)
 	}
-	defer syscall.CloseHandle(h)
+	defer func() { _ = syscall.CloseHandle(h) }()
 
 	ret, _, err := procAssignProcessToJobObject.Call(
 		uintptr(j.handle),
@@ -172,7 +173,7 @@ func SignalProcessGroup(process *os.Process) error {
 // killProcessTree runs "taskkill /F /T /PID <pid>" to kill an entire
 // process tree.  Returns true if taskkill reported success.
 func killProcessTree(pid int) bool {
-	cmd := exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(pid))
+	cmd := exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(pid)) //nolint:gosec // G204: the program is taskkill; the only variable is a pid formatted with strconv.Itoa
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: 0x08000000, // CREATE_NO_WINDOW — don't flash a console
 	}

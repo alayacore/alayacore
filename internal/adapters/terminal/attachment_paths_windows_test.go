@@ -9,12 +9,13 @@ package terminal
 // the POSIX cases is pinned on every platform by attachment_paths_test.go.
 
 import (
-	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
-	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 func TestDeletePathSegmentOnWindows(t *testing.T) {

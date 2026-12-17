@@ -5,6 +5,12 @@
 # Usage:
 #   ./misc/run-golangci-lint.sh
 #   make lint
+#   make lint-windows
+#
+# The whole module is the only scope: the difference between the two make targets
+# is GOOS, which the linter reads from the environment like everything else it
+# reads from it — `lint-windows` sets it, and that is what brings a
+# //go:build windows file into a run on a host that would never read one.
 #
 # Why this exists: two things must both be true of the linter that judges this
 # tree, and neither is true of "whatever golangci-lint happens to be on PATH".

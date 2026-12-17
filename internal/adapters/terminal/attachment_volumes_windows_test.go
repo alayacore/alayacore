@@ -10,12 +10,13 @@ package terminal
 // and there is no volume row to assert.
 
 import (
-	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
-	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 // currentVolume is the volume a temp directory sits on, spelled as a root: `C:\`.

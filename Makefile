@@ -1,4 +1,4 @@
-.PHONY: all build test test-race check-test-tools lint tools fmt clean install run release release-all \
+.PHONY: all build test test-race check-test-tools lint lint-windows tools fmt clean install run release release-all \
        build-windows build-darwin build-linux check check-gitattributes check-shell-style check-docs check-terms
 
 # Go parameters
@@ -120,6 +120,16 @@ tools:
 lint:
 	./misc/run-golangci-lint.sh
 
+## lint-windows: Lint the whole tree for GOOS=windows (the run CI's windows job makes)
+##
+## `make lint` reads no //go:build windows file on Linux — the constraint removes
+## the file from the package before the linter is handed one — and `vet-windows`
+## compiles them without having an opinion on import order, so a goimports finding
+## in a `*_windows_test.go` import block reaches CI and nowhere earlier. Same
+## scope as the CI step, same pin.
+lint-windows:
+	GOOS=windows ./misc/run-golangci-lint.sh
+
 ## fmt: Format code
 fmt:
 	$(GOFMT) ./...
@@ -179,11 +189,14 @@ check-terms:
 check-yaml-block-scalars:
 	./misc/check-yaml-block-scalars.sh
 
-## check: Run all checks (attributes, shell style, doc links, terms, fmt, vet, lint, test, bench)
-check: check-gitattributes check-shell-style check-docs check-terms fmt vet vet-windows lint test bench
+## check: Run all checks (attributes, shell style, doc links, terms, fmt, vet, windows vet, lint, windows lint, test, bench)
+check: check-gitattributes check-shell-style check-docs check-terms fmt vet vet-windows lint lint-windows test bench
 
 ## pre-commit: Run checks before committing
-pre-commit: fmt vet vet-windows test
+##
+## lint-windows is here and `lint` is not — a GOOS=windows finding is the one
+## nothing else on this machine can see before a push (see lint-windows above).
+pre-commit: fmt vet vet-windows lint-windows test
 
 ## help: Show this help
 help:

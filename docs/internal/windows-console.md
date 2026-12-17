@@ -150,8 +150,8 @@ user can still reach `:quit`.
 **`Program.inputPaused` no longer has a Unix-only reader.** It used to be a lint
 finding for `GOOS=windows` (the flag was set and cleared by code that Windows never
 called), and the CI comment recorded it as the reason the Windows job did not lint.
-The protocol being shared now, `GOOS=windows golangci-lint run
-./internal/adapters/terminal/...` is clean, so the job runs it.
+The protocol being shared now, `GOOS=windows golangci-lint run ./...` is clean, so
+the job runs it.
 
 **The window-size event is read and dropped.** With events, a resize is finally
 visible to this program (`WINDOW_BUFFER_SIZE_RECORD`), but the size is still owned
@@ -302,8 +302,9 @@ start if it is not (`program_keys_windows.go`).
 ## What is proven where
 
 CI (`test.yml`) runs on every push: `go vet ./...` for `GOOS=windows` (which
-type-checks every package including test files), `golangci-lint` for the terminal
-adapter with `GOOS=windows`, `go test ./internal/adapters/terminal/...` on a
+type-checks every package including test files), `golangci-lint run ./...` with
+`GOOS=windows` (`make lint-windows` runs that same check here, before a push),
+`go test ./internal/adapters/terminal/...` on a
 Windows runner, builds for all twelve release targets, and the whole suite plus lint
 on Linux. The Linux job also runs the one check in the tree that is not a unit
 test: `tty_e2e_test.go`, at the module root. It builds the binary, runs it on a real pty,
