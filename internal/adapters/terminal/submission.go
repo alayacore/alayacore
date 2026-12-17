@@ -42,7 +42,8 @@ func (CommandSubmission) isSubmission() {}
 // all plainio and terseio remove either. A whitespace-only draft classifies as
 // empty text here, which is what a caller sends or refuses on: keybinds.go →
 // handleSubmit refuses it out loud rather than sending it (docs/tui.md → "Input &
-// Actions").
+// Actions"), and the piped adapters (plainio, terseio), which have no box to
+// clear and no reader to tell, send nothing for it, as for an empty line.
 func parseSubmission(line string) Submission {
 	if trimmed := strings.TrimSpace(line); trimmed != "" && trimmed[0] == ':' {
 		rest := strings.TrimSpace(trimmed[1:])

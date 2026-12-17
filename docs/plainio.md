@@ -5,7 +5,8 @@
 ## Input
 
 - Each line from stdin is treated as a separate prompt, and prompts run one at a
-  time. Interactively that means as many as you care to type; on a **pipe** it
+  time. A line holding only whitespace is nothing to send, like an empty line —
+  the TUI refuses such a draft out loud, a pipe has no box to clear. Interactively that means as many as you care to type; on a **pipe** it
   means the first one, because the rest arrive while it is still running (see
   the note below)
 - A trailing backslash (`\`) continues the prompt on the next line:

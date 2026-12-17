@@ -44,7 +44,7 @@ func readPrompts(input io.Writer, reader io.Reader) error {
 				if prompt.Len() > 0 || len(line) > 0 {
 					prompt.WriteString(line)
 					text := strings.TrimRight(prompt.String(), "\r\n")
-					if text != "" {
+					if strings.TrimSpace(text) != "" {
 						if err = sendPrompt(input, text); err != nil {
 							return err
 						}
@@ -66,7 +66,11 @@ func readPrompts(input io.Writer, reader io.Reader) error {
 		text := prompt.String()
 		prompt.Reset()
 
-		if text == "" {
+		// Nothing to send: an empty line, and a line that holds only
+		// whitespace — the TUI refuses that draft out loud (parseSubmission
+		// empties it, docs/tui.md → "Input & Actions"), and here a line
+		// nobody could see anything in is the same as an empty one.
+		if strings.TrimSpace(text) == "" {
 			continue
 		}
 

@@ -47,7 +47,9 @@ func readAllPrompt(input io.Writer, reader io.Reader) error {
 		return err
 	}
 	text := strings.TrimRight(string(data), "\r\n")
-	if text == "" {
+	// An input that holds only whitespace sends nothing, like an empty one:
+	// there is no visible content in it to be a prompt.
+	if strings.TrimSpace(text) == "" {
 		return nil
 	}
 	if strings.HasPrefix(text, ":") {

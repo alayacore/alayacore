@@ -60,6 +60,21 @@ func TestReadAllPrompt_EmptyInput(t *testing.T) {
 	}
 }
 
+// An input that holds only whitespace is nothing to send, like an empty one.
+// The TUI refuses that draft out loud (parseSubmission empties it); a piped
+// input has no box to clear and no reader to tell, so it sends nothing.
+func TestReadAllPrompt_WhitespaceOnlyInput(t *testing.T) {
+	for _, in := range []string{"   ", "\t\n  \n", " \n"} {
+		var buf bytes.Buffer
+		if err := readAllPrompt(&buf, strings.NewReader(in)); err != nil {
+			t.Fatalf("readAllPrompt(%q) error = %v", in, err)
+		}
+		if buf.Len() != 0 {
+			t.Errorf("whitespace-only input %q produced %d bytes, want 0", in, buf.Len())
+		}
+	}
+}
+
 func TestReadAllPrompt_Command(t *testing.T) {
 	var buf bytes.Buffer
 	err := readAllPrompt(&buf, strings.NewReader(":save /tmp/x.alaya\n"))

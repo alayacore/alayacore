@@ -177,6 +177,38 @@ func TestReadPrompts_EmptyLines(t *testing.T) {
 	}
 }
 
+// A line that holds only whitespace is nothing to send, like an empty one. It
+// used to go out as a prompt — "   " reaches the model — while the TUI refuses
+// that draft out loud (parseSubmission empties it). A prompt that carries
+// leading whitespace beside real text is untouched: that indentation is
+// content.
+func TestReadPrompts_WhitespaceOnlyLineIsNotAPrompt(t *testing.T) {
+	var buf bytes.Buffer
+	input := strings.NewReader("   \n\t\n  indented\n   \n")
+
+	if err := readPrompts(&buf, input); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	tag, value, err := wiretest.NextFrame(&buf)
+	if err != nil {
+		t.Fatalf("failed to read the frame: %v", err)
+	}
+	if tag != wire.TagUserX || value != wiretest.UserText("", "  indented") {
+		t.Errorf("prompt = %s %q, want one UX frame carrying %q", tag, value, "  indented")
+	}
+	tag, _, err = wiretest.NextFrame(&buf)
+	if err != nil {
+		t.Fatalf("failed to read the UE frame: %v", err)
+	}
+	if tag != wire.TagUserEnd {
+		t.Errorf("expected UE tag, got %s", tag)
+	}
+	if buf.Len() > 0 {
+		t.Errorf("a whitespace-only line was sent: %d bytes left over", buf.Len())
+	}
+}
+
 func TestReadPrompts_EOFPartialLine(t *testing.T) {
 	var buf bytes.Buffer
 	input := strings.NewReader("partial prompt")

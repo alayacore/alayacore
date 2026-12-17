@@ -44,7 +44,7 @@ connect. They are printed to stderr and change neither stdout nor the exit code 
 the answer that was produced is still the answer. A configuration that cannot run
 at all never reaches a task; it fails at startup with exit code `1`.
 
-Empty stdin produces no prompt and exits `0` with empty output.
+Empty stdin — and an input that holds only whitespace, which has no visible content in it to be a prompt — sends no prompt and exits `0` with empty output.
 
 If the final assistant message contains **no text**, stdout is empty — an
 intermediate text from an earlier message is never printed as if it were the
