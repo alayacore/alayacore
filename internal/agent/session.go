@@ -31,7 +31,8 @@ package agent
 // Related files:
 //   - session_types.go — type definitions (Task, SessionConfig, etc.)
 //   - session_event.go — taskEvent types for actor model communication
-//   - session_model.go — model management, provider creation, reasoning level
+//   - session_model.go — model switching, runtime accessors, reasoning level
+//   - model_service.go — model management, provider creation, resolution
 //   - session_task.go  — prompt execution: the agent loop's callbacks and publication
 //   - session_step.go  — the state a prompt's step boundaries share
 //   - session_loop.go  — the main event loop (run) and task completion

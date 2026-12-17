@@ -53,7 +53,6 @@ type responsesContentItem struct {
 	Type     string `json:"type"` // input_text | input_image | input_file | input_audio
 	Text     string `json:"text,omitempty"`
 	ImageURL string `json:"image_url,omitempty"`
-	Filename string `json:"filename,omitempty"`
 	FileData string `json:"file_data,omitempty"`
 	FileURL  string `json:"file_url,omitempty"`
 	AudioURL string `json:"audio_url,omitempty"`

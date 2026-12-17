@@ -674,7 +674,6 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestModelUnknown, Message: fmt.Sprintf("model-set: model not found: %d", modelID)}
 	}
 
-	prev := mm.getActive()
 	if err := mm.setActive(modelID); err != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: err.Error()}
 	}
@@ -692,7 +691,6 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 	if err := s.SwitchModel(model); err != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: "Failed to switch model: " + err.Error()}
 	}
-	s.warnStateAfterSwitch(prev, model)
 	if persistErr != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeIOWriteFailed, Message: fmt.Sprintf("Failed to persist model switch: %v", persistErr)}
 	}
@@ -710,7 +708,6 @@ func (s *Session) handleModelLoad() (any, error) {
 		return nil, &cmdErr{Code: protocol.ErrCodeConfigMissing, Message: "no model file path configured"}
 	}
 
-	prev := mm.getActive()
 	if err := mm.loadFromFile(path); err != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeIOReadFailed, Message: fmt.Sprintf("model-load: failed to load models: %v", err)}
 	}
@@ -722,7 +719,6 @@ func (s *Session) handleModelLoad() (any, error) {
 		if err := s.SwitchModel(model); err != nil {
 			return nil, &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: "Failed to reinitialize model after reload: " + err.Error()}
 		}
-		s.warnStateAfterSwitch(prev, model)
 	}
 	s.sendModelListMsg()
 

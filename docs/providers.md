@@ -3,7 +3,7 @@
 Non-obvious patterns when working with LLM provider implementations.
 
 > **See also:**
-> - [data-mapping.md](internal/data-mapping.md) — how OpenAI/Anthropic wire formats map to domain types
+> - [data-mapping.md](internal/data-mapping.md) — how the four wire formats map to domain types
 > - [tool-input-repair.md](tool-input-repair.md) — how common JSON output errors are repaired at the agent level
 
 ## Images too large for an endpoint
@@ -254,7 +254,7 @@ Pinned by `openai_event_order_test.go` (emission order, tools last), `openai_his
 
 ## Stream termination
 
-The two protocols end a stream differently, and the difference is load-bearing for what reaches history.
+Each protocol ends a stream differently, and the difference is load-bearing for what reaches history.
 
 **Anthropic** ends a message with `message_stop`, and that event is the only place this provider emits `StepCompleteEvent`. A body that simply stops — a proxy timeout, an upstream close — therefore yielded no events and no error: `llm.Agent` saw a step that produced nothing, reported the task as a success, and the reasoning and text the user had watched stream in existed only in the display, so they disappeared on save-and-reopen. `parseStream` now tracks whether `message_stop` arrived and, on a clean EOF without it, yields `anthropic stream ended before message_stop`. The error is the point: `llm.Agent`'s failed-step path then contributes the streamed blocks to history (see [step-messages.md](step-messages.md)), so a truncated task is kept *and* known to be truncated. Synthesizing a `StepCompleteEvent` instead was rejected because there would be no stop reason, and a cut connection presented as a normally finished task makes a retry believe the assistant concluded.
 
@@ -344,9 +344,9 @@ property the `reasoning-*` escape hatch already relies on.
 Anthropic's Messages API and Gemini's generateContent define no such field, so
 nothing is sent there: doing so would be alayacore inventing a parameter that
 protocol has no meaning for.
-The setting still reaches an Anthropic model, because the half of it that matters
-most — running the calls one at a time in the order the model made them — lives
-in `llm.Agent`, not in the protocol. See
+The setting still reaches an Anthropic or Gemini model, because the half of it
+that matters most — running the calls one at a time in the order the model made
+them — lives in `llm.Agent`, not in the protocol. See
 [tool-execution.md](tool-execution.md#tool-execution-concurrent-or-serial-with-per-tool-confirmation).
 
 One precedence rule worth knowing, because two mechanisms write the same body:
@@ -364,7 +364,7 @@ its own item, and a tool result carries content items rather than a string.
 - **Stateless by construction.** `store: false` is sent on every request, and
   neither `previous_response_id` nor a conversation id is ever used — the
   conversation is this client's, rebuilt from the record each step, exactly as it
-  is on the other two protocols. The API's default is to store, so the field is
+  is on the other protocols. The API's default is to store, so the field is
   always present.
 - **The reasoning item is the state.** With the server not storing, the only way
   the model's own thinking comes back is the reasoning item it was issued (`id`
@@ -385,12 +385,12 @@ its own item, and a tool result carries content items rather than a string.
   `reasoning: {"summary": "auto"}` — and the raw reasoning text
   (`reasoning_text` deltas) is what some endpoints send instead. Reading both
   would draw the same thinking twice, so one item is drawn once. This is the one
-  place where a thinking window can be silent on this protocol and loud on the
-  other two: DeepSeek's Chat Completions endpoint returns `reasoning_content`
-  unasked, and Anthropic turns thinking on with `thinking` in `reasoning_N`,
-  while a Responses request that sets only an effort gets no summary text at
-  all. If the `REASONING` window never appears on a Responses model, check that
-  `reasoning_N` carries `summary`.
+  place where a thinking window can be silent on this protocol and loud on
+  Chat Completions and Anthropic: DeepSeek's Chat Completions endpoint returns
+  `reasoning_content` unasked, and Anthropic turns thinking on with `thinking`
+  in `reasoning_N`, while a Responses request that sets only an effort gets no
+  summary text at all. If the `REASONING` window never appears on a Responses
+  model, check that `reasoning_N` carries `summary`.
 - **The item is the issuer's.** `encrypted_content` decrypts only for the
   organization and compatible model family that issued it. OpenAI removes a
   reasoning item whose organization, user, `safety_identifier`, prefix or model
@@ -413,13 +413,13 @@ its own item, and a tool result carries content items rather than a string.
 - **Termination is an event.** The stream ends with `response.completed`,
   `response.incomplete` or `response.failed`, and a body that stops without one is
   a cut stream (see "Stream termination"). `incomplete` with
-  `max_output_tokens` is the truncation the other two protocols spell
-  `max_tokens`; `content_filter` is an error; `response.failed` and an `error`
-  event carry the server's message.
+  `max_output_tokens` is the truncation Anthropic spells `max_tokens` (Chat
+  Completions spells it `length`, Gemini `MAX_TOKENS`); `content_filter` is an
+  error; `response.failed` and an `error` event carry the server's message.
 - **Usage** is inclusive where the domain's buckets are disjoint:
   `input_tokens` counts the cached tokens and `output_tokens` the reasoning ones,
   so the cached count is subtracted out before it is stored — the same rule
-  Gemini will need (see [context-tracking.md](context-tracking.md)).
+  Gemini uses (see [context-tracking.md](context-tracking.md)).
 - **`strict` is stated, not left out.** Omitted, the API picks strict when the
   schema happens to be compatible and non-strict otherwise, so the same
   `model.conf` would go out two different ways depending on a schema's shape.

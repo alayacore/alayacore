@@ -1,7 +1,7 @@
 package agent
 
-// Session model management: switching models, creating providers,
-// syncing reasoning levels.
+// Session model management: switching models, accessing runtime state,
+// and syncing reasoning levels.
 //
 // These are thin wrappers over modelService. The model service
 // owns the modelManager, runtimeManager, provider/agent instances,
@@ -9,7 +9,6 @@ package agent
 
 import (
 	"github.com/alayacore/alayacore/internal/llm"
-	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 // ============================================================================
@@ -31,69 +30,6 @@ func (s *Session) SwitchModel(modelConfig *modelConfig) error {
 		s.writeNoticef("model switched to %q; the task in flight finishes on the previous model, and the next prompt uses this one", modelConfig.Name)
 	}
 	return nil
-}
-
-// warnStateAfterSwitch says what the conversation still carries that the model
-// just switched to may not be able to use.
-//
-// Protocol state is scoped to its issuer, and the tag names a protocol rather
-// than an account: an openai-responses reasoning item decrypts only for the
-// organization and model family that issued it, and a google-generate-content
-// thoughtSignature only for the model family and project that issued it.
-// Neither model.conf nor the model selector says whether two entries share an
-// issuer, so a switch to another model on the same protocol may leave the
-// state the record holds unusable. The switch is the one moment this can be
-// said before the next prompt finds out:
-//
-//   - openai-responses: an incompatible family drops that reasoning, and a
-//     different organization answers 400 invalid_encrypted_content
-//     (docs/providers.md, "The item is the issuer's").
-//   - google-generate-content: an incompatible family or project has the
-//     service omit those thoughts and the request still succeeds, and a
-//     signature from another backend has been reported as a 400 corrupted
-//     thought signature (docs/providers.md, "The signature is the issuer's").
-//
-// anthropic-messages is deliberately absent: its signature is documented as
-// compatible across platforms — a value generated on one works on another —
-// and the few account-bound models drop blocks the account cannot use without
-// an error. A re-selection of the active entry, or a reload that kept it,
-// changes no target and says nothing.
-func (s *Session) warnStateAfterSwitch(prev, next *modelConfig) {
-	if next == nil || sameModelTarget(prev, next) {
-		return
-	}
-	switch next.ProtocolType {
-	case protocol.ProtocolOpenAIResponses:
-		s.warnStateFor(protocol.ProtocolOpenAIResponses,
-			"the conversation carries reasoning items from an openai-responses model; they replay only to the organization and model family that issued them — an incompatible family drops that reasoning, and a different organization has been reported to answer 400 invalid_encrypted_content (switch back to the model that issued them)")
-	case protocol.ProtocolGoogleGenerateContent:
-		s.warnStateFor(protocol.ProtocolGoogleGenerateContent,
-			"the conversation carries thought signatures from a google-generate-content model; they replay only to the model family and project that issued them — an incompatible family or project has the service omit those thoughts (the request still succeeds), and a signature from another backend has been reported to answer 400 (switch back to the model that issued them)")
-	}
-}
-
-// warnStateFor writes msg once when the record carries state tagged with proto.
-func (s *Session) warnStateFor(proto, msg string) {
-	for _, part := range s.Contents {
-		if st := part.GetState(); st != nil && st.Protocol == proto {
-			s.writeNotice(msg)
-			return
-		}
-	}
-}
-
-// sameModelTarget reports whether prev and next name the same target: the entry
-// reloaded or re-selected, rather than a move to another model or endpoint. It
-// compares what a request is sent to — protocol, base-url, api-key, model-id —
-// and not the entry's ID, which a reload re-issues in file order.
-func sameModelTarget(prev, next *modelConfig) bool {
-	if prev == nil || next == nil {
-		return false
-	}
-	return prev.ProtocolType == next.ProtocolType &&
-		prev.BaseURL == next.BaseURL &&
-		prev.APIKey == next.APIKey &&
-		prev.ModelID == next.ModelID
 }
 
 // InitError returns a non-nil error if session construction encountered a
