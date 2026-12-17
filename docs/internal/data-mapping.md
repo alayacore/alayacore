@@ -118,7 +118,7 @@ The OpenAI adapter must **split** a single `[]ContentPart` across three independ
 ```go
 // OpenAI — must distribute ContentParts into separate wire fields
 apiMsg.Content = ...          // TextParts — plus media blocks on user messages
-                              // (content array; see openaiConvertRegularContent)
+                              // (content array; see openAIConvertRegularContent)
 apiMsg.ReasoningContent = ... // only ReasoningParts go here
 apiMsg.ToolCalls = ...        // only ToolInputParts go here
 // ToolOutputParts become entirely separate messages with role="tool", whose
@@ -152,9 +152,9 @@ And on receive, the providers use the same pattern: accumulate content across st
 >
 > The trade is honest: this is a prefix convention, not a structural flag. A tool whose output happens to begin with `Error: ` reads as a failure — a much narrower ambiguity than the one the envelope was defending against, and one only failures pay for. The Anthropic provider keeps the native `is_error: true` flag and sends results as unwrapped plain text.
 
-> **Note on media inside OpenAI tool results (promotion):** `role:"tool"` accepts only a string, so an `ImagePart`/`AudioPart`/`VideoPart` nested in a `ToolOutputPart` cannot be serialized on its own message. `openaiConvertToolOutputs()` therefore *promotes* it: all tool messages are emitted first, then a single `user` message carries the media as native content blocks (built by the same `openaiMediaBlock()` used for regular messages). The tool message itself keeps a text label that points forward — `"[Image (image/png)] — attached to the next message"` — so the model correlates the label with the attachment instead of concluding the media is unavailable.
+> **Note on media inside OpenAI tool results (promotion):** `role:"tool"` accepts only a string, so an `ImagePart`/`AudioPart`/`VideoPart` nested in a `ToolOutputPart` cannot be serialized on its own message. `openAIConvertToolOutputs()` therefore *promotes* it: all tool messages are emitted first, then a single `user` message carries the media as native content blocks (built by the same `openAIMediaBlock()` used for regular messages). The tool message itself keeps a text label that points forward — `"[Image (image/png)] — attached to the next message"` — so the model correlates the label with the attachment instead of concluding the media is unavailable.
 >
-> Promotion covers image, video, and audio-as-data-URI. Document/PDF and audio-behind-a-remote URL have no Chat Completions block at all, so they remain flattened to a text note stating the content was not delivered, and spawn no promoted message. `openaiMediaBlock()` reports which case applies via its boolean return.
+> Promotion covers image, video, and audio-as-data-URI. Document/PDF and audio-behind-a-remote URL have no Chat Completions block at all, so they remain flattened to a text note stating the content was not delivered, and spawn no promoted message. `openAIMediaBlock()` reports which case applies via its boolean return.
 
 ## Protocol state
 

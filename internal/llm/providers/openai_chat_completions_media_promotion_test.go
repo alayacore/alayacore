@@ -317,7 +317,7 @@ func TestOpenAIChatCompletionsSeparateRoundsPromoteSeparately(t *testing.T) {
 }
 
 // TestOpenAIChatCompletionsUserAttachedMediaUnchanged guards the refactor that made promotion
-// share openaiMediaBlock with the regular content path: user-attached media
+// share openAIMediaBlock with the regular content path: user-attached media
 // must keep its exact wire shape.
 func TestOpenAIChatCompletionsUserAttachedMediaUnchanged(t *testing.T) {
 	contents := testMsg(llm.RoleUser,

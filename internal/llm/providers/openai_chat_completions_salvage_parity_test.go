@@ -13,9 +13,9 @@ import (
 	"github.com/alayacore/alayacore/internal/llm/providers"
 )
 
-// openaiStepBody streams one assistant message — reasoning, text, and a complete
+// openAIStepBody streams one assistant message — reasoning, text, and a complete
 // tool call — and either terminates it or stops dead after the last delta.
-func openaiStepBody(terminate, withTool bool) func(io.Writer) {
+func openAIStepBody(terminate, withTool bool) func(io.Writer) {
 	return func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"a long reasoning\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer.\"}}]}\n\n")
@@ -116,11 +116,11 @@ func TestCutStepRecordsWhatAFinishedStepWouldHave(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			whole, wholeRan, err := runOpenAIStep(t, openaiStepBody(true, tc.withTool))
+			whole, wholeRan, err := runOpenAIStep(t, openAIStepBody(true, tc.withTool))
 			if err != nil && !strings.Contains(err.Error(), "maximum steps") {
 				t.Fatalf("terminated stream failed: %v", err)
 			}
-			cut, cutRan, err := runOpenAIStep(t, openaiStepBody(false, tc.withTool))
+			cut, cutRan, err := runOpenAIStep(t, openAIStepBody(false, tc.withTool))
 			if err == nil {
 				t.Fatal("a body with no terminating signal must not report success")
 			}

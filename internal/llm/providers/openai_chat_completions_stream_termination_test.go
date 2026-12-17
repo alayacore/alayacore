@@ -11,10 +11,10 @@ import (
 	"github.com/alayacore/alayacore/internal/llm/providers"
 )
 
-// openaiChunks builds an SSE body for one assistant message: a reasoning delta and
+// openAIChunks builds an SSE body for one assistant message: a reasoning delta and
 // a content delta. finishReason adds the last chunk carrying it; done adds the
 // [DONE] sentinel. Neither argument set leaves a body that simply stops.
-func openaiChunks(finishReason bool, done bool) func(io.Writer) {
+func openAIChunks(finishReason bool, done bool) func(io.Writer) {
 	return func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"a long reasoning\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer.\"}}]}\n\n")
@@ -85,7 +85,7 @@ func TestOpenAIChatCompletionsStreamTerminationSignals(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			published, err := streamOpenAI(t, openaiChunks(tc.finishReason, tc.done))
+			published, err := streamOpenAI(t, openAIChunks(tc.finishReason, tc.done))
 
 			if tc.wantErr {
 				if err == nil {

@@ -86,7 +86,7 @@ That declaration only narrows what follows; it cannot add a block the API does n
 > **The URI must be one the server can fetch.** A native media block carries the
 > URI verbatim, so only `data:` (which includes its own bytes) and `http(s):` are
 > sent. A bare path, a `file:` URI or an empty string is degraded to a text
-> placeholder on both providers rather than forwarded — `openaiPromotableURI` on
+> placeholder on both providers rather than forwarded — `openAIPromotableURI` on
 > either OpenAI path, `anthropicUnretrievableMediaBlock` on Anthropic. Forwarding
 > one is not a partial failure: the server rejects the *whole* request, and since
 > the part is persisted history, every later task in the session fails the same
@@ -116,7 +116,7 @@ which does accept a content array.
 | Capability | OpenAI | Anthropic |
 |---|---|---|
 | **Nested media in tool result** | ✅ Media is promoted onto one follow-up `user` message, so the model sees the actual pixels/frames/audio rather than a label. Promotable: image (data URI or URL), audio (data URI only), video (data URI or URL) — and only when the URI is `data:` or `http(s)://`. Not promotable → stays text inside the tool message, as a note that names the media type and states the content was **not delivered**: document/PDF (no block type exists), audio behind a remote URL, and any media whose URI the server could not fetch (bare path, `file:`, empty). A bare `[Document (application/pdf)]` would read to the model as "a PDF came back" and it would describe what it never received. | ✅ `tool_result.content` is an array that can contain text, image, document, etc. sub-blocks, recursively serialized via `anthropicPartToBlock`. |
-| **Implementation** | `openaiConvertToolOutputs()` collects native blocks via `openaiMediaBlock()`, emits all tool messages first, then appends exactly one `user` message. Inside it, every media-carrying result opens its own text heading naming its `tool_call_id`, so a result that returned several items (an MCP server may) stays attributable without the model counting items per id. The tool message keeps a forward-pointing label (`openaiPromotedMediaLabel()`) so the model does not read `[Image (image/png)]` as "pixels unavailable". | `anthropicPartToBlock()` calls itself recursively for each sub-part in `ToolOutputPart.Output`, producing proper content blocks. |
+| **Implementation** | `openAIConvertToolOutputs()` collects native blocks via `openAIMediaBlock()`, emits all tool messages first, then appends exactly one `user` message. Inside it, every media-carrying result opens its own text heading naming its `tool_call_id`, so a result that returned several items (an MCP server may) stays attributable without the model counting items per id. The tool message keeps a forward-pointing label (`openAIPromotedMediaLabel()`) so the model does not read `[Image (image/png)]` as "pixels unavailable". | `anthropicPartToBlock()` calls itself recursively for each sub-part in `ToolOutputPart.Output`, producing proper content blocks. |
 
 > ⚠️ **What the Anthropic column describes is what our serializer emits, not
 > confirmed server acceptance.** `image` nested in `tool_result` is
@@ -180,7 +180,7 @@ Tool arguments arrive in chunks across multiple delta events:
 - First chunk: has `id` and `name`
 - Subsequent chunks: `id: ""` but correct `index`
 - **Must use `index` (not `id`) to associate chunks** — the provider recalls each call's identity by index (`openAIStreamState.toolAccumulator`) and emits the fragments as `ToolInputDeltaEvent`; `llm.Agent`'s `streamAssembler` joins them
-- When sending back in history, arguments must be JSON-string (not raw JSON) — see `openaiConvertToolInputs()`
+- When sending back in history, arguments must be JSON-string (not raw JSON) — see `openAIConvertToolInputs()`
 
 ## Who accumulates streamed content
 
@@ -249,7 +249,7 @@ Row 2's numbering did not move because of the frame reorder. It moved because nu
 
 Order *within* the tools is the protocol's, not ours to reinterpret: `closedToolCalls()` sorts by the declared `tool_calls[].index`, so a server that streams index 1 before index 0 still persists `call_first` first, and `attachToolResults` then sequences the results by that same call order. Block keys are `"tool:<index>"`, taken from that same value, so identity and order agree by construction. Nothing here may switch to first-appearance order — that would lay out and number parallel calls by streaming luck instead of by what the model asked for. Pinned by `openai_chat_completions_tool_order_test.go`.
 
-So the remaining residue is OpenAI-only, needs a server to stream against its own message shape, and has never been observed; the code path is confirmed with a synthetic stream. Note also that array order carries no weight on OpenAI's *request* side (`openaiConvertContents` routes parts into separate fields by kind) — it is Anthropic, where the array becomes an ordered block list, where record order decides what the model sees next task. Either way the divergence is not durable: IDs are not saved, and reload renumbers in record order.
+So the remaining residue is OpenAI-only, needs a server to stream against its own message shape, and has never been observed; the code path is confirmed with a synthetic stream. Note also that array order carries no weight on OpenAI's *request* side (`openAIConvertContents` routes parts into separate fields by kind) — it is Anthropic, where the array becomes an ordered block list, where record order decides what the model sees next task. Either way the divergence is not durable: IDs are not saved, and reload renumbers in record order.
 
 **Separately fixed:** an ID no longer depends on a position matching. Blocks are bound by the opaque key they stream under (see [data-mapping.md](internal/data-mapping.md) → "Block keys"), which retired the `2 + index` arithmetic entirely. A server whose tool-call indices skipped a number used to leave that tool holding `HistoryID = 0` for the rest of the session — indistinguishable from "never numbered", invisible, and unresolvable by `:fork`, which looks parts up by ID. It now claims its own ID, and a part naming a block that was never streamed is rejected with an error instead. (The bad value never reached disk: history IDs are not stored in the session file and are re-issued on load — see [architecture.md](architecture.md) → session file format.)
 
@@ -673,7 +673,7 @@ Some OpenAI-compatible providers (e.g. DeepSeek) return `reasoning_content` in a
 
 This agent sends `tools` on every request except one: `--builtin-tools=` with no MCP server contributing a tool leaves the list empty, and an empty list is not sent at all (see [architecture.md](architecture.md) → "Tools"). So every assistant message sends back the reasoning the record holds for it, under the key `reasoning-field` names — `reasoning_content` by default, the spelling DeepSeek expects.
 
-**The field an endpoint has been observed to require is `content`**, not the reasoning key: an assistant message carrying neither `content` nor `tool_calls` is rejected with `Invalid assistant message: content or tool_calls must be set`. That is the shape a stream cut mid-reasoning leaves in history, so it decides whether a resumed task can be sent at all; `openaiConvertContents` answers it with `"content": ""`, pinned by `TestOpenAIChatCompletionsReasoningOnlyAssistantMessageCarriesEmptyContent`.
+**The field an endpoint has been observed to require is `content`**, not the reasoning key: an assistant message carrying neither `content` nor `tool_calls` is rejected with `Invalid assistant message: content or tool_calls must be set`. That is the shape a stream cut mid-reasoning leaves in history, so it decides whether a resumed task can be sent at all; `openAIConvertContents` answers it with `"content": ""`, pinned by `TestOpenAIChatCompletionsReasoningOnlyAssistantMessageCarriesEmptyContent`.
 
 ### Which key carries reasoning (`reasoning-field`)
 
@@ -734,5 +734,5 @@ before suspecting `:reasoning-level-set` itself. See `TestOpenAIChatCompletionsR
 
 The reasoning the record holds goes out; nothing is invented for a message that has none.
 
-- **OpenAI provider** (`openaiConvertContents`): the reasoning text, under the key above (a message with no reasoning carries no key).
+- **OpenAI provider** (`openAIConvertContents`): the reasoning text, under the key above (a message with no reasoning carries no key).
 - **Anthropic provider** (`anthropicConvertContents`): a `thinking` block, first in the message, as that API requires (a message with no reasoning carries no block). The signature the API issued for that block goes back on it — the block's protocol state, replayed as received — because the API refuses a thinking block replayed without one (see [data-mapping.md](internal/data-mapping.md) → "Protocol state").

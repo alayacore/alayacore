@@ -2,7 +2,7 @@ package providers_test
 
 // The media URI gate, on the user-message path.
 //
-// openaiPromotableURI has guarded media out of a *tool result* since promotion
+// openAIPromotableURI has guarded media out of a *tool result* since promotion
 // existed, but the regular converter built a native block from any URI it was
 // handed. A bare path, a file: URI or an empty string then went out as
 // image_url.url "/tmp/x.png" (or a video/document url source), which does not

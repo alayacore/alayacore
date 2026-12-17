@@ -497,7 +497,7 @@ func TestSteeringPublishedBeforeItsStepFinishes(t *testing.T) {
 
 // The part a splice adds must be a well-formed user message by the time the
 // request is built. The providers group the history by role and write that role
-// onto each wire message (llm.GroupByRole → openaiConvertContents), so a part
+// onto each wire message (llm.GroupByRole → openAIConvertContents), so a part
 // whose role is still the empty string goes out as an empty-role message and a
 // real API rejects the whole request — the 422 "unknown variant" error that
 // names a message index rather than the steering that caused it.

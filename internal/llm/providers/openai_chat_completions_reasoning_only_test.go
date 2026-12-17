@@ -9,7 +9,7 @@ package providers_test
 //
 // and that is the shape a stream cut mid-reasoning leaves in history — an
 // assistant part holding nothing but thinking — so it is the rule that decides
-// whether a resumed task can be sent at all. openaiConvertContents answers it by
+// whether a resumed task can be sent at all. openAIConvertContents answers it by
 // emitting `"content": ""`, and this test pins the bytes rather than the intent.
 
 import (

@@ -175,7 +175,7 @@ func fitPart(p ContentPart, noteUnfit bool) ContentPart {
 // A URI that is not a data URI is left alone here: a remote URL is the server's
 // to fetch, so its size is the server's to bound, and the shapes a server
 // cannot fetch at all (a bare path, file:, empty) are degraded by each
-// protocol's own media block instead — see openaiPromotableURI and
+// protocol's own media block instead — see openAIPromotableURI and
 // anthropicUnretrievableMediaBlock. The split is deliberate: this gate exists
 // to bound image *size*, and a URI nothing can fetch is not a size question.
 func imageSendable(uri string) bool {

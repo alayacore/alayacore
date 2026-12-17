@@ -12,7 +12,7 @@ package providers
 //
 // 2. TOOL CALL ARGUMENTS IN REQUESTS: When sending tool calls back in conversation
 //    history, arguments must be marshaled to a JSON string (not raw JSON).
-//    See `openaiConvertToolInputs()`.
+//    See `openAIConvertToolInputs()`.
 //
 // 3. REASONING IN TOOL CALL CHAINS: Per DeepSeek's documentation, between two
 //    user messages all intermediate assistant reasoning should be passed back —
@@ -22,8 +22,8 @@ package providers
 //    without them may omit it. So every assistant message sends back the
 //    reasoning the record holds for it, and nothing is invented for a message
 //    that has none. What an endpoint does require is `content` (see
-//    openaiConvertRegularContent).
-//    The logic lives in openaiConvertContents, not in the sub-converters.
+//    openAIConvertRegularContent).
+//    The logic lives in openAIConvertContents, not in the sub-converters.
 //
 // 4. NULL ARGUMENTS IN TOOL CALL CHUNKS: Some providers emit no-op deltas
 //    with "arguments": null. unquoteToolArg tasks such a chunk into the empty
@@ -43,7 +43,7 @@ package providers
 //    is what lets a model actually see the image it asked read-file to load.
 //    All tool messages are emitted before the promoted one, because every
 //    tool_call of the preceding assistant message must be answered before any
-//    other role appears. See `openaiConvertToolOutputs()`.
+//    other role appears. See `openAIConvertToolOutputs()`.
 //
 //    Promotion inherits the block-shape asymmetry described in
 //    docs/providers.md → "Multimodal support comparison": an image or audio
@@ -51,7 +51,7 @@ package providers
 //    promoting video to a strict Chat Completions endpoint can turn a request
 //    that used to succeed (media flattened to text) into a 400.
 //
-//    Promotion is also URI-gated (openaiPromotableURI): only `data:` and
+//    Promotion is also URI-gated (openAIPromotableURI): only `data:` and
 //    `http(s)://` are forwarded. A media part carrying a bare path, a `file:`
 //    URI or an empty string keeps a text note saying it was not delivered,
 //    because an unfetchable url fails the entire request — strictly worse than
@@ -282,7 +282,7 @@ func (p *OpenAIChatCompletionsProvider) StreamMessages(
 	if system := joinSystemPrompts(systemPrompt, extraSystemPrompt); system != "" {
 		apiMessages = append(apiMessages, openAIMessage{Role: "system", Content: system})
 	}
-	apiMessages = append(apiMessages, openaiConvertContents(contents, p.reasoningField)...)
+	apiMessages = append(apiMessages, openAIConvertContents(contents, p.reasoningField)...)
 
 	apiTools := make([]openAITool, 0, len(tools))
 	for _, tool := range tools {
@@ -450,10 +450,10 @@ func (p *OpenAIChatCompletionsProvider) parseStream(reader io.Reader) iter.Seq2[
 		// a presence check here: llm.Agent ignores a boundary for a block it never
 		// saw, so no phantom window and no empty part can come of it, and every
 		// provider is spared tracking whether it saw one.
-		if !yield(llm.ReasoningCompleteEvent{Key: openaiReasoningKey, Position: openaiReasoningPos}, nil) {
+		if !yield(llm.ReasoningCompleteEvent{Key: openAIReasoningKey, Position: openAIReasoningPos}, nil) {
 			return
 		}
-		if !yield(llm.TextCompleteEvent{Key: openaiTextKey, Position: openaiTextPos}, nil) {
+		if !yield(llm.TextCompleteEvent{Key: openAITextKey, Position: openAITextPos}, nil) {
 			return
 		}
 		for _, tc := range state.closedToolCalls() {
@@ -560,7 +560,7 @@ func (s *openAIStreamState) closedToolCalls() []llm.ToolInputCompleteEvent {
 	indices := s.toolIndices()
 	out := make([]llm.ToolInputCompleteEvent, len(indices))
 	for pos, i := range indices {
-		out[pos] = llm.ToolInputCompleteEvent{ID: s.toolAccumulators[i].id, Key: openaiToolKey(i), Position: openaiToolPos(i)}
+		out[pos] = llm.ToolInputCompleteEvent{ID: s.toolAccumulators[i].id, Key: openAIToolKey(i), Position: openAIToolPos(i)}
 	}
 	return out
 }
@@ -580,11 +580,11 @@ func (s *openAIStreamState) closedToolCalls() []llm.ToolInputCompleteEvent {
 // server with non-contiguous tool indices produced a persisted part with no
 // history ID at all.
 const (
-	openaiReasoningKey = "reasoning"
-	openaiTextKey      = "text"
+	openAIReasoningKey = "reasoning"
+	openAITextKey      = "text"
 )
 
-func openaiToolKey(rawIndex int) string { return fmt.Sprintf("tool:%d", rawIndex) }
+func openAIToolKey(rawIndex int) string { return fmt.Sprintf("tool:%d", rawIndex) }
 
 // Record layout for an assistant message in this protocol: reasoning, content, then
 // tool calls in index order. Positions are 1-based because llm's contract uses the
@@ -596,19 +596,19 @@ func openaiToolKey(rawIndex int) string { return fmt.Sprintf("tool:%d", rawIndex
 // the persisted record is what gets replayed, and an answer recorded ahead of the
 // thinking that produced it reads to the model as a task it never sent.
 const (
-	openaiReasoningPos = 1
-	openaiTextPos      = 2
+	openAIReasoningPos = 1
+	openAITextPos      = 2
 )
 
-// openaiToolPosBase is the first slot after the two flat fields.
-const openaiToolPosBase = openaiTextPos + 1
+// openAIToolPosBase is the first slot after the two flat fields.
+const openAIToolPosBase = openAITextPos + 1
 
 // maxToolIndex bounds the offset so a hostile or broken `index` cannot overflow
 // the position into zero or a negative — which would read back as "no position
 // declared" or, worse, land on another block's slot.
 const maxToolIndex = 1 << 20
 
-// openaiToolPos places a tool call after both flat fields, keeping the relative
+// openAIToolPos places a tool call after both flat fields, keeping the relative
 // order the protocol's own index declares.
 //
 // The clamping is load-bearing, not decoration. A raw index of -1 would otherwise
@@ -618,14 +618,14 @@ const maxToolIndex = 1 << 20
 // negative index collapses onto the first tool slot, where ties are broken
 // deterministically by closure then arrival; a huge one saturates to the same
 // neighborhood. Neither can reach a slot belonging to another kind of block.
-func openaiToolPos(rawIndex int) int {
+func openAIToolPos(rawIndex int) int {
 	if rawIndex <= 0 {
-		return openaiToolPosBase
+		return openAIToolPosBase
 	}
 	if rawIndex > maxToolIndex {
-		return openaiToolPosBase + maxToolIndex
+		return openAIToolPosBase + maxToolIndex
 	}
-	return openaiToolPosBase + rawIndex
+	return openAIToolPosBase + rawIndex
 }
 
 // ============================================================================
@@ -687,13 +687,13 @@ func (p *OpenAIChatCompletionsProvider) checkFinishReason(reason string) (bool, 
 // handleDelta processes the delta content from a streaming chunk.
 func (p *OpenAIChatCompletionsProvider) handleDelta(delta openAIDelta, yield func(llm.StreamEvent, error) bool, state *openAIStreamState) bool {
 	if reasoning := delta.reasoningText(p.reasoningField); reasoning != "" {
-		if !yield(llm.ReasoningDeltaEvent{Delta: reasoning, Key: openaiReasoningKey, Position: openaiReasoningPos}, nil) {
+		if !yield(llm.ReasoningDeltaEvent{Delta: reasoning, Key: openAIReasoningKey, Position: openAIReasoningPos}, nil) {
 			return false
 		}
 	}
 
 	if delta.Content != "" {
-		if !yield(llm.TextDeltaEvent{Delta: delta.Content, Key: openaiTextKey, Position: openaiTextPos}, nil) {
+		if !yield(llm.TextDeltaEvent{Delta: delta.Content, Key: openAITextKey, Position: openAITextPos}, nil) {
 			return false
 		}
 	}
@@ -718,8 +718,8 @@ func (p *OpenAIChatCompletionsProvider) handleDelta(delta openAIDelta, yield fun
 			if !yield(llm.ToolInputStartEvent{
 				ID:       acc.id,
 				Name:     acc.name,
-				Key:      openaiToolKey(tc.Index),
-				Position: openaiToolPos(tc.Index),
+				Key:      openAIToolKey(tc.Index),
+				Position: openAIToolPos(tc.Index),
 			}, nil) {
 				return false
 			}
@@ -728,8 +728,8 @@ func (p *OpenAIChatCompletionsProvider) handleDelta(delta openAIDelta, yield fun
 			if !yield(llm.ToolInputDeltaEvent{
 				ID:       acc.id,
 				Delta:    unquoteToolArg(tc.Function.Arguments),
-				Key:      openaiToolKey(tc.Index),
-				Position: openaiToolPos(tc.Index),
+				Key:      openAIToolKey(tc.Index),
+				Position: openAIToolPos(tc.Index),
 			}, nil) {
 				return false
 			}
@@ -743,11 +743,11 @@ func (p *OpenAIChatCompletionsProvider) handleDelta(delta openAIDelta, yield fun
 // Message Conversion (OpenAI Chat Completions wire format)
 // ============================================================================
 
-// openaiConvertContents converts domain ContentParts to OpenAI wire format.
+// openAIConvertContents converts domain ContentParts to OpenAI wire format.
 // It groups consecutive same-role ContentParts into API messages.
 // reasoningKey names the wire key for replayed reasoning text (gotcha 7);
 // empty means the reasoning_content default.
-func openaiConvertContents(contents []llm.ContentPart, reasoningKey string) []openAIMessage {
+func openAIConvertContents(contents []llm.ContentPart, reasoningKey string) []openAIMessage {
 	chunks := llm.GroupByRole(contents)
 	if len(chunks) == 0 {
 		return nil
@@ -759,21 +759,21 @@ func openaiConvertContents(contents []llm.ContentPart, reasoningKey string) []op
 		role := chunk[0].GetRole()
 
 		if role == llm.RoleTool {
-			apiMessages = append(apiMessages, openaiConvertToolOutputs(chunk)...)
+			apiMessages = append(apiMessages, openAIConvertToolOutputs(chunk)...)
 			continue
 		}
 
 		apiMsg := openAIMessage{Role: string(role)}
 
-		if role == llm.RoleAssistant && openaiHasToolInputs(chunk) {
-			openaiConvertToolInputs(&apiMsg, chunk)
+		if role == llm.RoleAssistant && openAIHasToolInputs(chunk) {
+			openAIConvertToolInputs(&apiMsg, chunk)
 		} else {
-			openaiConvertRegularContent(&apiMsg, chunk)
+			openAIConvertRegularContent(&apiMsg, chunk)
 		}
 
 		if role == llm.RoleAssistant {
 			apiMsg.reasoningKey = reasoningKey
-			if reasoningText := openaiExtractReasoning(chunk); reasoningText != "" {
+			if reasoningText := openAIExtractReasoning(chunk); reasoningText != "" {
 				apiMsg.ReasoningContent = &reasoningText
 			}
 		}
@@ -784,7 +784,7 @@ func openaiConvertContents(contents []llm.ContentPart, reasoningKey string) []op
 	return apiMessages
 }
 
-// openaiConvertToolOutputs converts tool result content to OpenAI messages.
+// openAIConvertToolOutputs converts tool result content to OpenAI messages.
 //
 // Two protocol constraints shape this function:
 //
@@ -809,9 +809,9 @@ func openaiConvertContents(contents []llm.ContentPart, reasoningKey string) []op
 //
 // Media stays flattened to text when this protocol cannot express it as a block
 // at all (documents, audio given as a remote URL) or when the server could not
-// fetch the URI (see openaiPromotableURI). That text is a note saying the
-// content was not delivered, never a bare label — see openaiNotDeliveredNote.
-func openaiConvertToolOutputs(contents []llm.ContentPart) []openAIMessage {
+// fetch the URI (see openAIPromotableURI). That text is a note saying the
+// content was not delivered, never a bare label — see openAINotDeliveredNote.
+func openAIConvertToolOutputs(contents []llm.ContentPart) []openAIMessage {
 	results := make([]openAIMessage, 0, len(contents)+1)
 	var promoted []map[string]any // blocks for the follow-up user message
 
@@ -835,8 +835,8 @@ func openaiConvertToolOutputs(contents []llm.ContentPart) []openAIMessage {
 			case *llm.TextPart:
 				textParts = append(textParts, v.Text)
 			default:
-				block, native := openaiMediaBlock(cp)
-				if native && openaiPromotableURI(cp) {
+				block, native := openAIMediaBlock(cp)
+				if native && openAIPromotableURI(cp) {
 					// Every media-carrying result opens its own section inside the
 					// promoted message. Provenance has to travel as text (a media
 					// block has nowhere to carry it), and a heading above a group
@@ -844,12 +844,12 @@ func openaiConvertToolOutputs(contents []llm.ContentPart) []openAIMessage {
 					// would make the model count items per result to find the
 					// boundaries, and a miscount misattributes media silently.
 					if !mediaHere {
-						promoted = append(promoted, openaiTextBlock(fmt.Sprintf(
+						promoted = append(promoted, openAITextBlock(fmt.Sprintf(
 							"Media returned by tool result %s:", tr.ID)))
 						mediaHere = true
 					}
 					promoted = append(promoted, block)
-					textParts = append(textParts, openaiPromotedMediaLabel(v))
+					textParts = append(textParts, openAIPromotedMediaLabel(v))
 					continue
 				}
 				// Not promotable. Two shapes, and each says its own thing:
@@ -862,7 +862,7 @@ func openaiConvertToolOutputs(contents []llm.ContentPart) []openAIMessage {
 					continue
 				}
 				if native {
-					textParts = append(textParts, openaiNotDeliveredNote(v,
+					textParts = append(textParts, openAINotDeliveredNote(v,
 						"its URI is not one the API can fetch (only data: and http(s): are)"))
 				}
 			}
@@ -896,16 +896,16 @@ func openaiConvertToolOutputs(contents []llm.ContentPart) []openAIMessage {
 	return results
 }
 
-// openaiPromotableURI reports whether a media part's URI can actually be handed
+// openAIPromotableURI reports whether a media part's URI can actually be handed
 // to the server inside a content block. It is the part-shaped form of
 // llm.FetchableMediaURI, which carries the rationale; the type switch exists
 // only to reach each part's URI field.
 //
 // Both paths that can write a native media block consult this — the promotion
-// path (openaiConvertToolOutputs) and the regular path
-// (openaiConvertRegularContent) — because an unfetchable value there does not
+// path (openAIConvertToolOutputs) and the regular path
+// (openAIConvertRegularContent) — because an unfetchable value there does not
 // fail one block quietly: it fails the whole request.
-func openaiPromotableURI(part llm.ContentPart) bool {
+func openAIPromotableURI(part llm.ContentPart) bool {
 	var uri string
 	switch v := part.(type) {
 	case *llm.ImagePart:
@@ -922,59 +922,59 @@ func openaiPromotableURI(part llm.ContentPart) bool {
 	return llm.FetchableMediaURI(uri)
 }
 
-// openaiPromotedMediaLabel is the tool-message text for media delivered on the
-// following user message. Unlike openaiMediaSummary it must point forward: a
+// openAIPromotedMediaLabel is the tool-message text for media delivered on the
+// following user message. Unlike openAIMediaSummary it must point forward: a
 // bare "[Image (image/png)]" reads as "the pixels are missing", and a model
 // that believes that re-reads the file or asks the user instead of looking at
 // the image already in context.
-func openaiPromotedMediaLabel(part llm.ContentPart) string {
-	return openaiMediaSummary(part) + " — attached to the next message"
+func openAIPromotedMediaLabel(part llm.ContentPart) string {
+	return openAIMediaSummary(part) + " — attached to the next message"
 }
 
-// openaiMediaSummary returns a text label for a media ContentPart: a
+// openAIMediaSummary returns a text label for a media ContentPart: a
 // structured "[Image (image/jpeg)]" form for a data URI, or the URI itself for a
 // remote one. It never echoes an embedded payload.
 //
-// Two callers use it. openaiPromotedMediaLabel turns it into a forward pointer
-// for media delivered on the next message; openaiNotDeliveredNote turns it into
+// Two callers use it. openAIPromotedMediaLabel turns it into a forward pointer
+// for media delivered on the next message; openAINotDeliveredNote turns it into
 // the statement that media which cannot be sent was not perceived.
-func openaiMediaSummary(part llm.ContentPart) string {
+func openAIMediaSummary(part llm.ContentPart) string {
 	switch v := part.(type) {
 	case *llm.ImagePart:
 		if mediaType, _, ok := llm.ParseDataURI(v.URI); ok {
 			return fmt.Sprintf("[Image (%s)]", mediaType)
 		}
-		return openaiMediaSummaryURI("Image", v.URI)
+		return openAIMediaSummaryURI("Image", v.URI)
 	case *llm.AudioPart:
 		if mediaType, _, ok := llm.ParseDataURI(v.URI); ok {
 			return fmt.Sprintf("[Audio (%s)]", mediaType)
 		}
-		return openaiMediaSummaryURI("Audio", v.URI)
+		return openAIMediaSummaryURI("Audio", v.URI)
 	case *llm.VideoPart:
 		if mediaType, _, ok := llm.ParseDataURI(v.URI); ok {
 			return fmt.Sprintf("[Video (%s)]", mediaType)
 		}
-		return openaiMediaSummaryURI("Video", v.URI)
+		return openAIMediaSummaryURI("Video", v.URI)
 	case *llm.DocumentPart:
 		if mediaType, _, ok := llm.ParseDataURI(v.URI); ok {
 			return fmt.Sprintf("[Document (%s)]", mediaType)
 		}
-		return openaiMediaSummaryURI("Document", v.URI)
+		return openAIMediaSummaryURI("Document", v.URI)
 	default:
 		return ""
 	}
 }
 
-// openaiMediaSummaryURI renders the "<kind>: <uri>" half of a summary, naming an
+// openAIMediaSummaryURI renders the "<kind>: <uri>" half of a summary, naming an
 // empty URI rather than leaving a reader with a bare "[Image: ]".
-func openaiMediaSummaryURI(kind, uri string) string {
+func openAIMediaSummaryURI(kind, uri string) string {
 	if uri == "" {
 		return fmt.Sprintf("[%s: no URI]", kind)
 	}
 	return fmt.Sprintf("[%s: %s]", kind, uri)
 }
 
-func openaiHasToolInputs(contents []llm.ContentPart) bool {
+func openAIHasToolInputs(contents []llm.ContentPart) bool {
 	for _, part := range contents {
 		if _, ok := part.(*llm.ToolInputPart); ok {
 			return true
@@ -983,8 +983,8 @@ func openaiHasToolInputs(contents []llm.ContentPart) bool {
 	return false
 }
 
-// openaiExtractReasoning returns the concatenated text of all ReasoningParts.
-func openaiExtractReasoning(contents []llm.ContentPart) string {
+// openAIExtractReasoning returns the concatenated text of all ReasoningParts.
+func openAIExtractReasoning(contents []llm.ContentPart) string {
 	var text string
 	for _, part := range contents {
 		if r, ok := part.(*llm.ReasoningPart); ok {
@@ -994,8 +994,8 @@ func openaiExtractReasoning(contents []llm.ContentPart) string {
 	return text
 }
 
-// openaiConvertToolInputs handles conversion of assistant messages with tool calls.
-func openaiConvertToolInputs(apiMsg *openAIMessage, contents []llm.ContentPart) {
+// openAIConvertToolInputs handles conversion of assistant messages with tool calls.
+func openAIConvertToolInputs(apiMsg *openAIMessage, contents []llm.ContentPart) {
 	apiMsg.ToolCalls = make([]openAIToolCall, 0)
 	var textParts []string
 	for _, part := range contents {
@@ -1022,20 +1022,20 @@ func openaiConvertToolInputs(apiMsg *openAIMessage, contents []llm.ContentPart) 
 	}
 }
 
-// openaiConvertRegularContent handles conversion of regular text content.
-// Media shapes are delegated to openaiMediaBlock so that user/assistant
+// openAIConvertRegularContent handles conversion of regular text content.
+// Media shapes are delegated to openAIMediaBlock so that user/assistant
 // messages and promoted tool media cannot drift apart.
-func openaiConvertRegularContent(apiMsg *openAIMessage, contents []llm.ContentPart) {
+func openAIConvertRegularContent(apiMsg *openAIMessage, contents []llm.ContentPart) {
 	contentParts := make([]map[string]any, 0, len(contents))
 	for _, part := range contents {
 		if v, ok := part.(*llm.TextPart); ok {
-			contentParts = append(contentParts, openaiTextBlock(v.Text))
+			contentParts = append(contentParts, openAITextBlock(v.Text))
 			continue
 		}
 		// nil means "not a media part" (tool/reasoning parts, which this
-		// converter does not own — see openaiConvertToolInputs and
-		// openaiExtractReasoning), so nothing is appended.
-		block, native := openaiMediaBlock(part)
+		// converter does not own — see openAIConvertToolInputs and
+		// openAIExtractReasoning), so nothing is appended.
+		block, native := openAIMediaBlock(part)
 		if block == nil {
 			continue
 		}
@@ -1044,8 +1044,8 @@ func openaiConvertRegularContent(apiMsg *openAIMessage, contents []llm.ContentPa
 		// same gate, or a bare-path or empty URI on a user message would fail
 		// the whole request, and every later task with it. Documents and remote
 		// audio already come back as text (native == false).
-		if native && !openaiPromotableURI(part) {
-			contentParts = append(contentParts, openaiTextBlock(openaiMediaSummary(part)))
+		if native && !openAIPromotableURI(part) {
+			contentParts = append(contentParts, openAITextBlock(openAIMediaSummary(part)))
 			continue
 		}
 		contentParts = append(contentParts, block)
@@ -1063,16 +1063,16 @@ func openaiConvertRegularContent(apiMsg *openAIMessage, contents []llm.ContentPa
 	}
 }
 
-// openaiMediaBlock builds the wire block for a media ContentPart. The bool
+// openAIMediaBlock builds the wire block for a media ContentPart. The bool
 // reports whether the part was expressed as a native media block; when it is
 // false the returned block is a text placeholder, meaning Chat Completions has
 // no way to carry this media (documents have no block type at all, and
 // input_audio takes raw base64 — the server will not fetch a remote audio
-// URL). Callers that can move media elsewhere (see openaiConvertToolOutputs)
+// URL). Callers that can move media elsewhere (see openAIConvertToolOutputs)
 // use the bool to decide between promoting and summarizing.
 //
 // A nil block means the part is not media; callers must check for it.
-func openaiMediaBlock(part llm.ContentPart) (map[string]any, bool) {
+func openAIMediaBlock(part llm.ContentPart) (map[string]any, bool) {
 	switch v := part.(type) {
 	case *llm.ImagePart:
 		// Accepts both data URIs and remote URLs via the url field.
@@ -1092,7 +1092,7 @@ func openaiMediaBlock(part llm.ContentPart) (map[string]any, bool) {
 				},
 			}, true
 		}
-		return openaiTextBlock(openaiNotDeliveredNote(v, "this API takes audio as inline base64 only")), false
+		return openAITextBlock(openAINotDeliveredNote(v, "this API takes audio as inline base64 only")), false
 	case *llm.VideoPart:
 		return openAIVideoPart(v.URI, v.FPS, v.Res), true
 	case *llm.DocumentPart:
@@ -1102,25 +1102,25 @@ func openaiMediaBlock(part llm.ContentPart) (map[string]any, bool) {
 		// attachment and read-file produce), and echoing that would put the
 		// largest thing in the conversation into a text block that no model can
 		// use — the mistake anthropicUnsupportedMediaBlock documents.
-		return openaiTextBlock(openaiNotDeliveredNote(v, "this API has no document block")), false
+		return openAITextBlock(openAINotDeliveredNote(v, "this API has no document block")), false
 	}
 	return nil, false
 }
 
-// openaiNotDeliveredNote is what a media part says when it cannot go out as a
+// openAINotDeliveredNote is what a media part says when it cannot go out as a
 // block: what the media is, why it cannot, and that nothing was perceived.
 //
 // The last clause is the substance, as it is for anthropicUnsupportedMediaBlock
 // and llm.FitInputModalities: a terse "[Document (application/pdf)]" reads to a
 // model as "a document came back", and it will describe content it never
 // received. The media type is named rather than the URI, for the reason above.
-func openaiNotDeliveredNote(part llm.ContentPart, reason string) string {
-	return openaiMediaSummary(part) + " — " + reason +
+func openAINotDeliveredNote(part llm.ContentPart, reason string) string {
+	return openAIMediaSummary(part) + " — " + reason +
 		", so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it."
 }
 
-// openaiTextBlock builds a text content block.
-func openaiTextBlock(text string) map[string]any {
+// openAITextBlock builds a text content block.
+func openAITextBlock(text string) map[string]any {
 	return map[string]any{"type": "text", "text": text}
 }
 

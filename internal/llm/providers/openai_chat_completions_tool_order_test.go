@@ -13,8 +13,8 @@ import (
 
 // A server may stream tool_call chunks out of index order — index 1 before
 // index 0. The protocol's index is the model's declared order for parallel
-// calls, and it is what the request must be rebuilt in (openaiConvertToolInputs
-// emits tool_calls in array order, and openaiConvertToolOutputs emits one
+// calls, and it is what the request must be rebuilt in (openAIConvertToolInputs
+// emits tool_calls in array order, and openAIConvertToolOutputs emits one
 // role:"tool" message per input in array order), so the array keeps index order
 // regardless of arrival: closedToolCalls() sorts by it, and attachToolResults()
 // sequences results by that same call order.
