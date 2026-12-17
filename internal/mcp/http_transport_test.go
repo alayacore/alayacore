@@ -634,8 +634,8 @@ func TestV2025_11_25_SessionManagement(t *testing.T) {
 	}
 
 	// Verify adapter captured the session ID.
-	if adapter.sessionID != sessionID {
-		t.Errorf("adapter.sessionID = %q, want %q", adapter.sessionID, sessionID)
+	if got := adapter.sessionIDValue(); got != sessionID {
+		t.Errorf("adapter session id = %q, want %q", got, sessionID)
 	}
 
 	// Second request: should include session ID in headers (via adapter).

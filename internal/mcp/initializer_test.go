@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 )
@@ -191,5 +192,28 @@ func TestInitializer_ListToolsFailureIsNotConnected(t *testing.T) {
 	}
 	if !done {
 		t.Error("initialization did not finish with done")
+	}
+}
+
+// Cancel is documented as safe from any goroutine and Start records the cancel
+// function inside its Once; the two touched the field without a shared lock.
+// Cancel before Start is a no-op (not a nil dereference), and a Start and a
+// Cancel racing under -race must not race.
+func TestCancelIsSafeBeforeAndDuringStart(t *testing.T) {
+	in := NewInitializer(nil)
+	in.Cancel() // before Start: a no-op
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); in.Start(ctx) }()
+	go func() { defer wg.Done(); in.Cancel() }()
+	wg.Wait()
+
+	select {
+	case <-in.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("initialization did not settle after a concurrent Start/Cancel")
 	}
 }

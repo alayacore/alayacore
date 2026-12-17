@@ -199,7 +199,13 @@ type Initializer struct {
 	// cancel aborts the initialization; set by Start(). The context itself is
 	// deliberately NOT stored: every place that needs it is reached from run(ctx)
 	// or Start(ctx), which hold it. See deliverEvent.
-	cancel context.CancelFunc
+	//
+	// cancel is its own mutex rather than in.mu: Cancel is called from the
+	// session's run loop while run() may be blocked in deliverEvent holding
+	// in.mu across a send, and a cancel must not wait for a channel read to
+	// land before it can take effect.
+	cancelMu sync.Mutex
+	cancel   context.CancelFunc
 }
 
 // NewInitializer creates an Initializer from server configurations.
@@ -230,7 +236,9 @@ func (in *Initializer) Manager() *Manager { return in.manager }
 func (in *Initializer) Start(ctx context.Context) {
 	in.started.Do(func() {
 		runCtx, cancel := context.WithCancel(ctx)
+		in.cancelMu.Lock()
 		in.cancel = cancel
+		in.cancelMu.Unlock()
 		go in.run(runCtx)
 	})
 }
@@ -239,8 +247,11 @@ func (in *Initializer) Start(ctx context.Context) {
 // Safe to call concurrently — cancels the init context, causing run()
 // to exit cleanly. Idempotent.
 func (in *Initializer) Cancel() {
-	if in.cancel != nil {
-		in.cancel()
+	in.cancelMu.Lock()
+	cancel := in.cancel
+	in.cancelMu.Unlock()
+	if cancel != nil {
+		cancel()
 	}
 }
 

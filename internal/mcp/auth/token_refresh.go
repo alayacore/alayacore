@@ -252,9 +252,23 @@ func (p *PersistentTokenProvider) tryLoadFromDisk() *Token {
 	return loaded
 }
 
+// refreshSnapshot returns a copy of the refresh configuration, or nil when
+// there is none. A copy taken under the lock: tryLoadFromDisk fills the fields
+// from a disk token on the first load, possibly while another goroutine asks
+// for a token, and refreshToken used to read the pointer's fields without it.
+func (p *PersistentTokenProvider) refreshSnapshot() *RefreshConfig {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.refresh == nil {
+		return nil
+	}
+	cp := *p.refresh
+	return &cp
+}
+
 // canRefresh returns true if refresh configuration is available.
 func (p *PersistentTokenProvider) canRefresh() bool {
-	return p.refresh != nil
+	return p.refreshSnapshot() != nil
 }
 
 // tokenFromInner calls the inner provider and persists the result.
@@ -292,26 +306,27 @@ func (p *PersistentTokenProvider) tokenFromInner(ctx context.Context) (*Token, e
 
 // refreshToken uses the refresh grant to obtain a new access token.
 func (p *PersistentTokenProvider) refreshToken(ctx context.Context, refreshToken string) (*Token, error) {
-	if p.refresh == nil {
+	cfg := p.refreshSnapshot()
+	if cfg == nil {
 		return nil, fmt.Errorf("refresh not configured")
 	}
 
 	data := url.Values{}
 	data.Set("grant_type", "refresh_token")
 	data.Set("refresh_token", refreshToken)
-	data.Set("client_id", p.refresh.ClientID)
+	data.Set("client_id", cfg.ClientID)
 
-	if p.refresh.Resource != "" {
-		data.Set("resource", p.refresh.Resource)
+	if cfg.Resource != "" {
+		data.Set("resource", cfg.Resource)
 	}
 
 	// An unrecorded method falls back to what this client can actually do: a
 	// secret-bearing method when there is a secret to bear, and none when there
 	// is not. Guessing client_secret_basic for a public client would fail the
 	// refresh with a demand for a secret that does not exist.
-	authMethod := p.refresh.ClientAuthMethod
+	authMethod := cfg.ClientAuthMethod
 	if authMethod == "" {
-		if p.refresh.ClientSecret != "" {
+		if cfg.ClientSecret != "" {
 			authMethod = AuthMethodClientSecretBasic
 		} else {
 			authMethod = AuthMethodNone
@@ -320,25 +335,25 @@ func (p *PersistentTokenProvider) refreshToken(ctx context.Context, refreshToken
 
 	// For confidential clients (basic/post), a client_secret is required.
 	// Public clients (none) skip authentication entirely.
-	if authMethod != AuthMethodNone && p.refresh.ClientSecret == "" {
+	if authMethod != AuthMethodNone && cfg.ClientSecret == "" {
 		return nil, fmt.Errorf("client_secret is required when using %q authentication method for refresh", authMethod)
 	}
 
-	useBasic := authMethod == AuthMethodClientSecretBasic && p.refresh.ClientSecret != ""
-	usePost := authMethod == AuthMethodClientSecretPost && p.refresh.ClientSecret != ""
+	useBasic := authMethod == AuthMethodClientSecretBasic && cfg.ClientSecret != ""
+	usePost := authMethod == AuthMethodClientSecretPost && cfg.ClientSecret != ""
 
 	if usePost {
-		data.Set("client_secret", p.refresh.ClientSecret)
+		data.Set("client_secret", cfg.ClientSecret)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "POST", p.refresh.TokenEndpoint,
+	req, err := http.NewRequestWithContext(ctx, "POST", cfg.TokenEndpoint,
 		strings.NewReader(data.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("refresh request: %w", err)
 	}
 
 	if useBasic {
-		auth := base64.StdEncoding.EncodeToString([]byte(p.refresh.ClientID + ":" + p.refresh.ClientSecret))
+		auth := base64.StdEncoding.EncodeToString([]byte(cfg.ClientID + ":" + cfg.ClientSecret))
 		req.Header.Set("Authorization", "Basic "+auth)
 	}
 
@@ -350,7 +365,7 @@ func (p *PersistentTokenProvider) refreshToken(ctx context.Context, refreshToken
 		return nil, err
 	}
 	// Preserve the client auth method so it survives across refreshes.
-	token.ClientAuthMethod = p.refresh.ClientAuthMethod
+	token.ClientAuthMethod = cfg.ClientAuthMethod
 	return token, nil
 }
 

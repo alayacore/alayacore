@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alayacore/alayacore/internal/version"
@@ -73,8 +74,10 @@ import (
 //	   message is sent as a separate HTTP POST.
 type AdapterV20250618 struct {
 	// sessionID is the Mcp-Session-Id received from the server during
-	// initialization. It is sent on all subsequent requests.
-	sessionID string
+	// initialization. It is sent on all subsequent requests. An atomic pointer
+	// because a response can assign it on a request goroutine while the GET
+	// stream's ping reply or Close reads it on another.
+	sessionID atomic.Pointer[string]
 
 	// httpClient and endpointURL are used to send session termination
 	// DELETE and to respond to server-to-client requests (ping).
@@ -102,6 +105,14 @@ func NewAdapterV20250618() *AdapterV20250618 {
 	return &AdapterV20250618{
 		getSSEClosed: make(chan struct{}),
 	}
+}
+
+// sessionIDValue reads the session id assigned by the server, or "".
+func (a *AdapterV20250618) sessionIDValue() string {
+	if p := a.sessionID.Load(); p != nil {
+		return *p
+	}
+	return ""
 }
 
 // ProtocolVersion returns "2025-06-18".
@@ -199,8 +210,8 @@ func (a *AdapterV20250618) ServerRequestHandler(ctx context.Context, id requestI
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json, text/event-stream")
 	httpReq.Header.Set("MCP-Protocol-Version", a.ProtocolVersion())
-	if a.sessionID != "" {
-		httpReq.Header.Set("MCP-Session-Id", a.sessionID)
+	if sid := a.sessionIDValue(); sid != "" {
+		httpReq.Header.Set("MCP-Session-Id", sid)
 	}
 	if a.auth != nil {
 		if authErr := a.auth(reqCtx, httpReq); authErr != nil {
@@ -227,8 +238,8 @@ func (a *AdapterV20250618) ServerRequestHandler(ctx context.Context, id requestI
 // headers to the outgoing HTTP request.
 func (a *AdapterV20250618) EnrichRequest(req *http.Request, _ string, _ json.RawMessage) {
 	req.Header.Set("MCP-Protocol-Version", a.ProtocolVersion())
-	if a.sessionID != "" {
-		req.Header.Set("MCP-Session-Id", a.sessionID)
+	if sid := a.sessionIDValue(); sid != "" {
+		req.Header.Set("MCP-Session-Id", sid)
 	}
 }
 
@@ -238,7 +249,7 @@ func (a *AdapterV20250618) SetToolHeaderMappings(_ []Tool) {}
 // HandleResponseHeaders extracts MCP-Session-Id from the response headers.
 func (a *AdapterV20250618) HandleResponseHeaders(resp *http.Response) {
 	if sid := resp.Header.Get("MCP-Session-Id"); sid != "" {
-		a.sessionID = sid
+		a.sessionID.Store(&sid)
 	}
 }
 
@@ -297,7 +308,8 @@ func (a *AdapterV20250618) OnClose(ctx context.Context) {
 
 // sendSessionDelete sends an HTTP DELETE to terminate the session.
 func (a *AdapterV20250618) sendSessionDelete(ctx context.Context) {
-	if a.sessionID == "" || a.httpClient == nil {
+	sid := a.sessionIDValue()
+	if sid == "" || a.httpClient == nil {
 		return
 	}
 
@@ -309,7 +321,7 @@ func (a *AdapterV20250618) sendSessionDelete(ctx context.Context) {
 		return
 	}
 	req.Header.Set("MCP-Protocol-Version", a.ProtocolVersion())
-	req.Header.Set("MCP-Session-Id", a.sessionID)
+	req.Header.Set("MCP-Session-Id", sid)
 	if a.auth != nil {
 		if authErr := a.auth(reqCtx, req); authErr != nil {
 			return
