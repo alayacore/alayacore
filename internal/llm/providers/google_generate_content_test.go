@@ -597,12 +597,13 @@ func TestGoogleGenerateContentToolCallStopReason(t *testing.T) {
 	}
 }
 
-// A functionCall without an id is legal on this wire, and the client has to
-// invent one. The invented name is written into history, so it must be unique
-// beyond one stream: two steps of one task (and a session reloaded with ids an
-// earlier process invented) must not meet an id that is already there. The id
-// also has to be made of the characters every wire accepts, which the model
-// name is not.
+// A functionCall without an id is legal on this wire, so the agent has to invent
+// one (llm's streamAssembler owns tool-call identity; the provider passes the
+// empty id along). The invented name is written into history, so it must be
+// unique beyond one stream: two steps of one task (and a session reloaded with
+// ids an earlier process invented) must not meet an id that is already there.
+// The id also has to be made of the characters every wire accepts, which the
+// model name is not.
 func TestGoogleGenerateContentInventedCallIDsAreUniqueAcrossSteps(t *testing.T) {
 	server := newMockSSEServer(t, googleGenerateContentBody(
 		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,

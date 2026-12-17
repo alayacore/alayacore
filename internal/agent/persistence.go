@@ -180,17 +180,24 @@ func parseSessionData(data []byte) (*sessionData, error) {
 	return sd, nil
 }
 
-// invalidToolPair reports the first tool record in parts that has no partner.
-// The API rejects either shape — a call with no answer is an unfinished step, and
-// a result with no earlier call answers nothing — so a body that contains one is
-// not a conversation this program can continue from.
+// invalidToolPair reports the first tool record in parts that is not a call and
+// its answer. The API rejects every such shape — a call with no answer is an
+// unfinished step, a result with no earlier call answers nothing, and an id is
+// what pairs the two — so a body that contains one is not a conversation this
+// program can continue from.
 //
-// The agent loop cannot produce such a body: every step finish trims unpaired
-// calls (cleanIncompleteToolInputs), and :fork refuses to write a prefix with one
-// (unpairedToolUse, the call-side half of this check). That leaves the file
-// itself — hand-edited, truncated, or written by something else — and loading is
-// where it has to be caught. The alternative is the provider's 400 on the first
-// prompt, which names neither the record nor the file.
+// An id has to be there and has to be used once: the agent names every call
+// before it runs (the assembler mints an id for a provider's missing or repeated
+// one, and a result answers its call by that id), so a file that names a call
+// twice, or names it not at all, was not written by this program's live path and
+// describes two calls no request can be built from.
+//
+// The agent loop cannot produce anything else here: every step finish trims
+// unpaired calls (cleanIncompleteToolInputs), and :fork refuses to write a
+// prefix with one (unpairedToolUse, the call-side half of this check). That
+// leaves the file itself — hand-edited, truncated, or written by something else
+// — and loading is where it has to be caught. The alternative is the provider's
+// 400 on the first prompt, which names neither the record nor the file.
 func invalidToolPair(parts []llm.ContentPart) error {
 	// First index of each record and the order they appear in, so the message
 	// names the first problem in the file rather than whichever map entry a
@@ -201,15 +208,23 @@ func invalidToolPair(parts []llm.ContentPart) error {
 	for i, p := range parts {
 		switch v := p.(type) {
 		case *llm.ToolInputPart:
-			if _, ok := callAt[v.ID]; !ok {
-				callAt[v.ID] = i
-				calls = append(calls, v.ID)
+			if v.ID == "" {
+				return fmt.Errorf("a tool call of %q has no id", v.Name)
 			}
+			if _, dup := callAt[v.ID]; dup {
+				return fmt.Errorf("tool call %q appears more than once", v.ID)
+			}
+			callAt[v.ID] = i
+			calls = append(calls, v.ID)
 		case *llm.ToolOutputPart:
-			if _, ok := resultAt[v.ID]; !ok {
-				resultAt[v.ID] = i
-				results = append(results, v.ID)
+			if v.ID == "" {
+				return fmt.Errorf("a tool result has no id")
 			}
+			if _, dup := resultAt[v.ID]; dup {
+				return fmt.Errorf("tool result %q appears more than once", v.ID)
+			}
+			resultAt[v.ID] = i
+			results = append(results, v.ID)
 		}
 	}
 	for _, id := range calls {

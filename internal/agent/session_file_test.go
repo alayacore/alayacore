@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -188,5 +189,42 @@ func TestSessionFileRoundTripsAToolCallWithNoArguments(t *testing.T) {
 	}
 	if tc.Name != "noop" || len(tc.Input) != 0 {
 		t.Errorf("round-tripped call = %+v, want name noop with empty input", tc)
+	}
+}
+
+// A tool call's id is what pairs it with its result, so a body that names one
+// call twice — or names it not at all — is not a conversation. The agent names
+// every call before it runs (the assembler mints an id a provider left out or
+// repeated), so no live path writes such a file; loading refuses it, by name,
+// rather than at the provider's 400 on the first prompt.
+func TestSessionFileRefusesAToolRecordWithoutOneIdentityPerCall(t *testing.T) {
+	front := "---\ncreated-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: 23\nreasoning-level: 1\n---\n"
+	call := func(id, name string) string {
+		return fmt.Sprintf(`AF{"call-id":%q,"name":%q,"input":{}}`, id, name) + "\n"
+	}
+	result := func(id string) string {
+		return fmt.Sprintf(`UF{"call-id":%q,"output":[{"type":"text","text":"ok"}]}`, id) + "\n"
+	}
+
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"call without an id", call("", "read-file") + result("c1"), "has no id"},
+		{"call id used twice", call("c1", "read-file") + call("c1", "noop") + result("c1"), "appears more than once"},
+		{"result without an id", call("c1", "read-file") + result(""), "a tool result has no id"},
+		{"result id used twice", call("c1", "read-file") + result("c1") + result("c1"), "appears more than once"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseSessionData([]byte(front + tc.body))
+			if err == nil {
+				t.Fatal("parseSessionData accepted the body")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want it to say %q", err, tc.want)
+			}
+		})
 	}
 }

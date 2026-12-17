@@ -192,6 +192,7 @@ Two rules make one assembler possible:
 
 - **Content reaches the record through the delta methods only.** Boundary events (`TextCompleteEvent`, `ReasoningCompleteEvent`, `ToolInputCompleteEvent`) carry a block key and nothing else, and `StepCompleteEvent` carries `Usage` and `StopReason` and nothing else. A provider handed a whole block at once — a buffered final chunk, a non-streaming transport — sends it as one delta and then closes it. So the record cannot be told something the stream did not carry, and the check that used to reject a provider persisting a part it never streamed has nothing left to check: there is no second source to disagree with.
 - **The assembler owns each block's history ID**, minting it when the block first appears. A window an adapter builds and the part that gets persisted are two views of one block, not two records to be reconciled.
+- **And each tool call's id.** The provider's own id is used as it came; a call it left unnamed — an empty id, or one another call of the same step already holds — is minted one (`streamAssembler.claimCallID`). The id a start event names is therefore the one the adapter is shown, the one the tool runs under and the one history pairs the result by, so a provider that omits the field or repeats a value cannot produce two calls no result can be matched to. A repeated start for one block keeps the id it has: the adapter already holds a window for it.
 
 What stays in the providers is what only they can know: that OpenAI splits tool arguments across chunks whose continuation carries no ID, that `arguments` may be a JSON string or raw JSON (`unquoteToolArg`), that a chunk has no per-field terminator, that Anthropic declares a block index and closes blocks in it.
 
@@ -489,9 +490,10 @@ name.
   content carrying `functionResponse` parts, and it must be the content directly
   after the model content that asked. `functionResponse.response` is an object, so
   a tool's text is wrapped in one (`{"result": …}`) and a failure is an `error` key
-  rather than a flag. A call's `id` is optional on this wire; when the model sends
-  none the provider mints one and replays it on the call itself, so the response
-  answers the call it was given.
+  rather than a flag. A call's `id` is optional on this wire: the empty id travels
+  on as it came and the agent's assembler mints one (see "Who accumulates streamed
+  content"), which is replayed on the call itself and on the `functionResponse`
+  that answers it.
 - **No block index.** A chunk's `parts` array restarts at 0, so a part's index is
   not an identity. Blocks are opened by a change of kind — thought text, text,
   function call — which is the only boundary the protocol gives, and the stream

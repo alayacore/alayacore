@@ -167,28 +167,30 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	}
 }
 
-// TestStreamSalvageOmitsAmbiguousToolIDs verifies that a provider reusing
-// a tool-call ID does not produce guessed pairings in the salvaged
-// history: when two tool calls share an ID, the result-to-call assignment
-// is unknowable, so both calls are omitted entirely (attachToolResults in
-// strict mode already fails on a duplicate ID on the path that finished; the
-// forgiving mode drops both rather than paper over the ambiguity with a wrong
-// pairing).
-func TestStreamSalvageOmitsAmbiguousToolIDs(t *testing.T) {
+// TestStreamRenamesARepeatedCallIDSoBothPairsSalvage verifies that a provider
+// reusing a tool-call ID does not make two calls ambiguous. Identity is the
+// assembler's (claimCallID): the second call is named apart at its start event,
+// so the two tools run under distinct ids and both pairs — side effects that
+// really happened — reach the salvaged history.
+//
+// Before identity was the assembler's, the two calls shared the provider's id
+// verbatim, no result could be assigned to either of them, and the forgiving
+// path dropped both: the record lost work that had been done.
+func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 	executed := make(chan struct{}, 2)
 	mkTool := func(name string) Tool {
 		return Tool{
 			Definition: ToolDefinition{Name: name},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
 				executed <- struct{}{}
-				return []ContentPart{&TextPart{Text: "done"}}, nil
+				return []ContentPart{&TextPart{Text: name}}, nil
 			},
 		}
 	}
 
 	providerErr := errors.New("provider stream failed")
 	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		// Both tool calls reuse ID "c1" (protocol violation).
+		// Both tool calls claim ID "c1" (protocol violation).
 		yield(ToolInputStartEvent{ID: "c1", Name: "tool_a", Key: "block:0"}, nil)
 		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
 		yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
@@ -201,10 +203,15 @@ func TestStreamSalvageOmitsAmbiguousToolIDs(t *testing.T) {
 		yield(nil, providerErr)
 	}}
 
-	finishCalled := 0
+	var started []string
+	var finished []ContentPart
 	callbacks := StreamCallbacks{
+		OnToolInputStart: func(id, _ string, _ uint64) error {
+			started = append(started, id)
+			return nil
+		},
 		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			finishCalled++
+			finished = append([]ContentPart(nil), contents...)
 			return nil
 		},
 	}
@@ -229,8 +236,33 @@ func TestStreamSalvageOmitsAmbiguousToolIDs(t *testing.T) {
 		t.Fatal("Stream did not return after provider error")
 	}
 
-	if finishCalled != 0 {
-		t.Fatalf("OnStepFinish called %d times, want 0 (ambiguous tools must not be salvaged)", finishCalled)
+	if len(started) != 2 {
+		t.Fatalf("OnToolInputStart called %d times, want 2: %v", len(started), started)
+	}
+	if started[0] == "" || started[1] == "" || started[0] == started[1] {
+		t.Fatalf("call ids = %q, want two distinct non-empty ids", started)
+	}
+
+	// The salvaged record holds both pairs, each call paired with its own result.
+	var calls, results []string
+	for _, p := range finished {
+		switch v := p.(type) {
+		case *ToolInputPart:
+			calls = append(calls, v.ID)
+		case *ToolOutputPart:
+			results = append(results, v.ID)
+		}
+	}
+	if len(calls) != 2 || len(results) != 2 {
+		t.Fatalf("salvaged calls = %v, results = %v, want two of each: %#v", calls, results, finished)
+	}
+	for i, id := range calls {
+		if id != started[i] {
+			t.Errorf("call %d has id %q, want the id its start event carried (%q)", i, id, started[i])
+		}
+		if results[i] != id {
+			t.Errorf("result %d has id %q, want %q", i, results[i], id)
+		}
 	}
 }
 

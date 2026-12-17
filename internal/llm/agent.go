@@ -16,13 +16,16 @@ package llm
 //    next API request to prevent errors.
 //
 // 3. TOOL RESULTS MUST MATCH TOOL CALLS 1:1: attachToolResults pairs each result
-//    with its tool call by ID. A call whose result never arrives (e.g. a
-//    non-conforming provider that reuses an empty tool-call ID) would leave a nil
-//    ContentPart in the step history, which panics later in GroupByRole. So the
-//    strict mode used by a finished step returns an error for any unmatched slot
-//    instead of appending nil, and the forgiving mode used by a cut step drops the
-//    call entirely — an assistant tool_use must never be recorded without the
-//    tool_result that answers it.
+//    with its tool call by ID. Identity is the assembler's
+//    (streamAssembler.claimCallID): a call the provider left unnamed is minted
+//    an id and a repeated one is renamed, so a step never reaches execution
+//    holding two calls that one result cannot be told apart by. What is left is
+//    a call whose result never arrived — a tool that never returned — which
+//    would leave a nil ContentPart in the step history and panic later in
+//    GroupByRole: the strict mode used by a finished step returns an error for
+//    any unmatched slot instead of appending nil, and the forgiving mode used by
+//    a cut step drops the call entirely — an assistant tool_use must never be
+//    recorded without the tool_result that answers it.
 //
 // 4. TOOL GOROUTINES NEVER OUTLIVE STREAM: tool goroutines run under a per-stream
 //    context tracked by a WaitGroup. On any error or early return the context is
@@ -43,6 +46,8 @@ package llm
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +55,7 @@ import (
 	"math"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -112,6 +118,15 @@ type AgentConfig struct {
 // Agent orchestrates tool-calling loops
 type Agent struct {
 	config AgentConfig
+
+	// callIDPrefix and callIDSeq name the tool calls a provider left without a
+	// usable id (see streamAssembler.claimCallID). A random prefix per agent
+	// plus a counter keeps an invented id from meeting one already in the
+	// conversation — an earlier step's, or one an earlier process wrote into a
+	// session file that was reopened — in the characters every wire accepts
+	// ([A-Za-z0-9_]); the model name is not part of it.
+	callIDPrefix string
+	callIDSeq    atomic.Uint64
 }
 
 // NewAgent creates a new agent
@@ -122,7 +137,24 @@ func NewAgent(config AgentConfig) *Agent {
 	if config.MaxSteps <= 0 {
 		config.MaxSteps = math.MaxInt
 	}
-	return &Agent{config: config}
+	return &Agent{config: config, callIDPrefix: newCallIDPrefix()}
+}
+
+// newCallIDPrefix returns the per-agent prefix for invented call ids. Opaque to
+// everyone: 8 hex characters, or the nanosecond clock if the random source
+// fails — both only need to differ between agents.
+func newCallIDPrefix() string {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%x", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// nextCallID names one call a provider left without a usable id. A provider's
+// own ids are used untouched; this only fills the gap.
+func (a *Agent) nextCallID() string {
+	return fmt.Sprintf("call_%s_%d", a.callIDPrefix, a.callIDSeq.Add(1))
 }
 
 // StreamCallbacks receives streaming events
@@ -535,8 +567,10 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// that gets persisted are two views of one block.
 	//
 	// callbacks.IDGen may be nil: a caller that does not persist content asks for
-	// no numbering, and the blocks still carry their content.
-	assembler := newStreamAssembler(callbacks.IDGen)
+	// no numbering, and the blocks still carry their content. Tool call ids are
+	// the assembler's own: a call the provider did not name is minted one there,
+	// so no step reaches execution with an id that cannot pair its result.
+	assembler := newStreamAssembler(callbacks.IDGen, a.nextCallID)
 
 	var toolWg sync.WaitGroup
 
@@ -660,9 +694,12 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			}
 
 		case ToolInputStartEvent:
-			assembler.toolStart(e.Position, e.Key, e.ID, e.Name)
+			// The id comes back from the assembler rather than from the event:
+			// it is the one the call is known by from here on, minted when the
+			// provider named none (or named one another call holds).
+			id := assembler.toolStart(e.Position, e.Key, e.ID, e.Name)
 			if callbacks.OnToolInputStart != nil {
-				if err := callbacks.OnToolInputStart(e.ID, e.Name, assembler.historyID(e.Key)); err != nil {
+				if err := callbacks.OnToolInputStart(id, e.Name, assembler.historyID(e.Key)); err != nil {
 					return nil, Usage{}, false, err
 				}
 			}
@@ -671,7 +708,13 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			stats.setFirstToken(stepStart)
 			assembler.toolArgs(e.Position, e.Key, e.Delta)
 			if callbacks.OnToolInputDelta != nil {
-				if err := callbacks.OnToolInputDelta(e.ID, e.Delta, assembler.historyID(e.Key)); err != nil {
+				id := assembler.callID(e.Key)
+				if id == "" {
+					// No start event has named this block, so nothing was shown
+					// for it either: pass the event's own id along, as before.
+					id = e.ID
+				}
+				if err := callbacks.OnToolInputDelta(id, e.Delta, assembler.historyID(e.Key)); err != nil {
 					return nil, Usage{}, false, err
 				}
 			}
@@ -683,7 +726,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			// The assembled arguments, repaired, become the part that both
 			// execution and history use — one value for both, so a tool cannot
 			// run with an input different from the one it was recorded with.
-			_, name, args := assembler.toolCall(e.Key)
+			id, name, args := assembler.toolCall(e.Key)
 			if name == "" {
 				// A tool_use needs a name to be replayed: every provider's
 				// request builder sends it back under that name, and the
@@ -691,7 +734,12 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 				// completed a call without ever naming it has not described a
 				// call — fail the step here rather than record a part no later
 				// request can build (or write a session file that cannot load).
-				return nil, Usage{}, false, fmt.Errorf("provider streamed a tool call without a name (call-id %q)", e.ID)
+				if id == "" {
+					// No start event named this block, so the assembler has none
+					// and the event's own is the only one there is to report.
+					id = e.ID
+				}
+				return nil, Usage{}, false, fmt.Errorf("provider streamed a tool call without a name (call-id %q)", id)
 			}
 			input := json.RawMessage(args)
 			repairToolInput(&input, name, a.config.Tools)

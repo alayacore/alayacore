@@ -31,6 +31,15 @@ type streamAssembler struct {
 	// nextID hands out history IDs, or is nil when nothing is numbering this
 	// session's content (a caller with no IDGen).
 	nextID func() uint64
+	// nextCallID names a tool call the provider left without a usable id (see
+	// claimCallID), or is nil when the assembler mints from its own counter.
+	nextCallID func() string
+	// callIDs holds the tool call ids this step already gave out, so a second
+	// call claiming one is named something else instead of becoming a pair no
+	// result can be matched to.
+	callIDs map[string]bool
+	// localCallSeq is the minting fallback for a caller with no generator.
+	localCallSeq int
 	// touched records first-sight order; closed records the order blocks were
 	// declared finished. Both are needed: closed is the record's layout, while
 	// touched is the only order that means anything for a block the stream cut
@@ -74,8 +83,13 @@ type assembledBlock struct {
 	state *ProtocolState
 }
 
-func newStreamAssembler(nextID func() uint64) *streamAssembler {
-	return &streamAssembler{byKey: map[string]*assembledBlock{}, nextID: nextID}
+func newStreamAssembler(nextID func() uint64, nextCallID func() string) *streamAssembler {
+	return &streamAssembler{
+		byKey:      map[string]*assembledBlock{},
+		nextID:     nextID,
+		nextCallID: nextCallID,
+		callIDs:    map[string]bool{},
+	}
 }
 
 // block returns the block for key, creating it on first sight — and minting the
@@ -115,14 +129,76 @@ func (a *streamAssembler) reasoning(position int, key, delta string) {
 // toolStart names a tool call. OpenAI sends the ID and name once and then
 // argument fragments keyed only by index, so identity arrives separately from
 // content by protocol rather than by choice.
-func (a *streamAssembler) toolStart(position int, key, id, name string) {
+//
+// The id the block ends up with is the assembler's, as its history ID is: the
+// server's own id is used as it came, and a call the provider left unnamed — an
+// empty id, or one another call of this step already holds — is minted one here.
+// The id returned is therefore the one the adapter is shown, the one the tool
+// runs under and the one history records, so a provider that omits the field or
+// repeats a value cannot produce two calls that no result can be paired to:
+// there is one place that hands out identities and it never hands out the same
+// one twice.
+//
+// A repeated start for the same block keeps the id it already has: the adapter
+// is holding a window for that id, and renaming a call after telling the
+// adapter about it would leave the window and the record describing different
+// calls.
+func (a *streamAssembler) toolStart(position int, key, id, name string) string {
 	b := a.declare(a.block(key, toolBlockKind), position)
-	if id != "" {
-		b.id = id
+	if b.id == "" {
+		b.id = a.claimCallID(id)
 	}
 	if name != "" {
 		b.name = name
 	}
+	return b.id
+}
+
+// claimCallID returns the identity a tool call is known by: the server's own
+// when it is usable and no call of this step holds it yet, and a minted one
+// otherwise. Either way the id is recorded as taken.
+func (a *streamAssembler) claimCallID(id string) string {
+	if id != "" && !a.callIDs[id] {
+		a.callIDs[id] = true
+		return id
+	}
+	// A minted id is fresh by construction — the agent's generator counts up,
+	// and so does the local fallback — so this loop is a collision check and
+	// not a search: it ends on the first id this step has not used.
+	for {
+		minted := a.mintCallID()
+		if !a.callIDs[minted] {
+			a.callIDs[minted] = true
+			return minted
+		}
+	}
+}
+
+// mintCallID names one call. The generator the agent passes is a counter with a
+// per-agent random prefix, which keeps a minted id from meeting one that is
+// already in the conversation — an earlier step's, or one an earlier process
+// wrote into a session file that was reopened. A caller with no generator gets
+// the local counter, which is enough to keep the step's own ids apart.
+func (a *streamAssembler) mintCallID() string {
+	if a.nextCallID != nil {
+		if id := a.nextCallID(); id != "" {
+			return id
+		}
+	}
+	a.localCallSeq++
+	return fmt.Sprintf("call_%d", a.localCallSeq)
+}
+
+// callID reports the id a tool call block is known by, or "" for a key that
+// names no tool call (or one no start event has named yet). Every frame about a
+// call reads its id here, so the id on a delta or a completion is the one the
+// start frame carried.
+func (a *streamAssembler) callID(key string) string {
+	b, ok := a.byKey[key]
+	if !ok || b.kind != toolBlockKind {
+		return ""
+	}
+	return b.id
 }
 
 func (a *streamAssembler) toolArgs(position int, key, delta string) {
@@ -274,9 +350,12 @@ func collectResults(collected []ContentPart, queue <-chan ContentPart) []Content
 //
 // A call ID appearing more than once is ambiguous either way — two calls, one
 // result each, cannot be told apart — so the strict path errors on it and the
-// forgiving path drops both. Results naming no recorded call are discarded: they
-// answer something the record does not contain, and attaching them would invent a
-// call.
+// forgiving path drops both. A record assembled from a stream cannot hold one
+// twice (claimCallID names a second call differently), so this is the pairing's
+// own rule rather than a state a provider can put a step in.
+//
+// Results naming no recorded call are discarded: they answer something the
+// record does not contain, and attaching them would invent a call.
 func attachToolResults(record, results []ContentPart, dropUnanswered bool) ([]ContentPart, error) {
 	occurrences := make(map[string]int)
 	var callIDs []string
