@@ -324,6 +324,20 @@ func TestParseKeyValueBoolVariants(t *testing.T) {
 	}
 }
 
+// An unparsable boolean is reported and leaves the field as it was — the other
+// typed fields do not write on a parse error either, and the bool branch used to
+// store false before checking, quietly clearing whatever the field held.
+func TestParseKeyValueInvalidBoolLeavesTheFieldAlone(t *testing.T) {
+	cfg := TestConfig{Enabled: true}
+	errs := ParseKeyValue("enabled: maybe", &cfg)
+	if len(errs) != 1 || !strings.Contains(errs[0].Err, "invalid boolean") {
+		t.Fatalf("errs = %v, want one invalid-boolean error", errs)
+	}
+	if !cfg.Enabled {
+		t.Error("an invalid boolean cleared the field to false")
+	}
+}
+
 type TimeConfig struct {
 	CreatedAt time.Time `config:"created-at"`
 }

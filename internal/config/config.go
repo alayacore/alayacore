@@ -235,8 +235,10 @@ func Parse() *Settings {
 	// so the returned error is never non-nil.
 	_ = fs.Parse(os.Args[1:])
 
-	// Derive config file paths from config directory
-	cp := *f.configPath
+	// Derive config file paths from config directory. A leading "~" is expanded
+	// here as it is for --session and --skill: a shell expands it on Unix, but
+	// cmd.exe and a quoted path carry it literally.
+	cp := ExpandPath(*f.configPath)
 
 	// Detect if --builtin-tools was explicitly provided (even if empty).
 	var builtinToolsFilter tools.ToolFilter

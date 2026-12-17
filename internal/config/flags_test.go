@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -75,5 +76,32 @@ func TestParseNoMarkdownFlag(t *testing.T) {
 				t.Errorf("NoMarkdown = %v, want %v", s.NoMarkdown, tt.want)
 			}
 		})
+	}
+}
+
+// --config-path accepts a leading "~" as --session and --skill do: a shell
+// expands it on Unix, but cmd.exe and a quoted path carry it literally, and
+// every path derived from it (model.conf, runtime.conf, mcp.conf, themes/)
+// follows the same directory.
+func TestParseConfigPathExpandsTilde(t *testing.T) {
+	origArgs := os.Args
+	t.Cleanup(func() { os.Args = origArgs })
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	os.Args = []string{"alayacore", "--config-path", "~/alaya"}
+	s := Parse()
+	wantDir := filepath.Join(home, "alaya")
+	for name, got := range map[string]string{
+		"model":   s.ModelConfig,
+		"runtime": s.RuntimeConfig,
+		"mcp":     s.MCPConfigPath,
+		"themes":  s.ThemesFolder,
+	} {
+		if filepath.Dir(got) != wantDir {
+			t.Errorf("%s path = %q, want it under %q", name, got, wantDir)
+		}
 	}
 }

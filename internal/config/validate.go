@@ -63,6 +63,14 @@ func Validate(s *Settings) error {
 		return fmt.Errorf("%w: --auto-summarize must be 0 (disabled) or 1-100 (threshold percentage), got %d", ErrUsage, s.AutoSummarize)
 	}
 
+	// --command-timeout is the shell tools' deadline in seconds; 0 = no limit.
+	// A negative value would be read as "no limit" by the tools (they install a
+	// deadline only for a positive duration), so an explicit negative would
+	// silently disarm the limit the user meant to set.
+	if s.CommandTimeout < 0 {
+		return fmt.Errorf("%w: --command-timeout must be >= 0 (got %d); 0 means no limit", ErrUsage, s.CommandTimeout)
+	}
+
 	return nil
 }
 

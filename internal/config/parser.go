@@ -255,10 +255,13 @@ func setField(fieldIdx int, v reflect.Value, value, key string) *ParseError {
 		field.SetUint(u)
 
 	case reflect.Bool:
-		field.SetBool(parseBool(value))
+		// Checked before the write: an unparsable value is reported and leaves
+		// the field as it was, like every other typed field here — setting the
+		// zero value first silently cleared a default.
 		if !isValidBool(value) {
 			return &ParseError{Key: key, Value: value, Err: "invalid boolean (expected true/false/yes/no/on/off/1/0)"}
 		}
+		field.SetBool(parseBool(value))
 
 	case reflect.Float32, reflect.Float64:
 		f, err := strconv.ParseFloat(value, 64)
