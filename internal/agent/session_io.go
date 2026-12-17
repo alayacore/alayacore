@@ -675,6 +675,16 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestModelUnknown, Message: fmt.Sprintf("model-set: model not found: %d", modelID)}
 	}
 
+	// Build and publish the provider and agent before touching the active
+	// model or persisting the preference: a failed build must leave the
+	// session exactly as it was. The old order wrote the manager and
+	// runtime.conf first, so a SwitchModel failure (a provider that cannot be
+	// constructed) left the broken model active — and saved for the next
+	// start, where it fails the first prompt.
+	if err := s.modelService.SwitchModel(model, s.BaseTools, s.SystemPrompt, s.ExtraSystemPrompt, s.MaxSteps); err != nil {
+		return nil, &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: "Failed to switch model: " + err.Error()}
+	}
+
 	if err := mm.setActive(modelID); err != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: err.Error()}
 	}
@@ -689,9 +699,7 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 		persistErr = rm.setActiveModel(model.Name)
 	}
 
-	if err := s.SwitchModel(model); err != nil {
-		return nil, &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: "Failed to switch model: " + err.Error()}
-	}
+	s.announceModelSwitch(model)
 	if persistErr != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeIOWriteFailed, Message: fmt.Sprintf("Failed to persist model switch: %v", persistErr)}
 	}

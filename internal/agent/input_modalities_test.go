@@ -24,7 +24,7 @@ model-id: "m"
 // validates against is the table this loop walks.
 func TestInputModalitiesVocabulary(t *testing.T) {
 	for _, kind := range protocol.PlaneKinds(protocol.PlaneUser) {
-		m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", ModelID: "m", InputModalities: []string{kind}}
+		m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", APIKey: "k", ModelID: "m", InputModalities: []string{kind}}
 		if errs := validateModel(m); len(errs) > 0 {
 			t.Errorf("a kind the input plane admits was rejected (%q): %v", kind, errs)
 		}
@@ -33,7 +33,7 @@ func TestInputModalitiesVocabulary(t *testing.T) {
 	// reasoning is an assistant-side kind: declaring it as an input must fail,
 	// which is what makes this check wider than "is it in the vocabulary".
 	for _, bad := range []string{"reasoning", "vision", "pdf", "file", "IMAGE"} {
-		m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", ModelID: "m", InputModalities: []string{bad}}
+		m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", APIKey: "k", ModelID: "m", InputModalities: []string{bad}}
 		errs := validateModel(m)
 		if len(errs) != 1 {
 			t.Fatalf("%q must be rejected, got %v", bad, errs)
@@ -48,7 +48,7 @@ func TestInputModalitiesVocabulary(t *testing.T) {
 // It is not a warning case: the model takes no media, and the empty list is how
 // that is written.
 func TestInputModalitiesEmptyIsADeclaration(t *testing.T) {
-	m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", ModelID: "m", InputModalities: []string{}}
+	m := modelConfig{Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "https://x", APIKey: "k", ModelID: "m", InputModalities: []string{}}
 	if errs := validateModel(m); len(errs) > 0 {
 		t.Fatalf("an empty declaration must be accepted: %v", errs)
 	}

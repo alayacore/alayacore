@@ -249,11 +249,13 @@ context-limit: 64000`,
 			input: `name: "Minimal Model"
 protocol-type: "openai-chat-completions"
 base-url: "https://api.example.com"
+api-key: "mini-key"
 model-id: "mini"`,
 			expected: modelConfig{
 				Name:         "Minimal Model",
 				ProtocolType: "openai-chat-completions",
 				BaseURL:      "https://api.example.com",
+				APIKey:       "mini-key",
 				ModelID:      "mini",
 			},
 		},

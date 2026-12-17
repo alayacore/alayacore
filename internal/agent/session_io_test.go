@@ -982,6 +982,63 @@ func TestMCPCommandsDecodeTheEncodedServerName(t *testing.T) {
 	}
 }
 
+// A model switch that cannot build its provider leaves the session as it was:
+// the active model, the persisted runtime preference, the agent a prompt runs
+// on. The command used to rewrite the manager and runtime.conf first, so a
+// failed SwitchModel left the broken model active for this run and the next
+// start, where its first prompt fails — the failure named neither the file nor
+// the line to fix.
+func TestModelSetLeavesTheSessionIntactWhenTheProviderCannotBeBuilt(t *testing.T) {
+	dir := t.TempDir()
+	modelPath := filepath.Join(dir, "model.conf")
+	runtimePath := filepath.Join(dir, "runtime.conf")
+	content := `name: "Alpha"
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+api-key: "ka"
+model-id: "alpha"
+---
+name: "Beta"
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+api-key: "kb"
+model-id: "beta"
+`
+	if err := os.WriteFile(modelPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ms := newModelService(newModelManager(modelPath), newRuntimeManager(runtimePath))
+	ms.ResolveActiveModel()
+	if got := ms.ActiveModelName(); got != "Alpha" {
+		t.Fatalf("active model = %q, want Alpha", got)
+	}
+
+	// A debug-log directory that is a regular file makes the HTTP client build
+	// fail, which is a SwitchModel failure the command cannot prevent — the
+	// same shape as any provider that refuses to be constructed.
+	blocker := filepath.Join(dir, "not-a-dir")
+	if err := os.WriteFile(blocker, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ms.debugDir = blocker
+
+	s := &Session{sessionConfig: sessionConfig{modelService: ms, SessionConfig: SessionConfig{Output: &MockOutput{}}}}
+
+	if _, err := s.handleModelSet([]string{"2"}); err == nil {
+		t.Fatal("handleModelSet succeeded although the provider cannot be built")
+	}
+	if got := ms.manager.getActiveID(); got != 1 {
+		t.Errorf("active model id = %d, want 1 (Alpha) — the failed switch rewrote it", got)
+	}
+	data, err := os.ReadFile(runtimePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "Beta") {
+		t.Errorf("runtime.conf records the model whose switch failed: %s", data)
+	}
+}
+
 // A command that declares arguments keeps its exact count: a third token on
 // :video-config-set used to be ignored, which turns a typo into a setting.
 func TestVideoConfigRejectsExtraTokens(t *testing.T) {

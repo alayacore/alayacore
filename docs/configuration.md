@@ -327,6 +327,11 @@ Models are validated at load time (startup and after `:model-load`). A model is 
   `unsupported protocol scheme ""` — an error naming neither the file nor the line
   to fix
 - `model-id` is missing
+- `api-key` is missing. Every provider refuses an empty key when it is built
+  (`API key is required`), so such a block could load, appear in the selector
+  and then fail on its first use — or be persisted as the active model by a
+  `:model-set` that failed for that reason. A local endpoint that wants no key
+  takes a placeholder string, as the sample above does.
 
 Rejected models are skipped — they won't appear in the model selector. Errors are printed at startup and shown after `:model-load` as a command failure (`CO` with `is-error:true`, code `config-model-invalid`). Other valid models in the same file are unaffected.
 

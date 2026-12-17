@@ -219,6 +219,16 @@ func validateModel(m modelConfig) []string {
 		errs = append(errs, fmt.Sprintf("model %q: invalid base-url %q: %s — skipped", m.Name, m.BaseURL, problem))
 	}
 
+	// Every provider construction refuses an empty key ("API key is required"),
+	// so a block without one cannot serve a request: rejecting it here is what
+	// keeps a model that loads and shows in the selector from failing on its
+	// first use (or, worse, being persisted as the active model by a switch
+	// that then fails). A local endpoint that wants no key takes a placeholder
+	// string, as docs/configuration.md's sample shows.
+	if m.APIKey == "" {
+		errs = append(errs, fmt.Sprintf("model %q: missing required field api-key — skipped", m.Name))
+	}
+
 	if m.ModelID == "" {
 		errs = append(errs, fmt.Sprintf("model %q: missing required field model-id — skipped", m.Name))
 	}

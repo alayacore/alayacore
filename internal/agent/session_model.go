@@ -20,6 +20,16 @@ func (s *Session) SwitchModel(modelConfig *modelConfig) error {
 	if err := s.modelService.SwitchModel(modelConfig, s.BaseTools, s.SystemPrompt, s.ExtraSystemPrompt, s.MaxSteps); err != nil {
 		return err
 	}
+	s.announceModelSwitch(modelConfig)
+	return nil
+}
+
+// announceModelSwitch broadcasts the model that was just made the active one,
+// and tells a running task's user that the task itself keeps the model it
+// started on. Split from SwitchModel so :model-set can build the provider
+// before it rewrites the active-model state and persist — a failed build must
+// leave both untouched — and announce only after both have landed.
+func (s *Session) announceModelSwitch(modelConfig *modelConfig) {
 	s.sendSystemInfo(systemInfoModel)
 	// A task in flight is running on the agent that was just replaced, and it
 	// will keep running on it: processPrompt captured its snapshot when the task
@@ -29,7 +39,6 @@ func (s *Session) SwitchModel(modelConfig *modelConfig) error {
 	if s.activeTask != nil {
 		s.writeNoticef("model switched to %q; the task in flight finishes on the previous model, and the next prompt uses this one", modelConfig.Name)
 	}
-	return nil
 }
 
 // InitError returns a non-nil error if session construction encountered a

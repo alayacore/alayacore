@@ -63,10 +63,20 @@ base-url: "https://api.example.com"`,
 			wantModels: 0,
 		},
 		{
+			name: "missing api-key",
+			input: `name: "No Key"
+protocol-type: "openai-chat-completions"
+base-url: "https://api.example.com"
+model-id: "model"`,
+			wantError:  "missing required field api-key",
+			wantModels: 0,
+		},
+		{
 			name: "all required present",
 			input: `name: "Complete"
 protocol-type: "openai-chat-completions"
 base-url: "https://api.example.com"
+api-key: "k"
 model-id: "model"`,
 			dontWantErr: "missing required field",
 			wantModels:  1,
@@ -207,6 +217,7 @@ func TestParseModelConfig_ParseErrors(t *testing.T) {
 	input := `name: "Bad Int"
 protocol-type: "openai-chat-completions"
 base-url: "https://api.example.com"
+api-key: "k"
 model-id: "model"
 context-limit: abc`
 
@@ -226,11 +237,13 @@ func TestParseModelConfig_MixedValidAndInvalid(t *testing.T) {
 	input := `name: "Bad"
 protocol-type: "foobar"
 base-url: "https://api.example.com"
+api-key: "k"
 model-id: "model"
 ---
 name: "Good"
 protocol-type: "openai-chat-completions"
 base-url: "https://api.example.com"
+api-key: "k"
 model-id: "gpt-4"
 `
 	models, msgs := parseModelConfig(input, "model.conf")
