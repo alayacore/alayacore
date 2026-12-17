@@ -470,7 +470,8 @@ No queue management needed.
 
 ## Testing
 
-Error handling is tested in `internal/llm/providers/providers_test.go`:
+Error handling is tested in `internal/llm/providers/openai_chat_completions_test.go`
+and `internal/llm/providers/anthropic_messages_test.go`:
 
 | Test | Verifies |
 |------|----------|

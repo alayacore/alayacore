@@ -76,33 +76,6 @@ func roles(messages []map[string]any) []string {
 	return out
 }
 
-// contentBlocks returns a message's content as block maps, or nil when the
-// content is a plain string (which is what a tool message must be).
-func contentBlocks(t *testing.T, msg map[string]any) []map[string]any {
-	t.Helper()
-	arr, ok := msg["content"].([]any)
-	if !ok {
-		return nil
-	}
-	blocks := make([]map[string]any, 0, len(arr))
-	for _, b := range arr {
-		bm, ok := b.(map[string]any)
-		if !ok {
-			t.Fatalf("content block is %T, want object", b)
-		}
-		blocks = append(blocks, bm)
-	}
-	return blocks
-}
-
-func blockTypes(blocks []map[string]any) []string {
-	out := make([]string, len(blocks))
-	for i, b := range blocks {
-		out[i] = fmt.Sprint(b["type"])
-	}
-	return out
-}
-
 func toolRound(toolOutputs ...*llm.ToolOutputPart) []llm.ContentPart {
 	inputs := make([]llm.ContentPart, 0, len(toolOutputs))
 	for _, o := range toolOutputs {
