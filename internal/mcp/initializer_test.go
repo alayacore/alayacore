@@ -2,7 +2,10 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -107,5 +110,86 @@ func TestFailServerIsSilentDuringCancellation(t *testing.T) {
 	case evt := <-dead.events:
 		t.Errorf("a canceled initialization reported %+v; InitCanceled already says so", evt)
 	default:
+	}
+}
+
+// A server that connects but whose tools/list fails is a failed server: it is
+// reported as failed once, never followed by connected, and the resource and
+// prompt tools its capabilities advertised are not registered. "Connected"
+// means ready — the tool list is what the frozen view is built from — and a
+// failed discovery has not read it.
+func TestInitializer_ListToolsFailureIsNotConnected(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode request: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method {
+		case methodDiscover:
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": jsonrpcVersion,
+				"id":      req.ID,
+				"result": map[string]any{
+					"resultType":        "complete",
+					"supportedVersions": []string{protocolVersion20260728},
+					"capabilities": map[string]any{
+						"tools":     map[string]any{},
+						"resources": map[string]any{},
+						"prompts":   map[string]any{},
+					},
+				},
+			})
+		case methodListTools:
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": jsonrpcVersion,
+				"id":      req.ID,
+				"error":   map[string]any{"code": -32603, "message": "tools/list exploded"},
+			})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": jsonrpcVersion,
+				"id":      req.ID,
+				"error":   map[string]any{"code": -32601, "message": "Method not found"},
+			})
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	in := NewInitializer([]ServerConfig{{
+		Name:         "srv",
+		URL:          srv.URL,
+		ProtoVersion: protocolVersion20260728,
+	}})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	in.Start(ctx)
+
+	var failed, connected, done bool
+	for evt := range in.Events() {
+		switch evt.Type {
+		case InitFailed:
+			failed = true
+		case InitConnected:
+			connected = true
+		case InitDone:
+			done = true
+			if len(evt.Tools) != 0 {
+				t.Errorf("a server whose tools/list failed contributed %d tools: %v", len(evt.Tools), evt.Tools)
+			}
+		}
+	}
+	if !failed {
+		t.Error("the tools/list failure was not reported as failed")
+	}
+	if connected {
+		t.Error("a server whose tools/list failed was reported connected")
+	}
+	if !done {
+		t.Error("initialization did not finish with done")
 	}
 }

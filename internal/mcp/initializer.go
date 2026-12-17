@@ -342,7 +342,11 @@ func (in *Initializer) collectServerResult(ctx context.Context, c *Client) serve
 		return r
 	}
 
-	in.discoverCapabilities(ctx, c, &r)
+	if !in.discoverCapabilities(ctx, c, &r) {
+		// The failure was already reported; there is no connected frame to
+		// send and nothing this server contributed reaches the tool list.
+		return r
+	}
 	// A canceled discovery found nothing, and everything found is discarded
 	// anyway (results are applied only when the init completes) — so "connected"
 	// would claim a server is ready at the moment the whole init is ending.
@@ -563,13 +567,21 @@ func (in *Initializer) runOAuthForServer(ctx context.Context, c *Client, meta *a
 // so fetching them at startup would cost a request per server to learn something
 // nobody is waiting for — and it would put them back in the frozen view, which is
 // what made a catalog change require a restart.
-func (in *Initializer) discoverCapabilities(ctx context.Context, c *Client, r *serverResult) {
+//
+// The bool reports whether the server is ready to be announced as connected: a
+// tools/list failure is a failed server (reported by failServer), and nothing
+// read here — the resource/prompt tools included — may be registered for it.
+func (in *Initializer) discoverCapabilities(ctx context.Context, c *Client, r *serverResult) bool {
 	if c.HasTools() {
-		if tools, err := c.ListTools(ctx); err != nil {
+		tools, err := c.ListTools(ctx)
+		if err != nil {
+			// A failed discovery is a failed server: it was reported by
+			// failServer, and the caller must not announce it connected or
+			// register the resource/prompt tools its capabilities advertised.
 			in.failServer(ctx, c, err)
-		} else {
-			r.tools = tools
+			return false
 		}
+		r.tools = tools
 	}
 
 	r.hasResources = c.HasResources()
@@ -578,6 +590,7 @@ func (in *Initializer) discoverCapabilities(ctx context.Context, c *Client, r *s
 	if instr := c.Instructions(); instr != "" {
 		r.instrs = instr
 	}
+	return true
 }
 
 // buildFinalResults builds the tools list, system prompt fragment,
