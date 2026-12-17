@@ -169,7 +169,7 @@ func TestExpandTabsCountsCells(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := text.ExpandTabs(tt.input); got != tt.want {
-				t.Errorf("expandTabs(%q) = %q, want %q", tt.input, got, tt.want)
+				t.Errorf("text.ExpandTabs(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
 	}

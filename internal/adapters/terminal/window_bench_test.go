@@ -829,7 +829,7 @@ func BenchmarkFullWrappingPath(b *testing.B) {
 func BenchmarkWrapContent(b *testing.B) {
 	code := strings.Repeat(`func prepareContent(s string) string {
 	s = stripANSI(s)
-	s = expandTabs(s)
+	s = text.ExpandTabs(s)
 	return s
 }
 `, 20)

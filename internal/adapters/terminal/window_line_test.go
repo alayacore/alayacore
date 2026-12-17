@@ -350,7 +350,7 @@ func TestFoldMarkerIsDimInEveryRegister(t *testing.T) {
 // TestLabelColumnEndsOnATabStop: the prefix a window's own line spends before
 // its content — the fold marker, its space, and the label column — is two tab
 // stops (2 * TabWidth), so the text that follows a tag begins on the terminal's
-// own tab grid, the one tabStop and expandTabs use.
+// own tab grid, the one text.TabStop and text.ExpandTabs use.
 func TestLabelColumnEndsOnATabStop(t *testing.T) {
 	if got, want := foldedPrefixWidth+FoldedLabelWidth, 2*text.TabWidth; got != want {
 		t.Errorf("prefix + label column = %d cells, want %d (two tab stops of %d)",

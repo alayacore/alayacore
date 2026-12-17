@@ -26,7 +26,7 @@ package elm
 // terminal emits for the same event. That is testable rather than plausible, so
 // it is tested that way — console_events_test.go feeds the encoder's output
 // through the real parser and asserts the key strings the application binds
-// (keys.go).
+// (terminal/keys.go).
 //
 // Nothing in this file is a syscall: it is a byte layout and a table. It is built
 // for every GOOS so those can be asserted on any machine, not only in the Windows
@@ -246,7 +246,7 @@ func (e *keyEncoder) appendCharBytes(dst []byte, k keyEvent, n int) []byte {
 		// resolve — `ESC ]` is a color reply until proven otherwise — and the
 		// parser's hold would then swallow whatever the user types in the next
 		// silence window, a paste with it. Dropping the chord is the honest
-		// answer: this program binds no Alt chord (keys.go), so there is nothing
+		// answer: this program binds no Alt chord (terminal/keys.go), so there is nothing
 		// here to deliver. Alt over Ctrl is already excluded above as AltGr.
 		e.highSurrogate = 0
 		return dst
@@ -386,7 +386,7 @@ func isHighSurrogate(r rune) bool { return r >= 0xD800 && r <= 0xDBFF }
 // the console reports the press without a character of its own — which happens for
 // some IME states and for keys injected without one. The code is derived from the
 // key, not the layout, which is exactly what a terminal does and what every
-// `ctrl+<letter>` binding in keys.go is written against; AltGr is excluded because
+// `ctrl+<letter>` binding in terminal/keys.go is written against; AltGr is excluded because
 // there Ctrl+Alt is how a *character* is typed, and a bare 0 from it means nothing
 // this program binds.
 func controlCodeFor(k keyEvent) (rune, bool) {

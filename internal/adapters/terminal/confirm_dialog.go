@@ -545,7 +545,7 @@ func (cd ConfirmDialog) renderTitleLine(titleText string, innerWidth int) string
 	if len(lines) > 1 {
 		// The title wrapped onto further rows (a long tool name): keep
 		// the first row and mark the cut with the marker — a
-		// truncateWithSuffix call on an exactly-full row is a no-op, and
+		// text.TruncateWithSuffix call on an exactly-full row is a no-op, and
 		// the overflow would otherwise be dropped silently.
 		line = cellwidth.Take(line, max(0, innerWidth-1)) + text.CutMarker
 		cut = true
@@ -575,7 +575,7 @@ func (cd ConfirmDialog) renderDescriptionRows(innerWidth int) []string {
 	// The description of a tool confirmation is the call's own input, and this box
 	// draws cell-for-cell: a tab reaching it would move the cursor and leave the
 	// cells it crossed holding what the frame had drawn there (a tab paints
-	// nothing — see expandTabs), so it is spent before the cut.
+	// nothing — see text.ExpandTabs), so it is spent before the cut.
 	rawWrapped := cellwidth.Hardwrap(text.ExpandTabs(cd.Description), innerWidth)
 	rawLines := strings.Split(rawWrapped, "\n")
 	// A trailing '\n' produces an empty final row that is not content —
@@ -662,7 +662,7 @@ func (cd ConfirmDialog) descriptionRowsFormSoftRun() bool {
 // terminal row and a selection copies the long command without fake
 // newlines — the same byte semantics as a message window's soft-wrap
 // fragment. The Screen row diff tracks the run's wrapped span (see
-// positionedRows in screen.go), so repaints and the dialog close clear
+// PositionedRows in screen/screen.go), so repaints and the dialog close clear
 // both rows. When the box is narrower than the terminal (centered — a
 // stale width before the next resize message), the run cannot cross rows;
 // fall back to the per-row absolute-position emission.

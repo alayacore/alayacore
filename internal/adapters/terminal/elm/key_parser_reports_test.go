@@ -93,7 +93,7 @@ func TestKeyParserDropsStringControls(t *testing.T) {
 // The other five bytes are introducers, and an unterminated one is *held* for the
 // next read rather than resolved to a chord: that is what keeps a reply a read
 // boundary cut from typing its own body. Those five are therefore never
-// Alt+<char>, which is a trade this program can afford — keys.go binds no Alt
+// Alt+<char>, which is a trade this program can afford — terminal/keys.go binds no Alt
 // chord at all, so the chord on the other side of the trade is a key name no
 // handler would ever read.
 func TestKeyParserAltChordsAndHeldControls(t *testing.T) {

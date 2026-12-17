@@ -14,7 +14,7 @@ package terminal
 // strings.Repeat went negative and panicked with "strings: negative Repeat
 // count", and View panics were outside the loop's recover at the time — so the
 // process died with a Go stack. Both halves are fixed (confirm_dialog.go,
-// program.go → handleMsg); what this test states is the general property rather
+// elm/program.go → handleMsg); what this test states is the general property rather
 // than the one input that was found: at every width the UI can report,
 // rendering is total, and — where there is a width to respect — no
 // CUP-anchored row asks for more cells than the row holds.
@@ -75,7 +75,7 @@ func openOverlay(t *testing.T, name string, w, h int) Terminal {
 
 // TestOverlaysRenderAtAnyWidth drives every overlay at widths a terminal can
 // report, from none at all up to a narrow pane.
-// truncatedForReport is truncateWithSuffix for a failure message, which wants the
+// truncatedForReport is text.TruncateWithSuffix for a failure message, which wants the
 // text and not the cut.
 func truncatedForReport(s string, width int) string {
 	text, _ := text.TruncateWithSuffix(s, width)

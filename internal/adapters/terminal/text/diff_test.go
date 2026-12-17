@@ -111,7 +111,7 @@ func TestComputeDiffAboveTheCap(t *testing.T) {
 		}
 		// One change with a hunk's context on each side, and one counted row per
 		// folded stretch: the block is 16 rows for a 4001-line pair.
-		wantRows := 2*(2*DiffContext+1) + 2
+		wantRows := 2*(2*diffContext+1) + 2
 		if rows := strings.Count(got, "\n") + 1; rows != wantRows {
 			t.Errorf("the block is %d rows, want %d:\n%s", rows, wantRows, got)
 		}
@@ -233,9 +233,9 @@ func TestDiffRowsInvariants(t *testing.T) {
 					t.Fatalf("seed %d: diff of %q → %q marked=%d", seed, oldLines, newLines, marked)
 				}
 				for _, run := range contextRuns(rows) {
-					if run > 2*DiffContext+1 {
+					if run > 2*diffContext+1 {
 						t.Fatalf("seed %d: %d unchanged rows in a row (max %d):\n  rows %q",
-							seed, run, 2*DiffContext+1, drawDiff(rows))
+							seed, run, 2*diffContext+1, drawDiff(rows))
 					}
 				}
 			}

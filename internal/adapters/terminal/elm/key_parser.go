@@ -230,7 +230,7 @@ func decodePrintable(data []byte) (key keys.Key, n int, held bool) {
 		// Ill-formed, and not because it is unfinished: the terminal draws one
 		// replacement for the run this lead byte is owed and takes the run's bytes
 		// off the stream with it, so this is one key and not one per byte. The same
-		// rule the render path applies to a Window's content (sanitize.go), and the
+		// rule the render path applies to a Window's content (text/sanitize.go), and the
 		// same measurements decide both — sanitize_test.go's table is asserted of
 		// this path in key_replacement_test.go.
 		return keys.Key{Code: utf8.RuneError}, text.IllFormedRun(data), false
@@ -298,7 +298,7 @@ func pasteTailHold(data []byte) int {
 // a client that sends a broken encoding sends it through here. Every consumer of
 // PasteMsg gets a well-formed string and no consumer has to decide for itself what
 // an ill-formed byte means — the same rule and the same measurements the keystroke
-// path and the render path use (sanitize.go, key_replacement_test.go).
+// path and the render path use (text/sanitize.go, key_replacement_test.go).
 func (p *KeyParser) closePaste() string {
 	content := text.SanitizeUTF8(p.paste.String())
 	p.inPaste = false
@@ -354,7 +354,7 @@ func decodeC0(b byte) keys.Key {
 // The five introducers `] P X ^ _` are held rather than resolved to an Alt chord,
 // because their other reading is a reply's body (consumeStringControl); the
 // parser therefore never produces Alt chords on those bytes, which costs nothing
-// because keys.go binds no Alt chord at all.
+// because terminal/keys.go binds no Alt chord at all.
 //
 // key_parser_reports_test.go pins each family arriving whole; the read-invariance
 // and paste-cut sweeps pin them across every read boundary; key_parser_fuzz_test.go
@@ -399,7 +399,7 @@ func consumeEscape(data []byte) (string, int, bool) {
 		// sequence it is.
 		//
 		// These five bytes are therefore never Alt+<char>. That costs nothing:
-		// this program binds no Alt chord at all (keys.go has none, and
+		// this program binds no Alt chord at all (terminal/keys.go has none, and
 		// attachment_overlay.go records the same fact where it explains why a
 		// box binds a control byte instead), while the alternative — resolving
 		// the head early — is a reply's body arriving as typing.
@@ -471,7 +471,7 @@ func startsHeldSequence(b byte) bool {
 // where a read boundary fell — which is the whole failure this closes (see
 // key_parser_read_invariance_test.go). A control that never terminates is
 // dropped by the loop's silence timeout, and no Alt chord is bound
-// (keys.go), so nothing waits on the other reading of those five bytes.
+// (terminal/keys.go), so nothing waits on the other reading of those five bytes.
 func consumeStringControl(data []byte) (int, bool) {
 	body := data[2:]
 	end := -1

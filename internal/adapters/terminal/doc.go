@@ -42,8 +42,9 @@
 //	Key, KeyMod, Chord, the key codes), screen/ (the terminal surface — alt
 //	screen, cursor, the raw frame renderer), termio/ (the TTY itself: open, raw
 //	mode, the byte read) and elm/ (the Elm core: Msg/Cmd/Model/View, the event
-//	loop, the message set and the input reader). None is re-implemented here;
-//	elm_aliases.go carries the names this package has always used for them.
+//	loop, the message set and the input reader). None is re-implemented here,
+//	and this package spells them where they live — elm.Msg, elm.KeyPressMsg,
+//	keys.Chord — rather than aliasing them back.
 //
 //	  - input     — the bindings and the dispatch stack (keys.go,
 //	                keybinds.go, input_layers.go); bytes → keys and the

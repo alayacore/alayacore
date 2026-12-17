@@ -45,7 +45,7 @@ A table wider than the window is re-flowed, never truncated. Columns are
 allocated by marginal gain — each spare cell goes to the column where it removes
 the most wrapped lines — so text-heavy columns widen first and short ones like
 `Size` and `Used` are never padded into uselessness. A cell that no longer fits is
-hard wrapped with the same primitive ordinary body text uses (`wrapContent` →
+hard wrapped with the same primitive ordinary body text uses (`text.WrapContent` →
 `cellwidth.Hardwrap`: cluster boundaries, no word detection), so one record may span
 several rows and the horizontal rule is what marks where it ends:
 

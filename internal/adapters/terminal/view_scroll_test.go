@@ -4,7 +4,7 @@ package terminal
 // wheel, which this program never sees as a wheel.
 //
 // While the alternate screen is ours, no mouse reporting is requested
-// (screen.go → mouseReportingOff), which is also what leaves click-and-drag
+// (screen/screen.go → MouseReportingOff), which is also what leaves click-and-drag
 // text selection with the terminal. A host that lets the wheel move the screen
 // in that state does it by writing the arrow keys' own bytes into the input
 // stream, so a notch and a keystroke arrive as literally the same message:

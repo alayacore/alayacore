@@ -5,7 +5,7 @@ package terminal
 // Why the tail erase may not name a column past the last one, measured on a real
 // pane.
 //
-// screen.go → tailErase aims the closing ED0 at the cell just after the frame's
+// screen/screen.go → tailErase aims the closing ED0 at the cell just after the frame's
 // last base row. When that row fills the width there is no such cell: the "after"
 // column is width+1. Whether that is harmless is a property of the HOST, not of
 // the sequence — a host that clamps the out-of-range column puts the cursor ON the

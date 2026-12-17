@@ -204,7 +204,7 @@ func (m Terminal) renderLiveEdge() string {
 		if labelBudget <= 0 {
 			return ""
 		}
-		// The truncation ellipsis is Ambiguous — truncateWithSuffix leaves it a
+		// The truncation ellipsis is Ambiguous — text.TruncateWithSuffix leaves it a
 		// cell.
 		phrase, _ := text.TruncateWithSuffix(label, labelBudget)
 		line = liveEdgeFrame + " " + phrase + " " + liveEdgeFrame

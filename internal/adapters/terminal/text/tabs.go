@@ -11,7 +11,7 @@ const (
 	TabWidth = 8
 )
 
-// expandTabs converts tabs to spaces, spending each one as the cells it draws:
+// ExpandTabs converts tabs to spaces, spending each one as the cells it draws:
 // the distance from the column reached to the next TabWidth stop.
 //
 // The column advances by CELLS, not by runes. A wide character draws two columns
@@ -30,14 +30,14 @@ const (
 // skips keep whatever the screen already held there, and this renderer overwrites
 // rows instead of clearing them.
 func ExpandTabs(s string) string {
-	return ExpandTabsFrom(s, 0)
+	return expandTabsFrom(s, 0)
 }
 
-// expandTabsFrom is expandTabs for a string that begins at column `col` of its
+// expandTabsFrom is ExpandTabs for a string that begins at column `col` of its
 // line: the column the first tab in it is priced from. The wrap calls it with the
 // column a row starts at, because a row that is a continuation of a line begins
-// where the rows above it left off (wrap.go → visualLine.Col), not at 0.
-func ExpandTabsFrom(s string, col int) string {
+// where the rows above it left off (wrap.go → VisualLine.Col), not at 0.
+func expandTabsFrom(s string, col int) string {
 	if !strings.Contains(s, "\t") {
 		return s
 	}
@@ -64,7 +64,7 @@ func ExpandTabsFrom(s string, col int) string {
 	return result.String()
 }
 
-// tabStop is the cells a tab draws from the column reached: the distance to the
+// TabStop is the cells a tab draws from the column reached: the distance to the
 // next TabWidth stop. It is the whole of the rule, and the two places that need
 // it call it — the input field's walk (a line's own column) and ExpandTabs (a
 // rendered row's).

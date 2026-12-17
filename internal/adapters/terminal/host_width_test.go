@@ -15,7 +15,7 @@ package terminal
 // MEASURED to disagree about, with the numbers tmux 3.7c gave
 // (misc/probe-tmux-widths.sh): one cell per cluster, and for the marks that ride
 // a base character that is under one row's width, which is the bound the
-// write-set closure in screen.go → diffFrameRows is sized for. The two classes
+// write-set closure in screen/screen.go → DiffFrameRows is sized for. The two classes
 // that cost this table nothing on their own (the soft hyphen, the Arabic number
 // sign) and the ZWJ sequences it clusters are why the model reaches past one
 // successor: a spill can be wider than a row.

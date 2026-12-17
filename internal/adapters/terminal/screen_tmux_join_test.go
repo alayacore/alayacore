@@ -21,7 +21,7 @@ package terminal
 //     continuation row split the line, the promise would hold only until the
 //     first delta, and this package's own join tests (window_join_test.go) would
 //     not notice: they check the STRING the frame is built from, not the pane.
-//   - the successor row (the write-set closure in screen.go → diffFrameRows)
+//   - the successor row (the write-set closure in screen/screen.go → DiffFrameRows)
 //     writes a row whose own text did not change. If that split the line above
 //     it, the closure would cost the feature it is protecting.
 //
@@ -53,7 +53,7 @@ func TestTmuxKeepsARepaintedRowJoined(t *testing.T) {
 		bytes []byte
 		// split is what the pane did with the wrapped line. Every form the
 		// frame writes keeps it joined; the clear-then-write form does not,
-		// which is why the row diff clears LAST (screen.go → diffFrameRows:
+		// which is why the row diff clears LAST (screen/screen.go → DiffFrameRows:
 		// CUP, the row's text, then the EL) — the EL is what drops the
 		// terminal's wrap flag for the row, so a row cleared first and written
 		// second is a hard row break, and a copy of the line comes back with a

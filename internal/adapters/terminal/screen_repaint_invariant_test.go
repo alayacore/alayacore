@@ -6,7 +6,7 @@ package terminal
 //  1. A frame fills exactly the screen. The base region must soft-wrap to
 //     precisely the rows the layout reserved for it, so the transcript's last
 //     row is the row above the live edge. The renderer never asks the terminal
-//     how many rows a frame took — it counts them itself (positionedRows) and
+//     how many rows a frame took — it counts them itself (PositionedRows) and
 //     pads to the viewport height — so a row that reaches the terminal wider
 //     than the budget is a row the layout did not know about, and everything
 //     below it lands one row low.
@@ -184,7 +184,7 @@ func (h *frameHarness) assertFrame(v elm.View, label string) {
 
 // assertOverlayRowsAreOneRowTall fails when a row the frame anchors with an
 // absolute cursor position — the overlay box, and nothing in the transcript —
-// is wider than the screen and therefore wraps. positionedRows works that out
+// is wider than the screen and therefore wraps. PositionedRows works that out
 // the way a terminal would, so the check needs no knowledge of which component
 // drew the row.
 func (h *frameHarness) assertOverlayRowsAreOneRowTall(v elm.View, label string) {
@@ -244,7 +244,7 @@ func chromeRows(content string, width int) []int {
 // What is deliberately NOT asserted here: the transcript rows a write can
 // reach. A host that wraps a row elsewhere re-flows that row's line, and the
 // re-flow can reach the row below it; that is the damage the contract confines
-// to the transcript region, and the closure in screen.go → diffFrameRows repairs
+// to the transcript region, and the closure in screen/screen.go → DiffFrameRows repairs
 // the part of it that lands on a row the frame does not own. That repair is
 // pinned by the scenario tests in host_width_test.go, which can name the row
 // they mean.
@@ -305,7 +305,7 @@ func rowsWritten(frame []byte, height int) map[int]bool {
 // host whose width table disagrees with ours. Those rows are positioned at
 // absolute rows and cleared to their own end, so nothing a transcript row flowed
 // onto them can survive beside what the frame drew — the containment contract
-// (docs/tui.md → Line Wrapping; screen.go → diffFrameRows closes the write set
+// (docs/tui.md → Line Wrapping; screen/screen.go → DiffFrameRows closes the write set
 // downwards for the same reason).
 //
 // Only the chrome is required to match the frame here. The transcript region is
@@ -471,7 +471,7 @@ func TestKeycapRowKeepsTheFrameHeight(t *testing.T) {
 			// reports as a misplaced row.
 			for _, vl := range text.WrapVisualLines(tc.content, tc.width) {
 				if w := cellwidth.Width(vl.Text); w > tc.width {
-					t.Errorf("wrapVisualLines returned a row of %d cells for a %d-cell budget: %q",
+					t.Errorf("text.WrapVisualLines returned a row of %d cells for a %d-cell budget: %q",
 						w, tc.width, vl.Text)
 				}
 			}

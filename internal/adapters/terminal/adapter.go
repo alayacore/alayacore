@@ -96,7 +96,7 @@ func (a *Adapter) Start() int {
 // handle the program ends up drawing on (openTTY falls back to CONOUT$ when stdout
 // is not a console). The size the layout uses is the one Run applies before the
 // first frame, measured on the screen the program draws on, and re-read on every
-// tick afterwards (program.go → run, Program.refreshSize). So a piped stdout does
+// tick afterwards (elm/program.go → run, Program.refreshSize). So a piped stdout does
 // not cost the loading screen a wrong first frame.
 func getTerminalSize() (width, height int) {
 	if term.IsTerminal(int(os.Stdout.Fd())) {

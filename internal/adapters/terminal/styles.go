@@ -106,12 +106,12 @@ type Styles struct {
 // own line carrying its label (Window.buildUnfoldedHeader — text, not a rule)
 // and the next window is opened by its own, so a closing rule under the
 // content would repeat a delimiter that is already there — see Window.Render.
-// Callers must wrap (wrapContent) and truncate (truncateWithSuffix) every
+// Callers must wrap (text.WrapContent) and truncate (text.TruncateWithSuffix) every
 // content line themselves, and the content's wrap width is the FULL box
 // width. Trailing padding is unnecessary: terminals ignore trailing
 // whitespace, so content lines may be shorter than the box.
 //
-//nolint:revive // visualLine is an internal render type
+//nolint:revive // text.VisualLine is an internal render type
 func (s *Styles) RenderOpenBoxLines(lines []text.VisualLine, width int, borderColor color.Color) []text.VisualLine {
 	rule := strings.Repeat("─", max(0, width))
 	borderStyle := NewStyle().Foreground(borderColor)
@@ -144,7 +144,7 @@ func (s *Styles) RenderOpenBoxLines(lines []text.VisualLine, width int, borderCo
 //
 // Because there are no side borders, the box renderer can no longer
 // pad/truncate content to the box width — callers must wrap
-// (wrapContent) and truncate (truncateWithSuffix) every content line
+// (text.WrapContent) and truncate (text.TruncateWithSuffix) every content line
 // themselves, and the content's wrap width is the FULL box width.
 // Trailing padding is unnecessary: terminals ignore
 // trailing whitespace, so content lines may be shorter than the box.

@@ -2,7 +2,7 @@ package terminal
 
 // Phase-3 soft-wrap refactor tests: tool content styling
 // across fragment boundaries. Tool content lines are styled per visual
-// line (wrapContent's WrapWriter re-applies the active style at every
+// line (text.WrapContent's WrapWriter re-applies the active style at every
 // hard-wrap break), so each element of the window's rows is self-contained:
 // clipping a window mid-content must yield fragments whose ANSI styles
 // match the same lines rendered in the full window — no style context

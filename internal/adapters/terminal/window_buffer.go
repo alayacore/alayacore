@@ -1026,7 +1026,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 				// row overwriting a longer one from the previous frame
 				// would otherwise leave residue. A row that already reaches
 				// the last column has no tail, and an EL there would erase
-				// the cell this row just drew (fillsLastColumn).
+				// the cell this row just drew (screen.FillsLastColumn).
 				sb.WriteString(screen.EraseTailAfterCells(int(vl.Cells), wb.width))
 			}
 		}
@@ -1037,7 +1037,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 		// overwriting a longer row from the frame before). A last row that
 		// fills the width has no tail, and the EL would land on the cell it
 		// just drew — the folded summary and the window's own line both end
-		// up exactly the width (fillsLastColumn).
+		// up exactly the width (screen.FillsLastColumn).
 		if n := len(lines); n > 0 {
 			sb.WriteString(screen.EraseTailAfterCells(int(lines[n-1].Cells), wb.width))
 		} else {
@@ -1073,7 +1073,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 // here: the marker is part of the cached row, and the row is the same
 // width in both registers.
 //
-// Padding comes back with the rows, as visualLine.Cells. renderVirtual needs it
+// Padding comes back with the rows, as text.VisualLine.Cells. renderVirtual needs it
 // only where it pads a row for a soft wrap, and it reads it there, so nothing in a
 // frame measures a row. There used to be a per-window cache of widths instead,
 // filled for EVERY row on the first fragment after a rebuild — and during streaming

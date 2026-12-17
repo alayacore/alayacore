@@ -43,7 +43,7 @@ func (t overlayCloseTracker) JustClosed(ov interface{ IsOpen() bool }) bool {
 // soft-wraps. A box wider than the terminal — a narrow pane, or one row no
 // component clamped, like the model selector's "No models match your search." —
 // cannot be centered, so it starts at column 0 and its rows are cut at the
-// right edge. Why an overlay row must not wrap is diffFrameRows' skip rule.
+// right edge. Why an overlay row must not wrap is screen.DiffFrameRows' skip rule.
 //
 // The bound is this function's, not the frame's: ConfirmDialog.RenderOverlay
 // has a second path that emits two of its rows as ONE continuous write wider

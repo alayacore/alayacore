@@ -194,7 +194,7 @@ func TestFillsLastColumn(t *testing.T) {
 		{5, 0, false, "unknown width: there is no boundary to be past"},
 	} {
 		if got := screen.FillsLastColumn(tc.cells, tc.width); got != tc.want {
-			t.Errorf("fillsLastColumn(%d, %d) = %v, want %v (%s)",
+			t.Errorf("screen.FillsLastColumn(%d, %d) = %v, want %v (%s)",
 				tc.cells, tc.width, got, tc.want, tc.why)
 		}
 	}
@@ -208,16 +208,16 @@ func TestEraseTailAfterMeasuresOnlyTheLastRow(t *testing.T) {
 	full := strings.Repeat("─", width)
 
 	if got := screen.EraseTailAfter("short row", width); got != "\x1b[K" {
-		t.Errorf("eraseTailAfter on a short row = %q, want an EL", got)
+		t.Errorf("EraseTailAfter on a short row = %q, want an EL", got)
 	}
 	if got := screen.EraseTailAfter(full, width); got != "" {
-		t.Errorf("eraseTailAfter on a full row = %q, want nothing", got)
+		t.Errorf("EraseTailAfter on a full row = %q, want nothing", got)
 	}
 	if got := screen.EraseTailAfter("short row\n"+full, width); got != "" {
-		t.Errorf("eraseTailAfter with a full LAST row = %q, want nothing", got)
+		t.Errorf("EraseTailAfter with a full LAST row = %q, want nothing", got)
 	}
 	if got := screen.EraseTailAfter(full+"\nshort", width); got != "\x1b[K" {
-		t.Errorf("eraseTailAfter with a short LAST row = %q, want an EL", got)
+		t.Errorf("EraseTailAfter with a short LAST row = %q, want an EL", got)
 	}
 }
 

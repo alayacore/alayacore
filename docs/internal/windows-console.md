@@ -46,7 +46,7 @@ flight on that file does (`internal/poll` waits for its last reference), and the
 teardown in `Run` closed the TTY's input file. The process therefore could not
 exit, and cmd and PowerShell print their prompt after the process exits. The
 keystroke that "fixed" it was the keystroke that finished the abandoned read.
-`screen.go`'s teardown order was reworked while this was being chased
+`screen/screen.go`'s teardown order was reworked while this was being chased
 (`screen/teardown_test.go` records that) and did not cure it, because the
 sequence we wrote last was never the part that was waiting.
 
@@ -169,7 +169,7 @@ Nothing here ever sets it, which is the reason it has to be cleared: any program
 that ran earlier in the same terminal (an editor, a pager, a TUI the agent ran
 through a tool, a previous session) can leave one on, and a terminal keeps reporting
 until someone turns it off. So `Screen.Start` resets every mouse-tracking encoding
-(`screen.go` → `MouseReportingOff`), `Stop` resets them too, so the shell is not
+(`screen/screen.go` → `MouseReportingOff`), `Stop` resets them too, so the shell is not
 handed a terminal that keeps reporting, and because `Start` is re-run on re-acquire
 the reset also reaches a mode a child left behind.
 
@@ -476,11 +476,11 @@ onto a path no runner can exercise, so these are not academic:
       its last one) — and the box's TOP rule, the one row of that box with no `EL`
       behind it, kept every cell, which is what identified the write form. The
       frame now writes an `EL` only after a row with a tail
-      (`screen.go` → `FillsLastColumn`), so this is the check that it is not
+      (`screen/screen.go` → `FillsLastColumn`), so this is the check that it is not
       depending on what a host does with an erase at the pending-wrap position:
       conhost erases the cell the cursor is on, tmux and xterm/VTE erase nothing.
 - [ ] **Nothing depends on an out-of-range cursor position.** The tail erase names
-      a cell inside the screen (`screen.go` → `tailErase`). conhost clamps an
+      a cell inside the screen (`screen/screen.go` → `tailErase`). conhost clamps an
       out-of-range `CUP` onto the last column and the `ED` after it then erases
       that cell, where xterm/VTE ignore the position — a frame that sends one
       loses a character here and nothing on Unix.

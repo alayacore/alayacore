@@ -93,7 +93,7 @@ func TestRowsPadToTheWidthTheyDraw(t *testing.T) {
 	for _, width := range rowPadWidths {
 		for _, s := range rowPadCorpus {
 			rows := text.WrapVisualLines(s, width)
-			checkPaddedRows(t, fmt.Sprintf("wrapVisualLines(width=%d, %q)", width, s), rows, width)
+			checkPaddedRows(t, fmt.Sprintf("text.WrapVisualLines(width=%d, %q)", width, s), rows, width)
 			checked += len(rows)
 		}
 	}
@@ -133,7 +133,7 @@ func TestHardwrapWidthsMatchTheRowsItBroke(t *testing.T) {
 }
 
 // TestWrapRowsMatchesWrapContent is the same claim one level up: the rows text.WrapRows
-// returns, rejoined, are the string wrapContent returns — so a caller that switches
+// returns, rejoined, are the string text.WrapContent returns — so a caller that switches
 // from one to the other changes what it knows and not what it draws.
 func TestWrapRowsMatchesWrapContent(t *testing.T) {
 	for _, width := range rowPadWidths {
@@ -143,7 +143,7 @@ func TestWrapRowsMatchesWrapContent(t *testing.T) {
 				t.Fatalf("width %d, %q: %d widths for %d rows", width, s, len(cells), len(rows))
 			}
 			if got, want := strings.Join(rows, "\n"), text.WrapContent(s, width); got != want {
-				t.Errorf("width %d, %q: text.WrapRows and wrapContent disagree:\n got %q\nwant %q",
+				t.Errorf("width %d, %q: text.WrapRows and text.WrapContent disagree:\n got %q\nwant %q",
 					width, s, got, want)
 			}
 			for i, r := range rows {
@@ -302,7 +302,7 @@ func TestOpenBoxRowsAskForNoPadding(t *testing.T) {
 	}
 }
 
-// TestVisualLineCarriesItsPaddingForFree pins the claim visualLine's doc makes: the
+// TestVisualLineCarriesItsPaddingForFree pins the claim text.VisualLine's doc makes: the
 // count rides in the bytes Cont's bool already left unused, so carrying it costs no
 // memory. A 128 KB message is some ~2,600 of these rows held in a window's cache,
 // and 8 bytes each would be 20 KB a window that a performance change has no business
@@ -316,7 +316,7 @@ func TestVisualLineCarriesItsPaddingForFree(t *testing.T) {
 		t.Fatalf("a row without its padding is %d bytes, not %d, so the premise of this check has changed", got, withPadding)
 	}
 	if got := unsafe.Sizeof(text.VisualLine{}); got != withPadding {
-		t.Errorf("visualLine is %d bytes; the count was meant to fit in the padding the bool already leaves, and at %d bytes it does not", got, withPadding)
+		t.Errorf("text.VisualLine is %d bytes; the count was meant to fit in the padding the bool already leaves, and at %d bytes it does not", got, withPadding)
 	}
 }
 
@@ -352,7 +352,7 @@ func countPadded(rows []text.VisualLine, width int) int {
 // wantTailErase is the test's own statement of when the frame erases after a row:
 // only when the row has a tail to erase. A row that already reaches the last
 // column does not — and the EL would land on the cell the row just drew, which
-// conhost erases (screen.go → fillsLastColumn). Written from the measurement here
+// conhost erases (screen/screen.go → FillsLastColumn). Written from the measurement here
 // rather than by calling the frame's helper, so the rule is stated twice.
 func wantTailErase(row string, width int) string {
 	if w := cellwidth.Width(row); w > 0 && w%width == 0 {

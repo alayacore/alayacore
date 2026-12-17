@@ -165,7 +165,7 @@ sub-microsecond, where one fast run is not a typical one.
 
 The allocation ratio is the one to read first: what a full re-wrap allocates is
 one slice per line and one per byte of content, and that is a defect rather than
-a cost — see [wrapContent](#wrapcontent). Without the incremental path every
+a cost — see [text.WrapContent](#textwrapcontent). Without the incremental path every
 streaming frame on a long response would pay that 161μs, and burst arrivals
 between ticks would accumulate it.
 
@@ -380,7 +380,7 @@ the frame is 13.2μs and 134 KB, with **97%** of those bytes in one place.
 Removing the join means deriving head and tail from `contentParts` directly, and
 that is deliberately not attempted: a grapheme cluster can straddle a part
 boundary (a combining mark arriving in its own delta), and `prepareContent` is not
-chunk-safe at all — `expandTabs` is a column state machine, so a tab's width
+chunk-safe at all — `text.ExpandTabs` is a column state machine, so a tab's width
 depends on everything before it, and an escape sequence can straddle too. The
 counts sidestep that rather than solve it.
 
@@ -470,7 +470,7 @@ the design is after: the cost does not depend on the document.
 - each window's visual lines are joined **without `\n`** and padded to the full
   width (except the last row), so the terminal soft-wraps at the simulated
   breakpoints — copy restores the original text;
-- a row carries its own width (`visualLine.Cells`), counted where the row was
+- a row carries its own width (`text.VisualLine.Cells`), counted where the row was
   made: the wrap charges cells to find its breaks, and the builders that compose
   a window's own row measure the plain line they built. A frame therefore measures
   nothing to pad a row or to decide whether an erase would land on the last cell
@@ -510,9 +510,9 @@ because folding is costly: nothing in that benchmark invalidates a window, so
 every summary is read out of the window's render cache. What a summary costs to
 rebuild is [the folded summary](#the-folded-summary-is-priced-from-counts).
 
-### wrapContent
+### text.WrapContent
 
-`wrapContent` is the only wrapping path in the adapter, and every line break it
+`text.WrapContent` is the only wrapping path in the adapter, and every line break it
 makes is measured with `cellwidth.go`'s table.
 `BenchmarkWrapContent` measures it on 1,760 bytes of code-like content whose
 lines all already fit, wrapping to 101 rows at 60 columns:
@@ -533,7 +533,7 @@ handing back their input is what 0 B and 0 allocs mean.
 original line and one allocation per byte of styled content: `WrapWriter.Write`
 handed the underlying writer `[]byte{b}`, one byte at a time, because the parser
 has to advance through each byte in turn. A plain single-row line cost **38**
-allocations; `wrapVisualLines` on a 200-line message cost **7,815**. The writer
+allocations; `text.WrapVisualLines` on a 200-line message cost **7,815**. The writer
 holds its byte in a field now (safe: an `io.Writer` must not retain what it is
 given) and the style pass is skipped when there is nothing to re-apply, so a plain
 single-row line costs 0 and the 200-line message 211 — one per line, the rows
@@ -590,7 +590,7 @@ The cost is one `utf8.ValidString` scan per append and no allocation.
 | Resize 50 windows (80↔120 cols) | **72.1μs** | 84,803 B | 2,050 |
 
 This is the from-scratch re-wrap path: `WithWidth` invalidates every window, so
-each pays a full `wrapContent`. Its 50 windows are unfolded text windows of 65
+each pays a full `text.WrapContent`. Its 50 windows are unfolded text windows of 65
 bytes each, the shape that pays a re-wrap per window — and 65 bytes is short
 enough that the per-line cost of the style pass was most of what a window paid. A
 folded window answers with the summary row instead, and the join it still does is

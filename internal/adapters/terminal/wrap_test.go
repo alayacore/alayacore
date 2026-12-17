@@ -28,7 +28,7 @@ func TestWrapVisualLines(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			lines := text.WrapVisualLines(tt.content, tt.width)
 			if len(lines) < tt.wantMin {
-				t.Errorf("wrapVisualLines() returned %d rows, want at least %d", len(lines), tt.wantMin)
+				t.Errorf("text.WrapVisualLines() returned %d rows, want at least %d", len(lines), tt.wantMin)
 			}
 		})
 	}
@@ -94,10 +94,10 @@ func TestTruncateWithSuffix(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, cut := text.TruncateWithSuffix(tt.content, tt.maxWidth)
 			if got != tt.want {
-				t.Errorf("truncateWithSuffix(%q, %d) = %q, want %q", tt.content, tt.maxWidth, got, tt.want)
+				t.Errorf("text.TruncateWithSuffix(%q, %d) = %q, want %q", tt.content, tt.maxWidth, got, tt.want)
 			}
 			if wantCut := strings.HasSuffix(tt.want, text.CutMarker) && tt.want != ""; cut != wantCut {
-				t.Errorf("truncateWithSuffix(%q, %d) cut = %v, want %v", tt.content, tt.maxWidth, cut, wantCut)
+				t.Errorf("text.TruncateWithSuffix(%q, %d) cut = %v, want %v", tt.content, tt.maxWidth, cut, wantCut)
 			}
 		})
 	}
@@ -478,7 +478,7 @@ func BenchmarkIncrementalWrap(b *testing.B) {
 	}
 }
 
-// Every row wrapVisualLines returns fits the width it was given, as measured by
+// Every row text.WrapVisualLines returns fits the width it was given, as measured by
 // the one table — or holds a single cluster wider than the budget, which the
 // rule leaves alone on its row. The measuring side is internal/cellwidth's; the
 // wrap is what has to agree with it.
@@ -490,7 +490,7 @@ func TestWrapVisualLinesRowsFitTheBudget(t *testing.T) {
 					continue // unbreakable cluster: documented, alone on its row
 				}
 				if w := cellwidth.Width(vl.Text); w > width {
-					t.Errorf("wrapVisualLines(%q, %d) row %d measures %d cells: %q", s, width, i, w, vl.Text)
+					t.Errorf("text.WrapVisualLines(%q, %d) row %d measures %d cells: %q", s, width, i, w, vl.Text)
 				}
 			}
 		}

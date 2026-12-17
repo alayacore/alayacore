@@ -132,7 +132,7 @@ func applyFrame(grid [][]rune, frame string, width int) [][]rune {
 // tmux and xterm/VTE erase nothing (the position is past the end), conhost erases
 // the cell the frame just drew. The frame must not depend on which — a status bar
 // whose trailing "R1" came back as "R" with a blank column after it on a Windows
-// console is what depending on it cost (screen.go → fillsLastColumn) — so the
+// console is what depending on it cost (screen/screen.go → FillsLastColumn) — so the
 // model takes the strict answer and a frame that leans on the lenient one fails
 // here instead of on a user's screen.
 func clampPendingWrap(col, width int) int {

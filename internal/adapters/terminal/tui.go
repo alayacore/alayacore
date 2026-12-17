@@ -1,7 +1,7 @@
 package terminal
 
 // This package implements the terminal UI adapter for AlayaCore.
-// It runs on the self-built TUI runtime (program.go) and handles:
+// It runs on the self-built TUI runtime (elm/program.go) and handles:
 //   - Display of assistant output with virtual scrolling
 //   - User input with external editor support
 //   - Model selection and theme switching
@@ -552,7 +552,7 @@ func (m Terminal) Update(msg elm.Msg) (elm.Model, elm.Cmd) {
 		return m.handlePaste(msg)
 
 	default:
-		// Unreachable by construction: Msg is sealed to the set in messages.go,
+		// Unreachable by construction: Msg is sealed to the set in elm/messages.go,
 		// and every message that reaches Update is handled above. Under test it
 		// is fatal, so a message type added to the set without a case fails
 		// loudly instead of being dropped.

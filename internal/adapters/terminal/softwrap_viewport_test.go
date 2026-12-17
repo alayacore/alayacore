@@ -150,8 +150,8 @@ func TestRenderVirtualScrolledIntoWindowPinsItsLine(t *testing.T) {
 	// The fragment's last row is exactly the width, so it has no tail and the
 	// frame must erase nothing after it: an EL there falls on the cell the row
 	// just drew, and a host that keeps the cursor there (conhost) erases it —
-	// the fragment would come back one character short (screen.go →
-	// fillsLastColumn).
+	// the fragment would come back one character short (screen/screen.go →
+	// screen.FillsLastColumn).
 	if strings.HasSuffix(raw, "\x1b[K") {
 		t.Errorf("fragment erased after a last row that fills the width, got %q", raw)
 	}

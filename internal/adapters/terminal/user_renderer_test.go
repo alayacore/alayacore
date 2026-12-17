@@ -66,8 +66,8 @@ func TestUserPromptMediaAndTextHaveNoDividerRow(t *testing.T) {
 // user echo window: a long SINGLE user line must use the same soft-wrap
 // pipeline as the assistant text window — its continuation rows join
 // without '\n' (the terminal soft-wraps them). Earlier, BuildInner
-// pre-passed the text through wrapContent, which inserted hard '\n' at
-// wrap points; wrapVisualLines then mistook those '\n' for original-line
+// pre-passed the text through text.WrapContent, which inserted hard '\n' at
+// wrap points; text.WrapVisualLines then mistook those '\n' for original-line
 // breaks and produced hard-wrapped output, so a terminal selection
 // copied broken chunks instead of the original sentence.
 // TestUserPromptKeepsItsFirstLineIndentation is the shape of a pasted prompt: the

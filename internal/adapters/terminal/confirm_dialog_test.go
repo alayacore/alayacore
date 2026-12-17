@@ -155,7 +155,7 @@ func TestConfirmToolPreviewWrapAndEllipsis(t *testing.T) {
 // TestConfirmToolPreviewSpendsItsTabs keeps the box boxed: a tool confirmation
 // previews the call's input, and the rows are drawn cell-for-cell against the box
 // width. A tab left raw would paint nothing and leave the cells it crossed holding
-// the previous frame's text, so the preview has to carry cells (expandTabs).
+// the previous frame's text, so the preview has to carry cells (text.ExpandTabs).
 func TestConfirmToolPreviewSpendsItsTabs(t *testing.T) {
 	cd := openToolDialog(t, "execute-command", "execute-command: printf 'a\tb'")
 	rows := confirmDialogRows(t, cd)

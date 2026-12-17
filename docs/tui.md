@@ -128,7 +128,7 @@ rows that are hidden.
 
 The arrows are bound to the viewport rather than copied onto `j`/`k` because of
 the mouse wheel. While this program owns the alternate screen it asks for no
-mouse reports (`screen.go` → `MouseReportingOff`), which is also what leaves
+mouse reports (`screen/screen.go` → `MouseReportingOff`), which is also what leaves
 click-and-drag text selection with the terminal — the trade this UI refuses to
 make. A host that lets the wheel reach the application at all in that state does
 it by writing the arrow keys' own bytes, `ESC [ A` and `ESC [ B`, into the input
@@ -312,7 +312,7 @@ The preedit is drawn at wherever that cursor is **when the host paints**, and a 
 
 Bracketed paste (DEC private mode 2004) is a **terminal capability**, not a
 program feature: the app opts in when it starts the screen
-(`screen.go` → `SetModeBracketedPaste`), and a terminal that implements it
+(`screen/screen.go` → `SetModeBracketedPaste`), and a terminal that implements it
 wraps clipboard content in `ESC [ 200~` … `ESC [ 201~`. The parser reads
 whatever sits between those markers as data instead of as keystrokes
 (`key_parser.go` → `PasteMsg`), and the input field normalizes `\r\n`/`\r`/`\n`
@@ -469,10 +469,10 @@ application asks, so AlayaCore asks on entry
 | Sets `ENABLE_VIRTUAL_TERMINAL_PROCESSING` on the output handle | without it the alternate-screen, cursor-positioning, and color sequences are written to the screen as visible text |
 | Sets `DISABLE_NEWLINE_AUTO_RETURN` | the renderer emits `\r\n` and expects a bare LF to move down without returning to column 0, as on every other terminal |
 | Clears `ENABLE_QUICK_EDIT_MODE` (with `ENABLE_EXTENDED_FLAGS`) | QuickEdit is on by default in `cmd` and PowerShell, and a single click inside the window enters select mode, which suspends the program's writes: the UI freezes mid-frame |
-| Turns every mouse-tracking mode off (`screen.go` → `Start`/`Stop`) | the UI has no mouse handling, so the terminal must not *report* the mouse. The mode belongs to the session rather than to this process: any program that ran earlier in the same terminal can leave one set, so the reset makes the program independent of what it inherited. It is also the only answer for a report whose introducer is stripped *before* this program sees it — `Cb;Cx;CyM` on its own cannot be told from typing — and it gives the terminal's click-and-drag selection back to the user. The reported symptom's other half was the reader, not the terminal: a read boundary cut the report and the old flush dropped its head, which [the input loop's note](internal/windows-console.md) records; the parser's share (consuming a reassembled report, and the OSC/DCS/SOS/PM/APC string controls, whose introducers are *held* rather than resolved to an Alt chord so that a cut cannot leak a body) is pinned case by case by `key_parser_reports_test.go` and as a property by `key_parser_read_invariance_test.go` — every stream parsed in reads of every length must deliver what the same bytes deliver parsed at once |
+| Turns every mouse-tracking mode off (`screen/screen.go` → `Start`/`Stop`) | the UI has no mouse handling, so the terminal must not *report* the mouse. The mode belongs to the session rather than to this process: any program that ran earlier in the same terminal can leave one set, so the reset makes the program independent of what it inherited. It is also the only answer for a report whose introducer is stripped *before* this program sees it — `Cb;Cx;CyM` on its own cannot be told from typing — and it gives the terminal's click-and-drag selection back to the user. The reported symptom's other half was the reader, not the terminal: a read boundary cut the report and the old flush dropped its head, which [the input loop's note](internal/windows-console.md) records; the parser's share (consuming a reassembled report, and the OSC/DCS/SOS/PM/APC string controls, whose introducers are *held* rather than resolved to an Alt chord so that a cut cannot leak a body) is pinned case by case by `key_parser_reports_test.go` and as a property by `key_parser_read_invariance_test.go` — every stream parsed in reads of every length must deliver what the same bytes deliver parsed at once |
 | Puts all of it back on exit | the shell keeps using that screen buffer; leaving `DISABLE_NEWLINE_AUTO_RETURN` set would corrupt *its* output afterwards |
 | Reads the console as *events* and turns them into the byte sequences a terminal sends (`console_events.go`) | a byte read on a console handle waits for a whole line in cooked mode and cannot reliably be canceled, so it is the one thing that must not be pending while a child owns the keyboard — see [the editor handoff](internal/windows-console.md#what-the-two-reports-were) |
-| Saves the cursor before entering the alternate screen, and restores it after leaving (`screen.go` → `Start`/`Stop`) | not Windows-specific, but it is why quitting cannot leave the caret in the middle of the shell's screen. The teardown moves to the last row, erases the screen it is leaving, switches back, then restores — so the shell is never left repainting from "caret mid-screen in an un-erased alternate buffer" |
+| Saves the cursor before entering the alternate screen, and restores it after leaving (`screen/screen.go` → `Start`/`Stop`) | not Windows-specific, but it is why quitting cannot leave the caret in the middle of the shell's screen. The teardown moves to the last row, erases the screen it is leaving, switches back, then restores — so the shell is never left repainting from "caret mid-screen in an un-erased alternate buffer" |
 
 Because the console reports keys as structured events, the key names this
 application binds are produced by a table in `console_events.go` rather than by the
@@ -1027,7 +1027,7 @@ Below seventeen columns there is no cell left for a summary: the fold marker, it
 
 This gives a clean rule: **only delta → leading `…`; everything else → head+tail.**
 
-The truncation marker (`…`) is rendered with the **dim** color (`t.Dim`) wherever it appears — between head and tail, leading a delta preview, trailing the row of a tool window that ran out of width, inside a status-bar segment, a selector column, a help row, the confirm dialog's title, a window's own label, and the label column of a folded row on a pane too narrow for the column itself — while the text around it keeps that row's muted, bold or accent color. One glyph with one meaning takes one treatment: the marker is a mark about the text rather than a part of it, so it takes neither that text's color nor its weight or underline. It comes from `styles.Status` everywhere — `renderCut`/`renderCuts` for a row whose marker a `truncateWithSuffix` cut appended, and the summary paths' own renders for the middle and leading forms.
+The truncation marker (`…`) is rendered with the **dim** color (`t.Dim`) wherever it appears — between head and tail, leading a delta preview, trailing the row of a tool window that ran out of width, inside a status-bar segment, a selector column, a help row, the confirm dialog's title, a window's own label, and the label column of a folded row on a pane too narrow for the column itself — while the text around it keeps that row's muted, bold or accent color. One glyph with one meaning takes one treatment: the marker is a mark about the text rather than a part of it, so it takes neither that text's color nor its weight or underline. It comes from `styles.Status` everywhere — `renderCut`/`renderCuts` for a row whose marker a `text.TruncateWithSuffix` cut appended, and the summary paths' own renders for the middle and leading forms.
 
 A row filled with a surface of its own keeps that surface under the mark, and the one fill the register cannot serve is the dim color itself — the mark would be its own background, so there it keeps the row's own foreground (`markerStyle`, guarded by a test rather than exercised by a surface: an overlay's help bar is a rule with the hints inset, not a band). This creates a clear visual hierarchy: actual content vs. truncation marker. The dim color is lighter than muted on a light background, so the `…` recedes — appropriate because it's metadata, not content. The truncation is grapheme-cluster-aware: ZWJ emoji (👨‍👩‍👧‍👦), combining marks (é), and wide CJK characters are never split mid-cluster. On a `USER PROMPT` row the content may open with the attachment badge summary; that run keeps the register (default foreground, **bold**) it holds unfolded — but only while the cut leaves it whole, since half a badge is not worth two registers (`foldedRow.style`).
 
@@ -1199,7 +1199,7 @@ Consequences:
   control function (ECMA-48): it moves the active position to the next
   tabulation stop and draws nothing, so the cells it crosses are whatever the
   screen already held. A renderer that overwrites rows instead of clearing them
-  must therefore write those cells itself (that is what `expandTabs` is for), and
+  must therefore write those cells itself (that is what `text.ExpandTabs` is for), and
   the cells a selection copies back are spaces, and no frame can change that. What
   keeps a tab is the value, not the picture: the draft and the wire carry theirs
   (`blockText`), and `$EDITOR` hands the original back — see
@@ -1213,7 +1213,7 @@ Consequences:
 This requires a **raw passthrough renderer**: cell-buffer renderers
 truncate lines wider than the screen and re-materialize wrapped rows as
 hard rows, which breaks both the display and copy fidelity. The self-built
-TUI stack renders directly — `screen.go` writes the view content verbatim
+TUI stack renders directly — `screen/screen.go` writes the view content verbatim
 to the terminal (a full frame is `ED2` + home + content; a steady frame
 rewrites only the rows that changed) and leaves it to the terminal to
 soft-wrap. Every frame is one **synchronized update** — `ESC[?2026h` opened
@@ -1267,7 +1267,7 @@ Measuring and cutting both go through `cellwidth.go`, against one table
   terminal for emoji presentation, and a terminal that ignores the request
   draws one cell where this table reserves two
 - ANSI escape codes (colors, bold, etc.) occupy **0 cells**
-- Tabs are unfolded to the **next 8-cell stop** (`TabWidth`) via `expandTabs`
+- Tabs are unfolded to the **next 8-cell stop** (`TabWidth`) via `text.ExpandTabs`
   **before** any width-sensitive operation (truncation, wrapping), because the
   table in `cellwidth.go` counts a tab as 0 cells while a terminal renders it at the
   tab stop — expanding first keeps truncation budgets and the final render
@@ -1303,7 +1303,7 @@ agree on every one of them.
 What that costs, and what the frame does about it: a row the layout counted as
 one terminal row is one cell wider to such a host, which wraps it onto the row
 below. The frame cannot prevent that — the host's table is the host's — so it is
-**contained** instead, by two rules in `screen.go` → `DiffFrameRows` that are
+**contained** instead, by two rules in `screen/screen.go` → `DiffFrameRows` that are
 properties of a write rather than guesses at the host's table. The write set
 reaches the terminal row below every row it writes (a write's footprint can reach
 exactly there: the cell that does not fit, and the EL that ends the write, land
@@ -1331,7 +1331,7 @@ rule it pins.
 
 One write is aimed rather than bounded, and it has its own rule: the **tail
 erase** — the closing `ED0` that wipes what the frame's last base row no longer
-covers — never names a cell outside the screen. `screen.go` → `tailErase` starts
+covers — never names a cell outside the screen. `screen/screen.go` → `tailErase` starts
 on the first cell after that row's text, and when the row fills the width there is
 no such cell on it: the rows below are cleared from the next row's first column
 instead, and nothing is cleared at all when there is no next row. Naming
@@ -1350,7 +1350,7 @@ full-width last row survives being repainted with one character different).
 The same rule reaches the other erase the frame writes, from the other side: an
 **`EL` that ends a written row** erases from the *cursor*, and after a row that
 fills the width the cursor is not past the text — it is on the row's last cell,
-held there by the deferred wrap. So `screen.go` → `FillsLastColumn` /
+held there by the deferred wrap. So `screen/screen.go` → `FillsLastColumn` /
 `EraseTailAfter` write that `EL` only when the row has a tail to erase, and a row
 that already reaches the last column gets none. This one is not theoretical
 either: on the same Windows console the prompt box's bottom rule (a row of

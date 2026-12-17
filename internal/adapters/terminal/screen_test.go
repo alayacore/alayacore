@@ -476,6 +476,6 @@ func TestScreenResizeForcesRedraw(t *testing.T) {
 func TestColorHex(t *testing.T) {
 	hex, ok := screen.ColorHex(color.RGBA{R: 0xab, G: 0xcd, B: 0xef, A: 0xff})
 	if !ok || hex != "#abcdef" {
-		t.Errorf("colorHex = %q, %v; want #abcdef, true", hex, ok)
+		t.Errorf("ColorHex = %q, %v; want #abcdef, true", hex, ok)
 	}
 }

@@ -43,7 +43,7 @@ type textRenderer struct {
 	// Cached wrapped lines for fast incremental update via
 	// appendDeltaToVisualLines. Populated by BuildInner, updated
 	// incrementally by AppendFromFrame. Each row carries a continuation
-	// mark (visualLine.Cont) — rows of the same original line join
+	// mark (text.VisualLine.Cont) — rows of the same original line join
 	// without '\n' (terminal soft-wrap); different original lines are
 	// separated by hard '\n'.
 	wrappedLines []text.VisualLine
@@ -103,8 +103,8 @@ func (r *textRenderer) AppendFromFrame(_ string, value string) {
 	// top later, when BuildInner returns (bodyStyled) — never here — so
 	// the incremental path stays ANSI-free and O(delta).
 	if r.plainContent() && len(r.wrappedLines) > 0 && r.cacheWidth > 0 {
-		// stripANSI only (no expandTabs here): tabs are unfolded per
-		// original line inside wrapVisualLines, so incremental and full
+		// stripANSI only (no text.ExpandTabs here): tabs are unfolded per
+		// original line inside text.WrapVisualLines, so incremental and full
 		// re-wrap agree on tab columns even when a delta starts with '\t'.
 		r.wrappedLines = text.AppendDeltaToVisualLines(r.wrappedLines, stripANSI(value), r.cacheWidth)
 		// cacheValid stays false — the wrap cache needs a rebuild, but
@@ -286,13 +286,13 @@ func (r *textRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 	r.mergeParts()
 
 	// stripANSI only — tabs are unfolded per original line inside
-	// wrapVisualLines so the full path matches the incremental path.
+	// text.WrapVisualLines so the full path matches the incremental path.
 	content := stripANSI(r.content)
 	if r.mdMode {
 		// Markdown table transform (toggled with 'r'). Tabs inside table
 		// lines are unfolded per original line by the parser itself, so
 		// column widths match what the terminal will render; the padded
-		// output contains no tabs, leaving wrapVisualLines' expandTabs a
+		// output contains no tabs, leaving text.WrapVisualLines' text.ExpandTabs a
 		// no-op. Cells are wrapped by the transform itself, so no row ever
 		// exceeds innerWidth and the terminal never has to soft-wrap one.
 		content = text.RenderMarkdownTables(content, innerWidth)

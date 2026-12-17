@@ -58,7 +58,7 @@ func firstLine(s string) string {
 // flattenDelta flattens a streaming delta to a single line, unfolding
 // tabs first so width accounting matches the final render: the row this feeds is
 // drawn after a prefix, and a tab there draws to the next stop rather than at the
-// column the layout counted (constants.go → tabStop).
+// column the layout counted (constants.go → text.TabStop).
 func flattenDelta(delta string) string {
 	d := strings.ReplaceAll(delta, "\n", " ")
 	d = strings.ReplaceAll(d, "\r", "")
@@ -263,7 +263,7 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 // toolNameStyle.
 //
 // Every offset here is a position in the line as BuildFolded BUILT it, and
-// the line it receives has been through truncateWithSuffix since — so each one
+// the line it receives has been through text.TruncateWithSuffix since — so each one
 // goes through cut (cellwidth.RuneBoundary) before it is used, and the name segment is
 // measured against the line rather than against `name`, which the truncation
 // may have shortened (a 32-column pane does it to "execute-command"). See
@@ -280,7 +280,7 @@ func renderToolFoldedLine(
 	// inside the label column or the tool name would otherwise paint it in that
 	// run's weight, and a cut inside the input would paint it muted. Every summary
 	// marker in this UI is dim (styles.Status — docs/tui.md → Folded Summary
-	// Truncation); this row is the one that gets its marker from truncateWithSuffix
+	// Truncation); this row is the one that gets its marker from text.TruncateWithSuffix
 	// rather than from tailParts.
 	body, marker := line, ""
 	if cutAtEnd && strings.HasSuffix(line, "…") {
@@ -395,7 +395,7 @@ func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
 	// Unfold tabs BEFORE truncation: this preview is a single row cut to the
 	// window width, and a tab draws to the next stop wherever it lands, so the
 	// cells it spends are not the ones truncation counted (constants.go →
-	// tabStop). Left raw, the preview could overflow the row it was cut for.
+	// text.TabStop). Left raw, the preview could overflow the row it was cut for.
 	out = text.ExpandTabs(out)
 	// Tail kept with a leading ellipsis (dim) when it does not fit.
 	tail, truncated := tailParts(out, max(0, innerWidth-1))

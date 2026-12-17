@@ -212,10 +212,10 @@ func (aw AttachmentOverlay) updateForKeyMsg(msg elm.KeyMsg) (AttachmentOverlay, 
 	// time, on the root floor every delete in this box keeps (rootEnd). A control
 	// byte is what the chord has to be: shift+backspace is a plain backspace on
 	// most terminals, ctrl+backspace arrives as ctrl+h (the help window), and the
-	// CSI-u forms that could carry either are ones key_parser.go does not read —
+	// CSI-u forms that could carry either are ones elm/key_parser.go does not read —
 	// see docs/tui.md, "Why Shift+Enter is not the line break". This program binds
 	// no Alt chords — and could not add one on these five bytes even if it
-	// wanted to, since `key_parser.go` holds `ESC ]`/`ESC P`/`ESC X`/`ESC ^`/`ESC _`
+	// wanted to, since `elm/key_parser.go` holds `ESC ]`/`ESC P`/`ESC X`/`ESC ^`/`ESC _`
 	// as a terminal reply in progress rather than reading them as a chord. Local
 	// mode only, and only while the path input has focus: URL text and the list
 	// itself take the normal keys.

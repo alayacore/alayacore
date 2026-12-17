@@ -344,7 +344,7 @@ func TestToolRendererUfPreviewAuthoritative(t *testing.T) {
 
 func TestToolRendererUfPreviewTabs(t *testing.T) {
 	// Uf preview containing tabs: tabs must be unfolded before truncation
-	// so width accounting matches the final render (expandTabs = 8 cols).
+	// so width accounting matches the final render (text.ExpandTabs = 8 cols).
 	// The width table counts a tab as 0 cells, so truncating raw tabs lets
 	// the unfolded preview overflow the window and soft-wrap at the
 	// terminal (invisible to lineCount, which only counts '\n').

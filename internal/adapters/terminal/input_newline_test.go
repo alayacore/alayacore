@@ -4,7 +4,7 @@ package terminal
 // handlePromptKeys) and for the primitive behind it (input_field.go →
 // insertNewline).
 //
-// Ctrl+J is the byte-accurate name for LF (0x0a): key_parser.go → decodeC0
+// Ctrl+J is the byte-accurate name for LF (0x0a): elm/key_parser.go → decodeC0
 // maps 0x0a to Key{'j', ModCtrl}, and this action claims that key. The binding
 // exists for a host-independent reason. A terminal that implements bracketed
 // paste delivers pasted text inside ESC[200~/ESC[201~ markers, so it arrives as

@@ -73,9 +73,9 @@ func (s ToolStatus) statusDot(indicatorStyle Style) (string, Style) {
 // ("tool_name: args") is rendered as the bare argument line (no status
 // indicator, no tool-name prefix — both live in the header line). styles may be
 // nil — the diff then renders plain. No wrapping is performed here — the caller
-// wraps the combined window content once (wrapVisualLines) so original-line
+// wraps the combined window content once (text.WrapVisualLines) so original-line
 // boundaries stay hard newlines and only over-long single lines soft-wrap
-// (wrapContent re-applies the per-line color on wrapped continuations).
+// (text.WrapContent re-applies the per-line color on wrapped continuations).
 //
 // The block is unframed by defaultToolRender, which strips `name:`, one space,
 // and the trailing newline — and nothing else, which is the point here: the
@@ -106,7 +106,7 @@ func RenderDiffContent(content, name string, styles *Styles) string {
 
 // prepareContent normalizes content for rendering by stripping ANSI escape
 // sequences and unfolding tabs: a tab draws to the next TabWidth stop, and this
-// tree has to write those cells itself (constants.go → tabStop, and
+// tree has to write those cells itself (constants.go → text.TabStop, and
 // docs/tui.md → Copy fidelity on why a terminal will not).
 func prepareContent(s string) string {
 	s = stripANSI(s)

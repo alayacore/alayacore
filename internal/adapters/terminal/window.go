@@ -20,7 +20,7 @@ package terminal
 // Related files:
 //   - window_renderer.go — the renderer map, and the one helper two of them share
 //   - window_buffer.go   — WindowBuffer, line tracking, virtual rendering
-//   - wrap.go            — wrapContent, wrapVisualLines, appendDeltaToVisualLines
+//   - wrap.go            — text.WrapContent, text.WrapVisualLines, appendDeltaToVisualLines
 
 import (
 	"strings"
@@ -59,7 +59,7 @@ type WindowRendering interface {
 	// BuildFolded); it is always false.
 	//
 	// The returned lines are the VISUAL content lines (each element is one
-	// terminal row, no '\n' inside) with continuation marks (visualLine
+	// terminal row, no '\n' inside) with continuation marks (text.VisualLine
 	// Cont): rows of the same original line join without '\n' (terminal
 	// soft-wrap), rows starting a new original line are separated by hard
 	// '\n' — the soft-wrap breakpoints that the viewport clips against
@@ -72,7 +72,7 @@ type WindowRendering interface {
 	// the window (label + content summary, truncated to fit width), WITHOUT
 	// the leading fold marker — Window.Render composes row 0 (marker +
 	// this) — and its display width, so the row that composes it carries a
-	// cell count no frame has to measure (wrap.go → visualLine.Cells).
+	// cell count no frame has to measure (wrap.go → text.VisualLine.Cells).
 	// Text windows — a notice or an error as well as the assistant's own text,
 	// they share textRenderer — summarize the escaped HEAD + "…" + TAIL of the
 	// content (see foldedSummary / headAndTailParts). A tool window summarizes its
@@ -104,7 +104,7 @@ type WindowRendering interface {
 // (line0Cursor).
 //
 // lines is the window's content as a VISUAL line array (one element per
-// terminal row, no '\n' inside; visualLine.Cont marks rows that continue
+// terminal row, no '\n' inside; text.VisualLine.Cont marks rows that continue
 // the same original line — soft-wrap — while rows starting a new original
 // line are separated by hard '\n'). It is the structure the viewport clips
 // against for soft-wrap fragment output (docs/internal/virtual-rendering-performance.md);
@@ -759,7 +759,7 @@ func labelForTag(tag string) string {
 // annotation is the pinned row's "<n> lines hidden" (see pinnedLine0) or ""
 // for every other row; an empty annotation changes nothing.
 // buildUnfoldedHeader builds a window's own line, and reports its display width:
-// the row keeps that count (visualLine.Cells), so a frame never measures a styled
+// the row keeps that count (text.VisualLine.Cells), so a frame never measures a styled
 // row to learn it.
 func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation string) (string, int) {
 	if width <= 0 {

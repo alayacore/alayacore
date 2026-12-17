@@ -290,7 +290,7 @@ func (m InputField) insertNewline() InputField {
 // walkLineClusters unfolds it to the next TabWidth stop when the line is
 // measured or painted — the same split the rest of the tree makes, since the
 // width table bills a tab as zero cells (cellwidth.go) and every cutter here unfolds
-// before measuring (expandTabs).
+// before measuring (text.ExpandTabs).
 //
 // Each part of that is load-bearing on a Windows host, where the two sources
 // disagree with every other terminal about line endings: the clipboard ends lines

@@ -172,7 +172,7 @@ func TestRestyleBreaksDoesNotAllocatePerByte(t *testing.T) {
 }
 
 // TestWrapVisualLinesKeepsOneWidthScratch guards the two things that make the
-// per-line cost of a full re-wrap what it is: wrapVisualLines' width scratch lives
+// per-line cost of a full re-wrap what it is: text.WrapVisualLines' width scratch lives
 // outside its loop, and text.RestyleBreaks does not build a WrapWriter for a line it can
 // skip. Both were once comments with nothing behind them — the scratch was
 // described as reused while it was declared inside the loop, and a plain single-row

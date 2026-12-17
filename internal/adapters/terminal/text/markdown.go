@@ -20,7 +20,7 @@ package text
 //
 // Fitting: a table wider than the terminal is re-flowed, never truncated.
 // Columns are allocated by marginal gain and cells that no longer fit are
-// HARD-WRAPPED with the same primitive as ordinary body text (wrapContent →
+// HARD-WRAPPED with the same primitive as ordinary body text (WrapContent →
 // cellwidth.Hardwrap), so a row may occupy several terminal rows and a horizontal
 // rule separates each pair of records. The frame is kept however cramped the
 // columns get; only when a column cannot even hold its widest unbreakable
@@ -470,7 +470,7 @@ func renderRecord(row []string, widths []int, align []mdAlign) []string {
 }
 
 // wrapCell hard-wraps a cell to width display columns using the same
-// primitive as ordinary body text (wrapContent → cellwidth.Hardwrap), so it breaks
+// primitive as ordinary body text (WrapContent → cellwidth.Hardwrap), so it breaks
 // at the same offsets the terminal would break a line of prose.
 //
 // Not byte-identical to prose, deliberately: the space a break landed on is
@@ -496,7 +496,7 @@ func wrapCell(s string, width int) []string {
 		line = strings.Trim(line, " ")
 		// Defensive clamp — the layout charges `width` cells to this line, so
 		// anything longer would desynchronize the viewport's line-height
-		// accounting. wrapContent should already have bounded it; a lone
+		// accounting. WrapContent should already have bounded it; a lone
 		// grapheme cluster wider than width is the one case that cannot be
 		// (see the file header), and it is emitted rather than dropped.
 		for cellwidth.Width(line) > width {

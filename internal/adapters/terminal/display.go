@@ -163,7 +163,7 @@ func (m DisplayModel) Update(msg elm.Msg) (DisplayModel, []Result) {
 	//
 	// The arrows belong here rather than beside `j`/`k` because of the mouse
 	// wheel. While this program owns the alternate screen it asks for no mouse
-	// reports (screen.go → mouseReportingOff, which is also what leaves
+	// reports (screen/screen.go → MouseReportingOff, which is also what leaves
 	// click-and-drag text selection with the terminal), so a host that lets the
 	// wheel reach the application at all does it by writing the arrow keys' own
 	// bytes — `ESC [ A`, `ESC [ B` — into the input stream. Gesture and

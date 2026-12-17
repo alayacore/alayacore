@@ -467,7 +467,7 @@ func measureScrollStep(body int) frameCost {
 // count turns a stray allocation into a ±1 difference. The slack covers what
 // survives the cheapest-of-three sampling in measureScrollStep, and is still
 // orders of magnitude below both regressions: 360 more body rows at one
-// allocation a row is hundreds of allocations, and copied rows at visualLine's
+// allocation a row is hundreds of allocations, and copied rows at text.VisualLine's
 // 24 bytes are ~8 KB a frame. (cellwidth_test.go's cuts and
 // cluster_structural_test.go's walks trade the same way.)
 func TestStickyPinCostIsIndependentOfTheWindowSize(t *testing.T) {

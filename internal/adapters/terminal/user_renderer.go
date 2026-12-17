@@ -141,9 +141,9 @@ func (r *userRenderer) Invalidate() {}
 // is one terminal row (no '\n' inside); lineCount is the content rows plus
 // the window's own line (len(lines) + 1).
 //
-// Wrapping is performed by wrapVisualLines (NOT by a pre-pass of
-// wrapContent): a pre-pass would insert hard '\n' at wrap points and
-// wrapVisualLines would then mistake them for original-line breaks,
+// Wrapping is performed by text.WrapVisualLines (NOT by a pre-pass of
+// text.WrapContent): a pre-pass would insert hard '\n' at wrap points and
+// text.WrapVisualLines would then mistake them for original-line breaks,
 // folding soft-wrap semantics. Only genuinely-long SINGLE lines
 // use soft-wrap (their continuation rows join without '\n'); ordinary
 // multi-line content stays multi-line.

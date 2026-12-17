@@ -31,7 +31,7 @@ func WrapContent(s string, width int) string {
 // drops the pen at a line boundary, so a row a wrap produced would draw
 // unstyled from its second row on without this.
 //
-// It is the half of wrapContent that a caller wanting the rows separately still
+// It is the half of WrapContent that a caller wanting the rows separately still
 // needs, and it is width-preserving by construction: it inserts escape sequences
 // and nothing else, and escapes charge no cells. It also adds no '\n', so the
 // rows it returns are the rows it was given.
@@ -86,7 +86,7 @@ func CanRestyleNothing(s string) bool {
 	return !cellwidth.HasEscape(s)
 }
 
-// WrapRows is wrapContent returning the rows it produced and the width of each.
+// WrapRows is WrapContent returning the rows it produced and the width of each.
 // The widths come from the hard-wrap walk, which charged cells to find the breaks
 // in the first place, and RestyleBreaks preserves them — so this is what a caller
 // that has to know a row's width calls, instead of wrapping and then measuring.
@@ -94,10 +94,10 @@ func CanRestyleNothing(s string) bool {
 // cells is the scratch the widths are appended to, for a caller wrapping many
 // lines in a loop; pass cells[:0].
 //
-// It is not wrapContent with an extra return value, and the two are not one
+// It is not WrapContent with an extra return value, and the two are not one
 // function, for the measured reason given on cellwidth.HardwrapWidths: a caller that
 // wants one string should not pay for a rows slice and a join to get back to it.
-// Expressing wrapContent as strings.Join over WrapRows costs BenchmarkWrapContent
+// Expressing WrapContent as strings.Join over WrapRows costs BenchmarkWrapContent
 // 5,624 B and 10 allocations per call where it now has none, and 4.02μs where it
 // now takes 1.37μs.
 func WrapRows(s string, width int, cells []int) (rows []string, widths []int) {
@@ -425,7 +425,7 @@ func readLink(p []byte, l *link) {
 	l.URL = string(parts[2])
 }
 
-// visualLine is one rendered visual row of a window.
+// VisualLine is one rendered visual row of a window.
 //
 // Text is the row content (one terminal row's worth, no '\n' inside).
 // Cont marks rows that are a soft-wrap CONTINUATION of the previous row's
@@ -499,7 +499,7 @@ func JoinVisualLines(lines []VisualLine) string {
 	return sb.String()
 }
 
-// wrapVisualLines wraps content into visual rows carrying continuation
+// WrapVisualLines wraps content into visual rows carrying continuation
 // marks: each ORIGINAL line's first row has Cont=false, and rows produced
 // by hard-wrapping an over-long single line have Cont=true. Cont=false
 // rows must be separated by hard '\n'; Cont=true rows must join their
@@ -508,7 +508,7 @@ func WrapVisualLines(s string, width int) []VisualLine {
 	return wrapVisualLinesFrom(s, width, 0)
 }
 
-// wrapVisualLinesFrom is wrapVisualLines for a string that begins partway through
+// wrapVisualLinesFrom is WrapVisualLines for a string that begins partway through
 // a line: `col` is the cell column the string starts at, which is the column a tab
 // in it is priced from. The streaming path is the caller — it re-wraps the row it
 // is appending to, and a tab in what arrives belongs to the original line's
@@ -526,7 +526,7 @@ func wrapVisualLinesFrom(s string, width int, col int) []VisualLine {
 		// `col` for a caller that is appending to a line already begun): a tab
 		// draws to the next stop from the column it starts in, so the row it lands
 		// on is the wrong origin once the line has been broken.
-		part = ExpandTabsFrom(part, col)
+		part = expandTabsFrom(part, col)
 		col = 0 // only the first part of the string begins partway through a line
 		var rows []string
 		switch {
@@ -600,7 +600,7 @@ func AppendDeltaToVisualLines(lines []VisualLine, delta string, width int) []Vis
 	// in the delta is priced from that line's columns, not from this row's.
 	newRows := wrapVisualLinesFrom(combined, width, lineColumn(lines))
 	// The first rewrapped row inherits the original row's Cont state
-	// (it may itself be a continuation of an earlier row); wrapVisualLines
+	// (it may itself be a continuation of an earlier row); WrapVisualLines
 	// marks the combined single line's first row Cont=false, so fix it.
 	if len(newRows) > 0 {
 		newRows[0].Cont = last.Cont
@@ -633,14 +633,14 @@ func AppendDeltaWithNewlinesVisual(lines []VisualLine, delta string, width int) 
 	return lines
 }
 
-// truncateWithSuffix truncates a PLAIN (ANSI-free) string to fit within
+// TruncateWithSuffix truncates a PLAIN (ANSI-free) string to fit within
 // maxWidth display columns, appending "…" to mark the cut, and reports whether it
 // cut. The result is guaranteed to be at most maxWidth display columns wide.
 //
-// It spends tabs itself (expandTabs, tool_render.go): a truncated string is a
+// It spends tabs itself (ExpandTabs, tool_render.go): a truncated string is a
 // chrome row — a label, a hint, a folded summary — never a body row drawn from
 // column 0, and a tab left raw there would paint nothing and leave the cells it
-// crossed holding the previous frame's text (constants.go → tabStop). Callers
+// crossed holding the previous frame's text (constants.go → TabStop). Callers
 // need not think about it, which is the point: the rule lives here rather than in
 // the fourteen callers that would each have to remember it.
 //

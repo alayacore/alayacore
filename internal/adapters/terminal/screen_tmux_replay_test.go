@@ -167,7 +167,7 @@ func tmuxVersion(t *testing.T, tmux string) string {
 // row is one cell wider to such a host, so the HOST wraps it onto the row below,
 // and the frame's rows below it move. That is the frame's problem and it is
 // contained rather than fixed (docs/tui.md → Line Wrapping, and the closure in
-// screen.go → diffFrameRows); what is not fixable by any width table is the
+// screen/screen.go → DiffFrameRows); what is not fixable by any width table is the
 // cluster's own cell count, and no table can be the host's.
 func assertMatchesModel(t *testing.T, version string, want, got []string) {
 	t.Helper()

@@ -13,7 +13,7 @@ package elm
 // The encoder is asserted twice over, because it has two promises to keep. On its
 // own it must produce the byte forms xterm defines; and end to end, those bytes
 // must survive the real parser and come out as the key strings the application
-// binds (keys.go) — which is the property that makes a Windows keystroke mean
+// binds (terminal/keys.go) — which is the property that makes a Windows keystroke mean
 // what the same keystroke means on Unix.
 //
 // Like the file it covers, this test builds for every GOOS: nothing in it needs a
@@ -225,7 +225,7 @@ func TestEncoderSequences(t *testing.T) {
 // fact for the byte stream's ambiguity — and the parser, which resolves that
 // ambiguity by holding (a reply's body must never reach the prompt), would
 // swallow whatever the user typed next, a paste included. Nothing is bound to an
-// Alt chord (keys.go), so the drop delivers nothing the program can use anyway.
+// Alt chord (terminal/keys.go), so the drop delivers nothing the program can use anyway.
 func TestEncoderDropsAltOverASequenceHead(t *testing.T) {
 	const altHeld = ctrlLeftAlt
 	var enc keyEncoder
@@ -521,14 +521,14 @@ func TestEncodedBracketedPasteSurvivesTheParser(t *testing.T) {
 }
 
 // TestEveryBoundCtrlChordIsReachable walks the Ctrl bindings the application
-// actually names (keys.go) rather than a hand-picked few, and asks for each one:
+// actually names (terminal/keys.go) rather than a hand-picked few, and asks for each one:
 // give me the event a Windows console delivers for that chord, encode it, parse
 // it, and tell me whether the key string survives. A chord that cannot be produced
 // is a shortcut that does nothing on Windows and something on every other platform
 // — the quietest possible failure, and the reason this is derived from the
 // constants instead of being a list of examples that can drift from them.
 func TestEveryBoundCtrlChordIsReachable(t *testing.T) {
-	// The chords the model binds (keys.go, in the terminal package) as
+	// The chords the model binds (terminal/keys.go, in the terminal package) as
 	// ctrl+<letter>: built here rather than read from there, because the
 	// bindings are the model's and this is the runtime's test.
 	ctrl := func(r rune) keys.Chord { return keys.Chord{Code: r, Mod: keys.ModCtrl} }

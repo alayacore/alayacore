@@ -5,7 +5,7 @@ package terminal
 // boundaries while preserving ANSI styles across line breaks, and
 // display-width-aware truncation of PLAIN text with a "…" suffix
 // (callers apply their own Style after truncating — see
-// truncateWithSuffix).
+// text.TruncateWithSuffix).
 //
 // The measuring, cutting and breaking live in internal/cellwidth and the
 // wrapping itself in internal/adapters/terminal/text; what is left here is the
@@ -101,16 +101,16 @@ func wrapLabels(labels []string, width int, style Style) string {
 	return strings.Join(lines, "\n")
 }
 
-// renderCut renders text that truncateWithSuffix produced: the text in style, the
+// renderCut renders text that text.TruncateWithSuffix produced: the text in style, the
 // marker it appended in styles.Status. The marker takes the dim register wherever
 // it appears — a status-bar segment, a selector column, a dialog title, a window's
 // own label — because it is a mark about the text rather than a part of it, and one
 // glyph that means one thing should not be four colors. cut is what
-// truncateWithSuffix reported; a caller with no cut renders its style and nothing
+// text.TruncateWithSuffix reported; a caller with no cut renders its style and nothing
 // else.
 func renderCut(s string, cut bool, style Style, styles *Styles) string {
 	if !cut || !strings.HasSuffix(s, text.CutMarker) {
-		// text must be what truncateWithSuffix returned when cut is true, and its
+		// text must be what text.TruncateWithSuffix returned when cut is true, and its
 		// marker is then the last cell. A caller that says cut without it is answered
 		// with its text rather than a marker invented at the end of the row.
 		return style.Render(s)

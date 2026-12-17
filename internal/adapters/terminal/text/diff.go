@@ -84,11 +84,11 @@ func (r DiffRow) text() string {
 // Spell is the row as the block carries it: marker, then text.
 func (r DiffRow) Spell() string { return r.marker() + r.text() }
 
-// DiffContext is how many unchanged rows a hunk keeps on each side of a change.
+// diffContext is how many unchanged rows a hunk keeps on each side of a change.
 // Three is what a patch viewer shows, for the reason a patch viewer shows it:
 // enough to read a replacement where it lands, few enough that a window stays a
 // window.
-const DiffContext = 3
+const diffContext = 3
 
 // MaxDiffLines caps the LCS table for edit-file diffs. The old/new strings come
 // from the model's tool-call arguments and can be arbitrarily large — an
@@ -156,8 +156,8 @@ func sharedEnds(oldLines, newLines []string) (prefix, suffix int) {
 // context with one row that counts it — the drawn rows on either side stay, so
 // every change keeps its context, and the count is what keeps the omission
 // honest. A run is only folded when folding saves more rows than it costs:
-// DiffContext rows are kept at each end, so the shortest folded run is
-// 2*DiffContext+1 rows of window for 1.
+// diffContext rows are kept at each end, so the shortest folded run is
+// 2*diffContext+1 rows of window for 1.
 //
 // This is what bounds the block. The rows above are proportional to the
 // arguments; the rows below are proportional to the number of changes, which is
@@ -174,12 +174,12 @@ func elideUnchangedRuns(rows []DiffRow) []DiffRow {
 		for i+run < len(rows) && rows[i+run].kind == rowContext {
 			run++
 		}
-		if run <= 2*DiffContext+1 {
+		if run <= 2*diffContext+1 {
 			out = append(out, rows[i:i+run]...)
 		} else {
-			out = append(out, rows[i:i+DiffContext]...)
-			out = append(out, DiffRow{kind: rowElidedUnchanged, count: run - 2*DiffContext})
-			out = append(out, rows[i+run-DiffContext:i+run]...)
+			out = append(out, rows[i:i+diffContext]...)
+			out = append(out, DiffRow{kind: rowElidedUnchanged, count: run - 2*diffContext})
+			out = append(out, rows[i+run-diffContext:i+run]...)
 		}
 		i += run
 	}
