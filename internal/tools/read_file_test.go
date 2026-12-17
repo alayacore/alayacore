@@ -524,3 +524,23 @@ func TestReadFileLeavesAPlainMissingFileToTheOS(t *testing.T) {
 		t.Errorf("error = %q, want the OS's own words for a missing file", err)
 	}
 }
+
+// A sniff consumes the first 512 bytes of the handle; if the handle cannot be
+// rewound, continuing would read the file from the middle. The read fails with
+// the reason instead (the old code dropped the seek error and returned the
+// tail as if it were the whole file).
+func TestSniffMediaReportsARewindFailure(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	go func() { _, _ = w.Write([]byte("hello")) }()
+
+	if _, _, err := sniffMedia(r, "note.txt"); err == nil {
+		t.Fatal("sniffMedia succeeded on a handle it could not rewind")
+	} else if !strings.Contains(err.Error(), "rewind") {
+		t.Errorf("err = %v, want it to name the rewind", err)
+	}
+}

@@ -43,8 +43,11 @@ func NewReadFileTool() llm.Tool {
 // audio/x-mod for a go.mod text file); it only overrides the extension
 // when the content explicitly says text. The handle is rewound to offset 0
 // before returning, so the caller reads the full content from the start.
-// Returns the MIME type and true if it's a media file.
-func sniffMedia(file *os.File, path string) (mimeType string, ok bool) {
+//
+// Returns the MIME type and true if it's a media file, or an error when the
+// handle cannot be rewound: the sniff has just consumed the leading bytes, and
+// continuing would silently read from the middle of the file.
+func sniffMedia(file *os.File, path string) (mimeType string, ok bool, err error) {
 	ext := strings.ToLower(filepath.Ext(path))
 
 	var extMime string
@@ -54,12 +57,11 @@ func sniffMedia(file *os.File, path string) (mimeType string, ok bool) {
 
 	// Sniff content (first 512 bytes) for verification, then rewind so the
 	// caller's subsequent read starts at offset 0 on the same handle.
-	// Seek failure is not propagated: sniffing is best-effort, and a seek
-	// on a regular file opened read-only does not fail in practice.
-	defer func() { _, _ = file.Seek(0, io.SeekStart) }()
-
 	buf := make([]byte, 512)
 	n, _ := file.Read(buf) // partial read is fine for sniffing
+	if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
+		return "", false, fmt.Errorf("cannot rewind %s after reading its first %d bytes: %w", path, n, seekErr)
+	}
 
 	var contentMime string
 	if n > 0 {
@@ -71,14 +73,15 @@ func sniffMedia(file *os.File, path string) (mimeType string, ok bool) {
 		// Content explicitly says text — extension was misleading
 		// (e.g., .mod → audio/x-mod but go.mod is text)
 		if contentMime != "" && strings.HasPrefix(contentMime, "text/") {
-			return "", false
+			return "", false, nil
 		}
 		// Content isn't text — trust extension
-		return extMime, true
+		return extMime, true, nil
 	}
 
 	// Extension didn't match — use content sniffing
-	return knownMediaType(contentMime)
+	mimeType, ok = knownMediaType(contentMime)
+	return mimeType, ok, nil
 }
 
 // isKnownMediaType returns true if the MIME type is one we can render.
@@ -170,10 +173,10 @@ func executeReadFile(ctx context.Context, args ReadFileInput) ([]llm.ContentPart
 	}
 
 	// Detect media files — return content directly (only when reading full file)
-	if args.StartLine == 0 && args.NumLines == 0 {
-		if mimeType, ok := sniffMedia(file, args.Path); ok {
-			return readMediaFile(file, args.Path, info, mimeType)
-		}
+	if parts, handled, mediaErr := readMediaIfFullRead(file, args.Path, info, args); mediaErr != nil {
+		return nil, mediaErr
+	} else if handled {
+		return parts, nil
 	}
 
 	// Full file read case
@@ -268,6 +271,26 @@ func rangeDiagnostic(lines []string, startLine, totalSeen int) (string, bool) {
 			startLine, totalSeen), true
 	}
 	return "", false
+}
+
+// readMediaIfFullRead returns the media content when this is a full-file read
+// (no line range) and the file sniffs as a media type. handled is false when
+// the request is a range or the file is text, so the caller goes on to the text
+// paths; an error means the sniff could not rewind the handle, and the read
+// fails instead of continuing from the middle of the file.
+func readMediaIfFullRead(file *os.File, path string, info os.FileInfo, args ReadFileInput) (parts []llm.ContentPart, handled bool, err error) {
+	if args.StartLine != 0 || args.NumLines != 0 {
+		return nil, false, nil
+	}
+	mimeType, ok, err := sniffMedia(file, path)
+	if err != nil {
+		return nil, false, err
+	}
+	if !ok {
+		return nil, false, nil
+	}
+	parts, err = readMediaFile(file, path, info, mimeType)
+	return parts, err == nil, err
 }
 
 // MaxMediaBytes caps one media file (image, video, audio, document) read fully
