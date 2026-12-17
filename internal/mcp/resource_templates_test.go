@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/tools"
 )
 
 func templateClient(responses ...json.RawMessage) *Client {
@@ -224,5 +225,83 @@ func TestServerToolCannotShadowAnInjectedOne(t *testing.T) {
 	}
 	if d := descs["db-read-resource"]; !strings.Contains(d, "db-list-resources") {
 		t.Errorf("db-read-resource = %q, want it to name the injected lister db-list-resources", d)
+	}
+}
+
+// A resource read is remote-server-chosen text and is re-sent on every later
+// turn, so it carries the same 64KB budget a tools/call result does: the text
+// that crosses it is cut and says so, and nothing after it is added.
+func TestReadResourceTextIsBoundedLikeAToolResult(t *testing.T) {
+	big := strings.Repeat("x", maxToolResultText+2048)
+	result, err := json.Marshal(ReadResourceResult{Contents: []ResourceContents{{URI: "file:///big", Text: big}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := catalogManager(t, string(result))
+
+	out := toolText(t, newReadResourceTool("db", m), `{"uri":"file:///big"}`)
+	if !strings.Contains(out, "MCP tool output truncated") {
+		t.Errorf("a >64KB resource was not marked truncated (len %d)", len(out))
+	}
+	if len(out) > maxToolResultText+200 {
+		t.Errorf("resource text = %d bytes, want it bounded near %d", len(out), maxToolResultText)
+	}
+}
+
+// A prompt answer can carry many messages, each chosen by the server; the same
+// budget applies to the whole result.
+func TestGetPromptTextIsBoundedLikeAToolResult(t *testing.T) {
+	big := strings.Repeat("y", maxToolResultText+2048)
+	result, err := json.Marshal(GetPromptResult{Messages: []PromptMessage{{
+		Role:    RoleUser,
+		Content: ToolContent{Type: "text", Text: big},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := catalogManager(t, string(result))
+
+	out := toolText(t, newGetPromptTool("db", m), `{"name":"p"}`)
+	if !strings.Contains(out, "MCP tool output truncated") {
+		t.Errorf("a >64KB prompt was not marked truncated (len %d)", len(out))
+	}
+	if len(out) > maxToolResultText+200 {
+		t.Errorf("prompt text = %d bytes, want it bounded near %d", len(out), maxToolResultText)
+	}
+}
+
+// toolText executes a tool with an argument object and returns its text parts.
+func toolText(t *testing.T, tool llm.Tool, input string) string {
+	t.Helper()
+	parts, err := tool.Execute(context.Background(), json.RawMessage(input))
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		if tp, ok := p.(*llm.TextPart); ok {
+			b.WriteString(tp.Text)
+		}
+	}
+	return b.String()
+}
+
+// An embedded resource blob is not on executeMCPTool's top-level content
+// check: a blob over the media ceiling must become a note, as a top-level
+// image/audio part does, or it reaches the wire as a data URI that overflows
+// the frame budget.
+func TestResourceBlobOverTheMediaLimitBecomesANote(t *testing.T) {
+	big := strings.Repeat("A", tools.MaxMediaBytes+4)
+	part := convertResourceContents(&ResourceContents{
+		URI:      "file:///big.png",
+		MIMEType: "image/png",
+		Blob:     big,
+	}, "srv")
+	tp, ok := part.(*llm.TextPart)
+	if !ok {
+		t.Fatalf("part = %T, want a text note instead of media", part)
+	}
+	if !strings.Contains(tp.Text, "exceeds") || !strings.Contains(tp.Text, "media limit") {
+		t.Errorf("note = %q, want it to name the limit", tp.Text)
 	}
 }

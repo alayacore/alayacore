@@ -497,6 +497,16 @@ func convertResourceContents(rc *ResourceContents, serverName string) llm.Conten
 				return &llm.TextPart{Text: string(decoded)}
 			}
 		}
+		// A blob over the media ceiling is described rather than attached: it
+		// cannot be truncated meaningfully, and as a data URI it would overflow
+		// the frame budget (and the model's limit) — the same rule
+		// executeMCPTool applies to a top-level image/audio part, applied here
+		// because an embedded resource bypasses that loop's check.
+		if len(rc.Blob) > tools.MaxMediaBytes {
+			return &llm.TextPart{Text: fmt.Sprintf(
+				"[%s content from %s omitted: %d bytes exceeds the %dMB media limit]",
+				rc.MIMEType, serverName, len(rc.Blob), tools.MaxMediaBytes>>20)}
+		}
 		// Known media type (image, video, audio, etc.) → data URI.
 		dataURI := fmt.Sprintf("data:%s;base64,%s", rc.MIMEType, rc.Blob)
 		return llm.MediaContentPart(rc.MIMEType, dataURI)
@@ -713,6 +723,35 @@ func promptEntry(p Prompt) string {
 	return b.String()
 }
 
+// boundMCPTextParts caps the text a catalog-shaped result may put in the
+// conversation at maxToolResultText — the same budget executeMCPTool applies to
+// a tools/call result. A resource or a prompt is chosen by the remote server
+// (and a prompt can carry many messages), and the text is re-sent on every later
+// turn, so the server must not be able to decide how much context the read
+// costs. The text part that crosses the budget is cut on a rune boundary and
+// says so; parts after it are dropped, as they are in executeMCPTool.
+func boundMCPTextParts(parts []llm.ContentPart) []llm.ContentPart {
+	total := 0
+	out := make([]llm.ContentPart, 0, len(parts))
+	for _, part := range parts {
+		tp, ok := part.(*llm.TextPart)
+		if !ok {
+			out = append(out, part)
+			continue
+		}
+		remaining := maxToolResultText - total
+		if len(tp.Text) > remaining {
+			kept := strings.ToValidUTF8(tp.Text[:remaining], "")
+			out = append(out, &llm.TextPart{Text: kept + fmt.Sprintf(
+				"\n[MCP tool output truncated: %dKB of %dKB shown]", maxToolResultText>>10, (total+len(tp.Text))>>10)})
+			break
+		}
+		total += len(tp.Text)
+		out = append(out, part)
+	}
+	return out
+}
+
 // executeReadResource reads a resource and converts the result to content parts.
 func executeReadResource(ctx context.Context, manager *Manager, serverName, uri string) ([]llm.ContentPart, error) {
 	result, err := manager.ReadResource(ctx, serverName, uri)
@@ -727,7 +766,7 @@ func executeReadResource(ctx context.Context, manager *Manager, serverName, uri 
 			parts = append(parts, part)
 		}
 	}
-	return parts, nil
+	return boundMCPTextParts(parts), nil
 }
 
 // newGetPromptTool creates a get_prompt tool for a server that supports
@@ -783,7 +822,7 @@ func executeGetPrompt(ctx context.Context, manager *Manager, serverName, name st
 			}
 		}
 	}
-	return parts, nil
+	return boundMCPTextParts(parts), nil
 }
 
 // maxSchemaDepth is the maximum allowed nesting depth for an MCP tool's
