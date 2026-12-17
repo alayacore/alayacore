@@ -32,6 +32,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // KeyMod represents modifier keys.
@@ -382,7 +384,7 @@ func decodePrintable(data []byte) (key Key, n int, held bool) {
 		// rule the render path applies to a Window's content (sanitize.go), and the
 		// same measurements decide both — sanitize_test.go's table is asserted of
 		// this path in key_replacement_test.go.
-		return Key{Code: utf8.RuneError}, illFormedRun(data), false
+		return Key{Code: utf8.RuneError}, text.IllFormedRun(data), false
 	}
 	return Key{Code: r}, size, false
 }
@@ -449,7 +451,7 @@ func pasteTailHold(data []byte) int {
 // an ill-formed byte means — the same rule and the same measurements the keystroke
 // path and the render path use (sanitize.go, key_replacement_test.go).
 func (p *KeyParser) closePaste() string {
-	content := sanitizeUTF8(p.paste.String())
+	content := text.SanitizeUTF8(p.paste.String())
 	p.inPaste = false
 	p.paste.Reset()
 	return content

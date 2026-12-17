@@ -38,7 +38,7 @@
 //	new file rarely needs a line here. Four layers have been taken out of it,
 //	below this package and imported by it: internal/cellwidth (the one width
 //	table, its cutters and its breakers), text/ (the wrap that keeps ANSI
-//	styles across a break, tabs, markdown tables, the line diff), screen/ (the
+//	styles across a break, tabs, markdown tables, the line diff, UTF-8 repair), screen/ (the
 //	terminal surface — alt screen, cursor, the raw frame renderer) and termio/
 //	(the TTY itself: open, raw mode, the byte read). None is re-implemented
 //	here:

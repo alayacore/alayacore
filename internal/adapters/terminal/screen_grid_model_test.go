@@ -41,6 +41,8 @@ import (
 	"testing"
 
 	"github.com/clipperhouse/displaywidth"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // gridCell is one screen cell. It carries the whole grapheme cluster, the way
@@ -125,7 +127,7 @@ func firstCluster(s string) (string, int) {
 // TestGridModelBillsIllFormedBytesAsTheTerminalDrew pins the oracle to the
 // terminal on exactly the inputs a width library is likeliest to get wrong, and is
 // the only thing that makes ControlSequences8Bit's value a checked fact rather than
-// a guess. The adapter does not emit ill-formed bytes — sanitizeUTF8 repairs
+// a guess. The adapter does not emit ill-formed bytes — text.SanitizeUTF8 repairs
 // content on its way into a Window — so no replayed frame reaches the raw half of
 // this test, and without it the setting would be unexercised again. The
 // expectations are the cursor columns tmux 3.7c reported for the same bytes
@@ -141,7 +143,7 @@ func TestGridModelBillsIllFormedBytesAsTheTerminalDrew(t *testing.T) {
 	// for the lead of a 4-byte encoding and consumes what follows it, so "a" + 0xF5
 	// + "b" bills 1 cell where the terminal drew 3; no option changes that, it is
 	// the library's handling of a byte that cannot appear in UTF-8 at all, and
-	// sanitizeUTF8 is what keeps such a byte out of every string the adapter bills
+	// text.SanitizeUTF8 is what keeps such a byte out of every string the adapter bills
 	// or emits. TestSanitizeUTF8IsWhatTheComponentsDisagreeAbout records the same
 	// defect in cellwidth.Width, so it is a known library behavior written down in two
 	// places rather than a difference of opinion discovered twice.
@@ -161,7 +163,7 @@ func TestGridModelBillsIllFormedBytesAsTheTerminalDrew(t *testing.T) {
 		// out at the width the terminal drew, because the padding and the wrap are
 		// arithmetic on that width.
 		repaired := newGrid(40, 6)
-		repaired.write([]byte(sanitizeUTF8(tc.in)))
+		repaired.write([]byte(text.SanitizeUTF8(tc.in)))
 		if repaired.cx != tc.cells {
 			t.Errorf("%s: the grid bills the repaired form of %q at %d cells, the terminal drew %d",
 				tc.name, tc.in, repaired.cx, tc.cells)

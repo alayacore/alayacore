@@ -114,7 +114,7 @@ func (r *userRenderer) ToolInfo() *ToolInfo { return nil }
 // stamped them on the part, "" for the kinds that carry none — and the label
 // comes from the tag.
 func (r *userRenderer) AppendFromFrame(tag string, value string) {
-	value = sanitizeUTF8(value)
+	value = text.SanitizeUTF8(value)
 	switch tag {
 	case tagUserText:
 		if value != "" {

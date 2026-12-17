@@ -24,11 +24,13 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // terminalCases are the measured inputs. cells is tmux's cursor column after
 // drawing the input; boxes is the number of U+FFFD it stored; want is what
-// sanitizeUTF8 must produce so that the bytes emitted are the bytes measured.
+// text.SanitizeUTF8 must produce so that the bytes emitted are the bytes measured.
 var terminalCases = []struct {
 	name  string
 	in    string
@@ -65,16 +67,16 @@ var terminalCases = []struct {
 // by the same amount the width is.
 func TestSanitizeUTF8MatchesWhatATerminalDraws(t *testing.T) {
 	for _, tc := range terminalCases {
-		got := sanitizeUTF8(tc.in)
+		got := text.SanitizeUTF8(tc.in)
 		if got != tc.want {
-			t.Errorf("%s: sanitizeUTF8(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
+			t.Errorf("%s: text.SanitizeUTF8(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
 			continue
 		}
 		if !utf8.ValidString(got) {
-			t.Errorf("%s: sanitizeUTF8(%q) = %q, which is not well-formed UTF-8", tc.name, tc.in, got)
+			t.Errorf("%s: text.SanitizeUTF8(%q) = %q, which is not well-formed UTF-8", tc.name, tc.in, got)
 			continue
 		}
-		if n := strings.Count(got, replacementChar); n != tc.boxes {
+		if n := strings.Count(got, text.ReplacementChar); n != tc.boxes {
 			t.Errorf("%s: %d replacements, the terminal drew %d", tc.name, n, tc.boxes)
 		}
 		if w := cellwidth.Width(got); w != tc.cells {
@@ -98,7 +100,7 @@ func TestSanitizeUTF8IsWhatTheComponentsDisagreeAbout(t *testing.T) {
 	if got := cellwidth.Width(raw); got == 3 {
 		t.Errorf("cellwidth.Width(%q) = 3, so the width table now agrees with the terminal and the repair may be unnecessary; re-check whether it still is", raw)
 	}
-	if got := cellwidth.Width(sanitizeUTF8(raw)); got != 3 {
+	if got := cellwidth.Width(text.SanitizeUTF8(raw)); got != 3 {
 		t.Errorf("cellwidth.Width of the repaired %q = %d, want the 3 the terminal draws", raw, got)
 	}
 
@@ -135,8 +137,8 @@ func TestSanitizeUTF8LeavesWellFormedContentAlone(t *testing.T) {
 		"a\u009bb", // a C1 control, well-formed, zero cells, and not an introducer
 		strings.Repeat("a long line of ordinary content ", 40),
 	} {
-		if got := sanitizeUTF8(s); got != s {
-			t.Errorf("sanitizeUTF8 changed well-formed content:\n got %q\nwant %q", got, s)
+		if got := text.SanitizeUTF8(s); got != s {
+			t.Errorf("text.SanitizeUTF8 changed well-formed content:\n got %q\nwant %q", got, s)
 		}
 	}
 }
@@ -160,8 +162,8 @@ func TestSanitizeUTF8NeverReturnsIllFormedOutput(t *testing.T) {
 		{"truncated at the end", "abc\xe4\xb8"},
 		{"c1 run", "\x9b\x9c\x9d"},
 	} {
-		if got := sanitizeUTF8(tc.in); !utf8.ValidString(got) {
-			t.Errorf("%s: sanitizeUTF8(%q) = %q, which is ill-formed", tc.name, tc.in, got)
+		if got := text.SanitizeUTF8(tc.in); !utf8.ValidString(got) {
+			t.Errorf("%s: text.SanitizeUTF8(%q) = %q, which is ill-formed", tc.name, tc.in, got)
 		}
 	}
 	// And the same over bytes with no shape chosen at all.
@@ -173,12 +175,12 @@ func TestSanitizeUTF8NeverReturnsIllFormedOutput(t *testing.T) {
 				raw[i] = byte(rng.Intn(256))
 			}
 			in := string(raw)
-			got := sanitizeUTF8(in)
+			got := text.SanitizeUTF8(in)
 			if !utf8.ValidString(got) {
-				t.Fatalf("seed=%d iter=%d: sanitizeUTF8(%q) = %q, which is ill-formed", seed, iter, in, got)
+				t.Fatalf("seed=%d iter=%d: text.SanitizeUTF8(%q) = %q, which is ill-formed", seed, iter, in, got)
 			}
 			if utf8.ValidString(in) && got != in {
-				t.Fatalf("seed=%d iter=%d: sanitizeUTF8 changed well-formed %q into %q", seed, iter, in, got)
+				t.Fatalf("seed=%d iter=%d: text.SanitizeUTF8 changed well-formed %q into %q", seed, iter, in, got)
 			}
 		}
 	}

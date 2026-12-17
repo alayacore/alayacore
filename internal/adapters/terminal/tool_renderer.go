@@ -93,11 +93,11 @@ func (r *toolRenderer) ToolInfo() *ToolInfo {
 // rather than by every caller remembering: the fields are written in four places
 // and all four sanitize, so a path added later either goes through one of them or
 // fails TestEveryContentIngressDrawsWellFormedUTF8.
-func (r *toolRenderer) setName(s string) { r.name = sanitizeUTF8(s) }
+func (r *toolRenderer) setName(s string) { r.name = text.SanitizeUTF8(s) }
 
-func (r *toolRenderer) setToolInput(s string) { r.toolInput = sanitizeUTF8(s) }
+func (r *toolRenderer) setToolInput(s string) { r.toolInput = text.SanitizeUTF8(s) }
 
-func (r *toolRenderer) setOutput(s string) { r.output = sanitizeUTF8(s) }
+func (r *toolRenderer) setOutput(s string) { r.output = text.SanitizeUTF8(s) }
 
 func (r *toolRenderer) AppendFromFrame(_ string, value string) {
 	// Tool data normally arrives via the structured setters above; this
@@ -112,7 +112,7 @@ func (r *toolRenderer) Invalidate() {}
 // Each call replaces the previous delta — the window shows only the
 // most recently received chunk.
 func (r *toolRenderer) AppendDelta(delta string) {
-	r.deltaBuffer = sanitizeUTF8(delta)
+	r.deltaBuffer = text.SanitizeUTF8(delta)
 }
 
 // BuildInner renders the tool window content as visual lines. Each

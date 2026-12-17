@@ -567,7 +567,7 @@ argument: what an ill-formed byte draws is each terminal's own error recovery, s
 no width table can be right about it everywhere. The way to make one table answer
 for every terminal is to stop sending bytes that need recovering from.
 
-So content is repaired on its way into a Window. `sanitizeUTF8` replaces each
+So content is repaired on its way into a Window. `text.SanitizeUTF8` replaces each
 ill-formed run with one U+FFFD, and the four fields a renderer draws are written
 only through functions that call it. The rule is the terminal's own, measured
 rather than taken from a specification: a lead byte consumes the continuations

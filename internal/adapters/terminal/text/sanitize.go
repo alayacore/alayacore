@@ -1,4 +1,4 @@
-package terminal
+package text
 
 // Making content safe to draw.
 //
@@ -25,7 +25,7 @@ package terminal
 // that is arriving — and it has to replace a run that is finished but ill-formed
 // with one U+FFFD, which is the rule above. Those are two answers to "is this
 // unfinished or is it broken", and only the second is a replacement: the hold is
-// decodePrintable's, the run is the same illFormedRun the repair here walks, and
+// decodePrintable's, the run is the same IllFormedRun the repair here walks, and
 // the measurements in sanitize_test.go are asserted of both paths. So a keystroke,
 // a paste and a Window's content all draw the same number of boxes for the same
 // bytes, and nothing decides what an invalid byte means by accident. A paste is
@@ -37,11 +37,11 @@ import (
 	"unicode/utf8"
 )
 
-// replacementChar is what one ill-formed run draws as: U+FFFD, one cell, in every
+// ReplacementChar is what one ill-formed run draws as: U+FFFD, one cell, in every
 // terminal, because it is well-formed UTF-8 and so is not an error to recover from.
-const replacementChar = "\uFFFD"
+const ReplacementChar = "\uFFFD"
 
-// sanitizeUTF8 returns s with every ill-formed run replaced by one U+FFFD, and s
+// SanitizeUTF8 returns s with every ill-formed run replaced by one U+FFFD, and s
 // itself when s is already well-formed — the common case, which costs one scan and
 // allocates nothing.
 //
@@ -56,12 +56,12 @@ const replacementChar = "\uFFFD"
 // U+FFFD and so shows one box where the terminal shows three, and not a loop over
 // DecodeRune either, which advances one byte per error and so shows three boxes
 // for a truncated sequence where the terminal shows one.
-func sanitizeUTF8(s string) string {
+func SanitizeUTF8(s string) string {
 	if utf8.ValidString(s) {
 		return s
 	}
 	var b strings.Builder
-	b.Grow(len(s) + len(replacementChar))
+	b.Grow(len(s) + len(ReplacementChar))
 	for i := 0; i < len(s); {
 		r, n := utf8.DecodeRuneInString(s[i:])
 		if r != utf8.RuneError || n > 1 {
@@ -71,13 +71,13 @@ func sanitizeUTF8(s string) string {
 			i += n
 			continue
 		}
-		b.WriteString(replacementChar)
-		i += illFormedRun(s[i:])
+		b.WriteString(ReplacementChar)
+		i += IllFormedRun(s[i:])
 	}
 	return b.String()
 }
 
-// illFormedRun is how many bytes a terminal consumes for the one replacement it
+// IllFormedRun is how many bytes a terminal consumes for the one replacement it
 // draws, given that the first byte cannot begin a well-formed sequence — which is
 // the only way a caller asks.
 //
@@ -88,7 +88,7 @@ func sanitizeUTF8(s string) string {
 // terminal was measured answering. (isPathSep in attachment_overlay.go is the same
 // shape for the same reason: one rule, two types, and it is the rule that is the
 // single thing.)
-func illFormedRun[T ~string | ~[]byte](s T) int {
+func IllFormedRun[T ~string | ~[]byte](s T) int {
 	// Continuations the lead byte is owed: one for a 2-byte encoding, two for a
 	// 3-byte, three for a 4-byte. Taken whether or not they make the sequence
 	// legal, which is how a surrogate or an overlong encoding ends up as one

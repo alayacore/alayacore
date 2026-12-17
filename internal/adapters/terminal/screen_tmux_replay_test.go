@@ -86,7 +86,7 @@ func TestScreenMatchesATerminalUnderTmux(t *testing.T) {
 	// json.Unmarshal or a json.Marshal, and both replace ill-formed bytes — so what
 	// this row checks is the invariant at the far end of them: the bytes the adapter
 	// emits are well-formed, and the pane tmux paints from them is the pane the grid
-	// model predicted. Without sanitizeUTF8 the raw bytes would go out, tmux would
+	// model predicted. Without text.SanitizeUTF8 the raw bytes would go out, tmux would
 	// substitute for them on its own rules, and the two would differ.
 	h.appendWin(tagAssistantText, "w3",
 		"ill-formed: a\x80b\n"+

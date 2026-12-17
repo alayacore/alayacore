@@ -16,6 +16,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // ingressIllFormed carries one of every way a byte can fail to be UTF-8: a lone
@@ -23,7 +25,7 @@ import (
 // U+10FFFF, an overlong encoding, and two bytes that are never UTF-8 at all.
 const ingressIllFormed = "a\x80b\xe4\xb8z\x9b[m c\xf5d\xc0\x80e\xfe\xff"
 
-// ingressRepaired is what a terminal draws for it, which is what sanitizeUTF8
+// ingressRepaired is what a terminal draws for it, which is what text.SanitizeUTF8
 // produces: one U+FFFD per ill-formed run, the bytes around them untouched.
 const ingressRepaired = "a\uFFFDb\uFFFDz\uFFFD[m c\uFFFDd\uFFFD\uFFFDe\uFFFD\uFFFD"
 
@@ -32,7 +34,7 @@ const ingressRepaired = "a\uFFFDb\uFFFDz\uFFFD[m c\uFFFDd\uFFFD\uFFFDe\uFFFD\uFF
 // and that the replacements are in it — the second so a path that quietly dropped
 // the content cannot pass by emitting nothing.
 func TestEveryContentIngressDrawsWellFormedUTF8(t *testing.T) {
-	if got := sanitizeUTF8(ingressIllFormed); got != ingressRepaired {
+	if got := text.SanitizeUTF8(ingressIllFormed); got != ingressRepaired {
 		t.Fatalf("the fixture's repaired form is %q, not %q; the expectations below assume the latter", got, ingressRepaired)
 	}
 
@@ -139,7 +141,7 @@ func TestEveryContentIngressDrawsWellFormedUTF8(t *testing.T) {
 						t.Errorf("width %d: the frame is not well-formed UTF-8:\n%q", width, frame)
 						continue
 					}
-					if !strings.Contains(frame, replacementChar) {
+					if !strings.Contains(frame, text.ReplacementChar) {
 						t.Errorf("width %d: the frame carries no replacement character, so the ill-formed content never reached it and this path proved nothing:\n%q", width, frame)
 					}
 				}

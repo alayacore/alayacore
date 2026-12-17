@@ -65,7 +65,7 @@ func (r *textRenderer) ToolInfo() *ToolInfo { return nil }
 func (r *textRenderer) AppendFromFrame(_ string, value string) {
 	// Sanitized before anything counts it: contentLen and the summary's counts both
 	// have to describe the bytes that will be drawn, and those are the repaired ones.
-	value = sanitizeUTF8(value)
+	value = text.SanitizeUTF8(value)
 	r.contentParts = append(r.contentParts, value)
 	r.contentLen += len(value)
 	r.summary.note(value)
