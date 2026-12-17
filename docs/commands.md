@@ -124,7 +124,7 @@ task of their own and answer asynchronously; they are under
 | `:tool-confirm <call-id>` | Confirm a pending tool execution | `{"call-id"}` |
 | `:tool-decline <call-id>` | Decline a pending tool execution | `{"call-id"}` |
 | `:reasoning-level-set <0\|1\|2>` | Set reasoning level (0=off, 1=normal, 2=max). Default: 1 — set the startup level with `--reasoning-level <0\|1\|2>` (CLI flag wins over the session file's saved `reasoning-level`) | `{"level"}` |
-| `:video-config-set <fps> <res>` | Set the default video FPS and resolution (`res`: 0=default, 1=max) applied to videos ingested after it — each video keeps the settings it was ingested with. The values reach the provider as given: the limits are the provider's own, and a value it refuses comes back as an API error naming the field | `{"fps","res"}` |
+| `:video-config-set <fps> <res>` | Set the default video FPS and resolution (`res`: 0=default, 1=max) applied to videos ingested after it — each video keeps the settings it was ingested with. The values reach the provider as given: the limits are the provider's own, and a value it refuses comes back as the provider's error | `{"fps","res"}` |
 | `:mcp-authorize <server> <code> <redirect_uri> [iss]` | Complete the pending MCP authorization with an authorization code | `{"server"}` |
 | `:mcp-decline <server>` | Decline the pending MCP authorization | `{"server"}` |
 | `:mcp-skip` | Skip MCP server initialization | `null` |

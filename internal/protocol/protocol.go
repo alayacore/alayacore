@@ -251,7 +251,8 @@ func KnownProtocolType(s string) bool {
 // ContentItem is one piece of content: the body of a UX or AX frame, and each
 // element of a tool result's output. Type selects which payload field is
 // meaningful; the same shape is used at the top level and when nested, so there
-// is exactly one content-item vocabulary.
+// is exactly one content-item vocabulary. A field belonging to another kind is
+// refused where the item is read into a part — never quietly dropped.
 type ContentItem struct {
 	Type string `json:"type"`
 	Text string `json:"text,omitempty"`

@@ -109,7 +109,10 @@ A content item is `{"type":...}` plus that kind's payload:
 ```
 
 The same shape is used at the top level and inside a tool result's `output`
-array. `fps`/`res` are a video's own settings: they are fixed when the video
+array. A content item carries only its own kind's fields — `text` for text and
+reasoning, `uri` for image/video/audio/document, `fps`/`res` for video — and a
+field of another kind is refused as a malformed content frame, never quietly
+dropped. `fps`/`res` are a video's own settings: they are fixed when the video
 enters the conversation, so a later `:video-config-set` never rewrites it. A
 video that gives either field keeps both as given (`fps` omitted = the provider
 picks its default rate); only a video that gives neither takes the session
@@ -369,9 +372,9 @@ stamped by the core (from `:video-config-set`) when the video is ingested. `res`
 is 0 (default) or 1 (max), and `fps` must not be negative; any other value is
 refused as a malformed content frame. `fps`/`res` belong to the video alone — a
 content item of any other kind that carries one is refused the same way. A value
-the provider refuses (each provider has its own limits) comes back as an API
-error naming the field: the core passes the settings through as given and does
-not clamp them.
+the provider refuses (each provider has its own limits) comes back as the
+provider's error: the core passes the settings through as given and does not
+clamp them.
 
 ## Example: Session Replay Flow
 

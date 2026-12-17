@@ -73,27 +73,36 @@ func TestVideoResAloneIsEchoedAsSent(t *testing.T) {
 	}
 }
 
-// TestVideoSettingsAreValidated: fps and res travel verbatim into the provider
-// block (fps 0 = unset, the provider picks its rate; res 1 = max, anything else
-// = default), so a negative fps or a res other than 0/1 is a setting nothing
-// downstream can mean. It is refused where a content item becomes a part —
-// frames, tool output, session files — rather than silently turned into
-// something else.
-func TestVideoSettingsAreValidated(t *testing.T) {
+// TestContentItemFieldsAreValidated: a content item carries only its kind's
+// fields — text for text and reasoning, uri for the media kinds, fps/res for
+// video alone — and a video's settings travel verbatim into the provider block
+// (fps 0 = unset, the provider picks its rate; res 1 = max, anything else =
+// default), so a field of another kind, a negative fps or a res other than 0/1
+// is refused where a content item becomes a part — frames, tool output, session
+// files — rather than silently dropped or turned into something else.
+func TestContentItemFieldsAreValidated(t *testing.T) {
 	cases := []struct {
 		name    string
 		tag     string
 		body    string
 		wantErr bool
 	}{
-		{"unset", wire.TagUserX, `{"type":"video","uri":"x"}`, false},
+		{"unset video", wire.TagUserX, `{"type":"video","uri":"x"}`, false},
 		{"fps and res", wire.TagUserX, `{"type":"video","uri":"x","fps":5,"res":1}`, false},
 		{"res alone", wire.TagUserX, `{"type":"video","uri":"x","res":1}`, false},
+		{"text", wire.TagUserX, `{"type":"text","text":"x"}`, false},
+		{"text without text", wire.TagUserX, `{"type":"text"}`, false},
+		{"image", wire.TagUserX, `{"type":"image","uri":"x"}`, false},
 		{"negative fps", wire.TagUserX, `{"type":"video","uri":"x","fps":-1}`, true},
 		{"res above 1", wire.TagUserX, `{"type":"video","uri":"x","res":2}`, true},
 		{"negative res", wire.TagUserX, `{"type":"video","uri":"x","res":-1}`, true},
 		{"fps on an image", wire.TagUserX, `{"type":"image","uri":"x","fps":5}`, true},
 		{"res on a text", wire.TagUserX, `{"type":"text","text":"x","res":1}`, true},
+		{"uri on a text", wire.TagUserX, `{"type":"text","text":"x","uri":"https://example.com/a.png"}`, true},
+		{"uri on a reasoning", wire.TagAssistantX, `{"type":"reasoning","text":"x","uri":"x"}`, true},
+		{"text on an image", wire.TagUserX, `{"type":"image","uri":"x","text":"x"}`, true},
+		{"text on a video", wire.TagUserX, `{"type":"video","uri":"x","text":"x"}`, true},
+		{"text on a document", wire.TagUserX, `{"type":"document","uri":"x","text":"x"}`, true},
 		{"fps in a tool result text item", wire.TagUserF,
 			`{"call-id":"t1","output":[{"type":"text","text":"x","fps":2}]}`, true},
 		{"in a tool result", wire.TagUserF,
