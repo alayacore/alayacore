@@ -853,14 +853,16 @@ func (s *Session) checkMCPReady() error {
 // server advertises mandatory support.
 func (s *Session) handleMCPAuthorize(values []string) (any, error) {
 	// Three tokens, or four with the optional iss — the dispatcher refused every
-	// other count (Defs) and split these out, the absent iss included. Refusing
-	// it there is also why a server name holding a space cannot arrive as two
-	// tokens and answer NOT_FOUND for the first half.
+	// other count (Defs) and split these out, the absent iss included.
 	if err := s.checkMCPReady(); err != nil {
 		return nil, err
 	}
 
-	server, code, redirectURI, iss := values[0], values[1], values[2], values[3]
+	server, err := mcpServerArg(values[0])
+	if err != nil {
+		return nil, err
+	}
+	code, redirectURI, iss := values[1], values[2], values[3]
 	if !s.mcpService.SendAuthCodeResult(server, code, redirectURI, iss) {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestNotFound, Message: fmt.Sprintf("No pending authorization for MCP server %q.", server)}
 	}
@@ -875,11 +877,28 @@ func (s *Session) handleMCPDecline(values []string) (any, error) {
 		return nil, err
 	}
 
-	server := values[0]
+	server, err := mcpServerArg(values[0])
+	if err != nil {
+		return nil, err
+	}
 	if !s.mcpService.SendAuthCodeResult(server, "", "", "") {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestNotFound, Message: fmt.Sprintf("No pending authorization for MCP server %q.", server)}
 	}
 	return map[string]any{"server": server}, nil
+}
+
+// mcpServerArg reads the server argument of an MCP command. A configured
+// server name may hold a space, and a command argument is one token — the
+// adapters that build these commands percent-encode the name
+// (commands.EncodeServerToken), and a plain token decodes to itself, so a
+// client that speaks the old spelling still names its server.
+func mcpServerArg(token string) (string, error) {
+	server, ok := commands.DecodeServerToken(token)
+	if !ok {
+		return "", &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs,
+			Message: fmt.Sprintf("invalid server name token: %q", token)}
+	}
+	return server, nil
 }
 
 // ============================================================================

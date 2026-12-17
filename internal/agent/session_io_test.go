@@ -16,6 +16,7 @@ import (
 	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/config"
 	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -948,6 +949,37 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 			t.Errorf("want config-missing (no MCP servers configured), got: %s", joined)
 		}
 	})
+}
+
+// A server name holding a space arrives percent-encoded as one command token
+// (commands.EncodeServerToken), because a configured name may hold a space
+// while an argument is one whitespace-separated token. The session decodes it
+// before looking the pending authorization up: the name the error names is the
+// one the adapter was told about, not the encoded spelling. A token that is
+// not valid percent-encoding is refused as an argument error.
+func TestMCPCommandsDecodeTheEncodedServerName(t *testing.T) {
+	s := newSettingsSession()
+	s.mcpService = newMCPService(mcp.NewInitializer([]mcp.ServerConfig{{Name: "my server"}}))
+
+	encoded := commands.EncodeServerToken("my server")
+	for _, tc := range []struct {
+		name string
+		args string
+	}{
+		{commands.CommandNameMCPAuthorize, encoded + " code http://127.0.0.1/cb"},
+		{commands.CommandNameMCPDecline, encoded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			joined := runCI(t, s, tc.name, tc.args)
+			if !strings.Contains(joined, `No pending authorization for MCP server \"my server\"`) {
+				t.Errorf("the decoded server name is not the one looked up: %s", joined)
+			}
+		})
+	}
+
+	if joined := runCI(t, s, commands.CommandNameMCPDecline, "bad%zz"); !strings.Contains(joined, `"code":"request-invalid-args"`) {
+		t.Errorf("invalid percent-encoding should be request-invalid-args, got: %s", joined)
+	}
 }
 
 // A command that declares arguments keeps its exact count: a third token on

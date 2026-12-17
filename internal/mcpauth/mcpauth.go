@@ -212,18 +212,21 @@ func (f *Flow) unresolvedOrDecline(server, redirectURI, reason string) bool {
 	return false
 }
 
-// Authorize submits an authorization code as a :mcp-authorize CI frame.
+// Authorize submits an authorization code as a :mcp-authorize CI frame. The
+// server name is percent-encoded into one token: a configured name may hold a
+// space, and the command argument is whitespace-separated (commands.EncodeServerToken).
 func (f *Flow) Authorize(server, code, redirectURI, iss string) {
-	cmd := fmt.Sprintf("%s %s %s %s", commands.CommandNameMCPAuthorize, server, code, redirectURI)
+	cmd := fmt.Sprintf("%s %s %s %s", commands.CommandNameMCPAuthorize, commands.EncodeServerToken(server), code, redirectURI)
 	if iss != "" {
 		cmd += " " + iss
 	}
 	f.command(cmd)
 }
 
-// Decline skips one server as a :mcp-decline CI frame.
+// Decline skips one server as a :mcp-decline CI frame (server encoded into one
+// token, as in Authorize).
 func (f *Flow) Decline(server string) {
-	f.command(fmt.Sprintf("%s %s", commands.CommandNameMCPDecline, server))
+	f.command(fmt.Sprintf("%s %s", commands.CommandNameMCPDecline, commands.EncodeServerToken(server)))
 }
 
 func (f *Flow) command(cmd string) {

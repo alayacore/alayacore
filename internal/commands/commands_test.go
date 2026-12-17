@@ -2,6 +2,7 @@ package commands
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -135,6 +136,44 @@ func TestDefsAreWellFormed(t *testing.T) {
 				t.Errorf("%s: optional arguments must come last", d.Name)
 			}
 		}
+	}
+}
+
+// The MCP authorize/decline commands carry the server name as one token. A
+// configured name may hold a space, so the adapters percent-encode it; the
+// token must split as one value and decode back to the name, and a name with
+// no space must keep the spelling every earlier client sent.
+func TestServerTokenIsOneTokenAndDecodesToTheName(t *testing.T) {
+	encoded := EncodeServerToken("my server")
+	if strings.ContainsAny(encoded, " \t\r\n") {
+		t.Fatalf("EncodeServerToken(%q) = %q, want no whitespace", "my server", encoded)
+	}
+	authz, _ := DefinitionOf(CommandNameMCPAuthorize)
+	values, ok := authz.Split(encoded + " code http://127.0.0.1:4242/callback")
+	if !ok || len(values) != 4 {
+		t.Fatalf("Split of an encoded server-name command = %q ok=%v, want 4 values", values, ok)
+	}
+	if got, ok := DecodeServerToken(values[0]); !ok || got != "my server" {
+		t.Errorf("DecodeServerToken(%q) = %q, %v; want %q", values[0], got, ok, "my server")
+	}
+	decline, _ := DefinitionOf(CommandNameMCPDecline)
+	one, ok := decline.Split(encoded)
+	if !ok || len(one) != 1 {
+		t.Fatalf("Split of :mcp-decline with an encoded name = %q ok=%v, want 1 value", one, ok)
+	}
+
+	// Names that carry no space keep their spelling in both directions: a CI
+	// written against the old vocabulary still names its server.
+	for _, name := range []string{"github", "db_1", "a.b", "svc-2"} {
+		if got := EncodeServerToken(name); got != name {
+			t.Errorf("EncodeServerToken(%q) = %q, want it unchanged", name, got)
+		}
+		if got, ok := DecodeServerToken(name); !ok || got != name {
+			t.Errorf("DecodeServerToken(%q) = %q, %v; want it unchanged", name, got, ok)
+		}
+	}
+	if _, ok := DecodeServerToken("bad%zz"); ok {
+		t.Error("a token with invalid percent-encoding decoded, want ok=false")
 	}
 }
 

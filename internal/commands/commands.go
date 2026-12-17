@@ -11,7 +11,10 @@
 // names are valid.
 package commands
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // Command name constants. These are the canonical values for the
 // protocol.CmdMsg.Name field and the human-facing ":name" text (minus
@@ -47,6 +50,37 @@ const (
 	CommandNameMCPDecline   = "mcp-decline"
 	CommandNameMCPSkip      = "mcp-skip"
 )
+
+// EncodeServerToken renders a configured MCP server name (mcp.conf `server`)
+// as one command token. A server name may hold spaces — and '.', '/', ':' —
+// while a command argument is a whitespace-separated token, so a name with a
+// space cannot be sent as itself: the automatic OAuth flow would produce a
+// command whose server field is the first word, and the pending authorization
+// (keyed by the full name) would never be found. Percent-encoding makes it one
+// token.
+//
+// The encoding is unambiguous in both directions because '%' cannot be part of
+// a server name (parseServerBlock refuses it), so decoding a token that a
+// client sent as a plain name — the spelling every client used before this —
+// yields that name unchanged, and a name with a space has a spelling that does
+// not collide with it. The names produced are url-safe and contain no
+// whitespace.
+func EncodeServerToken(name string) string {
+	return url.QueryEscape(name)
+}
+
+// DecodeServerToken reverses EncodeServerToken. ok is false for a token that
+// is not valid percent-encoding. A plain token (no '%' or '+') decodes to
+// itself, so every CI written before the encoding existed still names its
+// server. (A '+' is not a character a server name can hold either, so
+// QueryUnescape's space spelling has nothing to collide with.)
+func DecodeServerToken(token string) (string, bool) {
+	name, err := url.QueryUnescape(token)
+	if err != nil {
+		return "", false
+	}
+	return name, true
+}
 
 // CancelArgKeepSteering is :cancel's one argument value: cancel the task but
 // leave the queued steering alone, so it runs as the next prompt.

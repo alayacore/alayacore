@@ -268,7 +268,7 @@ func (m Terminal) handleConfirmMCPAuth(r *ConfirmResult, fromCmd bool) (Terminal
 		m.out.ClearMCPAuths()
 		cmd = m.emitCommand(":" + commands.CommandNameMCPSkip)
 	default:
-		cmd = m.emitCommand(":" + commands.CommandNameMCPDecline + " " + r.ToolID)
+		cmd = m.emitCommand(":" + commands.CommandNameMCPDecline + " " + commands.EncodeServerToken(r.ToolID))
 	}
 
 	m = m.restoreFocusAfterConfirm()
@@ -301,7 +301,7 @@ func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
 		// A template this build cannot fill is a bug in the session: report it
 		// and decline this server, keeping the rest of init intact.
 		cleanup()
-		_, _ = tuiCommands.Write(m.sessionPipe, fmt.Sprintf(":%s %s", commands.CommandNameMCPDecline, serverName))
+		_, _ = tuiCommands.Write(m.sessionPipe, fmt.Sprintf(":%s %s", commands.CommandNameMCPDecline, commands.EncodeServerToken(serverName)))
 		return func() Msg { return displayErrorMsg{message: err.Error()} }
 	}
 
@@ -334,12 +334,12 @@ func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
 					// Decline only this server — keeps the rest of MCP
 					// init (and any other servers' authorizations) intact,
 					// mirroring the plainio adapter.
-					_, _ = tuiCommands.Write(sessionPipe, fmt.Sprintf(":%s %s", commands.CommandNameMCPDecline, serverName))
+					_, _ = tuiCommands.Write(sessionPipe, fmt.Sprintf(":%s %s", commands.CommandNameMCPDecline, commands.EncodeServerToken(serverName)))
 					return displayErrorMsg{
 						message: fmt.Sprintf("MCP auth callback error: %v", res.Err),
 					}
 				}
-				cmd := fmt.Sprintf(":%s %s %s %s", commands.CommandNameMCPAuthorize, serverName, res.Code, redirectURI)
+				cmd := fmt.Sprintf(":%s %s %s %s", commands.CommandNameMCPAuthorize, commands.EncodeServerToken(serverName), res.Code, redirectURI)
 				if res.Iss != "" {
 					cmd += " " + res.Iss
 				}
@@ -349,7 +349,7 @@ func (m Terminal) startMCPAuthFlow(serverName, authURL string) Cmd {
 				cleanup()
 				return displayErrorMsg{
 					message: fmt.Sprintf("MCP authorization for %q timed out — continue manually with :mcp-authorize %s <code> <redirect_uri>",
-						serverName, serverName),
+						serverName, commands.EncodeServerToken(serverName)),
 				}
 			}
 		},

@@ -44,9 +44,14 @@ values — it never reads, trims or splits the argument text itself. Every comma
 is one of two shapes.
 
 - **Tokens** — whitespace-separated, with an exact count. There is no quoting,
-  so a value containing a space cannot be one token: `:mcp-authorize <server> …`
-  answers `request-invalid-args` for a server name with a space in it, rather than
-  looking up the first half. Too many tokens is `request-invalid-args` too — never
+  so a value containing a space cannot be one token. The one configured value
+  that may hold a space is an MCP server name: `:mcp-authorize` and
+  `:mcp-decline` carry it percent-encoded (`my server` → `my+server`, the
+  `commands.EncodeServerToken` spelling), which is unambiguous because `%` and
+  `+` cannot appear in a server name and a plain name decodes to itself. The
+  adapters that build these commands encode the name themselves — the automatic
+  OAuth flow therefore works for such a name — and a typed command uses the
+  encoded token. Too many tokens is `request-invalid-args` too — never
   silently ignored.
 - **A free-text tail** — the rest of the line, spaces included, with
   surrounding whitespace trimmed: `:save [filename]`, `:fork <history-id>

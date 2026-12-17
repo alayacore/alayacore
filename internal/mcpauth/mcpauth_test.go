@@ -123,6 +123,30 @@ func TestFlow_SendsConfirmOnCallback(t *testing.T) {
 	}
 }
 
+// A configured MCP server name may hold a space, while the command argument is
+// one whitespace-separated token. The flow percent-encodes the name (the
+// session decodes it), so the pending authorization — keyed by the full name —
+// is found: the callback path used to submit "my server" as two tokens and the
+// session looked up "my", which never matched.
+func TestFlow_ServerNameWithSpaceIsEncodedIntoOneToken(t *testing.T) {
+	env := newTestFlow()
+	env.flow.startServer = env.fake.start(platform.CallbackResult{Code: "auth-code-123"})
+
+	env.flow.Start("my server", "https://example.com/authorize?redirect_uri={{redirect_uri}}&state={{state}}")
+
+	got := <-env.ci.ch
+	want := "mcp-authorize my+server auth-code-123 http://127.0.0.1:4242/callback"
+	if got != want {
+		t.Errorf("command = %q, want %q", got, want)
+	}
+	<-env.fake.cleanupCh
+
+	env.flow.Decline("my server")
+	if got := <-env.ci.ch; got != "mcp-decline my+server" {
+		t.Errorf("decline command = %q, want %q", got, "mcp-decline my+server")
+	}
+}
+
 func TestFlow_CallbackErrorDeclinesServer(t *testing.T) {
 	env := newTestFlow()
 	env.flow.startServer = env.fake.start(platform.CallbackResult{Err: errors.New("state mismatch")})
