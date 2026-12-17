@@ -26,10 +26,19 @@ import (
 // reasoning/video settings. All owned by the run() goroutine, except the two
 // atomically held settings a running task reads.
 // modelRuntime is one model's live runtime as a task sees it: the agent that
-// runs the steps and the context window they are measured against.
+// runs the steps, the context window they are measured against, and the model's
+// name.
 type modelRuntime struct {
 	agent        *llm.Agent
 	contextLimit int64
+
+	// modelName is the display name of the model this runtime belongs to. A
+	// mid-task summarize writes a backup of the conversation
+	// (saveContentToFileWithContext) and the file's active-model is this name;
+	// it rides the snapshot so the task goroutine never reads modelManager,
+	// which run() is allowed to rewrite while a task runs (:model-set,
+	// :model-load). A plain manager read there was a data race.
+	modelName string
 }
 
 type modelService struct {
@@ -224,16 +233,27 @@ func (ms *modelService) SwitchModel(modelConfig *modelConfig, baseTools []llm.To
 	if ms.provider != nil {
 		ms.provider.SetReasoningConfigs(modelConfig.ReasoningConfigs())
 	}
-	ms.publishRuntime(agent)
+	ms.publishRuntimeFor(agent, modelConfig.Name)
 	return nil
 }
 
 // publishRuntime swaps in an agent together with the context limit in force for
-// it. The limit lives on the service — run() stores it while resolving the
-// active model, before any agent exists — so this is where the two are married
-// into the one value a task reads.
+// it, naming the active model. The limit lives on the service — run() stores it
+// while resolving the active model, before any agent exists — so this is where
+// the two are married into the one value a task reads.
 func (ms *modelService) publishRuntime(agent *llm.Agent) {
-	ms.runtime.Store(&modelRuntime{agent: agent, contextLimit: ms.contextLimit.Load()})
+	ms.publishRuntimeFor(agent, ms.ActiveModelName())
+}
+
+// publishRuntimeFor is publishRuntime with the model's name stated by the
+// caller: SwitchModel knows which model it just built, and must not depend on
+// the manager already naming it as active.
+func (ms *modelService) publishRuntimeFor(agent *llm.Agent, modelName string) {
+	ms.runtime.Store(&modelRuntime{
+		agent:        agent,
+		contextLimit: ms.contextLimit.Load(),
+		modelName:    modelName,
+	})
 }
 
 // currentRuntime is the snapshot a task works from, or nil before the first

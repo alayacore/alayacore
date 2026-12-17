@@ -46,6 +46,52 @@ func TestPublishedSnapshotIsReplacedNotMutated(t *testing.T) {
 	}
 }
 
+// A task goroutine reads the active model's name when a mid-task summarize
+// writes its backup (saveContentToFileWithContext). That read must come from
+// the published snapshot: run() is allowed to rewrite the manager (:model-set,
+// :model-load) while the task runs, so reaching into modelManager from the task
+// goroutine for the name is a data race — the same one the runtime snapshot
+// exists to keep out of the agent/window pair.
+func TestActiveModelNameSnapshotIsRaceFree(t *testing.T) {
+	ms := &modelService{manager: &modelManager{
+		models:   []modelConfig{{ID: 1, Name: "Model A"}, {ID: 2, Name: "Model B"}},
+		activeID: 1,
+	}}
+	ms.contextLimit.Store(1000)
+	ms.publishRuntime(&llm.Agent{})
+	s := &Session{sessionConfig: sessionConfig{modelService: ms}}
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_ = s.activeModelName()
+			}
+		}
+	}()
+
+	for i := 0; i < 2000; i++ {
+		// What run() does on :model-set: rewrite the manager, then publish the
+		// snapshot a task reads.
+		if err := ms.manager.setActive(1 + i%2); err != nil {
+			t.Fatalf("setActive: %v", err)
+		}
+		ms.publishRuntime(&llm.Agent{})
+	}
+	close(stop)
+	wg.Wait()
+
+	if got := s.activeModelName(); got != "Model B" {
+		t.Errorf("activeModelName() = %q, want the LAST published model's name (Model B)", got)
+	}
+}
+
 // TestModelRuntimeSnapshotIsRaceFree exercises the read and the write together
 // under -race: the task's read (one Load per task, then per-step threshold
 // checks) against a stream of switches. Without the snapshot these are two plain

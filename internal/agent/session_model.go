@@ -42,6 +42,14 @@ func (s *Session) activeModelName() string {
 	if s.modelService == nil {
 		return ""
 	}
+	// The published runtime names the model its agent and window belong to: a
+	// task goroutine reaches this (a mid-task summarize backup) while run() may
+	// be rewriting the manager, so the snapshot is the copy it reads. Only a
+	// session with no runtime yet — before the first task — falls back to the
+	// manager, and that read is run()'s.
+	if rt := s.modelService.currentRuntime(); rt != nil {
+		return rt.modelName
+	}
 	return s.modelService.ActiveModelName()
 }
 
