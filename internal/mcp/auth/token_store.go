@@ -84,9 +84,16 @@ type tokenFilePayload struct {
 
 // LoadToken loads a persisted token for the given server ID.
 // Returns nil if no token file exists.
+//
+// The lock is the write lock, not the read one: an unparsable file is removed
+// here (below), so a load that removes is doing a write. Holding the write lock
+// for the whole call is also what keeps the parse and the removal one step —
+// reading under the read lock and taking the write lock only for the removal
+// leaves a window in which a Save lands, and the removal then deletes the
+// token that Save just wrote.
 func (s *FileTokenStore) LoadToken(serverID string) (*Token, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	path := s.tokenFilePath(serverID)
 	data, err := os.ReadFile(path)
