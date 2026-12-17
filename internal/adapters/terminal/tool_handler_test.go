@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 func TestGenericHandler_FormatCall_WithArgs(t *testing.T) {
@@ -78,9 +80,9 @@ func TestEditFileHandlerFormatCallHugeInput(t *testing.T) {
 		}
 		return strings.Join(lines, `\n`)
 	}
-	// Both sides exceed the cap (2*maxDiffLines+1 lines each) and share no end
+	// Both sides exceed the cap (2*text.MaxDiffLines+1 lines each) and share no end
 	// at all, so the whole pair is the undiffable middle.
-	n := 2*maxDiffLines + 1
+	n := 2*text.MaxDiffLines + 1
 	input := `{"path":"f","old-string":"` + makeBlock("old", n) + `","new-string":"` + makeBlock("new", n) + `"}`
 
 	result := h.FormatCall([]byte(input))

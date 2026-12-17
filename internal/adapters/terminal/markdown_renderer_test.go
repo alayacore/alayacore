@@ -12,6 +12,8 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/theme"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 const mdTableContent = "| name | gender | age |\n|---|---|---|\n| Walllace Gibbon | male | 100 |\n| Harry Potter | male | 10 |"
@@ -25,7 +27,7 @@ func TestTextRendererMarkdownModeToggle(t *testing.T) {
 
 	// Raw mode (default): the table is NOT padded.
 	raw, _ := r.BuildInner(120, false, styles)
-	rawText := joinVisualLines(raw)
+	rawText := text.JoinVisualLines(raw)
 	if strings.Contains(rawText, "| name            |") {
 		t.Fatalf("raw mode must not pad tables: %q", rawText)
 	}
@@ -36,7 +38,7 @@ func TestTextRendererMarkdownModeToggle(t *testing.T) {
 		t.Error("TryLineCount must miss right after toggling markdown mode")
 	}
 	md, _ := r.BuildInner(120, false, styles)
-	mdText := joinVisualLines(md)
+	mdText := text.JoinVisualLines(md)
 	for _, want := range []string{
 		"┌─────────────────┬────────┬─────┐",
 		"│ name            │ gender │ age │",
@@ -56,7 +58,7 @@ func TestTextRendererMarkdownModeToggle(t *testing.T) {
 	// Toggle off: back to raw.
 	r.ToggleMarkdownMode()
 	back, _ := r.BuildInner(120, false, styles)
-	if joinVisualLines(back) != rawText {
+	if text.JoinVisualLines(back) != rawText {
 		t.Error("toggling off must restore the raw rendering")
 	}
 }
@@ -84,7 +86,7 @@ func TestTextRendererMarkdownModeStreaming(t *testing.T) {
 			t.Fatal("TryLineCount must miss after a delta in markdown mode")
 		}
 		got, _ := r.BuildInner(120, false, styles)
-		want := wrapVisualLines(renderMarkdownTables(stripANSI(all), 120), 120)
+		want := text.WrapVisualLines(text.RenderMarkdownTables(stripANSI(all), 120), 120)
 		if !sameVisualLines(got, want) {
 			t.Fatalf("markdown streaming mismatch after delta %q", d)
 		}
@@ -94,7 +96,7 @@ func TestTextRendererMarkdownModeStreaming(t *testing.T) {
 	longName := "A Very Very Long Name Indeed"
 	r.AppendFromFrame(tagAssistantText, "\n| "+longName+" | male | 1 |")
 	lines, _ := r.BuildInner(120, false, styles)
-	rendered := joinVisualLines(lines)
+	rendered := text.JoinVisualLines(lines)
 	if !strings.Contains(rendered, longName) {
 		t.Fatalf("long name missing from rendered table:\n%s", rendered)
 	}
@@ -126,7 +128,7 @@ func TestMarkdownModeMatchesFullRewrap(t *testing.T) {
 			all += d
 			r.AppendFromFrame(tagAssistantText, d)
 			got, _ := r.BuildInner(100, false, styles)
-			want := wrapVisualLines(renderMarkdownTables(stripANSI(all), 100), 100)
+			want := text.WrapVisualLines(text.RenderMarkdownTables(stripANSI(all), 100), 100)
 			if !sameVisualLines(got, want) {
 				t.Errorf("case %d: mismatch after delta %q", ci, d)
 			}
@@ -181,7 +183,7 @@ func TestMarkdownModeIncrementalPlainDelta(t *testing.T) {
 	}
 	// Result equals a full transform+wrap of the accumulated content.
 	got, _ := r.BuildInner(80, false, styles)
-	want := wrapVisualLines(renderMarkdownTables(stripANSI(r.rawContent()), 80), 80)
+	want := text.WrapVisualLines(text.RenderMarkdownTables(stripANSI(r.rawContent()), 80), 80)
 	if !sameVisualLines(got, want) {
 		t.Error("incremental plain deltas must match full re-render")
 	}
@@ -202,15 +204,15 @@ func TestMarkdownModeIncrementalPipeDelta(t *testing.T) {
 		t.Fatal("pipe delta must invalidate the incremental cache")
 	}
 	lines, _ := r.BuildInner(80, false, styles)
-	if !strings.Contains(joinVisualLines(lines), "intro\n| name | age |") {
-		t.Fatalf("unexpected render: %q", joinVisualLines(lines))
+	if !strings.Contains(text.JoinVisualLines(lines), "intro\n| name | age |") {
+		t.Fatalf("unexpected render: %q", text.JoinVisualLines(lines))
 	}
 
 	// Delimiter arrives: full path, table now padded.
 	r.AppendFromFrame(tagAssistantText, "|---|---|")
 	lines, _ = r.BuildInner(80, false, styles)
-	if !strings.Contains(joinVisualLines(lines), "┌──────┬─────┐\n│ name │ age │") {
-		t.Fatalf("table not rendered as a grid after the header: %q", joinVisualLines(lines))
+	if !strings.Contains(text.JoinVisualLines(lines), "┌──────┬─────┐\n│ name │ age │") {
+		t.Fatalf("table not rendered as a grid after the header: %q", text.JoinVisualLines(lines))
 	}
 }
 
@@ -232,8 +234,8 @@ func TestMarkdownModeTailTransition(t *testing.T) {
 	lines, _ := r.BuildInner(80, false, styles)
 	// " tail" merged onto the last row adds a third cell: the row is still
 	// a table row, so it re-renders as a 3-column grid (empty header/delimiter).
-	if !strings.Contains(joinVisualLines(lines), "│ 1 │ 2 │ tail │") {
-		t.Errorf("merged tail row missing: %q", joinVisualLines(lines))
+	if !strings.Contains(text.JoinVisualLines(lines), "│ 1 │ 2 │ tail │") {
+		t.Errorf("merged tail row missing: %q", text.JoinVisualLines(lines))
 	}
 
 	// With trailing newline: the table is closed; plain deltas are safe
@@ -246,7 +248,7 @@ func TestMarkdownModeTailTransition(t *testing.T) {
 		t.Fatal("plain delta after a closed table must go incremental")
 	}
 	got, _ := r2.BuildInner(80, false, styles)
-	want := wrapVisualLines(renderMarkdownTables(stripANSI(r2.rawContent()), 80), 80)
+	want := text.WrapVisualLines(text.RenderMarkdownTables(stripANSI(r2.rawContent()), 80), 80)
 	if !sameVisualLines(got, want) {
 		t.Error("closed-table incremental append must match full re-render")
 	}
@@ -378,7 +380,7 @@ func TestMarkdownModeTableCellSplitAcrossDeltas(t *testing.T) {
 	}
 
 	lines, _ := r.BuildInner(80, false, styles)
-	rendered := joinVisualLines(lines)
+	rendered := text.JoinVisualLines(lines)
 
 	if !strings.Contains(rendered, "/run/user/1001") {
 		t.Fatalf("last cell must render the full path /run/user/1001:\n%s", rendered)
@@ -479,7 +481,7 @@ func TestMarkdownTableWideChars(t *testing.T) {
 			r.AppendFromFrame(tagAssistantText, tt.content)
 			r.ToggleMarkdownMode() // enable table formatting
 			lines, _ := r.BuildInner(tt.width, false, styles)
-			rendered := joinVisualLines(lines)
+			rendered := text.JoinVisualLines(lines)
 			plain := stripANSI(rendered)
 
 			for _, want := range tt.mustContain {

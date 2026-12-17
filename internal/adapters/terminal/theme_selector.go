@@ -7,6 +7,7 @@ package terminal
 import (
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -294,7 +295,7 @@ func (ts ThemeSelector) renderThemeList(width int) string {
 			themeName := t.Name
 			cut := false
 			if nameMaxWidth > 0 {
-				themeName, cut = truncateWithSuffix(themeName, nameMaxWidth)
+				themeName, cut = text.TruncateWithSuffix(themeName, nameMaxWidth)
 			}
 			// Rows are the terminal's own foreground, bold on the selected one
 			// (model_selector.go says why).

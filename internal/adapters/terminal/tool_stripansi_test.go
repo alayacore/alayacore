@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 func TestStripANSI_ColorCodes(t *testing.T) {
@@ -148,7 +150,7 @@ func TestStripANSI_CarriageReturns(t *testing.T) {
 // separates the two: counting runes put the stop one column late per wide glyph,
 // and the error carried into every stop after it on that line.
 func TestExpandTabsCountsCells(t *testing.T) {
-	const w = TabWidth
+	const w = text.TabWidth
 	spaces := func(n int) string { return strings.Repeat(" ", n) }
 	tests := []struct {
 		name, input, want string
@@ -166,7 +168,7 @@ func TestExpandTabsCountsCells(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := expandTabs(tt.input); got != tt.want {
+			if got := text.ExpandTabs(tt.input); got != tt.want {
 				t.Errorf("expandTabs(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
@@ -181,9 +183,9 @@ func TestExpandTabsCountsCells(t *testing.T) {
 func TestToolArgBlockUnfoldsFromItsOwnColumn(t *testing.T) {
 	spaces := func(n int) string { return strings.Repeat(" ", n) }
 	for _, tt := range []struct{ name, input, want string }{
-		{"one line", "execute-command: \tif x {", spaces(TabWidth) + "if x {"},
-		{"the lines below it agree", "execute-command: \tif x {\n\t\treturn", spaces(TabWidth) + "if x {\n" + spaces(2*TabWidth) + "return"},
-		{"no framing to strip", "\tif x {", spaces(TabWidth) + "if x {"},
+		{"one line", "execute-command: \tif x {", spaces(text.TabWidth) + "if x {"},
+		{"the lines below it agree", "execute-command: \tif x {\n\t\treturn", spaces(text.TabWidth) + "if x {\n" + spaces(2*text.TabWidth) + "return"},
+		{"no framing to strip", "\tif x {", spaces(text.TabWidth) + "if x {"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := defaultToolRender(tt.input, "execute-command"); got != tt.want {

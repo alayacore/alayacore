@@ -8,6 +8,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/theme"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // TestMarkdownTableWideColumnsWithCJK verifies the fit path when CJK content
@@ -31,7 +33,7 @@ func TestMarkdownTableWideColumnsWithCJK(t *testing.T) {
 	for _, width := range []int{20, 28, 40, 60} {
 		r.Invalidate()
 		lines, _ := r.BuildInner(width, false, styles)
-		plain := stripANSI(joinVisualLines(lines))
+		plain := stripANSI(text.JoinVisualLines(lines))
 
 		// Nothing is ever cut, at any width.
 		if strings.Contains(plain, "…") {
@@ -138,7 +140,7 @@ func TestMarkdownTablesNeverTruncate(t *testing.T) {
 	}
 	for _, tc := range cases {
 		for _, width := range rangeWidths(1, 120) {
-			got := renderMarkdownTables(tc.content, width)
+			got := text.RenderMarkdownTables(tc.content, width)
 			for _, line := range strings.Split(got, "\n") {
 				if strings.Contains(line, "…") {
 					t.Fatalf("%s @%d: truncated: %q", tc.name, width, line)
@@ -169,15 +171,6 @@ func TestMarkdownTablesNeverTruncate(t *testing.T) {
 	}
 }
 
-// rangeWidths is a tiny helper so the sweep reads well.
-func rangeWidths(from, to int) []int {
-	out := make([]int, 0, to-from+1)
-	for w := from; w <= to; w++ {
-		out = append(out, w)
-	}
-	return out
-}
-
 // contentDiff reports what characters the render lost or invented compared to
 // the source table's cell text, ignoring markdown syntax and layout framing.
 // Returns "" when the two sides hold exactly the same characters.
@@ -191,7 +184,7 @@ func contentDiff(source, rendered string) string {
 		if isDelimiterRow(line) {
 			continue
 		}
-		for _, cell := range splitCells(line) {
+		for _, cell := range text.SplitCells(line) {
 			for _, r := range strings.Map(dropLayoutNoise, cell) {
 				want[r]++
 			}
@@ -224,8 +217,8 @@ func contentDiff(source, rendered string) string {
 
 // isDelimiterRow reports whether a table line is the "|---|:--:|" separator.
 func isDelimiterRow(line string) bool {
-	for _, c := range splitCells(line) {
-		if !isDelimiterCell(c) {
+	for _, c := range text.SplitCells(line) {
+		if !text.IsDelimiterCell(c) {
 			return false
 		}
 	}
@@ -247,7 +240,7 @@ func TestMarkdownTablesEmitNoANSI(t *testing.T) {
 	}
 	for _, in := range cases {
 		for _, width := range []int{1, 8, 20, 40, 120} {
-			if got := renderMarkdownTables(in, width); strings.Contains(got, "\x1b[") {
+			if got := text.RenderMarkdownTables(in, width); strings.Contains(got, "\x1b[") {
 				t.Errorf("grid must be plain text, got ANSI @%d: %q", width, got)
 			}
 		}
@@ -274,11 +267,11 @@ func TestGridImpossibilityBound(t *testing.T) {
 	}
 	for _, tc := range cases {
 		// frame appears at want, and the width below it is a record list
-		if !strings.Contains(renderMarkdownTables(tc.in, tc.want), "│") {
+		if !strings.Contains(text.RenderMarkdownTables(tc.in, tc.want), "│") {
 			t.Errorf("%s: expected a frame at exactly %d columns:\n%s", tc.name, tc.want,
-				renderMarkdownTables(tc.in, tc.want))
+				text.RenderMarkdownTables(tc.in, tc.want))
 		}
-		if strings.Contains(renderMarkdownTables(tc.in, tc.want-1), "│") {
+		if strings.Contains(text.RenderMarkdownTables(tc.in, tc.want-1), "│") {
 			t.Errorf("%s: should fall back below %d, still framed at %d", tc.name, tc.want, tc.want-1)
 		}
 	}
@@ -300,7 +293,7 @@ func TestRecordSeparatorPerRecord(t *testing.T) {
 		{"1 record", one, 0},
 	} {
 		for _, w := range rangeWidths(1, 26) {
-			out := renderMarkdownTables(tc.in, w)
+			out := text.RenderMarkdownTables(tc.in, w)
 			if strings.Contains(out, "│") {
 				continue // still framed here; the rule belongs to the grid
 			}
@@ -328,11 +321,11 @@ func mdHorizRule() string { return string([]rune{'─'}) }
 // boundary the record layout exists to make obvious.
 func TestFieldKeepsLabelIntactWhenSplit(t *testing.T) {
 	// fits entirely -> one line
-	if got := fieldLines("PID", "2888", 20); len(got) != 1 || got[0] != "  PID  2888" {
+	if got := text.FieldLines("PID", "2888", 20); len(got) != 1 || got[0] != "  PID  2888" {
 		t.Errorf("whole field should share one line, got %q", got)
 	}
 	// does not fit -> label alone on line 0, value strictly below it
-	got := fieldLines("COMMAND", "/usr/lib/firefox", 12)
+	got := text.FieldLines("COMMAND", "/usr/lib/firefox", 12)
 	if got[0] != "  COMMAND" {
 		t.Fatalf("label must occupy line 0 intact, got %q (full: %q)", got[0], got)
 	}
@@ -353,4 +346,13 @@ func TestFieldKeepsLabelIntactWhenSplit(t *testing.T) {
 	if !strings.Contains(rejoined, "/usr/lib/firefox") {
 		t.Errorf("value must survive intact across its lines: %q -> %q", got, rejoined)
 	}
+}
+
+// rangeWidths is a tiny helper so the sweep reads well.
+func rangeWidths(from, to int) []int {
+	out := make([]int, 0, to-from+1)
+	for w := from; w <= to; w++ {
+		out = append(out, w)
+	}
+	return out
 }

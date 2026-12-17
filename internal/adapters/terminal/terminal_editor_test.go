@@ -12,6 +12,7 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -345,7 +346,7 @@ func TestWrapContentPreservesANSI(t *testing.T) {
 	widths := []int{20, 40, 60}
 	for _, width := range widths {
 		t.Run(fmt.Sprintf("width-%d", width), func(t *testing.T) {
-			wrapped := wrapContent(styledText, width)
+			wrapped := text.WrapContent(styledText, width)
 			lines := strings.Split(strings.TrimSuffix(wrapped, "\n"), "\n")
 			if len(lines) == 0 {
 				t.Fatal("No lines after wrapping")

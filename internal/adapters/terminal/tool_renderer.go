@@ -14,6 +14,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // tailParts returns the tail of content (no leading "…") and a flag
@@ -60,7 +62,7 @@ func firstLine(s string) string {
 func flattenDelta(delta string) string {
 	d := strings.ReplaceAll(delta, "\n", " ")
 	d = strings.ReplaceAll(d, "\r", "")
-	return expandTabs(d)
+	return text.ExpandTabs(d)
 }
 
 // toolRenderer handles tool call windows that show input and optional output.
@@ -116,7 +118,7 @@ func (r *toolRenderer) AppendDelta(delta string) {
 // BuildInner renders the tool window content as visual lines. Each
 // returned line is one terminal row (no '\n' inside); lineCount
 // includes the window's own line (len(lines) + 1).
-func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLine, int) {
+func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.VisualLine, int) {
 	innerWidth := max(0, width)
 
 	// Input: streaming delta preview (truncated JSON) or the full input.
@@ -169,7 +171,7 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 		call = call + "\n" + sep + "\n" + styled
 	}
 
-	lines := wrapVisualLines(call, innerWidth)
+	lines := text.WrapVisualLines(call, innerWidth)
 	return styleBodyLines(lines, styles), len(lines) + 1
 }
 
@@ -201,7 +203,7 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	}
 	// The marker a cut appends is a run of its own — renderToolFoldedLine paints it —
 	// so the cut reports itself rather than being left inside the row's segments.
-	line, cutAtEnd := truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
+	line, cutAtEnd := text.TruncateWithSuffix(line, max(0, width-foldedPrefixWidth))
 	cells := cellwidth.Width(line)
 
 	return renderToolFoldedLine(line, labelStyle, dotStyle, dot, r.name, inputFirstHasEllipsis, cutAtEnd, styles), cells
@@ -394,7 +396,7 @@ func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
 	// window width, and a tab draws to the next stop wherever it lands, so the
 	// cells it spends are not the ones truncation counted (constants.go →
 	// tabStop). Left raw, the preview could overflow the row it was cut for.
-	out = expandTabs(out)
+	out = text.ExpandTabs(out)
 	// Tail kept with a leading ellipsis (dim) when it does not fit.
 	tail, truncated := tailParts(out, max(0, innerWidth-1))
 	if !truncated {

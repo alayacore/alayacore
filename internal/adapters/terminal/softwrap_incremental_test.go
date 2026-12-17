@@ -13,10 +13,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
-func sameVisualLines(a, b []visualLine) bool {
+func sameVisualLines(a, b []text.VisualLine) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -28,7 +29,7 @@ func sameVisualLines(a, b []visualLine) bool {
 	return true
 }
 
-func dumpVisual(label string, lines []visualLine) string {
+func dumpVisual(label string, lines []text.VisualLine) string {
 	var sb strings.Builder
 	sb.WriteString(label + ": " + fmt.Sprint(len(lines)) + " rows\n")
 	for i, l := range lines {
@@ -54,7 +55,7 @@ func runIncrementalConsistencyCase(t *testing.T, name string, deltas []string) {
 		r.AppendFromFrame("AT", d)
 
 		incLines, _ := r.BuildInner(80, false, styles)
-		fullLines := wrapVisualLines(stripANSI(strings.Join(all, "")), 80)
+		fullLines := text.WrapVisualLines(stripANSI(strings.Join(all, "")), 80)
 
 		if !sameVisualLines(incLines, fullLines) {
 			t.Errorf("=== %s: MISMATCH after delta %d (%q) ===\n%s\n%s",
@@ -163,11 +164,11 @@ func TestIncrementalTabOnContinuationRow(t *testing.T) {
 	for _, content := range contents {
 		runes := []rune(content)
 		for width := 8; width <= 40; width++ {
-			full := wrapVisualLines(content, width)
-			var inc []visualLine
+			full := text.WrapVisualLines(content, width)
+			var inc []text.VisualLine
 			for i := 0; i < len(runes); i += 3 {
 				chunk := string(runes[i:min(i+3, len(runes))])
-				inc = appendDeltaToVisualLines(inc, chunk, width)
+				inc = text.AppendDeltaToVisualLines(inc, chunk, width)
 			}
 			if !sameVisualLines(inc, full) {
 				t.Fatalf("=== width %d: %q streamed differs from the full re-wrap ===\n%s\n%s",

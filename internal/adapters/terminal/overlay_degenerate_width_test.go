@@ -28,6 +28,8 @@ import (
 	"github.com/alayacore/alayacore/internal/theme"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // openOverlay opens one overlay by name on a terminal of the given size.
@@ -75,7 +77,7 @@ func openOverlay(t *testing.T, name string, w, h int) Terminal {
 // truncatedForReport is truncateWithSuffix for a failure message, which wants the
 // text and not the cut.
 func truncatedForReport(s string, width int) string {
-	text, _ := truncateWithSuffix(s, width)
+	text, _ := text.TruncateWithSuffix(s, width)
 	return text
 }
 

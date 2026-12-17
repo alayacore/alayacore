@@ -9,6 +9,7 @@ package terminal
 // the POSIX cases is pinned on every platform by attachment_paths_test.go.
 
 import (
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,22 +105,22 @@ func TestPickerAcceptsEitherSeparatorOnWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, spell := range []string{root, filepath.ToSlash(root)} {
+	for _, text.Spell := range []string{root, filepath.ToSlash(root)} {
 		aw := NewAttachmentOverlay(DefaultStyles()).Open()
-		aw.FilterInput = aw.FilterInput.WithValue(dirValue(spell))
+		aw.FilterInput = aw.FilterInput.WithValue(dirValue(text.Spell))
 		aw = aw.updateFiltered()
 
 		if got := filepath.Clean(aw.currentDir); got != root {
-			t.Errorf("input %q lists %q, want %q", dirValue(spell), got, root)
+			t.Errorf("input %q lists %q, want %q", dirValue(text.Spell), got, root)
 			continue
 		}
 		if names := entryNames(aw.filtered); !strings.Contains(strings.Join(names, ","), "docs") {
-			t.Errorf("listing of %q = %v, want it to hold docs", spell, names)
+			t.Errorf("listing of %q = %v, want it to hold docs", text.Spell, names)
 		}
 
 		aw, _ = aw.Update(parseKeyBytes(t, []byte{0x17}, keyCtrlW))
 		if aw.FilterInput.Value() == "" {
-			t.Errorf("Ctrl+W cleared the whole path typed as %q", spell)
+			t.Errorf("Ctrl+W cleared the whole path typed as %q", text.Spell)
 		}
 
 		before := aw.FilterInput.Value()

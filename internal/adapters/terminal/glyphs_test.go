@@ -113,9 +113,23 @@ var drawnGlyphs = map[rune]glyphClass{
 // TestDrawnGlyphsMatchPolicy scans this package's sources for the symbols it
 // draws and holds each one to its entry in drawnGlyphs.
 func TestDrawnGlyphsMatchPolicy(t *testing.T) {
-	drawn, err := drawnGlyphsInPackage(".")
-	if err != nil {
-		t.Fatalf("scan: %v", err)
+	// The adapter's own files plus the packages below it: the glyphs a table
+	// draws live in text/ now, and the policy covers what the UI draws wherever
+	// the drawing code lives.
+	drawn := map[rune][]string{}
+	for _, dir := range []string{".", "text", "screen", "termio"} {
+		got, err := drawnGlyphsInPackage(dir)
+		if err != nil {
+			t.Fatalf("scan %s: %v", dir, err)
+		}
+		for r, files := range got {
+			for _, f := range files {
+				if dir != "." {
+					f = dir + "/" + f
+				}
+				drawn[r] = append(drawn[r], f)
+			}
+		}
 	}
 
 	var unclassified, stale []string

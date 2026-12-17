@@ -6,6 +6,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // mediaBadges builds one badge per kind with no detail: the form every media
@@ -37,12 +39,12 @@ func TestUserPromptMediaAndTextHaveNoDividerRow(t *testing.T) {
 	lines, count := ur.BuildInner(80, false, DefaultStyles())
 	if len(lines) != 2 {
 		t.Fatalf("media + text rows = %d, want 2 (badge row + text row): %q",
-			len(lines), stripANSI(joinVisualLines(lines)))
+			len(lines), stripANSI(text.JoinVisualLines(lines)))
 	}
 	if count != len(lines)+1 {
 		t.Errorf("lineCount = %d, want len(lines)+1 = %d", count, len(lines)+1)
 	}
-	if got, want := stripANSI(joinVisualLines(lines)), "📷 Image  🎵 Audio\nwhat are these?"; got != want {
+	if got, want := stripANSI(text.JoinVisualLines(lines)), "📷 Image  🎵 Audio\nwhat are these?"; got != want {
 		t.Errorf("media + text:\n  got  %q\n  want %q", got, want)
 	}
 
@@ -52,10 +54,10 @@ func TestUserPromptMediaAndTextHaveNoDividerRow(t *testing.T) {
 	// before it, so the badges are not separated from their own message.
 	blank := &userRenderer{textParts: []string{"   "}, mediaParts: mediaBadges(wire.KindImage)}
 	lines, _ = blank.BuildInner(80, false, DefaultStyles())
-	if got, want := stripANSI(joinVisualLines(lines)), wire.MediaLabel(wire.KindImage)+"\n   "; got != want {
+	if got, want := stripANSI(text.JoinVisualLines(lines)), wire.MediaLabel(wire.KindImage)+"\n   "; got != want {
 		t.Errorf("media + blank text:\n  got  %q\n  want %q", got, want)
 	}
-	if got := stripANSI(joinVisualLines(lines)); strings.Contains(got, Separator) {
+	if got := stripANSI(text.JoinVisualLines(lines)); strings.Contains(got, Separator) {
 		t.Errorf("a blank text block must not leave a dangling %q row, got %q", Separator, got)
 	}
 }
@@ -76,13 +78,13 @@ func TestUserPromptMediaAndTextHaveNoDividerRow(t *testing.T) {
 // arrives is the text with its indentation and nothing after it.
 func TestUserPromptKeepsItsFirstLineIndentation(t *testing.T) {
 	for _, tt := range []struct{ name, part, want string }{
-		{"leading tab", "\tif x {\n\t\treturn\n\t}", strings.Repeat(" ", TabWidth) + "if x {\n" + strings.Repeat(" ", 2*TabWidth) + "return\n" + strings.Repeat(" ", TabWidth) + "}"},
+		{"leading tab", "\tif x {\n\t\treturn\n\t}", strings.Repeat(" ", text.TabWidth) + "if x {\n" + strings.Repeat(" ", 2*text.TabWidth) + "return\n" + strings.Repeat(" ", text.TabWidth) + "}"},
 		{"leading spaces", "    y := 1", "    y := 1"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ur := &userRenderer{textParts: []string{tt.part}}
 			lines, _ := ur.BuildInner(80, false, DefaultStyles())
-			if got := stripANSI(joinVisualLines(lines)); got != tt.want {
+			if got := stripANSI(text.JoinVisualLines(lines)); got != tt.want {
 				t.Errorf("body = %q, want %q", got, tt.want)
 			}
 		})
@@ -92,7 +94,7 @@ func TestUserPromptKeepsItsFirstLineIndentation(t *testing.T) {
 	// skipped: what arrived is what the reader sees, and an empty message nobody
 	// can see is one nobody can report.
 	ur := &userRenderer{textParts: []string{"   "}}
-	if got, want := stripANSI(joinVisualLines(func() []visualLine { l, _ := ur.BuildInner(80, false, DefaultStyles()); return l }())), "   "; got != want {
+	if got, want := stripANSI(text.JoinVisualLines(func() []text.VisualLine { l, _ := ur.BuildInner(80, false, DefaultStyles()); return l }())), "   "; got != want {
 		t.Errorf("a whitespace-only part drew %q, want %q", got, want)
 	}
 }
@@ -110,7 +112,7 @@ func TestUserPromptLongSingleLineSoftWraps(t *testing.T) {
 	// selection restores the original text verbatim. The wrapper keeps a
 	// trailing space where the original had one, so both sides are trimmed
 	// before the comparison (as the AT regression test does).
-	joined := joinVisualLines(lines)
+	joined := text.JoinVisualLines(lines)
 	if strings.Contains(joined, "\n") {
 		t.Fatalf("user prompt soft-wrap broken — hard newlines in joined content: %q", joined)
 	}
@@ -149,14 +151,14 @@ func TestUserPromptMultiLineContentStaysMultiLine(t *testing.T) {
 	//   line one / --- / line two / --- / line three
 	if len(lines) != 5 {
 		t.Fatalf("expected 5 visual rows (3 parts + 2 separators), got %d: %q",
-			len(lines), joinVisualLines(lines))
+			len(lines), text.JoinVisualLines(lines))
 	}
 	for i, l := range lines {
 		if l.Cont {
 			t.Errorf("row %d should be a fresh original line (Cont=false), got Cont=true: %q", i, l.Text)
 		}
 	}
-	joined := stripANSI(joinVisualLines(lines))
+	joined := stripANSI(text.JoinVisualLines(lines))
 	want := "line one\n───\nline two\n───\nline three"
 	if joined != want {
 		t.Errorf("multi-part content:\n  got:  %q\n  want: %q", joined, want)

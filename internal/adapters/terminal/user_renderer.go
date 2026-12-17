@@ -15,6 +15,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // mediaBadge is one attachment as a user window draws it: the kind label every
@@ -145,7 +147,7 @@ func (r *userRenderer) Invalidate() {}
 // folding soft-wrap semantics. Only genuinely-long SINGLE lines
 // use soft-wrap (their continuation rows join without '\n'); ordinary
 // multi-line content stays multi-line.
-func (r *userRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLine, int) {
+func (r *userRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.VisualLine, int) {
 	innerWidth := max(0, width)
 
 	var parts []string
@@ -187,7 +189,7 @@ func (r *userRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 	// Wrap into visual rows with continuation marks: rows of the same
 	// original line join without '\n' (soft wrap); rows starting a new
 	// original line are separated by hard '\n'.
-	lines := wrapVisualLines(result, innerWidth)
+	lines := text.WrapVisualLines(result, innerWidth)
 
 	// Body color for the plain text rows (overlay dimming); styled rows
 	// (media badges, separators) keep their own styles.
@@ -241,7 +243,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 		// the same rule, and headAndTailParts reserves the marker's cell for both).
 		plainLine += "…" + tail
 	}
-	line, cut := truncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net, as in textRenderer
+	line, cut := text.TruncateWithSuffix(plainLine, max(0, width-foldedPrefixWidth)) // safety net, as in textRenderer
 	cells := cellwidth.Width(line)
 
 	return foldedRow{
@@ -286,11 +288,11 @@ func (row foldedRow) style(styles *Styles) string {
 	// ends in "…" is content.
 	line := row.line
 	rowMarker := ""
-	if row.cut && strings.HasSuffix(line, cutMarker) {
-		line = line[:len(line)-len(cutMarker)]
-		rowMarker = cutMarker
+	if row.cut && strings.HasSuffix(line, text.CutMarker) {
+		line = line[:len(line)-len(text.CutMarker)]
+		rowMarker = text.CutMarker
 		if styles != nil {
-			rowMarker = styles.Status.Render(cutMarker)
+			rowMarker = styles.Status.Render(text.CutMarker)
 		}
 	}
 	labelStyle := lineStyleForTag(tagUserText, styles)

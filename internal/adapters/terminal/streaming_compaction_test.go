@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // Streaming keeps every delta in its own string (textRenderer.contentParts) so
@@ -63,7 +65,7 @@ func TestFoldHistoryIsUnobservable(t *testing.T) {
 	}
 	if !sameVisualLines(manyLines, oneLines) {
 		t.Errorf("rows differ after %d folds:\n got  %q\n want %q",
-			folds, joinVisualLines(manyLines), joinVisualLines(oneLines))
+			folds, text.JoinVisualLines(manyLines), text.JoinVisualLines(oneLines))
 	}
 }
 

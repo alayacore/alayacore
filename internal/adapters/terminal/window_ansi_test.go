@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -53,7 +54,7 @@ func TestWindow_WithANSIContent(t *testing.T) {
 
 			// Render the window inner content (without border)
 			lines, _ := w.renderer.BuildInner(80, false, styles)
-			result := joinVisualLines(lines)
+			result := text.JoinVisualLines(lines)
 
 			// Strip lipgloss ANSI to check the actual text content
 			resultStripped := stripANSI(result)
@@ -149,7 +150,7 @@ func TestWindow_PreservesLipglossColors(t *testing.T) {
 
 			// Render the window inner content (without border)
 			lines, _ := w.renderer.BuildInner(80, false, styles)
-			result := joinVisualLines(lines)
+			result := text.JoinVisualLines(lines)
 
 			// Check if result contains ANSI codes
 			hasColor := containsANSI(result)

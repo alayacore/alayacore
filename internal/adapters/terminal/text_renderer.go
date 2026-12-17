@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // textRenderer handles simple text content with optional streaming deltas.
@@ -44,7 +46,7 @@ type textRenderer struct {
 	// mark (visualLine.Cont) — rows of the same original line join
 	// without '\n' (terminal soft-wrap); different original lines are
 	// separated by hard '\n'.
-	wrappedLines []visualLine
+	wrappedLines []text.VisualLine
 	cacheWidth   int  // inner width used for wrapping (0 = unknown)
 	cacheValid   bool // true = BuildInner can skip full re-wrap
 
@@ -52,7 +54,7 @@ type textRenderer struct {
 	// overlay is active (styles.Body carries a foreground). coloredDirty
 	// is set whenever the plain cache changes (incremental append), so
 	// the next BuildInner recolors once instead of on every frame.
-	colored      []visualLine
+	colored      []text.VisualLine
 	coloredDirty bool
 }
 
@@ -80,11 +82,11 @@ func (r *textRenderer) AppendFromFrame(_ string, value string) {
 	// cannot re-flow already-rendered rows.
 	if r.mdMode {
 		switch {
-		case r.mdTailInTable || deltaHasPipeLine(value):
+		case r.mdTailInTable || text.DeltaHasPipeLine(value):
 			r.cacheValid = false
 			r.wrappedLines = nil
 		case len(r.wrappedLines) > 0 && r.cacheWidth > 0:
-			r.wrappedLines = appendDeltaToVisualLines(r.wrappedLines, stripANSI(value), r.cacheWidth)
+			r.wrappedLines = text.AppendDeltaToVisualLines(r.wrappedLines, stripANSI(value), r.cacheWidth)
 		default:
 			r.cacheValid = false
 		}
@@ -104,7 +106,7 @@ func (r *textRenderer) AppendFromFrame(_ string, value string) {
 		// stripANSI only (no expandTabs here): tabs are unfolded per
 		// original line inside wrapVisualLines, so incremental and full
 		// re-wrap agree on tab columns even when a delta starts with '\t'.
-		r.wrappedLines = appendDeltaToVisualLines(r.wrappedLines, stripANSI(value), r.cacheWidth)
+		r.wrappedLines = text.AppendDeltaToVisualLines(r.wrappedLines, stripANSI(value), r.cacheWidth)
 		// cacheValid stays false — the wrap cache needs a rebuild, but
 		// wrappedLines is current for TryLineCount.
 	} else {
@@ -125,7 +127,7 @@ func (r *textRenderer) Invalidate() {
 // no ANSI emitted — zero allocation). Under an overlay (Dimmed styles)
 // Body carries ColorDim, and the colored copy is cached so incremental
 // streaming recolors only once per delta, not on every frame.
-func (r *textRenderer) bodyStyled(lines []visualLine, styles *Styles) []visualLine {
+func (r *textRenderer) bodyStyled(lines []text.VisualLine, styles *Styles) []text.VisualLine {
 	if styles == nil || styles.Body.GetForeground() == nil {
 		r.colored = nil
 		r.coloredDirty = false
@@ -134,13 +136,13 @@ func (r *textRenderer) bodyStyled(lines []visualLine, styles *Styles) []visualLi
 	if !r.coloredDirty && len(r.colored) == len(lines) {
 		return r.colored
 	}
-	colored := make([]visualLine, len(lines))
+	colored := make([]text.VisualLine, len(lines))
 	for i, l := range lines {
 		// The padding carries over: Body.Render wraps the row in SGR sequences,
 		// and escapes charge no cells, so the row draws the same width as before
 		// and needs the same spaces after it. Dropping it here would take the
 		// padding off every dimmed row, which is every row an overlay draws.
-		colored[i] = visualLine{Text: styles.Body.Render(l.Text), Cells: l.Cells, Cont: l.Cont}
+		colored[i] = text.VisualLine{Text: styles.Body.Render(l.Text), Cells: l.Cells, Cont: l.Cont}
 	}
 	r.colored = colored
 	r.coloredDirty = false
@@ -160,7 +162,7 @@ func (r *textRenderer) updateMDTail(value string) {
 	if r.mdTailInTable && !strings.Contains(value, "\n") {
 		return // merged into the table row; tail stays inside the table
 	}
-	r.mdTailInTable = hasPipePrefix(lastLine(value))
+	r.mdTailInTable = text.HasPipePrefix(text.LastLine(value))
 }
 
 // ToggleMarkdownMode flips markdown rendering and invalidates the
@@ -171,7 +173,7 @@ func (r *textRenderer) ToggleMarkdownMode() bool {
 	if r.mdMode {
 		// Re-derive the open-table tail state from the accumulated content
 		// so the first delta after toggling uses the right path.
-		r.mdTailInTable = hasPipePrefix(lastLine(r.rawContent()))
+		r.mdTailInTable = text.HasPipePrefix(text.LastLine(r.rawContent()))
 	}
 	r.Invalidate()
 	return r.mdMode
@@ -263,7 +265,7 @@ func (r *textRenderer) plainContent() bool {
 // separated by hard '\n'. lineCount is the window's unfolded height
 // (len(lines) + 1): the content rows plus the labeled rule that opens
 // them.
-func (r *textRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLine, int) {
+func (r *textRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.VisualLine, int) {
 	innerWidth := max(0, width)
 
 	// Fast path: use cached wrapped lines if width matches.
@@ -293,9 +295,9 @@ func (r *textRenderer) BuildInner(width int, _ bool, styles *Styles) ([]visualLi
 		// output contains no tabs, leaving wrapVisualLines' expandTabs a
 		// no-op. Cells are wrapped by the transform itself, so no row ever
 		// exceeds innerWidth and the terminal never has to soft-wrap one.
-		content = renderMarkdownTables(content, innerWidth)
+		content = text.RenderMarkdownTables(content, innerWidth)
 	}
-	r.wrappedLines = wrapVisualLines(content, innerWidth)
+	r.wrappedLines = text.WrapVisualLines(content, innerWidth)
 	r.cacheWidth = innerWidth
 	r.cacheValid = true
 
@@ -338,7 +340,7 @@ func (r *textRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	// marker the cut appended is drawn as a marker wherever it landed
 	// (renderFoldedLineWithEllipsis). The summary's own offset goes stale when this
 	// cuts, and the renderer falls back to one muted run for the content.
-	line, cut := truncateWithSuffix(line, max(0, width-foldedPrefixWidth))
+	line, cut := text.TruncateWithSuffix(line, max(0, width-foldedPrefixWidth))
 	// The row is measured where it is plain and short — at most the column budget
 	// — so its width costs a walk of what is drawn, not of the message behind it.
 	cells := cellwidth.Width(line)
@@ -364,11 +366,11 @@ func renderFoldedLineWithEllipsis(line, label string, ellipsisOffset int, cut bo
 	// (renderCut; renderToolFoldedLine peels a tool row's the same way). A row
 	// that was not cut is passed as it arrived: content ending in "…" is content.
 	rowMarker := ""
-	if cut && strings.HasSuffix(line, cutMarker) {
-		line = line[:len(line)-len(cutMarker)]
-		rowMarker = cutMarker
+	if cut && strings.HasSuffix(line, text.CutMarker) {
+		line = line[:len(line)-len(text.CutMarker)]
+		rowMarker = text.CutMarker
 		if styles != nil {
-			rowMarker = styles.Status.Render(cutMarker)
+			rowMarker = styles.Status.Render(text.CutMarker)
 		}
 	}
 	labelPart := padLabel(label)

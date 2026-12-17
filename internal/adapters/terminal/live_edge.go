@@ -90,7 +90,7 @@ package terminal
 // The user-facing description is "Live Edge" in docs/tui.md.
 
 import (
-	"fmt"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 const (
@@ -123,7 +123,7 @@ const (
 	liveEdgeSeparator = ", "
 )
 
-// lineCountText spells a count of lines the frame did not draw out: "1 line
+// text.LineCountText spells a count of lines the frame did not draw out: "1 line
 // hidden", "12 lines hidden". Singular for one — "1 lines hidden" is the kind of
 // thing a reader notices — and shared by the three places that count such lines,
 // so they cannot disagree about how to say it.
@@ -135,12 +135,6 @@ const (
 // two hunks — the only one of the three where the hidden lines are known to be
 // uninteresting. Which lines they are is the row's own context (see
 // liveEdgeText, Window.pinnedLine0 and diffRow.text).
-func lineCountText(n int) string {
-	if n == 1 {
-		return "1 line hidden"
-	}
-	return fmt.Sprintf("%d lines hidden", n)
-}
 
 // liveEdgeText returns the plain label for the current display state, or "" when
 // the row has nothing to report: the viewport's position and, when a prompt is
@@ -152,7 +146,7 @@ func liveEdgeText(following bool, linesBelow int, steeringQueued bool) string {
 	case following:
 		position = liveEdgeFollowing
 	case linesBelow > 0:
-		position = lineCountText(linesBelow)
+		position = text.LineCountText(linesBelow)
 	}
 	steering := ""
 	if steeringQueued {
@@ -212,7 +206,7 @@ func (m Terminal) renderLiveEdge() string {
 		}
 		// The truncation ellipsis is Ambiguous — truncateWithSuffix leaves it a
 		// cell.
-		phrase, _ := truncateWithSuffix(label, labelBudget)
+		phrase, _ := text.TruncateWithSuffix(label, labelBudget)
 		line = liveEdgeFrame + " " + phrase + " " + liveEdgeFrame
 	}
 

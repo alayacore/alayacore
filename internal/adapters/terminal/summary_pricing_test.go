@@ -25,6 +25,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // summaryPricingCorpus is summaryCorpus — the shapes that reach the summary paths,
@@ -124,7 +126,7 @@ func TestContentThatIsNotWellFormedIsRepairedNotHeld(t *testing.T) {
 					if folded {
 						frame, _ = r.BuildFolded(width, styles)
 					} else {
-						frame = joinVisualLines(mustBuildInner(r, width, styles))
+						frame = text.JoinVisualLines(mustBuildInner(r, width, styles))
 					}
 					if !utf8.ValidString(frame) {
 						t.Errorf("frame is not well-formed UTF-8 (width %d folded %v): %q", width, folded, frame)
@@ -137,7 +139,7 @@ func TestContentThatIsNotWellFormedIsRepairedNotHeld(t *testing.T) {
 
 // mustBuildInner is BuildInner without the line count, for a caller that only
 // means to join the rows.
-func mustBuildInner(r *textRenderer, width int, styles *Styles) []visualLine {
+func mustBuildInner(r *textRenderer, width int, styles *Styles) []text.VisualLine {
 	lines, _ := r.BuildInner(width, false, styles)
 	return lines
 }

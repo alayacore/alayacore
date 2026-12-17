@@ -7,6 +7,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // renderVirtual pads a row to the buffer width only when the next row continues
@@ -62,7 +64,7 @@ func TestWindowCursorFramePadsTheRowsItDraws(t *testing.T) {
 	wb := makeDiffWindow(t, width)
 	_ = wb.GetAll(-1, false) // full render populates the rows
 	w := wb.WindowAt(0)
-	allLines := append([]visualLine(nil), w.cache.lines...)
+	allLines := append([]text.VisualLine(nil), w.cache.lines...)
 	if len(allLines) < 6 {
 		t.Fatalf("expected a multi-row tool window, got %d rows", len(allLines))
 	}

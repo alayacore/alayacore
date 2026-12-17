@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // overlayCloseTracker tracks whether an overlay was open before key handling,
@@ -135,7 +137,7 @@ func renderHelpBar(hints []helpHint, boxWidth int, styles *Styles) string {
 		// Too wide for the terminal: keep what fits, end with the marker, and leave a
 		// cell for the rule that closes the row. A terminal is a resizable window, so
 		// the marker is the useful instruction — drag it wider.
-		rest := cellwidth.Take(plain.String(), max(0, budget-cellwidth.Width(cutMarker)-1))
+		rest := cellwidth.Take(plain.String(), max(0, budget-cellwidth.Width(text.CutMarker)-1))
 		used = 0
 		for _, r := range runs {
 			if rest == "" {
@@ -158,9 +160,9 @@ func renderHelpBar(hints []helpHint, boxWidth int, styles *Styles) string {
 			used += cellwidth.Width(rest)
 			break
 		}
-		if budget-used >= cellwidth.Width(cutMarker) {
-			body.WriteString(markerStyle(styles, rule).Render(cutMarker))
-			used += cellwidth.Width(cutMarker)
+		if budget-used >= cellwidth.Width(text.CutMarker) {
+			body.WriteString(markerStyle(styles, rule).Render(text.CutMarker))
+			used += cellwidth.Width(text.CutMarker)
 		}
 	}
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -17,7 +18,7 @@ func BenchmarkRenderMarkdownTables_Small(b *testing.B) {
 	content := "| name | gender | age |\n|---|---|---|\n| Walllace Gibbon | male | 100 |\n| Harry Potter | male | 10 |"
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		renderMarkdownTables(content, 80)
+		text.RenderMarkdownTables(content, 80)
 	}
 }
 
@@ -31,7 +32,7 @@ func BenchmarkRenderMarkdownTables_Large(b *testing.B) {
 	content := sb.String()
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		renderMarkdownTables(content, 120)
+		text.RenderMarkdownTables(content, 120)
 	}
 }
 

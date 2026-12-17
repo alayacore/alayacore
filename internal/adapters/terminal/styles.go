@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/theme"
 )
 
@@ -111,7 +112,7 @@ type Styles struct {
 // whitespace, so content lines may be shorter than the box.
 //
 //nolint:revive // visualLine is an internal render type
-func (s *Styles) RenderOpenBoxLines(lines []visualLine, width int, borderColor color.Color) []visualLine {
+func (s *Styles) RenderOpenBoxLines(lines []text.VisualLine, width int, borderColor color.Color) []text.VisualLine {
 	rule := strings.Repeat("─", max(0, width))
 	borderStyle := NewStyle().Foreground(borderColor)
 	rule = borderStyle.Render(rule)
@@ -120,11 +121,11 @@ func (s *Styles) RenderOpenBoxLines(lines []visualLine, width int, borderColor c
 	// a box brackets content whose rows each end their own original line, so nothing
 	// in it is a soft-wrap predecessor, and the one caller flattens the result to a
 	// string without a frame ever reading it.
-	out := make([]visualLine, 0, len(lines)+2)
+	out := make([]text.VisualLine, 0, len(lines)+2)
 	ruleCells := int32(max(0, width)) //nolint:gosec // G115: a screen width, far below the int32 ceiling
-	out = append(out, visualLine{Text: rule, Cells: ruleCells})
+	out = append(out, text.VisualLine{Text: rule, Cells: ruleCells})
 	out = append(out, lines...)
-	out = append(out, visualLine{Text: rule, Cells: ruleCells})
+	out = append(out, text.VisualLine{Text: rule, Cells: ruleCells})
 	return out
 }
 
@@ -160,9 +161,9 @@ func (s *Styles) RenderOpenBox(content string, width int, borderColor color.Colo
 	// that wants a soft-wrap run — ConfirmDialog.RenderOverlay joins two
 	// description rows of a long single-line preview — re-joins rows at
 	// emission time, after this box is built.
-	vl := make([]visualLine, 0, len(lines))
+	vl := make([]text.VisualLine, 0, len(lines))
 	for _, l := range lines {
-		vl = append(vl, visualLine{Text: l})
+		vl = append(vl, text.VisualLine{Text: l})
 	}
 	box := s.RenderOpenBoxLines(vl, width, borderColor)
 	out := make([]string, 0, len(box))

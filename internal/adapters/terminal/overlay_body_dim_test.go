@@ -10,6 +10,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // TestBodyNormalKeepsPlain locks the "terminal default color" contract:
@@ -81,7 +83,7 @@ func TestBodyDimmedUnderOverlay(t *testing.T) {
 	// toolRenderer: plain input row + output row, separator stays styled.
 	tool := &toolRenderer{name: "execute-command", toolInput: "ls -la", output: "tool output"}
 	lines := mustLines(t, tool, styles)
-	joined := joinVisualLines(lines)
+	joined := text.JoinVisualLines(lines)
 	if got := stripANSI(joined); !strings.Contains(got, "ls -la") || !strings.Contains(got, "tool output") {
 		t.Fatalf("dimmed tool body stripped = %q, want both input and output", got)
 	}
@@ -170,7 +172,7 @@ func TestBodyCacheInvalidatedOnBlockedSwitch(t *testing.T) {
 	}
 }
 
-func mustLines(t *testing.T, r WindowRendering, styles *Styles) []visualLine {
+func mustLines(t *testing.T, r WindowRendering, styles *Styles) []text.VisualLine {
 	t.Helper()
 	lines, _ := r.BuildInner(80, false, styles)
 	if len(lines) == 0 {

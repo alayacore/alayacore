@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 func TestInputFieldInsertion(t *testing.T) {
@@ -170,10 +172,10 @@ func TestInputFieldTabCells(t *testing.T) {
 	if got := f.Value(); got != "\treturn" {
 		t.Fatalf("value = %q, want the tab kept", got)
 	}
-	if want := TabWidth + len("return"); f.CaretCell() != want {
+	if want := text.TabWidth + len("return"); f.CaretCell() != want {
 		t.Fatalf("caret cell = %d, want %d", f.CaretCell(), want)
 	}
-	if want := strings.Repeat(" ", TabWidth) + "return"; string(f.buildVisibleText()) != want {
+	if want := strings.Repeat(" ", text.TabWidth) + "return"; string(f.buildVisibleText()) != want {
 		t.Fatalf("painted row = %q, want %q", string(f.buildVisibleText()), want)
 	}
 
@@ -182,10 +184,10 @@ func TestInputFieldTabCells(t *testing.T) {
 	f = NewInputField()
 	f = f.WithWidth(40)
 	f = f.WithValue("ab\t").CaretEnd()
-	if cell := f.CaretCell(); cell != TabWidth {
-		t.Fatalf("caret after \"ab\\t\" = %d, want %d", cell, TabWidth)
+	if cell := f.CaretCell(); cell != text.TabWidth {
+		t.Fatalf("caret after \"ab\\t\" = %d, want %d", cell, text.TabWidth)
 	}
-	if want := "ab" + strings.Repeat(" ", TabWidth-2); string(f.buildVisibleText()) != want {
+	if want := "ab" + strings.Repeat(" ", text.TabWidth-2); string(f.buildVisibleText()) != want {
 		t.Fatalf("painted row = %q, want %q", string(f.buildVisibleText()), want)
 	}
 
@@ -205,10 +207,10 @@ func TestInputFieldTabCells(t *testing.T) {
 		t.Fatalf("pasted value = %q, want %q", f.Value(), want)
 	}
 	f = f.WithCaretPos(len([]rune("if x {\n\treturn")))
-	if cell := f.CaretCell(); cell != TabWidth+len("return") {
-		t.Fatalf("caret in the pasted line = %d, want %d", cell, TabWidth+len("return"))
+	if cell := f.CaretCell(); cell != text.TabWidth+len("return") {
+		t.Fatalf("caret in the pasted line = %d, want %d", cell, text.TabWidth+len("return"))
 	}
-	if want := strings.Repeat(" ", TabWidth) + "return"; string(f.buildVisibleText()) != want {
+	if want := strings.Repeat(" ", text.TabWidth) + "return"; string(f.buildVisibleText()) != want {
 		t.Fatalf("painted pasted line = %q, want %q", string(f.buildVisibleText()), want)
 	}
 }

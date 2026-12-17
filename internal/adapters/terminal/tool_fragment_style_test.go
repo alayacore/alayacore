@@ -15,6 +15,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // makeDiffWindow builds a WindowBuffer with one unfolded edit-file window
@@ -45,7 +47,7 @@ func TestToolFragmentStylesMatchFullRender(t *testing.T) {
 	if w == nil {
 		t.Fatal("tool window not found")
 	}
-	allLines := append([]visualLine(nil), w.cache.lines...)
+	allLines := append([]text.VisualLine(nil), w.cache.lines...)
 	if len(allLines) < 6 {
 		t.Fatalf("expected a multi-row tool window, got %d lines", len(allLines))
 	}

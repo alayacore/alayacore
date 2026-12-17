@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 func TestWrapVisualLines(t *testing.T) {
@@ -24,7 +26,7 @@ func TestWrapVisualLines(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lines := wrapVisualLines(tt.content, tt.width)
+			lines := text.WrapVisualLines(tt.content, tt.width)
 			if len(lines) < tt.wantMin {
 				t.Errorf("wrapVisualLines() returned %d rows, want at least %d", len(lines), tt.wantMin)
 			}
@@ -90,11 +92,11 @@ func TestTruncateWithSuffix(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, cut := truncateWithSuffix(tt.content, tt.maxWidth)
+			got, cut := text.TruncateWithSuffix(tt.content, tt.maxWidth)
 			if got != tt.want {
 				t.Errorf("truncateWithSuffix(%q, %d) = %q, want %q", tt.content, tt.maxWidth, got, tt.want)
 			}
-			if wantCut := strings.HasSuffix(tt.want, cutMarker) && tt.want != ""; cut != wantCut {
+			if wantCut := strings.HasSuffix(tt.want, text.CutMarker) && tt.want != ""; cut != wantCut {
 				t.Errorf("truncateWithSuffix(%q, %d) cut = %v, want %v", tt.content, tt.maxWidth, cut, wantCut)
 			}
 		})
@@ -164,7 +166,7 @@ func TestStatusBarTruncatedEllipsisIsDim(t *testing.T) {
 	// styles.Status opens with — the last SGR before the marker decides, so a
 	// marker inside a segment run (muted) fails.
 	ellipsisDim := func(rendered string) bool {
-		i := strings.Index(rendered, cutMarker)
+		i := strings.Index(rendered, text.CutMarker)
 		if i < 0 {
 			return true // no marker: nothing to check
 		}
@@ -177,7 +179,7 @@ func TestStatusBarTruncatedEllipsisIsDim(t *testing.T) {
 		if end < 0 {
 			return false
 		}
-		return strings.HasPrefix(styles.Status.Render(cutMarker), head[open:open+end+1])
+		return strings.HasPrefix(styles.Status.Render(text.CutMarker), head[open:open+end+1])
 	}
 
 	// Group merged into the left (gap ≤ 3) and the truncation landing
@@ -349,17 +351,17 @@ func TestStatusBarTruncatedSeparatorStyled(t *testing.T) {
 func TestIncrementalWrapVisual(t *testing.T) {
 	width := 80
 
-	lines := wrapVisualLines("Hello", width)
+	lines := text.WrapVisualLines("Hello", width)
 	if len(lines) != 1 {
 		t.Errorf("Expected 1 row, got %d", len(lines))
 	}
 
-	lines = appendDeltaToVisualLines(lines, " world", width)
+	lines = text.AppendDeltaToVisualLines(lines, " world", width)
 	if len(lines) != 1 {
 		t.Errorf("Expected 1 row, got %d", len(lines))
 	}
 
-	lines = appendDeltaToVisualLines(lines, "\nNew line", width)
+	lines = text.AppendDeltaToVisualLines(lines, "\nNew line", width)
 	if len(lines) != 2 {
 		t.Errorf("Expected 2 rows, got %d", len(lines))
 	}
@@ -435,7 +437,7 @@ func BenchmarkFullWrap(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = wrapVisualLines(content, width)
+		_ = text.WrapVisualLines(content, width)
 	}
 }
 
@@ -452,13 +454,13 @@ func BenchmarkExpandTabs(b *testing.B) {
 	b.Run("no tab", func(b *testing.B) {
 		b.SetBytes(int64(len(prose)))
 		for i := 0; i < b.N; i++ {
-			_ = expandTabs(prose)
+			_ = text.ExpandTabs(prose)
 		}
 	})
 	b.Run("code block", func(b *testing.B) {
 		b.SetBytes(int64(len(code)))
 		for i := 0; i < b.N; i++ {
-			_ = expandTabs(code)
+			_ = text.ExpandTabs(code)
 		}
 	})
 }
@@ -468,11 +470,11 @@ func BenchmarkIncrementalWrap(b *testing.B) {
 	delta := "This is a test sentence for wrapping. "
 	width := 80
 
-	lines := wrapVisualLines(baseContent, width)
+	lines := text.WrapVisualLines(baseContent, width)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		lines = appendDeltaToVisualLines(lines, delta, width)
+		lines = text.AppendDeltaToVisualLines(lines, delta, width)
 	}
 }
 
@@ -483,7 +485,7 @@ func BenchmarkIncrementalWrap(b *testing.B) {
 func TestWrapVisualLinesRowsFitTheBudget(t *testing.T) {
 	for _, s := range rowPadCorpus {
 		for _, width := range rowPadWidths {
-			for i, vl := range wrapVisualLines(s, width) {
+			for i, vl := range text.WrapVisualLines(s, width) {
 				if cellwidth.WidestCluster(vl.Text) > width {
 					continue // unbreakable cluster: documented, alone on its row
 				}

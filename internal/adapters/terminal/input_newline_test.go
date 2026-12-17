@@ -21,6 +21,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // keyCtrlJMsg builds the KeyMsg a terminal delivers for Ctrl+J (LF).
@@ -215,7 +217,7 @@ func TestPastedTabsReachTheWireAsTabs(t *testing.T) {
 	// which sits behind two tabs.
 	m = feedMsg(t, m, KeyPressMsg{Code: KeyUp, Text: "up"})
 	m = feedMsg(t, m, KeyPressMsg{Code: KeyUp, Text: "up"})
-	if frame := m.View().Content; !strings.Contains(frame, strings.Repeat(" ", 2*TabWidth)+"return") {
+	if frame := m.View().Content; !strings.Contains(frame, strings.Repeat(" ", 2*text.TabWidth)+"return") {
 		t.Fatalf("frame does not draw the pasted indentation:\n%q", frame)
 	}
 

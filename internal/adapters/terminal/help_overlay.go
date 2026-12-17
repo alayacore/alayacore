@@ -3,6 +3,7 @@ package terminal
 import (
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/commands"
 )
 
@@ -454,7 +455,7 @@ func (hw HelpOverlay) renderItem(item HelpItem, selected bool) string {
 
 	if item.IsSection {
 		content := "── " + item.Description
-		content, cut := truncateWithSuffix(content, innerWidth)
+		content, cut := text.TruncateWithSuffix(content, innerWidth)
 		return renderCut(content, cut, hw.Styles.System.Bold(true), hw.Styles)
 	}
 
@@ -465,25 +466,25 @@ func (hw HelpOverlay) renderItem(item HelpItem, selected bool) string {
 	key := item.Key
 	keyCut := false
 	if keyMaxWidth > 0 {
-		key, keyCut = truncateWithSuffix(key, keyMaxWidth)
+		key, keyCut = text.TruncateWithSuffix(key, keyMaxWidth)
 	}
 
 	desc := item.Description
 	descCut := false
 	if descMaxWidth > 0 {
-		desc, descCut = truncateWithSuffix(desc, descMaxWidth)
+		desc, descCut = text.TruncateWithSuffix(desc, descMaxWidth)
 	}
 
 	padding := max(0, keyMaxWidth-Width(key))
 	line := key
 	if keyCut {
-		cuts = append(cuts, len(key)-len(cutMarker))
+		cuts = append(cuts, len(key)-len(text.CutMarker))
 	}
 	line += strings.Repeat(" ", padding)
 	if descMaxWidth > 0 {
 		line += " " + desc
 		if descCut {
-			cuts = append(cuts, len(line)-len(cutMarker))
+			cuts = append(cuts, len(line)-len(text.CutMarker))
 		}
 	}
 

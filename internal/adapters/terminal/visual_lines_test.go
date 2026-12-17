@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // TestWindowVisualLinesUnfolded verifies that an unfolded window renders to
@@ -40,7 +42,7 @@ func TestWindowVisualLinesUnfolded(t *testing.T) {
 		t.Errorf("cached rows len = %d, LineCount() = %d, want equal", len(lines), w.LineCount())
 	}
 	if len(lines) < 2 {
-		t.Fatalf("expected the window's own line + content (>= 2 lines), got %d: %q", len(lines), joinVisualLines(lines))
+		t.Fatalf("expected the window's own line + content (>= 2 lines), got %d: %q", len(lines), text.JoinVisualLines(lines))
 	}
 	if !strings.HasPrefix(stripANSI(lines[0].Text), unfoldArrow+" ASSISTANT") {
 		t.Errorf("line 0 should be the window's own line, got %q", lines[0].Text)
@@ -58,8 +60,8 @@ func TestWindowVisualLinesUnfolded(t *testing.T) {
 		}
 	}
 	// The rendered output is the joined visual lines.
-	if rendered != joinVisualLines(lines) {
-		t.Errorf("rendered mismatch:\n  got:  %q\n  want: %q", rendered, joinVisualLines(lines))
+	if rendered != text.JoinVisualLines(lines) {
+		t.Errorf("rendered mismatch:\n  got:  %q\n  want: %q", rendered, text.JoinVisualLines(lines))
 	}
 }
 
@@ -75,7 +77,7 @@ func TestWindowVisualLinesFolded(t *testing.T) {
 	w.Render(40, false, styles, false)
 
 	if len(w.cache.lines) != 1 {
-		t.Fatalf("folded window should be 1 visual line, got %d: %q", len(w.cache.lines), joinVisualLines(w.cache.lines))
+		t.Fatalf("folded window should be 1 visual line, got %d: %q", len(w.cache.lines), text.JoinVisualLines(w.cache.lines))
 	}
 	if w.LineCount() != 1 {
 		t.Errorf("LineCount() = %d, want 1", w.LineCount())

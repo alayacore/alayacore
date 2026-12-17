@@ -1,4 +1,4 @@
-package terminal
+package text
 
 // Markdown table rendering: transforms markdown table blocks into an aligned
 // unicode grid. Only tables are handled — all other markdown (bold, inline
@@ -41,7 +41,7 @@ import (
 
 // hasPipePrefix reports whether a line starts with '|' after trimming
 // surrounding whitespace — i.e. it could be a table row.
-func hasPipePrefix(line string) bool {
+func HasPipePrefix(line string) bool {
 	return strings.HasPrefix(strings.TrimSpace(line), "|")
 }
 
@@ -49,7 +49,7 @@ func hasPipePrefix(line string) bool {
 // with '|'. If so, the delta could begin, extend, or re-flow a table, and
 // the incremental wrap path is unsafe. Allocation-free (hot path: runs
 // for every delta in every markdown-mode window).
-func deltaHasPipeLine(delta string) bool {
+func DeltaHasPipeLine(delta string) bool {
 	lineStart := 0
 	for i := 0; i <= len(delta); i++ {
 		if i == len(delta) || delta[i] == '\n' {
@@ -68,7 +68,7 @@ func deltaHasPipeLine(delta string) bool {
 
 // lastLine returns the substring after the last '\n' (empty when the
 // string ends with a newline — a trailing blank line closes a table).
-func lastLine(s string) string {
+func LastLine(s string) string {
 	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
 		return s[i+1:]
 	}
@@ -103,7 +103,7 @@ type mdTable struct {
 // renderMarkdownTables transforms markdown table blocks in content into an
 // aligned grid with wrapped (never truncated) cells. All other content
 // passes through unchanged.
-func renderMarkdownTables(content string, maxWidth int) string {
+func RenderMarkdownTables(content string, maxWidth int) string {
 	lines := strings.Split(content, "\n")
 	out := make([]string, 0, len(lines))
 	inFence := false
@@ -137,15 +137,15 @@ func parseTable(lines []string) (*mdTable, int) {
 	if len(lines) < 2 {
 		return nil, 0
 	}
-	header := expandTabs(strings.TrimSuffix(lines[0], "\r"))
+	header := ExpandTabs(strings.TrimSuffix(lines[0], "\r"))
 	if !isTableRow(header) {
 		return nil, 0
 	}
-	headerCells := splitCells(header)
+	headerCells := SplitCells(header)
 	if len(headerCells) == 0 {
 		return nil, 0
 	}
-	delim := expandTabs(strings.TrimSuffix(lines[1], "\r"))
+	delim := ExpandTabs(strings.TrimSuffix(lines[1], "\r"))
 	align, ok := parseDelimiter(delim)
 	if !ok {
 		return nil, 0
@@ -156,11 +156,11 @@ func parseTable(lines []string) (*mdTable, int) {
 
 	n := 2
 	for n < len(lines) {
-		body := expandTabs(strings.TrimSuffix(lines[n], "\r"))
+		body := ExpandTabs(strings.TrimSuffix(lines[n], "\r"))
 		if !isTableRow(body) {
 			break
 		}
-		t.rows = append(t.rows, splitCells(body))
+		t.rows = append(t.rows, SplitCells(body))
 		n++
 	}
 	return t, n
@@ -179,13 +179,13 @@ func parseDelimiter(line string) ([]mdAlign, bool) {
 	if !isTableRow(line) {
 		return nil, false
 	}
-	cells := splitCells(line)
+	cells := SplitCells(line)
 	if len(cells) == 0 {
 		return nil, false
 	}
 	align := make([]mdAlign, len(cells))
 	for i, c := range cells {
-		if !isDelimiterCell(c) {
+		if !IsDelimiterCell(c) {
 			return nil, false
 		}
 		align[i] = delimiterAlign(c)
@@ -193,9 +193,9 @@ func parseDelimiter(line string) ([]mdAlign, bool) {
 	return align, true
 }
 
-// isDelimiterCell reports whether a trimmed cell is a valid delimiter
+// IsDelimiterCell reports whether a trimmed cell is a valid delimiter
 // segment: only dashes and colons, with at least one dash.
-func isDelimiterCell(c string) bool {
+func IsDelimiterCell(c string) bool {
 	if c == "" {
 		return false
 	}
@@ -229,7 +229,7 @@ func delimiterAlign(c string) mdAlign {
 	}
 }
 
-// splitCells splits a table row into cells on '|', trimming each cell. The
+// SplitCells splits a table row into cells on '|', trimming each cell. The
 // leading '|' is consumed; a trailing '|' produces a trailing empty cell that is
 // dropped.
 //
@@ -247,7 +247,7 @@ func delimiterAlign(c string) mdAlign {
 // this renderer applies no inline syntax to it (no bold, no code spans; see
 // docs/markdown-rendering.md). Unescaping half that set would edit what the model
 // wrote: `\\host\share` is a UNC path, not an escaped backslash.
-func splitCells(line string) []string {
+func SplitCells(line string) []string {
 	line = strings.TrimSpace(line)
 	if !strings.HasPrefix(line, "|") {
 		return nil
@@ -476,7 +476,7 @@ func renderRecord(row []string, widths []int, align []mdAlign) []string {
 // Not byte-identical to prose, deliberately: the space a break landed on is
 // dropped from the continuation row, where prose keeps it as a stray leading
 // space. Interior spaces and every other character are untouched; a cell's
-// leading/trailing whitespace is already gone (splitCells trims). Nothing is
+// leading/trailing whitespace is already gone (SplitCells trims). Nothing is
 // truncated — overflow becomes another row, never a "…".
 func wrapCell(s string, width int) []string {
 	if s == "" || width <= 0 {
@@ -486,12 +486,12 @@ func wrapCell(s string, width int) []string {
 		return []string{s}
 	}
 	out := make([]string, 0, 4)
-	for _, line := range strings.Split(wrapContent(s, width), "\n") {
+	for _, line := range strings.Split(WrapContent(s, width), "\n") {
 		// Spaces at either end are dead weight: the caller pads to width
 		// (a right-aligned column would otherwise be pushed left by trailing
 		// spaces), and the wrapper leaves the space it broke on at the head of
 		// the continuation line, which would shift that line by a column.
-		// Safe to strip: splitCells already trimmed the cell, so any leading
+		// Safe to strip: SplitCells already trimmed the cell, so any leading
 		// space here came from the wrap itself.
 		line = strings.Trim(line, " ")
 		// Defensive clamp — the layout charges `width` cells to this line, so
@@ -537,7 +537,7 @@ func wrapCell(s string, width int) []string {
 
 // formatVertical renders each record as a block of fields, separated by a
 // plain rule in the app's open-box style. A field is one line when it fits and
-// two (label, then indented value) when it does not — see fieldLines. Chosen only when the
+// two (label, then indented value) when it does not — see FieldLines. Chosen only when the
 // framed table is undrawable — some column cannot fit its widest unbreakable
 // cluster within the window (see the gate in formatTable).
 //
@@ -594,12 +594,12 @@ func verticalRecord(row, header []string, n, maxWidth int) []string {
 		if i < len(row) {
 			val = row[i]
 		}
-		out = append(out, fieldLines(label, val, maxWidth)...)
+		out = append(out, FieldLines(label, val, maxWidth)...)
 	}
 	return out
 }
 
-// fieldLines renders one field: "label  value" on a single line when the whole
+// FieldLines renders one field: "label  value" on a single line when the whole
 // field fits, otherwise the label on its own line with the value starting on
 // the next one, indented.
 //
@@ -613,7 +613,7 @@ func verticalRecord(row, header []string, n, maxWidth int) []string {
 // overflow: lay it out, and if any line still exceeds maxWidth, re-lay it with
 // no indentation. The only surviving overflow is a lone grapheme cluster wider
 // than the window itself.
-func fieldLines(label, value string, maxWidth int) []string {
+func FieldLines(label, value string, maxWidth int) []string {
 	const indent, hang = "  ", "    "
 	full := strings.TrimSpace(label + "  " + value)
 

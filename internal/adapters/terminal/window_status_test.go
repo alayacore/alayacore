@@ -11,6 +11,8 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/theme"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 func TestHandleToolInputEvent(t *testing.T) {
@@ -250,7 +252,7 @@ func TestToolRendererDeltaTruncation(t *testing.T) {
 				status:      ToolStatusPending,
 			}
 			lines, lineCount := tr.BuildInner(tt.innerW, false, styles)
-			result := joinVisualLines(lines)
+			result := text.JoinVisualLines(lines)
 
 			if lineCount != tt.wantLines {
 				t.Errorf("Expected %d lines, got %d", tt.wantLines, lineCount)
@@ -284,7 +286,7 @@ func TestToolRendererUfPreviewTruncated(t *testing.T) {
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
-	result := joinVisualLines(lines)
+	result := text.JoinVisualLines(lines)
 	if lineCount != 4 {
 		t.Errorf("lineCount = %d, want 4 (input + --- + preview + opening line)", lineCount)
 	}
@@ -307,7 +309,7 @@ func TestToolRendererUfPreviewShort(t *testing.T) {
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
-	result := joinVisualLines(lines)
+	result := text.JoinVisualLines(lines)
 	if lineCount != 4 {
 		t.Errorf("lineCount = %d, want 4 (input + --- + preview + opening line)", lineCount)
 	}
@@ -355,7 +357,7 @@ func TestToolRendererUfPreviewTabs(t *testing.T) {
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
-	result := joinVisualLines(lines)
+	result := text.JoinVisualLines(lines)
 	if lineCount != 4 {
 		t.Errorf("lineCount = %d, want 4 (input + --- + preview + opening line)", lineCount)
 	}
@@ -387,7 +389,7 @@ func TestToolRendererUfPreviewFlattensNewlines(t *testing.T) {
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
-	result := joinVisualLines(lines)
+	result := text.JoinVisualLines(lines)
 	if lineCount != 4 {
 		t.Errorf("lineCount = %d, want 4 (input + --- + flattened preview + opening line)", lineCount)
 	}
@@ -409,7 +411,7 @@ func TestToolRendererUfPreviewFillsRemainingWidth(t *testing.T) {
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
-	result := joinVisualLines(lines)
+	result := text.JoinVisualLines(lines)
 	if lineCount != 4 {
 		t.Errorf("lineCount = %d, want 4 (input + --- + preview + opening line)", lineCount)
 	}
@@ -434,7 +436,7 @@ func TestToolRendererUfPreviewBlockGlyphs(t *testing.T) {
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
-	result := joinVisualLines(lines)
+	result := text.JoinVisualLines(lines)
 	if lineCount != 4 {
 		t.Errorf("lineCount = %d, want 4 (input + --- + single-line preview + opening line)", lineCount)
 	}

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // statusStepsSegment returns the steps status string, or "" if no activity.
@@ -295,11 +297,11 @@ func assembleStatusLeft(statusLeft, statusRight, indicatorGlyph, countText strin
 	markerAt := -1
 	if statusLeft != "" {
 		segBudget := max(0, lineBudget-hostMaxCells(left)-1) // prefix + separator space
-		seg, segCut := truncateWithSuffix(statusLeft, segBudget)
+		seg, segCut := text.TruncateWithSuffix(statusLeft, segBudget)
 		if seg != "" {
 			left += " " + seg
 			if segCut {
-				markerAt = len(left) - len(cutMarker)
+				markerAt = len(left) - len(text.CutMarker)
 			}
 		}
 	}
@@ -322,11 +324,11 @@ func assembleStatusLeft(statusLeft, statusRight, indicatorGlyph, countText strin
 	}
 	merged += statusRight
 	budget := max(0, lineBudget-hostMaxCells(prefix)-1-hostReserve(merged))
-	merged, cut := truncateWithSuffix(merged, budget)
+	merged, cut := text.TruncateWithSuffix(merged, budget)
 	if merged != "" {
 		row := prefix + " " + merged
 		if cut {
-			markerAt = len(row) - len(cutMarker)
+			markerAt = len(row) - len(text.CutMarker)
 		}
 		return row, markerAt
 	}
@@ -373,7 +375,7 @@ func renderStatusSegments(plain string, markerAt int, segStyle, sepStyle Style, 
 		if part == "" {
 			continue
 		}
-		if markerAt >= start && markerAt-start <= len(part)-len(cutMarker) {
+		if markerAt >= start && markerAt-start <= len(part)-len(text.CutMarker) {
 			b.WriteString(renderCuts(part, segStyle, styles, markerAt-start))
 		} else {
 			b.WriteString(segStyle.Render(part))

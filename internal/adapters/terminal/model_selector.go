@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -350,21 +351,21 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	ctx := formatContextLimit(m.ContextLimit)
 	ctxCut := false
 	if ctxColWidth > 0 {
-		ctx, ctxCut = truncateWithSuffix(ctx, ctxColWidth)
+		ctx, ctxCut = text.TruncateWithSuffix(ctx, ctxColWidth)
 	}
 	ctxRaw := fmt.Sprintf("%*s", ctxColWidth, ctx)
 
 	provider := protocolLabel(m.ProtocolType)
 	provCut := false
 	if provColWidth > 0 {
-		provider, provCut = truncateWithSuffix(provider, provColWidth)
+		provider, provCut = text.TruncateWithSuffix(provider, provColWidth)
 	}
 	provRaw := fmt.Sprintf("%-*s", provColWidth, provider)
 
 	name := m.Name
 	nameCut := false
 	if nameMaxWidth > 0 {
-		name, nameCut = truncateWithSuffix(name, nameMaxWidth)
+		name, nameCut = text.TruncateWithSuffix(name, nameMaxWidth)
 	}
 
 	padding := max(0, nameMaxWidth-Width(name))
@@ -388,7 +389,7 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	if nameCut {
 		// Byte offsets into the plain row, which is what renderCuts splices on: the
 		// prefix is ASCII, and the marker is the last byte-run of its own column.
-		cuts = append(cuts, len(line)+len(name)-len(cutMarker))
+		cuts = append(cuts, len(line)+len(name)-len(text.CutMarker))
 	}
 	// The name takes the weight as well, so the underline says which row and the
 	// weight says what in it is being selected.
@@ -397,7 +398,7 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	if ctxColWidth > 0 {
 		line += " "
 		if ctxCut {
-			cuts = append(cuts, len(line)+len(ctxRaw)-len(cutMarker))
+			cuts = append(cuts, len(line)+len(ctxRaw)-len(text.CutMarker))
 		}
 		// Right-aligned in its column: the leading cells are padding, not text.
 		mark(len(line)+len(ctxRaw)-len(ctx), len(line)+len(ctxRaw), base.Underline(true))
@@ -406,7 +407,7 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	if provColWidth > 0 {
 		line += " "
 		if provCut {
-			cuts = append(cuts, len(line)+len(provider)-len(cutMarker))
+			cuts = append(cuts, len(line)+len(provider)-len(text.CutMarker))
 		}
 		// Left-aligned: the trailing cells are padding.
 		mark(len(line), len(line)+len(provider), base.Underline(true))

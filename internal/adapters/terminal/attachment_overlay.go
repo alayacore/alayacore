@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 type attachmentMode int
@@ -699,7 +701,7 @@ func (aw AttachmentOverlay) renderLocalBody(sb *strings.Builder, boxWidth int) {
 			name += "/"
 		}
 
-		name, cut := truncateWithSuffix(name, max(1, innerWidth))
+		name, cut := text.TruncateWithSuffix(name, max(1, innerWidth))
 		// Rows are flush left like every other overlay list — no "> "
 		// marker, no indent. Selected row is bold; a cut's marker stays dim
 		// either way (renderCut).

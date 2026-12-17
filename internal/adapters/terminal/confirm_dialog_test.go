@@ -27,6 +27,8 @@ import (
 	"github.com/alayacore/alayacore/internal/cellwidth"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // cupRe matches a CUP cursor-position sequence "\x1b[<row>;<col>H".
@@ -160,7 +162,7 @@ func TestConfirmToolPreviewSpendsItsTabs(t *testing.T) {
 			t.Errorf("a preview row carries a raw tab: %q", row)
 		}
 	}
-	if want := "a" + strings.Repeat(" ", TabWidth-1) + "b"; !strings.Contains(strings.Join(rows, "\n"), want) {
+	if want := "a" + strings.Repeat(" ", text.TabWidth-1) + "b"; !strings.Contains(strings.Join(rows, "\n"), want) {
 		t.Errorf("the tab is not drawn as the cells it spends (%q): %q", want, rows)
 	}
 }

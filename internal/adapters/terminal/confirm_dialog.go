@@ -6,6 +6,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	ansi "github.com/charmbracelet/x/ansi"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // ConfirmContentRows defines the fixed number of content lines inside
@@ -543,7 +545,7 @@ func (cd ConfirmDialog) renderTitleLine(titleText string, innerWidth int) string
 		// the first row and mark the cut with the marker — a
 		// truncateWithSuffix call on an exactly-full row is a no-op, and
 		// the overflow would otherwise be dropped silently.
-		line = cellwidth.Take(line, max(0, innerWidth-1)) + cutMarker
+		line = cellwidth.Take(line, max(0, innerWidth-1)) + text.CutMarker
 		cut = true
 	}
 	w := Width(line)
@@ -572,7 +574,7 @@ func (cd ConfirmDialog) renderDescriptionRows(innerWidth int) []string {
 	// draws cell-for-cell: a tab reaching it would move the cursor and leave the
 	// cells it crossed holding what the frame had drawn there (a tab paints
 	// nothing — see expandTabs), so it is spent before the cut.
-	rawWrapped := cellwidth.Hardwrap(expandTabs(cd.Description), innerWidth)
+	rawWrapped := cellwidth.Hardwrap(text.ExpandTabs(cd.Description), innerWidth)
 	rawLines := strings.Split(rawWrapped, "\n")
 	// A trailing '\n' produces an empty final row that is not content —
 	// drop it so it neither fills a preview row nor triggers a false
@@ -586,7 +588,7 @@ func (cd ConfirmDialog) renderDescriptionRows(innerWidth int) []string {
 		// The preview cannot show everything: keep the first two rows
 		// and reserve the last cell of the second for the marker.
 		rawDesc = rawDesc[:2]
-		rawDesc[1] = cellwidth.Take(rawDesc[1], max(0, innerWidth-1)) + cutMarker
+		rawDesc[1] = cellwidth.Take(rawDesc[1], max(0, innerWidth-1)) + text.CutMarker
 		cut = true
 	}
 	for len(rawDesc) < 2 {
@@ -611,9 +613,9 @@ func (cd ConfirmDialog) renderDescriptionRows(innerWidth int) []string {
 	return rows
 }
 
-func (cd ConfirmDialog) wrapAndCenter(text string, style Style, width int) []string {
-	styled := style.Render(text)
-	wrapped := wrapContent(styled, width)
+func (cd ConfirmDialog) wrapAndCenter(content string, style Style, width int) []string {
+	styled := style.Render(content)
+	wrapped := text.WrapContent(styled, width)
 	rawLines := strings.Split(wrapped, "\n")
 	maxLineWidth := 0
 	for _, line := range rawLines {
@@ -645,7 +647,7 @@ func (cd ConfirmDialog) descriptionRowsFormSoftRun() bool {
 	if cd.Description == "" {
 		return false
 	}
-	vlines := wrapVisualLines(cd.Description, max(1, cd.Width))
+	vlines := text.WrapVisualLines(cd.Description, max(1, cd.Width))
 	return len(vlines) > 1 && vlines[1].Cont
 }
 

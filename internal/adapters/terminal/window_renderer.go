@@ -16,6 +16,8 @@ package terminal
 
 import (
 	"strings"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // styleBodyLines applies styles.Body to the plain (ANSI-free) rows of a
@@ -25,17 +27,17 @@ import (
 // again would only nest redundant sequences. When styles.Body has no
 // foreground (normal mode) the lines are returned unchanged, keeping
 // body text in the terminal's default color.
-func styleBodyLines(lines []visualLine, styles *Styles) []visualLine {
+func styleBodyLines(lines []text.VisualLine, styles *Styles) []text.VisualLine {
 	if styles == nil || styles.Body.GetForeground() == nil {
 		return lines
 	}
-	out := make([]visualLine, len(lines))
+	out := make([]text.VisualLine, len(lines))
 	for i, l := range lines {
 		if strings.Contains(l.Text, "\x1b[") {
 			out[i] = l
 			continue
 		}
-		out[i] = visualLine{Text: styles.Body.Render(l.Text), Cells: l.Cells, Cont: l.Cont}
+		out[i] = text.VisualLine{Text: styles.Body.Render(l.Text), Cells: l.Cells, Cont: l.Cont}
 	}
 	return out
 }

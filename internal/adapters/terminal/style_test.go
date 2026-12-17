@@ -8,6 +8,8 @@ package terminal
 import (
 	"bytes"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // TestStyleRenderSGR locks the exact SGR bytes for attribute chains.
@@ -174,7 +176,7 @@ func TestStyleWidthHeight(t *testing.T) {
 func TestWrapWriterRestyle(t *testing.T) {
 	in := "\x1b[38;2;88;91;112mabc\ndef\x1b[0m"
 	var buf bytes.Buffer
-	w := NewWrapWriter(&buf)
+	w := text.NewWrapWriter(&buf)
 	_, _ = w.Write([]byte(in))
 	if err := w.Close(); err != nil {
 		t.Fatal(err)

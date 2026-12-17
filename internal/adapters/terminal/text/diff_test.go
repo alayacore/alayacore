@@ -1,4 +1,4 @@
-package terminal
+package text
 
 import (
 	"fmt"
@@ -72,7 +72,7 @@ func TestComputeDiff(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := drawDiff(computeDiff(tt.oldLines, tt.newLines)); got != tt.want {
+			if got := drawDiff(ComputeDiff(tt.oldLines, tt.newLines)); got != tt.want {
 				t.Errorf("diff of %q → %q:\n  got:  %q\n  want: %q",
 					tt.oldLines, tt.newLines, got, tt.want)
 			}
@@ -88,21 +88,21 @@ func TestComputeDiff(t *testing.T) {
 func TestComputeDiffAboveTheCap(t *testing.T) {
 	t.Run("shared ends are trimmed before the cap", func(t *testing.T) {
 		var oldLines, newLines []string
-		for i := 0; i < maxDiffLines; i++ {
+		for i := 0; i < MaxDiffLines; i++ {
 			oldLines = append(oldLines, fmt.Sprintf("head-%d", i))
 			newLines = append(newLines, fmt.Sprintf("head-%d", i))
 		}
 		oldLines = append(oldLines, "old body")
 		newLines = append(newLines, "new body")
-		for i := 0; i < maxDiffLines; i++ {
+		for i := 0; i < MaxDiffLines; i++ {
 			oldLines = append(oldLines, fmt.Sprintf("tail-%d", i))
 			newLines = append(newLines, fmt.Sprintf("tail-%d", i))
 		}
-		if len(oldLines) <= maxDiffLines {
+		if len(oldLines) <= MaxDiffLines {
 			t.Fatalf("the pair must be over the cap to exercise the trim, got %d lines", len(oldLines))
 		}
 
-		got := drawDiff(computeDiff(oldLines, newLines))
+		got := drawDiff(ComputeDiff(oldLines, newLines))
 		if !strings.Contains(got, "- old body\n+ new body") {
 			t.Errorf("a small change between two long shared ends must still be diffed, got:\n%s", got)
 		}
@@ -111,21 +111,21 @@ func TestComputeDiffAboveTheCap(t *testing.T) {
 		}
 		// One change with a hunk's context on each side, and one counted row per
 		// folded stretch: the block is 16 rows for a 4001-line pair.
-		wantRows := 2*(2*diffContext+1) + 2
+		wantRows := 2*(2*DiffContext+1) + 2
 		if rows := strings.Count(got, "\n") + 1; rows != wantRows {
 			t.Errorf("the block is %d rows, want %d:\n%s", rows, wantRows, got)
 		}
 	})
 
 	t.Run("too large to diff says so, and claims nothing else", func(t *testing.T) {
-		oldLines := make([]string, 0, maxDiffLines+1)
-		newLines := make([]string, 0, maxDiffLines+1)
-		for i := 0; i <= maxDiffLines; i++ {
+		oldLines := make([]string, 0, MaxDiffLines+1)
+		newLines := make([]string, 0, MaxDiffLines+1)
+		for i := 0; i <= MaxDiffLines; i++ {
 			oldLines = append(oldLines, fmt.Sprintf("old-%d", i))
 			newLines = append(newLines, fmt.Sprintf("new-%d", i))
 		}
 
-		rows := computeDiff(oldLines, newLines)
+		rows := ComputeDiff(oldLines, newLines)
 		if len(rows) != 1 {
 			t.Fatalf("an undiffed pair is one row, got %d: %q", len(rows), drawDiff(rows))
 		}
@@ -182,7 +182,7 @@ func TestDiffRowsInvariants(t *testing.T) {
 			for iter := 0; iter < 1000; iter++ {
 				oldLines := randomLines(rng, regime.alphabet, regime.maxLines)
 				newLines := randomLines(rng, regime.alphabet, regime.maxLines)
-				rows := computeDiff(oldLines, newLines)
+				rows := ComputeDiff(oldLines, newLines)
 
 				consumedOld, consumedNew := 0, 0
 				marked := 0
@@ -233,9 +233,9 @@ func TestDiffRowsInvariants(t *testing.T) {
 					t.Fatalf("seed %d: diff of %q → %q marked=%d", seed, oldLines, newLines, marked)
 				}
 				for _, run := range contextRuns(rows) {
-					if run > 2*diffContext+1 {
+					if run > 2*DiffContext+1 {
 						t.Fatalf("seed %d: %d unchanged rows in a row (max %d):\n  rows %q",
-							seed, run, 2*diffContext+1, drawDiff(rows))
+							seed, run, 2*DiffContext+1, drawDiff(rows))
 					}
 				}
 			}
@@ -293,7 +293,7 @@ func sameFrom(oldLines, newLines []string, i, j, count int) bool {
 }
 
 // contextRuns returns the length of every run of unchanged rows.
-func contextRuns(rows []diffRow) []int {
+func contextRuns(rows []DiffRow) []int {
 	var runs []int
 	for i := 0; i < len(rows); {
 		if rows[i].kind != rowContext {
@@ -312,10 +312,10 @@ func contextRuns(rows []diffRow) []int {
 
 // drawDiff renders rows the way the block carries them, so the expected diff can
 // be written as the reader sees it, empty and elided rows included.
-func drawDiff(rows []diffRow) string {
+func drawDiff(rows []DiffRow) string {
 	lines := make([]string, 0, len(rows))
 	for _, row := range rows {
-		lines = append(lines, row.spell())
+		lines = append(lines, row.Spell())
 	}
 	return strings.Join(lines, "\n")
 }

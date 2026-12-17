@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/theme"
 )
@@ -834,7 +835,7 @@ func BenchmarkWrapContent(b *testing.B) {
 `, 20)
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		wrapContent(code, 60)
+		text.WrapContent(code, 60)
 	}
 }
 

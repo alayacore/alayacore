@@ -1,4 +1,4 @@
-package terminal
+package text
 
 import (
 	"fmt"
@@ -27,7 +27,7 @@ var docExampleSources = map[string]string{
 		"| 2888 | wallace | 3.2 | 4.8 | 1248320 | 312880 | pts/3 | Rl+ | 09:14 | 4:31 |",
 }
 
-const docPath = "../../../docs/markdown-rendering.md"
+const docPath = "../../../../docs/markdown-rendering.md"
 
 // readDocForTest reads the document with its line endings normalized to LF.
 //
@@ -100,7 +100,7 @@ func TestDocsMarkdownExamplesMatchRenderer(t *testing.T) {
 			t.Errorf("line %d: width %q is not a number", lineNo+1, fields["width"])
 			continue
 		}
-		want := renderMarkdownTables(in, width)
+		want := RenderMarkdownTables(in, width)
 		if !strings.Contains(text, want) {
 			t.Errorf("line %d (src=%s width=%d): the document no longer shows what the renderer produces.\n\nwant:\n%s",
 				lineNo+1, src, width, want)
@@ -139,7 +139,7 @@ func TestDocsMarkdownBoundsAreMeasured(t *testing.T) {
 		in := docExampleSources[tc.src]
 		first := 0
 		for w := 1; w <= 160; w++ {
-			if strings.Contains(renderMarkdownTables(in, w), "│") {
+			if strings.Contains(RenderMarkdownTables(in, w), "│") {
 				first = w
 				break
 			}

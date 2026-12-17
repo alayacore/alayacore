@@ -18,6 +18,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // warningColorParams returns the parameters the theme's warning color paints
@@ -52,7 +54,7 @@ func TestAttachmentBadgesNeverDrawWithTheAlertColor(t *testing.T) {
 
 	lines, _ := ur.BuildInner(80, false, st)
 	surfaces := map[string]string{
-		"unfolded body":     joinVisualLines(lines),
+		"unfolded body":     text.JoinVisualLines(lines),
 		"folded line":       foldOf(t, ur, st, 80),
 		"prompt box":        NewPromptInput(st).WithWidth(60).WithAttachments(media).WithValue("hi").View().Content,
 		"unfolded (dimmed)": dimmedBody(t, ur, st),
@@ -124,5 +126,5 @@ func foldOf(t *testing.T, ur *userRenderer, st *Styles, width int) string {
 func dimmedBody(t *testing.T, ur *userRenderer, st *Styles) string {
 	t.Helper()
 	lines, _ := ur.BuildInner(80, false, st.Dimmed())
-	return joinVisualLines(lines)
+	return text.JoinVisualLines(lines)
 }

@@ -27,6 +27,8 @@ import (
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // pinnedTime is the arrival stamp the tests below give their windows. It is
@@ -350,8 +352,8 @@ func TestFoldMarkerIsDimInEveryRegister(t *testing.T) {
 // stops (2 * TabWidth), so the text that follows a tag begins on the terminal's
 // own tab grid, the one tabStop and expandTabs use.
 func TestLabelColumnEndsOnATabStop(t *testing.T) {
-	if got, want := foldedPrefixWidth+FoldedLabelWidth, 2*TabWidth; got != want {
+	if got, want := foldedPrefixWidth+FoldedLabelWidth, 2*text.TabWidth; got != want {
 		t.Errorf("prefix + label column = %d cells, want %d (two tab stops of %d)",
-			got, want, TabWidth)
+			got, want, text.TabWidth)
 	}
 }

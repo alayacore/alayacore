@@ -17,6 +17,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // InputField is the Elm-style model for a text input with multi-line support
@@ -934,10 +936,10 @@ func walkLineClusters(line []rune, fn func(start, end, width int) bool) {
 	}
 	runeStart := 0
 	col := 0
-	cellwidth.Walk(string(line), func(text string, cells int) bool {
-		n := utf8.RuneCountInString(text)
-		if text == "\t" {
-			cells = tabStop(col)
+	cellwidth.Walk(string(line), func(cluster string, cells int) bool {
+		n := utf8.RuneCountInString(cluster)
+		if cluster == "\t" {
+			cells = text.TabStop(col)
 		}
 		if !fn(runeStart, runeStart+n, cells) {
 			return false

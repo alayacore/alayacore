@@ -1,7 +1,7 @@
 package terminal
 
-// restyleBreaks hands back untouched any string whose line breaks have no style to
-// carry across them, and canRestyleNothing is the predicate that decides which
+// text.RestyleBreaks hands back untouched any string whose line breaks have no style to
+// carry across them, and text.CanRestyleNothing is the predicate that decides which
 // those are. This file checks the direction that has to hold: a string containing
 // an escape is never skipped, so no row loses the style it was supposed to keep.
 // The other direction needs no check beyond the predicate itself — a string that is
@@ -20,19 +20,21 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
-// oldRestyleBreaks is restyleBreaks before the fast path.
+// oldRestyleBreaks is text.RestyleBreaks before the fast path.
 func oldRestyleBreaks(s string) string {
 	var buf bytes.Buffer
-	w := NewWrapWriter(&buf)
+	w := text.NewWrapWriter(&buf)
 	defer w.Close() // the only error a bytes.Buffer returns is nil
 	_, _ = io.WriteString(w, s)
 	return buf.String()
 }
 
 // TestALoneC1ControlIsTextNotAnIntroducer is the case where the WrapWriter and a
-// terminal disagree, and the reason canRestyleNothing asks about an ESC rather than
+// terminal disagree, and the reason text.CanRestyleNothing asks about an ESC rather than
 // about well-formedness.
 //
 // The writer's escape parser is byte-oriented and reads a lone 0x9B as a C1
@@ -54,12 +56,12 @@ func TestALoneC1ControlIsTextNotAnIntroducer(t *testing.T) {
 		"\x9b]8;;https://example.com\x07raw C1 OSC\x9b]8;;\x07\nafter",
 		"a\x80b lone continuation\nand a break",
 	} {
-		if !canRestyleNothing(s) {
-			t.Errorf("canRestyleNothing(%q) is false, so the writer runs over it and invents SGR the terminal never saw an introducer for", s)
+		if !text.CanRestyleNothing(s) {
+			t.Errorf("text.CanRestyleNothing(%q) is false, so the writer runs over it and invents SGR the terminal never saw an introducer for", s)
 			continue
 		}
-		if got := restyleBreaks(s); got != s {
-			t.Errorf("restyleBreaks(%q) = %q, want it handed back untouched", s, got)
+		if got := text.RestyleBreaks(s); got != s {
+			t.Errorf("text.RestyleBreaks(%q) = %q, want it handed back untouched", s, got)
 		}
 		// Recorded rather than asserted as correct: this is what the writer would
 		// have done, and it is the behavior being declined.
@@ -95,15 +97,15 @@ func TestNothingWithAnEscapeIsSkipped(t *testing.T) {
 			s := sb.String()
 			hasESC := strings.ContainsRune(s, '\x1b')
 
-			got := restyleBreaks(s)
+			got := text.RestyleBreaks(s)
 			switch {
-			case canRestyleNothing(s):
+			case text.CanRestyleNothing(s):
 				skipped++
 				if hasESC {
-					t.Fatalf("seed=%d iter=%d: canRestyleNothing(%q) is true but the string carries an ESC, so a style in force across a break would be dropped", seed, iter, s)
+					t.Fatalf("seed=%d iter=%d: text.CanRestyleNothing(%q) is true but the string carries an ESC, so a style in force across a break would be dropped", seed, iter, s)
 				}
 				if got != s {
-					t.Fatalf("seed=%d iter=%d: restyleBreaks(%q) = %q, want it handed back untouched", seed, iter, s, got)
+					t.Fatalf("seed=%d iter=%d: text.RestyleBreaks(%q) = %q, want it handed back untouched", seed, iter, s, got)
 				}
 			default:
 				written++
@@ -115,7 +117,7 @@ func TestNothingWithAnEscapeIsSkipped(t *testing.T) {
 					continue
 				}
 				if want := oldRestyleBreaks(s); got != want {
-					t.Fatalf("seed=%d iter=%d: restyleBreaks(%q) = %q, want the writer's %q", seed, iter, s, got, want)
+					t.Fatalf("seed=%d iter=%d: text.RestyleBreaks(%q) = %q, want the writer's %q", seed, iter, s, got, want)
 				}
 				if got != s {
 					restyled++
@@ -150,7 +152,7 @@ var restyleTokens = []string{
 // be one allocation per byte, []byte{b} for each of them. Lengthening a styled
 // string without adding a break must therefore add almost nothing: what the writer
 // emits per byte is the byte itself, and what it emits per break is bounded by the
-// breaks. restyleBreaks sizes its buffer from the input once, so the ten-times-longer
+// breaks. text.RestyleBreaks sizes its buffer from the input once, so the ten-times-longer
 // line adds nothing at all; the slack in the bound is for the noise a shared
 // machine puts in process-wide mallocs, not for growth. (Under -race this test
 // does not run: see requireQuietAllocMeasurement.)
@@ -160,8 +162,8 @@ func TestRestyleBreaksDoesNotAllocatePerByte(t *testing.T) {
 	pad := func(n int) string {
 		return "\x1b[31m" + strings.Repeat("a", n) + "\n" + strings.Repeat("b", n) + "\x1b[0m"
 	}
-	short := testing.AllocsPerRun(10, func() { restyleBreaks(pad(200)) })
-	long := testing.AllocsPerRun(10, func() { restyleBreaks(pad(2000)) })
+	short := testing.AllocsPerRun(10, func() { text.RestyleBreaks(pad(200)) })
+	long := testing.AllocsPerRun(10, func() { text.RestyleBreaks(pad(2000)) })
 	if grew := long - short; grew > 8 {
 		t.Errorf("ten times the bytes cost %.0f more allocations (%.0f to %.0f); the writer is allocating per byte again",
 			grew, short, long)
@@ -171,14 +173,14 @@ func TestRestyleBreaksDoesNotAllocatePerByte(t *testing.T) {
 
 // TestWrapVisualLinesKeepsOneWidthScratch guards the two things that make the
 // per-line cost of a full re-wrap what it is: wrapVisualLines' width scratch lives
-// outside its loop, and restyleBreaks does not build a WrapWriter for a line it can
+// outside its loop, and text.RestyleBreaks does not build a WrapWriter for a line it can
 // skip. Both were once comments with nothing behind them — the scratch was
 // described as reused while it was declared inside the loop, and a plain single-row
 // line paid 38 allocations for a pen that never left zero.
 //
 // What is asserted is the slope rather than a count, because counts move: doubling
 // the lines must not add anything like one allocation per line. With both in place
-// the remaining per-line allocation is the rows slice wrapRows splits the wrapped
+// the remaining per-line allocation is the rows slice text.WrapRows splits the wrapped
 // line into; a scratch declared inside the loop doubles that, and losing the fast
 // path multiplies it by roughly 39.
 func TestWrapVisualLinesKeepsOneWidthScratch(t *testing.T) {
@@ -189,8 +191,8 @@ func TestWrapVisualLinesKeepsOneWidthScratch(t *testing.T) {
 	oneN := strings.Repeat(line, n)
 	twoN := strings.Repeat(line, 2*n)
 
-	small := testing.AllocsPerRun(10, func() { wrapVisualLines(oneN, 80) })
-	large := testing.AllocsPerRun(10, func() { wrapVisualLines(twoN, 80) })
+	small := testing.AllocsPerRun(10, func() { text.WrapVisualLines(oneN, 80) })
+	large := testing.AllocsPerRun(10, func() { text.WrapVisualLines(twoN, 80) })
 	perLine := (large - small) / float64(n)
 
 	if perLine > 1.5 {

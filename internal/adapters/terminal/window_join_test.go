@@ -3,6 +3,8 @@ package terminal
 import (
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // A window's rows and their '\n'-joined projection are separate work, and the
@@ -85,7 +87,7 @@ func TestRenderReturnsTheRowsJoined(t *testing.T) {
 	styles := DefaultStyles()
 
 	plain := w.Render(80, false, styles, false)
-	if want := joinVisualLines(w.cache.lines); plain != want {
+	if want := text.JoinVisualLines(w.cache.lines); plain != want {
 		t.Errorf("Render =\n%q\nwant the rows joined =\n%q", plain, want)
 	}
 	i := strings.IndexByte(plain, '\n')
@@ -134,7 +136,7 @@ func TestJoinIsNotStaleAfterTheRowsChange(t *testing.T) {
 	if got := stripANSI(after); !strings.Contains(got, "hello world") {
 		t.Errorf("the rebuilt window lost the appended text: %q", got)
 	}
-	if want := joinVisualLines(w.cache.lines); after != want {
+	if want := text.JoinVisualLines(w.cache.lines); after != want {
 		t.Errorf("Render =\n%q\nwant the NEW rows joined =\n%q", after, want)
 	}
 }

@@ -30,6 +30,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // rowPadCorpus is what a row can be made of: plain ASCII, text that wraps and text
@@ -71,7 +73,7 @@ func wantPad(cells, width int) int {
 // checkPaddedRows requires the carried width to be the one the frame's padding
 // needs — the row's real width, checked against the text — and requires the frame
 // to be told no padding for a row no continuation follows.
-func checkPaddedRows(t *testing.T, where string, rows []visualLine, width int) {
+func checkPaddedRows(t *testing.T, where string, rows []text.VisualLine, width int) {
 	t.Helper()
 	for i, vl := range rows {
 		if got, want := int(vl.Cells), cellwidth.Width(vl.Text); got != want {
@@ -90,7 +92,7 @@ func TestRowsPadToTheWidthTheyDraw(t *testing.T) {
 	checked := 0
 	for _, width := range rowPadWidths {
 		for _, s := range rowPadCorpus {
-			rows := wrapVisualLines(s, width)
+			rows := text.WrapVisualLines(s, width)
 			checkPaddedRows(t, fmt.Sprintf("wrapVisualLines(width=%d, %q)", width, s), rows, width)
 			checked += len(rows)
 		}
@@ -130,18 +132,18 @@ func TestHardwrapWidthsMatchTheRowsItBroke(t *testing.T) {
 	}
 }
 
-// TestWrapRowsMatchesWrapContent is the same claim one level up: the rows wrapRows
+// TestWrapRowsMatchesWrapContent is the same claim one level up: the rows text.WrapRows
 // returns, rejoined, are the string wrapContent returns — so a caller that switches
 // from one to the other changes what it knows and not what it draws.
 func TestWrapRowsMatchesWrapContent(t *testing.T) {
 	for _, width := range rowPadWidths {
 		for _, s := range rowPadCorpus {
-			rows, cells := wrapRows(s, width, nil)
+			rows, cells := text.WrapRows(s, width, nil)
 			if len(cells) != len(rows) {
 				t.Fatalf("width %d, %q: %d widths for %d rows", width, s, len(cells), len(rows))
 			}
-			if got, want := strings.Join(rows, "\n"), wrapContent(s, width); got != want {
-				t.Errorf("width %d, %q: wrapRows and wrapContent disagree:\n got %q\nwant %q",
+			if got, want := strings.Join(rows, "\n"), text.WrapContent(s, width); got != want {
+				t.Errorf("width %d, %q: text.WrapRows and wrapContent disagree:\n got %q\nwant %q",
 					width, s, got, want)
 			}
 			for i, r := range rows {
@@ -262,15 +264,15 @@ func rendererKind(w *Window) string {
 func TestDeltaRowsPadToTheWidthTheyDraw(t *testing.T) {
 	deltas := []string{"hello ", "world", " and more text until it wraps", "\n", "a new line", "你", "好", "\t", "x"}
 	for _, width := range append(rowPadWidths, 0, -1) {
-		var rows []visualLine
+		var rows []text.VisualLine
 		for n, d := range deltas {
-			rows = appendDeltaToVisualLines(rows, d, width)
+			rows = text.AppendDeltaToVisualLines(rows, d, width)
 			checkPaddedRows(t, fmt.Sprintf("appendDeltaToVisualLines delta %d (width=%d)", n, width), rows, width)
 		}
-		var withBreaks []visualLine
+		var withBreaks []text.VisualLine
 		for n, d := range []string{"a\nb", "c", "\nd\ne", "f"} {
-			withBreaks = appendDeltaWithNewlinesVisual(withBreaks, d, width)
-			checkPaddedRows(t, fmt.Sprintf("appendDeltaWithNewlinesVisual delta %d (width=%d)", n, width), withBreaks, width)
+			withBreaks = text.AppendDeltaWithNewlinesVisual(withBreaks, d, width)
+			checkPaddedRows(t, fmt.Sprintf("text.AppendDeltaWithNewlinesVisual delta %d (width=%d)", n, width), withBreaks, width)
 		}
 	}
 }
@@ -283,12 +285,12 @@ func TestOpenBoxRowsAskForNoPadding(t *testing.T) {
 	styles := DefaultStyles()
 	border := color.RGBA{R: 0x88, G: 0x88, B: 0x88, A: 0xff}
 	for _, width := range []int{1, 12, 40, 80} {
-		content := wrapVisualLines("a content row\nand another", width)
+		content := text.WrapVisualLines("a content row\nand another", width)
 		box := styles.RenderOpenBoxLines(content, width, border)
 		if len(box) != len(content)+2 {
 			t.Fatalf("width %d: the box has %d rows, want %d", width, len(box), len(content)+2)
 		}
-		for i, vl := range []visualLine{box[0], box[len(box)-1]} {
+		for i, vl := range []text.VisualLine{box[0], box[len(box)-1]} {
 			if got := wantPad(int(vl.Cells), width); got != 0 || vl.Cont {
 				t.Errorf("width %d: box rule %d asks for %d spaces and continues=%v; a rule fills its width and is padded by nobody",
 					width, i, got, vl.Cont)
@@ -313,13 +315,13 @@ func TestVisualLineCarriesItsPaddingForFree(t *testing.T) {
 	}{}); got != withPadding {
 		t.Fatalf("a row without its padding is %d bytes, not %d, so the premise of this check has changed", got, withPadding)
 	}
-	if got := unsafe.Sizeof(visualLine{}); got != withPadding {
+	if got := unsafe.Sizeof(text.VisualLine{}); got != withPadding {
 		t.Errorf("visualLine is %d bytes; the count was meant to fit in the padding the bool already leaves, and at %d bytes it does not", got, withPadding)
 	}
 }
 
 // countPadded is the number of rows that ask for padding.
-func countPadded(rows []visualLine, width int) int {
+func countPadded(rows []text.VisualLine, width int) int {
 	n := 0
 	for _, vl := range rows {
 		if wantPad(int(vl.Cells), width) > 0 {
@@ -401,7 +403,7 @@ func TestFrameWritesThePaddingARowAsksFor(t *testing.T) {
 				w.Invalidate()
 
 				_ = wb.GetAll(-1, blocked) // full render populates the rows
-				rows := append([]visualLine(nil), w.cache.lines...)
+				rows := append([]text.VisualLine(nil), w.cache.lines...)
 				if countPadded(rows, width) == 0 {
 					t.Fatalf("no %s row at width %d asks for padding, so this case cannot check what a frame writes", kind.name, width)
 				}

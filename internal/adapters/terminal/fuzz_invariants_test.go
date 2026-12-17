@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // assertInputFieldInvariants checks the rendering/cursor invariants after
@@ -40,7 +42,7 @@ func paintedRow(line []rune) (row []rune, clusters []paintedCluster) {
 	for _, c := range graphemeClusters(line) {
 		start := len(row)
 		if c.end-c.start == 1 && line[c.start] == '\t' {
-			cells := TabWidth - col%TabWidth
+			cells := text.TabWidth - col%text.TabWidth
 			row = append(row, []rune(strings.Repeat(" ", cells))...)
 			col += cells
 			clusters = append(clusters, paintedCluster{start: start, end: len(row), cells: cells})

@@ -29,6 +29,8 @@ import (
 	"github.com/alayacore/alayacore/internal/cellwidth"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // ToolInfo holds the identifying details of a tool call window.
@@ -64,7 +66,7 @@ type WindowRendering interface {
 	// (see docs/internal/virtual-rendering-performance.md). lineCount is
 	// the window's unfolded height (len(lines) + 1): the content rows plus
 	// the window's own line above them.
-	BuildInner(width int, folded bool, styles *Styles) (lines []visualLine, lineCount int)
+	BuildInner(width int, folded bool, styles *Styles) (lines []text.VisualLine, lineCount int)
 
 	// BuildFolded returns the single-line folded representation of
 	// the window (label + content summary, truncated to fit width), WITHOUT
@@ -115,9 +117,9 @@ type renderCache struct {
 	valid     bool
 	width     int
 	folded    bool
-	blocked   bool         // cached blocked state (different → cache miss)
-	createdAt time.Time    // cached Window.CreatedAt (row 0 prints it)
-	lines     []visualLine // visual rows, line 0 = the window's own line (marker included)
+	blocked   bool              // cached blocked state (different → cache miss)
+	createdAt time.Time         // cached Window.CreatedAt (row 0 prints it)
+	lines     []text.VisualLine // visual rows, line 0 = the window's own line (marker included)
 	lineCount int
 
 	// joined is `lines` as one string: the form Render returns, and the one
@@ -500,7 +502,7 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// anyway, to fill a field nothing reads, cost a Strip of a styled row per
 		// window per rebuild — some 30μs across the 50 windows
 		// BenchmarkWindowBufferResize rebuilds.
-		w.cache.lines = []visualLine{{
+		w.cache.lines = []text.VisualLine{{
 			Text:  chromeStyle(styles).Render(w.markerChar()) + " " + summary,
 			Cells: int32(cells + foldedPrefixWidth), //nolint:gosec // G115: bounded by width
 		}}
@@ -513,11 +515,11 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// (soft-wrap breakpoints); the whole window is one flat visual line
 		// array, which joined() projects into the string Render returns.
 		contentLines, _ := w.renderer.BuildInner(width, false, styles)
-		lines := make([]visualLine, 0, len(contentLines)+1)
+		lines := make([]text.VisualLine, 0, len(contentLines)+1)
 		// The header is row 0 and carries no padding, for the reason the folded
 		// branch gives.
 		header, headerCells := w.buildUnfoldedHeader(width, styles, "")
-		lines = append(lines, visualLine{Text: header, Cells: int32(headerCells)}) //nolint:gosec // G115: bounded by width
+		lines = append(lines, text.VisualLine{Text: header, Cells: int32(headerCells)}) //nolint:gosec // G115: bounded by width
 		lines = append(lines, contentLines...)
 		w.cache.lines = lines
 		w.cache.lineCount = len(lines)
@@ -541,7 +543,7 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 // has run, so the cache is valid and the rows are the current ones.
 func (w *Window) joined() string {
 	if !w.cache.joinedDone {
-		w.cache.joined = joinVisualLines(w.cache.lines)
+		w.cache.joined = text.JoinVisualLines(w.cache.lines)
 		w.cache.joinedDone = true
 	}
 	return w.cache.joined
@@ -650,7 +652,7 @@ func (w *Window) pinnedLine0(linesAbove int, isWindowCursor bool) (string, int) 
 	if isWindowCursor {
 		styles = styles.Selected()
 	}
-	w.cache.pinnedRow, w.cache.pinnedCells = w.buildUnfoldedHeader(w.cache.width, styles, lineCountText(linesAbove))
+	w.cache.pinnedRow, w.cache.pinnedCells = w.buildUnfoldedHeader(w.cache.width, styles, text.LineCountText(linesAbove))
 	w.cache.pinnedAbove = linesAbove
 	w.cache.pinnedCursor = isWindowCursor
 	w.cache.pinnedDone = true
@@ -812,7 +814,7 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 	// marker, which is drawn in the dim register like every other one — the row is
 	// as wide as what survived.
 	if cellwidth.Width(plain) > budget {
-		plain = cellwidth.Take(plain, budget-1) + cutMarker
+		plain = cellwidth.Take(plain, budget-1) + text.CutMarker
 		styled = renderCut(plain, true, lineStyle, styles)
 	}
 	return marker + " " + styled, foldedPrefixWidth + cellwidth.Width(plain)

@@ -10,6 +10,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 func TestWindowBuffer(t *testing.T) {
@@ -363,7 +365,7 @@ func TestWindowBufferDiff(t *testing.T) {
 	t.Run("an argument pair too large to diff says so", func(t *testing.T) {
 		wb := NewWindowBuffer(80, DefaultStyles())
 		var oldLines, newLines []string
-		for i := 0; i <= maxDiffLines; i++ {
+		for i := 0; i <= text.MaxDiffLines; i++ {
 			oldLines = append(oldLines, fmt.Sprintf("old-%d", i))
 			newLines = append(newLines, fmt.Sprintf("new-%d", i))
 		}

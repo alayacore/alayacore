@@ -13,6 +13,7 @@ import (
 	ansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -1094,7 +1095,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 // moment the row is made and expensive at every point after; and an int32 fits in
 // the padding Cont's bool already leaves in the struct, so carrying it costs no
 // memory.
-func (wb *WindowBuffer) windowFragment(w *Window, from, to int, isWindowCursor, blocked bool) []visualLine {
+func (wb *WindowBuffer) windowFragment(w *Window, from, to int, isWindowCursor, blocked bool) []text.VisualLine {
 	// Ensure the window's rows are built (lineHeights alone don't render
 	// folded windows — the fast path skips rendering). buildLines, not
 	// Render: this clips rows, so the joined string Render returns would be
@@ -1107,7 +1108,7 @@ func (wb *WindowBuffer) windowFragment(w *Window, from, to int, isWindowCursor, 
 	// render. from != 0 means row 0 (and its highlight) is off-screen.
 	if from == 0 && isWindowCursor {
 		first := lines[0]
-		lines = append([]visualLine{{Text: w.cursorLine0(), Cells: first.Cells, Cont: first.Cont}}, lines[1:]...)
+		lines = append([]text.VisualLine{{Text: w.cursorLine0(), Cells: first.Cells, Cont: first.Cont}}, lines[1:]...)
 	}
 	return lines
 }

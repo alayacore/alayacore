@@ -1,4 +1,4 @@
-package terminal
+package text
 
 import (
 	"reflect"
@@ -17,7 +17,7 @@ func TestRenderMarkdownTables_Basic(t *testing.T) {
 		"├─────────────────┼────────┼─────┤\n" +
 		"│ Harry Potter    │ male   │ 10  │\n" +
 		"└─────────────────┴────────┴─────┘"
-	got := renderMarkdownTables(in, 120)
+	got := RenderMarkdownTables(in, 120)
 	if got != want {
 		t.Errorf("renderMarkdownTables mismatch:\n got: %q\nwant: %q", got, want)
 	}
@@ -26,7 +26,7 @@ func TestRenderMarkdownTables_Basic(t *testing.T) {
 func TestRenderMarkdownTables_SurroundedByText(t *testing.T) {
 	in := "Here is a table:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nDone."
 	want := "Here is a table:\n\n┌───┬───┐\n│ a │ b │\n├───┼───┤\n│ 1 │ 2 │\n└───┴───┘\n\nDone."
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -41,7 +41,7 @@ func TestRenderMarkdownTables_Passthrough(t *testing.T) {
 		"a | b\n---|---\n1 | 2", // no leading pipe on header → not a table
 	}
 	for _, in := range cases {
-		if got := renderMarkdownTables(in, 80); got != in {
+		if got := RenderMarkdownTables(in, 80); got != in {
 			t.Errorf("expected passthrough for %q, got %q", in, got)
 		}
 	}
@@ -50,7 +50,7 @@ func TestRenderMarkdownTables_Passthrough(t *testing.T) {
 func TestRenderMarkdownTables_FencedCodeUntouched(t *testing.T) {
 	in := "```\n| name | age |\n|------|-----|\n| Bob  | 30  |\n```\n\ntext"
 	want := in
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if got != want {
 		t.Errorf("fenced table must pass through:\n got: %q\nwant: %q", got, want)
 	}
@@ -60,7 +60,7 @@ func TestRenderMarkdownTables_FenceToggles(t *testing.T) {
 	// Table before the fence is transformed, table inside is not.
 	in := "| x |\n|---|\n| 1 |\n\n```\n| x |\n|---|\n| 2 |\n```"
 	want := "┌───┐\n│ x │\n├───┤\n│ 1 │\n└───┘\n\n```\n| x |\n|---|\n| 2 |\n```"
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -74,7 +74,7 @@ func TestRenderMarkdownTables_MultibyteWidth(t *testing.T) {
 		"├────────┼──────┤\n" +
 		"│ 大猩猩 │ 男   │\n" +
 		"└────────┴──────┘"
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -89,7 +89,7 @@ func TestRenderMarkdownTables_EscapedPipe(t *testing.T) {
 		"├─────┤\n" +
 		"│ a|b │\n" +
 		"└─────┘"
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -107,7 +107,7 @@ func TestRenderMarkdownTables_BackslashesAreLiteral(t *testing.T) {
 		"| `C:\\Users\\me\\notes.txt` | a file |\n" +
 		"| `\\\\host\\share` | a UNC share |\n" +
 		"| `C:\\` | a drive root |"
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 
 	// The cells first: a regression here damages the text, and a border one
 	// column wide would report it as a table that is merely off.
@@ -138,7 +138,7 @@ func TestRenderMarkdownTables_EmptyCells(t *testing.T) {
 		"├───┼───┼───┤\n" +
 		"│ 1 │   │ 3 │\n" +
 		"└───┴───┴───┘"
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -150,7 +150,7 @@ func TestRenderMarkdownTables_HeaderOnlyNoBody(t *testing.T) {
 	want := "┌───┬───┐\n" +
 		"│ a │ b │\n" +
 		"└───┴───┘"
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -164,7 +164,7 @@ func TestRenderMarkdownTables_Alignment(t *testing.T) {
 		"├──────┼───────┼────────┤\n" +
 		"│ a    │     b │   c    │\n" +
 		"└──────┴───────┴────────┘"
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -174,7 +174,7 @@ func TestRenderMarkdownTables_Tabs(t *testing.T) {
 	// A tab inside a cell is unfolded from the line start (column of the
 	// pipe, not the cell) — the parser unfolds the whole line first.
 	in := "| a\tb | c |\n|---|---|\n| 1 | 2 |"
-	got := renderMarkdownTables(in, 80)
+	got := RenderMarkdownTables(in, 80)
 	if !strings.Contains(got, "│ a     b │") {
 		t.Fatalf("expected the tab-unfolded cell in the grid, got %q", got)
 	}
@@ -188,7 +188,7 @@ func TestRenderMarkdownTables_FitsByWrapping(t *testing.T) {
 	// Too wide for one line per row: the over-long cell wraps onto a
 	// continuation row instead of being cut. Nothing is lost.
 	in := "| name | gender | age |\n|---|---|---|\n| Walllace Gibbon | male | 100 |"
-	got := renderMarkdownTables(in, 120)
+	got := RenderMarkdownTables(in, 120)
 	for _, want := range []string{"Walllace", "Gibbon", "male", "100"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -203,7 +203,7 @@ func TestRenderMarkdownTables_LongCellWraps(t *testing.T) {
 	// A single over-long cell in a narrow terminal: hard-wrapped, exactly as
 	// a terminal would break ordinary prose.
 	in := "| name |\n|---|\n| Walllace Gibbon |"
-	got := renderMarkdownTables(in, 40)
+	got := RenderMarkdownTables(in, 40)
 	if strings.Contains(got, "…") {
 		t.Errorf("no cell may be truncated:\n%s", got)
 	}
@@ -211,7 +211,7 @@ func TestRenderMarkdownTables_LongCellWraps(t *testing.T) {
 		t.Errorf("cell must stay intact when it fits:\n%s", got)
 	}
 	// At a width the cell cannot fit on one row it splits across rows.
-	got = renderMarkdownTables(in, 20)
+	got = RenderMarkdownTables(in, 20)
 	if strings.Contains(got, "…") {
 		t.Errorf("no cell may be truncated at width 20:\n%s", got)
 	}
@@ -225,7 +225,7 @@ func TestRenderMarkdownTables_NarrowGoesVertical(t *testing.T) {
 	// cannot hold the frame at all — before any question of legibility. The
 	// layout therefore drops to one field per line.
 	in := "| a | b | c | d | e |\n|---|---|---|---|---|\n| 1 | 2 | 3 | 4 | 5 |"
-	got := renderMarkdownTables(in, 10)
+	got := RenderMarkdownTables(in, 10)
 	for _, want := range []string{"a", "1", "e", "5"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in vertical layout:\n%s", want, got)
@@ -244,7 +244,7 @@ func TestRenderMarkdownTables_FitToWidthInvariant(t *testing.T) {
 	in := "| name | gender | age |\n|---|---|---|\n| Walllace Gibbon | male | 100 |\n| Harry Potter | male | 10 |"
 	// Floor row width = 3 cols × 3 + 3×3 + 1 = 19; test from there up.
 	for w := 19; w <= 120; w++ {
-		got := renderMarkdownTables(in, w)
+		got := RenderMarkdownTables(in, w)
 		for _, line := range strings.Split(got, "\n") {
 			if gotW := cellwidth.Width(line); gotW > w {
 				t.Errorf("width %d: row width %d exceeds terminal: %q", w, gotW, line)
@@ -294,7 +294,7 @@ func TestTableDetectionPredicatesAgree(t *testing.T) {
 		"# heading", "|-|-|", "---|---", "x | y | z |",
 	}
 	for _, line := range lines {
-		if want, got := isTableRow(line), deltaHasPipeLine(line); want != got {
+		if want, got := isTableRow(line), DeltaHasPipeLine(line); want != got {
 			t.Errorf("predicates disagree on %q: isTableRow=%v deltaHasPipeLine=%v", line, want, got)
 		}
 	}
@@ -333,9 +333,9 @@ func TestRecordLayoutHasNoBlankLines(t *testing.T) {
 	// Every cell non-empty, so a blank output line is always a defect.
 	in := "| 名称 | 说明 |\n|---|---|\n| 值 | 本地跑 |\n| 另一个 | 短 |"
 	for _, w := range rangeWidths(1, 60) {
-		for i, line := range strings.Split(renderMarkdownTables(in, w), "\n") {
+		for i, line := range strings.Split(RenderMarkdownTables(in, w), "\n") {
 			if strings.TrimSpace(line) == "" {
-				t.Fatalf("width %d line %d is blank:\n%s", w, i, renderMarkdownTables(in, w))
+				t.Fatalf("width %d line %d is blank:\n%s", w, i, RenderMarkdownTables(in, w))
 			}
 		}
 	}
@@ -397,7 +397,7 @@ func TestRenderMarkdownTables_ContentGlyphsSurvive(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		got := strings.Split(renderMarkdownTables(tc.in, 40), "\n")
+		got := strings.Split(RenderMarkdownTables(tc.in, 40), "\n")
 		if len(got) != len(tc.want) {
 			t.Fatalf("%s: got %d rows, want %d:\n%s", tc.name, len(got), len(tc.want), strings.Join(got, "\n"))
 		}
@@ -415,4 +415,13 @@ func TestRenderMarkdownTables_ContentGlyphsSurvive(t *testing.T) {
 			}
 		}
 	}
+}
+
+// rangeWidths is a tiny helper so the sweep reads well.
+func rangeWidths(from, to int) []int {
+	out := make([]int, 0, to-from+1)
+	for w := from; w <= to; w++ {
+		out = append(out, w)
+	}
+	return out
 }

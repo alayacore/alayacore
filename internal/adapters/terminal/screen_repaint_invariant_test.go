@@ -33,6 +33,8 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
 // frameHarness drives a real Terminal model and a real Screen, keeping the
@@ -465,7 +467,7 @@ func TestKeycapRowKeepsTheFrameHeight(t *testing.T) {
 			// Every visual row the wrapper produced must fit the budget it
 			// was given — the property whose failure the frame height then
 			// reports as a misplaced row.
-			for _, vl := range wrapVisualLines(tc.content, tc.width) {
+			for _, vl := range text.WrapVisualLines(tc.content, tc.width) {
 				if w := cellwidth.Width(vl.Text); w > tc.width {
 					t.Errorf("wrapVisualLines returned a row of %d cells for a %d-cell budget: %q",
 						w, tc.width, vl.Text)

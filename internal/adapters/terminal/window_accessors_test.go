@@ -1,5 +1,7 @@
 package terminal
 
+import "github.com/alayacore/alayacore/internal/adapters/terminal/text"
+
 // Accessors the tests need and the program does not.
 //
 // These live here rather than in window.go / window_buffer.go so that the
@@ -46,5 +48,5 @@ func (wb *WindowBuffer) RenderWindowContent(w *Window, innerWidth int) string {
 	// Use BuildInner to get the rendered content lines — the body only,
 	// without the window's own line (row 0) that Render composes above it.
 	lines, _ := w.renderer.BuildInner(innerWidth, false, wb.styles)
-	return joinVisualLines(lines)
+	return text.JoinVisualLines(lines)
 }

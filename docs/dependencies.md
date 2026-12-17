@@ -34,7 +34,12 @@ dependency:
 - **`exec.go`** — external editor handoff (`ExecProcess`) and Ctrl-Z
   suspend: release the terminal (exit alt screen, restore cooked mode),
   run the child in the foreground, then re-acquire and repaint
-- **`style.go` / `wrap.go`** — the styling layer (below)
+- **`text/` (the text package)** — the wrap that keeps ANSI styles across a
+  line break (`wrap.go`), tab expansion, markdown tables (`markdown.go`) and
+  the edit-file line diff (`diff.go`); everything it measures and cuts comes
+  from `internal/cellwidth`
+- **`style.go` / `wrap.go`** — the styling layer (below); what `wrap.go` keeps
+  here is the half that renders with a `Style`
 
 The stack keeps the external interface (`adapter.go`, `OutputWriter`,
 protocol layer) unchanged; the app's `Terminal.Update` message types are
@@ -45,7 +50,7 @@ self-defined (`Update`, `Cmd`, `Msg`, `ScreenSizeMsg`, ...) — see
 
 ## Styling
 
-### Self-built style layer (`style.go`, `wrap.go`) — Style Rendering
+### Self-built style layer (`style.go`, and the styled half of `wrap.go`) — Style Rendering
 
 CSS-like style definitions for terminal text, byte-compatible with the
 former Lip Gloss output (locked by `style_test.go`):
@@ -54,7 +59,7 @@ former Lip Gloss output (locked by `style_test.go`):
   strikethrough; SGR generation via `github.com/charmbracelet/x/ansi`
 - **Width/height helpers**: `Width()` / `Height()` for measuring rendered
   text
-- **Text wrapping**: `WrapWriter` re-applies the active ANSI style after
+- **Text wrapping**: `text.WrapWriter` re-applies the active ANSI style after
   every newline, so every visual line is self-contained (the soft-wrap
   fragment pipeline depends on this)
 
@@ -102,7 +107,7 @@ Everything that speaks to the terminal. It is **not** where a line ends: every b
 
 **① Output sequences and SGR (`screen.go`, `style.go`, `wrap.go`)** — cursor addressing and erase, alt screen, bracketed paste, focus reporting, cursor style and color, OSC-8 hyperlinks, and the SGR attribute order the styling layer is byte-compatible with. That role — not width — is why the dependency is here: every one of its production references is a sequence, a color or parsing. Counted by syntax tree rather than by grep — every `ansi.X` selector in every non-test file, with `go/ast` over `internal/` — so a mention in a comment is not counted and a symbol cannot hide. The same walk finds no reference at all to `Hardwrap`, `Wrap`, `Wordwrap`, `Cut`, `Truncate` or `TruncateLeft`, in production or in tests; `StringWidth` survives only in `TestCellWidthMatchesAnsi`, which pins this project's table against the library's.
 
-**② Parsing the escape sequences inside a wrapped row (`wrap.go`)** — `ansi.Parser` reads SGR and OSC-8 as they pass through `WrapWriter`, so the active style and hyperlink can be re-emitted after every newline.
+**② Parsing the escape sequences inside a wrapped row (`text/wrap.go`)** — `ansi.Parser` reads SGR and OSC-8 as they pass through `WrapWriter`, so the active style and hyperlink can be re-emitted after every newline.
 
 **③ Removing escapes before measuring (`cellwidth.go`)** — `cellwidth.Width` strips through `ansi.Strip`, which understands the full ECMA-48 grammar including 8-bit C1; displaywidth's own escape handling needs a second option for those and measures them differently (measured: 6 cells against 4).
 

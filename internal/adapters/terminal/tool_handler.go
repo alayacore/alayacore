@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 	"github.com/alayacore/alayacore/internal/tools"
 )
 
@@ -125,12 +126,12 @@ func (h *EditFileHandler) FormatCall(input json.RawMessage) string {
 		return fmt.Sprintf("edit-file: %s\n", args.Path)
 	}
 
-	rows := computeDiff(strings.Split(args.OldString, "\n"), strings.Split(args.NewString, "\n"))
+	rows := text.ComputeDiff(strings.Split(args.OldString, "\n"), strings.Split(args.NewString, "\n"))
 
 	lines := make([]string, 0, len(rows)+1)
 	lines = append(lines, fmt.Sprintf("edit-file: %s", args.Path))
 	for _, row := range rows {
-		lines = append(lines, row.spell())
+		lines = append(lines, row.Spell())
 	}
 
 	return strings.Join(lines, "\n")

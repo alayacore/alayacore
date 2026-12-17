@@ -1,6 +1,10 @@
 package terminal
 
-import "time"
+import (
+	"time"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
+)
 
 // Separator is the visual divider between two blocks of content inside a
 // window: tool arguments and tool result, one user text part and the next.
@@ -34,17 +38,6 @@ const (
 	// while preventing flicker from rapid navigation.
 	ThemePreviewDebounce = 150 * time.Millisecond
 )
-
-// Tab width expansion (standard terminal convention).
-const (
-	TabWidth = 8
-)
-
-// tabStop is the cells a tab draws from the column reached: the distance to the
-// next TabWidth stop. It is the whole of the rule, and the two places that need
-// it call it — the input field's walk (a line's own column) and expandTabs (a
-// rendered row's).
-func tabStop(col int) int { return TabWidth - col%TabWidth }
 
 // Window tag constants for internal window types in the terminal adapter.
 // These are NOT frame protocol tags (those are defined in internal/wire/wire.go).
@@ -214,9 +207,9 @@ const statusIdleGlyph = "⠿"
 //
 // The whole prefix is two tab stops — foldedPrefixWidth + FoldedLabelWidth ==
 // 2 * TabWidth, 16 cells — so the text that follows a tag begins on the
-// terminal's own tab grid, the one TabWidth and tabStop (and expandTabs, for
-// tabs in content) already use. The widest label is "UNKNOWN ZZ" (10 columns),
+// terminal's own tab grid, the one text.TabWidth and text.TabStop (and
+// text.ExpandTabs, for tabs in content) already use. The widest label is "UNKNOWN ZZ" (10 columns),
 // so the column is 14: the label is left-justified and the cells it does not
 // use are gutter, which is what keeps every label clear of the text beside it
 // and leaves room for a longer one without re-tuning.
-const FoldedLabelWidth = 2*TabWidth - foldedPrefixWidth
+const FoldedLabelWidth = 2*text.TabWidth - foldedPrefixWidth
