@@ -105,7 +105,7 @@ answer.
 | `promptFeedback.blockReason` | The prompt itself was blocked | **Error** — `"prompt blocked by safety filter: <reason>"` |
 | no finish reason at all | The body stopped | **Error** — `"gemini stream ended before a finish reason"` |
 
-`internal/llm/providers/google_generate_content.go` → `geminiStopReason`, `handleChunk`,
+`internal/llm/providers/google_generate_content.go` → `googleGenerateContentStopReason`, `handleChunk`,
 `parseStream`.
 
 ## Error Propagation
@@ -475,12 +475,12 @@ and `internal/llm/providers/anthropic_messages_test.go`:
 
 | Test | Verifies |
 |------|----------|
-| `TestOpenAINetworkError` | Unexpected finish reasons trigger error |
-| `TestOpenAIContentFilter` | `content_filter` triggers error |
-| `TestOpenAILengthFinishReason` | `length` doesn't trigger provider error, `StopReason` is populated |
-| `TestAnthropicRefusalStopReason` | `refusal` triggers error |
-| `TestAnthropicUnknownStopReason` | Unknown stop reasons trigger error |
-| `TestAnthropicValidStopReasons` | All valid reasons don't trigger errors, `StopReason` is populated |
+| `TestOpenAIChatCompletionsNetworkError` | Unexpected finish reasons trigger error |
+| `TestOpenAIChatCompletionsContentFilter` | `content_filter` triggers error |
+| `TestOpenAIChatCompletionsLengthFinishReason` | `length` doesn't trigger provider error, `StopReason` is populated |
+| `TestAnthropicMessagesRefusalStopReason` | `refusal` triggers error |
+| `TestAnthropicMessagesUnknownStopReason` | Unknown stop reasons trigger error |
+| `TestAnthropicMessagesValidStopReasons` | All valid reasons don't trigger errors, `StopReason` is populated |
 
 Max steps and truncation behavior is tested in `internal/llm/agent_maxsteps_test.go`:
 

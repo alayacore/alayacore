@@ -17,7 +17,7 @@ import (
 // display inverted against the shape the protocol defines.
 //
 // Pin closure order to the protocol's assistant-task shape.
-func TestOpenAICompleteEventsFollowContentPositions(t *testing.T) {
+func TestOpenAIChatCompletionsCompleteEventsFollowContentPositions(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning\":\"thinking hard\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer.\"}}]}\n\n")
@@ -79,7 +79,7 @@ func TestOpenAICompleteEventsFollowContentPositions(t *testing.T) {
 // this pair, a --no-delta run closed the tool first: the record followed that
 // order while the window for TOOL CALL was created above the REASONING that
 // produced it.
-func TestOpenAICompleteEventsIncludeToolsLast(t *testing.T) {
+func TestOpenAIChatCompletionsCompleteEventsIncludeToolsLast(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning\":\"think\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer.\"}}]}\n\n")

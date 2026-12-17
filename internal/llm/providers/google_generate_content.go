@@ -48,86 +48,86 @@ import (
 	"github.com/alayacore/alayacore/internal/sse"
 )
 
-// geminiSkipSignature is the placeholder the API documents for a function call
+// googleGenerateContentSkipSignature is the placeholder the API documents for a function call
 // that was not generated with a signature — a trace carried over from another
 // model, or history from before this state was recorded. It is a sentinel the
 // server recognizes ("skip validation"), not a signature the client invents.
-const geminiSkipSignature = "skip_thought_signature_validator"
+const googleGenerateContentSkipSignature = "skip_thought_signature_validator"
 
 // The content kinds this converter keeps apart. A tool result is a user content
 // on this wire, and it must stay a content of its own — a send whose parts mix a
 // functionResponse with ordinary text is not the shape the API asks for.
 const (
-	geminiKindUser      = "user"
-	geminiKindModel     = "model"
-	geminiKindTool      = "tool"
-	geminiKindText      = "text"
-	geminiKindReasoning = "reasoning"
+	googleGenerateContentKindUser      = "user"
+	googleGenerateContentKindModel     = "model"
+	googleGenerateContentKindTool      = "tool"
+	googleGenerateContentKindText      = "text"
+	googleGenerateContentKindReasoning = "reasoning"
 )
 
 // The keys a functionResponse's object carries: the tool's answer, or its
 // failure. This wire flags a failed tool call by naming the error inside the
 // response object rather than by a field of its own.
 const (
-	geminiResponseResultKey = "result"
-	geminiResponseErrorKey  = "error"
+	googleGenerateContentResponseResultKey = "result"
+	googleGenerateContentResponseErrorKey  = "error"
 )
 
 // ============================================================================
 // Wire types
 // ============================================================================
 
-type geminiContent struct {
+type googleGenerateContentMessage struct {
 	Role  string `json:"role,omitempty"`
 	Parts []any  `json:"parts"`
 }
 
-// geminiPart is one part of a content. Type is implicit in which field is set,
+// googleGenerateContentPart is one part of a content. Type is implicit in which field is set,
 // as a ContentPart is everywhere else here.
-type geminiPart struct {
-	Text             string                  `json:"text,omitempty"`
-	Thought          bool                    `json:"thought,omitempty"`
-	ThoughtSignature string                  `json:"thoughtSignature,omitempty"`
-	FunctionCall     *geminiFunctionCall     `json:"functionCall,omitempty"`
-	FunctionResponse *geminiFunctionResponse `json:"functionResponse,omitempty"`
-	InlineData       *geminiBlob             `json:"inlineData,omitempty"`
+type googleGenerateContentPart struct {
+	Text             string                                 `json:"text,omitempty"`
+	Thought          bool                                   `json:"thought,omitempty"`
+	ThoughtSignature string                                 `json:"thoughtSignature,omitempty"`
+	FunctionCall     *googleGenerateContentFunctionCall     `json:"functionCall,omitempty"`
+	FunctionResponse *googleGenerateContentFunctionResponse `json:"functionResponse,omitempty"`
+	InlineData       *googleGenerateContentBlob             `json:"inlineData,omitempty"`
 }
 
-type geminiFunctionCall struct {
+type googleGenerateContentFunctionCall struct {
 	Name string          `json:"name"`
 	ID   string          `json:"id,omitempty"`
 	Args json.RawMessage `json:"args,omitempty"`
 }
 
-type geminiFunctionResponse struct {
+type googleGenerateContentFunctionResponse struct {
 	Name     string         `json:"name"`
 	ID       string         `json:"id,omitempty"`
 	Response map[string]any `json:"response"`
 }
 
-type geminiBlob struct {
+type googleGenerateContentBlob struct {
 	MimeType string `json:"mimeType"`
 	Data     string `json:"data"`
 }
 
-type geminiTool struct {
-	FunctionDeclarations []geminiFunctionDeclaration `json:"functionDeclarations"`
+type googleGenerateContentTool struct {
+	FunctionDeclarations []googleGenerateContentFunctionDeclaration `json:"functionDeclarations"`
 }
 
-type geminiFunctionDeclaration struct {
+type googleGenerateContentFunctionDeclaration struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	Parameters  json.RawMessage `json:"parameters,omitempty"`
 }
 
-type geminiUsage struct {
+type googleGenerateContentUsage struct {
 	PromptTokenCount        int64 `json:"promptTokenCount"`
 	CandidatesTokenCount    int64 `json:"candidatesTokenCount"`
 	ThoughtsTokenCount      int64 `json:"thoughtsTokenCount"`
 	CachedContentTokenCount int64 `json:"cachedContentTokenCount"`
 }
 
-type geminiChunkPart struct {
+type googleGenerateContentChunkPart struct {
 	Text             string `json:"text"`
 	Thought          bool   `json:"thought"`
 	ThoughtSignature string `json:"thoughtSignature"`
@@ -138,20 +138,20 @@ type geminiChunkPart struct {
 	} `json:"functionCall"`
 }
 
-type geminiCandidate struct {
+type googleGenerateContentCandidate struct {
 	Content struct {
-		Parts []geminiChunkPart `json:"parts"`
-		Role  string            `json:"role"`
+		Parts []googleGenerateContentChunkPart `json:"parts"`
+		Role  string                           `json:"role"`
 	} `json:"content"`
 	FinishReason string `json:"finishReason"`
 }
 
-type geminiChunk struct {
-	Candidates     []geminiCandidate `json:"candidates"`
+type googleGenerateContentChunk struct {
+	Candidates     []googleGenerateContentCandidate `json:"candidates"`
 	PromptFeedback *struct {
 		BlockReason string `json:"blockReason"`
 	} `json:"promptFeedback"`
-	UsageMetadata *geminiUsage `json:"usageMetadata"`
+	UsageMetadata *googleGenerateContentUsage `json:"usageMetadata"`
 }
 
 // ============================================================================
@@ -187,7 +187,7 @@ func (p *GoogleGenerateContentProvider) StreamMessages(
 	contents = llm.FitImagesForSend(contents)
 
 	body := p.mergeReasoningConfig(map[string]any{
-		"contents": geminiConvertContents(contents),
+		"contents": googleGenerateContentConvertContents(contents),
 	})
 	if p.maxTokens > 0 {
 		// Merged rather than assigned: a reasoning_N block may already have put
@@ -200,19 +200,19 @@ func (p *GoogleGenerateContentProvider) StreamMessages(
 		cfg["maxOutputTokens"] = p.maxTokens
 		body["generationConfig"] = cfg
 	}
-	if parts := geminiSystemParts(systemPrompt, extraSystemPrompt); len(parts) > 0 {
-		body["systemInstruction"] = geminiContent{Parts: parts}
+	if parts := googleGenerateContentSystemParts(systemPrompt, extraSystemPrompt); len(parts) > 0 {
+		body["systemInstruction"] = googleGenerateContentMessage{Parts: parts}
 	}
 	if len(tools) > 0 {
-		decls := make([]geminiFunctionDeclaration, 0, len(tools))
+		decls := make([]googleGenerateContentFunctionDeclaration, 0, len(tools))
 		for _, tool := range tools {
-			decls = append(decls, geminiFunctionDeclaration{
+			decls = append(decls, googleGenerateContentFunctionDeclaration{
 				Name:        tool.Name,
 				Description: tool.Description,
 				Parameters:  tool.Schema,
 			})
 		}
-		body["tools"] = []geminiTool{{FunctionDeclarations: decls}}
+		body["tools"] = []googleGenerateContentTool{{FunctionDeclarations: decls}}
 	}
 
 	suffix := "/v1beta/models/" + url.PathEscape(p.model) + ":streamGenerateContent?alt=sse"
@@ -245,13 +245,13 @@ func (p *GoogleGenerateContentProvider) SetReasoningConfigs(configs map[int]json
 	}
 }
 
-// geminiSystemParts is the system instruction: one text part per prompt, the way
+// googleGenerateContentSystemParts is the system instruction: one text part per prompt, the way
 // this protocol takes them (its system field is a Content, not a string).
-func geminiSystemParts(systemPrompt, extraSystemPrompt string) []any {
+func googleGenerateContentSystemParts(systemPrompt, extraSystemPrompt string) []any {
 	parts := make([]any, 0, 2)
 	for _, text := range []string{systemPrompt, extraSystemPrompt} {
 		if text != "" {
-			parts = append(parts, geminiPart{Text: text})
+			parts = append(parts, googleGenerateContentPart{Text: text})
 		}
 	}
 	return parts
@@ -261,7 +261,7 @@ func geminiSystemParts(systemPrompt, extraSystemPrompt string) []any {
 // Domain → wire
 // ============================================================================
 
-// geminiConvertContents turns the record into this protocol's contents: one
+// googleGenerateContentConvertContents turns the record into this protocol's contents: one
 // content per run of a role, and a step's calls and their results kept in the
 // two contents the API expects them in.
 //
@@ -270,7 +270,7 @@ func geminiSystemParts(systemPrompt, extraSystemPrompt string) []any {
 // below has to do is keep it that way. A tool result is a `user` content that
 // must follow its model content, so it never merges into a user message beside
 // it.
-func geminiConvertContents(contents []llm.ContentPart) []geminiContent {
+func googleGenerateContentConvertContents(contents []llm.ContentPart) []googleGenerateContentMessage {
 	callNames := make(map[string]string, len(contents))
 	for _, part := range contents {
 		if tc, ok := part.(*llm.ToolInputPart); ok {
@@ -278,11 +278,11 @@ func geminiConvertContents(contents []llm.ContentPart) []geminiContent {
 		}
 	}
 
-	out := make([]geminiContent, 0, len(contents))
+	out := make([]googleGenerateContentMessage, 0, len(contents))
 	cur, kind := -1, ""
-	add := func(role, k string, part geminiPart) {
+	add := func(role, k string, part googleGenerateContentPart) {
 		if cur < 0 || kind != k || out[cur].Role != role {
-			out = append(out, geminiContent{Role: role})
+			out = append(out, googleGenerateContentMessage{Role: role})
 			cur = len(out) - 1
 			kind = k
 		}
@@ -293,36 +293,36 @@ func geminiConvertContents(contents []llm.ContentPart) []geminiContent {
 		switch v := part.(type) {
 		case *llm.TextPart:
 			if part.GetRole() == llm.RoleUser {
-				add(wireRoleUser, geminiKindUser, geminiPart{Text: v.Text, ThoughtSignature: geminiSignatureOf(part)})
+				add(wireRoleUser, googleGenerateContentKindUser, googleGenerateContentPart{Text: v.Text, ThoughtSignature: googleGenerateContentSignatureOf(part)})
 				continue
 			}
-			add(geminiKindModel, geminiKindModel, geminiPart{Text: v.Text, ThoughtSignature: geminiSignatureOf(part)})
+			add(googleGenerateContentKindModel, googleGenerateContentKindModel, googleGenerateContentPart{Text: v.Text, ThoughtSignature: googleGenerateContentSignatureOf(part)})
 		case *llm.ReasoningPart:
 			// A thinking part replays as a thought part: the same text with
 			// `thought: true`, which is what tells the model it is not an answer.
-			add(geminiKindModel, geminiKindModel, geminiPart{
+			add(googleGenerateContentKindModel, googleGenerateContentKindModel, googleGenerateContentPart{
 				Text:             v.Text,
 				Thought:          true,
-				ThoughtSignature: geminiSignatureOf(part),
+				ThoughtSignature: googleGenerateContentSignatureOf(part),
 			})
 		case *llm.ImagePart, *llm.DocumentPart, *llm.AudioPart, *llm.VideoPart:
-			role, k := wireRoleUser, geminiKindUser
+			role, k := wireRoleUser, googleGenerateContentKindUser
 			if part.GetRole() != llm.RoleUser {
-				role, k = geminiKindModel, geminiKindModel
+				role, k = googleGenerateContentKindModel, googleGenerateContentKindModel
 			}
-			add(role, k, geminiMediaPart(part))
+			add(role, k, googleGenerateContentMediaPart(part))
 		case *llm.ToolInputPart:
-			add(geminiKindModel, geminiKindModel, geminiCallPart(part, v))
+			add(googleGenerateContentKindModel, googleGenerateContentKindModel, googleGenerateContentCallPart(part, v))
 		case *llm.ToolOutputPart:
-			add(wireRoleUser, geminiKindTool, geminiResponsePart(v, callNames))
+			add(wireRoleUser, googleGenerateContentKindTool, googleGenerateContentResponsePart(v, callNames))
 		}
 	}
 	return out
 }
 
-// geminiSignatureOf is the signature this part carries, if it carries one of this
+// googleGenerateContentSignatureOf is the signature this part carries, if it carries one of this
 // protocol's. The state is a JSON string — the signature as the API returned it.
-func geminiSignatureOf(part llm.ContentPart) string {
+func googleGenerateContentSignatureOf(part llm.ContentPart) string {
 	st := part.GetState()
 	if st == nil || st.Protocol != protocol.ProtocolGoogleGenerateContent {
 		return ""
@@ -334,23 +334,23 @@ func geminiSignatureOf(part llm.ContentPart) string {
 	return sig
 }
 
-// geminiCallPart is a tool call: the name, the call's id (the same one the
+// googleGenerateContentCallPart is a tool call: the name, the call's id (the same one the
 // response answers with), the arguments as an object — never an empty or invalid
 // one, which the API rejects — and the signature the call was issued with. A
 // call with no signature of its own goes out with the documented placeholder,
 // because a step of the newest exchange without one is a 400.
-func geminiCallPart(part llm.ContentPart, tc *llm.ToolInputPart) geminiPart {
-	sig := geminiSignatureOf(part)
+func googleGenerateContentCallPart(part llm.ContentPart, tc *llm.ToolInputPart) googleGenerateContentPart {
+	sig := googleGenerateContentSignatureOf(part)
 	if sig == "" {
-		sig = geminiSkipSignature
+		sig = googleGenerateContentSkipSignature
 	}
 	args := tc.Input
 	if len(args) == 0 || !json.Valid(args) {
 		args = json.RawMessage(`{}`)
 	}
-	return geminiPart{
+	return googleGenerateContentPart{
 		ThoughtSignature: sig,
-		FunctionCall: &geminiFunctionCall{
+		FunctionCall: &googleGenerateContentFunctionCall{
 			Name: tc.Name,
 			ID:   tc.ID,
 			Args: args,
@@ -358,54 +358,54 @@ func geminiCallPart(part llm.ContentPart, tc *llm.ToolInputPart) geminiPart {
 	}
 }
 
-// geminiResponsePart is a tool result. `response` is an object on this wire: the
+// googleGenerateContentResponsePart is a tool result. `response` is an object on this wire: the
 // tool's text is wrapped in one, and a failure is named rather than flagged.
-func geminiResponsePart(tr *llm.ToolOutputPart, callNames map[string]string) geminiPart {
+func googleGenerateContentResponsePart(tr *llm.ToolOutputPart, callNames map[string]string) googleGenerateContentPart {
 	name := callNames[tr.ID]
 	if name == "" {
 		name = tr.ID
 	}
-	key := geminiResponseResultKey
+	key := googleGenerateContentResponseResultKey
 	if tr.IsError {
-		key = geminiResponseErrorKey
+		key = googleGenerateContentResponseErrorKey
 	}
-	return geminiPart{
-		FunctionResponse: &geminiFunctionResponse{
+	return googleGenerateContentPart{
+		FunctionResponse: &googleGenerateContentFunctionResponse{
 			Name:     name,
 			ID:       tr.ID,
-			Response: map[string]any{key: geminiToolOutputText(tr)},
+			Response: map[string]any{key: googleGenerateContentToolOutputText(tr)},
 		},
 	}
 }
 
-// geminiToolOutputText is a tool result's text. Media inside a result has no
+// googleGenerateContentToolOutputText is a tool result's text. Media inside a result has no
 // block here — the API takes it through a display-name reference this client
 // does not build — so it degrades to a note inside the result that says nothing
 // was delivered.
-func geminiToolOutputText(tr *llm.ToolOutputPart) string {
+func googleGenerateContentToolOutputText(tr *llm.ToolOutputPart) string {
 	var text string
 	for _, part := range tr.Output {
 		switch v := part.(type) {
 		case *llm.TextPart:
 			text += v.Text
 		case *llm.ImagePart:
-			text += geminiNotDeliveredNote(part)
+			text += googleGenerateContentNotDeliveredNote(part)
 		case *llm.DocumentPart:
-			text += geminiNotDeliveredNote(part)
+			text += googleGenerateContentNotDeliveredNote(part)
 		case *llm.AudioPart:
-			text += geminiNotDeliveredNote(part)
+			text += googleGenerateContentNotDeliveredNote(part)
 		case *llm.VideoPart:
-			text += geminiNotDeliveredNote(part)
+			text += googleGenerateContentNotDeliveredNote(part)
 		}
 	}
 	return text
 }
 
-// geminiMediaPart maps a media part to an inline blob, or to a text note saying
+// googleGenerateContentMediaPart maps a media part to an inline blob, or to a text note saying
 // it was not delivered. A data: URI carries its own bytes; any other URI would
 // have to be a Files API or Cloud Storage reference, which this client does not
 // issue — a plain https URL is not fetched by the API for media.
-func geminiMediaPart(part llm.ContentPart) geminiPart {
+func googleGenerateContentMediaPart(part llm.ContentPart) googleGenerateContentPart {
 	uri := ""
 	switch v := part.(type) {
 	case *llm.ImagePart:
@@ -418,12 +418,12 @@ func geminiMediaPart(part llm.ContentPart) geminiPart {
 		uri = v.URI
 	}
 	if mediaType, b64, ok := llm.ParseDataURI(uri); ok {
-		return geminiPart{InlineData: &geminiBlob{MimeType: mediaType, Data: b64}}
+		return googleGenerateContentPart{InlineData: &googleGenerateContentBlob{MimeType: mediaType, Data: b64}}
 	}
-	return geminiPart{Text: geminiNotDeliveredNote(part)}
+	return googleGenerateContentPart{Text: googleGenerateContentNotDeliveredNote(part)}
 }
 
-func geminiNotDeliveredNote(part llm.ContentPart) string {
+func googleGenerateContentNotDeliveredNote(part llm.ContentPart) string {
 	label := "Media"
 	if mediaType, _, ok := llm.ParseDataURI(mediaURIOf(part)); ok {
 		label = mediaType
@@ -451,23 +451,23 @@ func mediaURIOf(part llm.ContentPart) string {
 // SSE Stream Parsing
 // ============================================================================
 
-// geminiBlock is the block currently being streamed. This protocol declares no
+// googleGenerateContentBlock is the block currently being streamed. This protocol declares no
 // block index — a chunk's parts array restarts at 0 — so a block is opened by a
 // change of kind and closed when the next one begins (or the stream ends).
-type geminiBlock struct {
+type googleGenerateContentBlock struct {
 	key      string
 	position int
 	kind     string // text | reasoning
 	opened   bool   // a delta has been delivered for it
 }
 
-type geminiStreamState struct {
+type googleGenerateContentStreamState struct {
 	usage      llm.Usage
 	stopReason string
 	finishSeen bool
 	toolCalled bool
 	blocks     int
-	cur        *geminiBlock
+	cur        *googleGenerateContentBlock
 }
 
 // parseStream returns an iterator that yields events from the Gemini stream.
@@ -479,7 +479,7 @@ func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) iter.Seq2[
 			}
 		}()
 
-		state := &geminiStreamState{}
+		state := &googleGenerateContentStreamState{}
 		events := sse.NewReader(reader, maxEventBytes)
 		for events.Next() {
 			data := events.Event().Data
@@ -510,7 +510,7 @@ func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) iter.Seq2[
 			return
 		}
 
-		stop, err := geminiStopReason(state)
+		stop, err := googleGenerateContentStopReason(state)
 		if err != nil {
 			yield(nil, err)
 			return
@@ -521,8 +521,8 @@ func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) iter.Seq2[
 
 // handleChunk reads one streaming chunk: its parts, its finish reason and its
 // usage.
-func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
-	var chunk geminiChunk
+func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(llm.StreamEvent, error) bool, state *googleGenerateContentStreamState) bool {
+	var chunk googleGenerateContentChunk
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 		yield(nil, fmt.Errorf("gemini: malformed chunk: %w", err))
 		return false
@@ -535,7 +535,7 @@ func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(llm.
 	}
 	if chunk.UsageMetadata != nil {
 		// Cumulative, not incremental: the last chunk's numbers are the totals.
-		state.usage = geminiUsageOf(*chunk.UsageMetadata)
+		state.usage = googleGenerateContentUsageOf(*chunk.UsageMetadata)
 	}
 	if len(chunk.Candidates) == 0 {
 		return true
@@ -554,16 +554,16 @@ func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(llm.
 }
 
 // handlePart folds one streamed part into the record.
-func (p *GoogleGenerateContentProvider) handlePart(part geminiChunkPart, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
+func (p *GoogleGenerateContentProvider) handlePart(part googleGenerateContentChunkPart, yield func(llm.StreamEvent, error) bool, state *googleGenerateContentStreamState) bool {
 	if fc := part.FunctionCall; fc != nil {
 		return p.handleFunctionCall(part, fc, yield, state)
 	}
 	if part.Text == "" && part.ThoughtSignature == "" {
 		return true
 	}
-	kind := geminiKindText
+	kind := googleGenerateContentKindText
 	if part.Thought {
-		kind = geminiKindReasoning
+		kind = googleGenerateContentKindReasoning
 	}
 	block, ok := state.openBlock(kind, yield)
 	if !ok {
@@ -589,14 +589,14 @@ func (p *GoogleGenerateContentProvider) handlePart(part geminiChunkPart, yield f
 	return yield(llm.BlockStateEvent{
 		Key:      block.key,
 		Position: block.position,
-		State:    geminiState(part.ThoughtSignature),
+		State:    googleGenerateContentState(part.ThoughtSignature),
 	}, nil)
 }
 
 // openBlock is the block a part of this kind belongs to, opening a new one when
 // the kind changes. That change is the only boundary this protocol gives: a
 // chunk's parts restart at index 0, so nothing else says where one block ended.
-func (s *geminiStreamState) openBlock(kind string, yield func(llm.StreamEvent, error) bool) (*geminiBlock, bool) {
+func (s *googleGenerateContentStreamState) openBlock(kind string, yield func(llm.StreamEvent, error) bool) (*googleGenerateContentBlock, bool) {
 	if s.cur != nil && s.cur.kind == kind {
 		return s.cur, true
 	}
@@ -604,7 +604,7 @@ func (s *geminiStreamState) openBlock(kind string, yield func(llm.StreamEvent, e
 		return nil, false
 	}
 	s.blocks++
-	s.cur = &geminiBlock{
+	s.cur = &googleGenerateContentBlock{
 		key:      fmt.Sprintf("part:%d", s.blocks),
 		position: s.blocks,
 		kind:     kind,
@@ -613,8 +613,8 @@ func (s *geminiStreamState) openBlock(kind string, yield func(llm.StreamEvent, e
 }
 
 // emit delivers one delta of the block's kind.
-func (b *geminiBlock) emit(delta string, yield func(llm.StreamEvent, error) bool) bool {
-	if b.kind == geminiKindReasoning {
+func (b *googleGenerateContentBlock) emit(delta string, yield func(llm.StreamEvent, error) bool) bool {
+	if b.kind == googleGenerateContentKindReasoning {
 		return yield(llm.ReasoningDeltaEvent{Delta: delta, Key: b.key, Position: b.position}, nil)
 	}
 	return yield(llm.TextDeltaEvent{Delta: delta, Key: b.key, Position: b.position}, nil)
@@ -623,11 +623,11 @@ func (b *geminiBlock) emit(delta string, yield func(llm.StreamEvent, error) bool
 // handleFunctionCall delivers a complete tool call. The arguments arrive whole on
 // this wire — no delta stream — so the call is three events in a row: named,
 // filled, complete.
-func (p *GoogleGenerateContentProvider) handleFunctionCall(part geminiChunkPart, fc *struct {
+func (p *GoogleGenerateContentProvider) handleFunctionCall(part googleGenerateContentChunkPart, fc *struct {
 	Name string          `json:"name"`
 	ID   string          `json:"id"`
 	Args json.RawMessage `json:"args"`
-}, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
+}, yield func(llm.StreamEvent, error) bool, state *googleGenerateContentStreamState) bool {
 	if !state.closeCurrent(yield) {
 		return false
 	}
@@ -650,7 +650,7 @@ func (p *GoogleGenerateContentProvider) handleFunctionCall(part geminiChunkPart,
 		return false
 	}
 	if part.ThoughtSignature != "" {
-		if !yield(llm.BlockStateEvent{Key: key, Position: position, State: geminiState(part.ThoughtSignature)}, nil) {
+		if !yield(llm.BlockStateEvent{Key: key, Position: position, State: googleGenerateContentState(part.ThoughtSignature)}, nil) {
 			return false
 		}
 	}
@@ -658,28 +658,28 @@ func (p *GoogleGenerateContentProvider) handleFunctionCall(part geminiChunkPart,
 }
 
 // closeCurrent ends the block being streamed, if one is open.
-func (s *geminiStreamState) closeCurrent(yield func(llm.StreamEvent, error) bool) bool {
+func (s *googleGenerateContentStreamState) closeCurrent(yield func(llm.StreamEvent, error) bool) bool {
 	if s.cur == nil {
 		return true
 	}
 	block := s.cur
 	s.cur = nil
-	if block.kind == geminiKindReasoning {
+	if block.kind == googleGenerateContentKindReasoning {
 		return yield(llm.ReasoningCompleteEvent{Key: block.key, Position: block.position}, nil)
 	}
 	return yield(llm.TextCompleteEvent{Key: block.key, Position: block.position}, nil)
 }
 
-// geminiState wraps a signature as the part's protocol state: the string the API
+// googleGenerateContentState wraps a signature as the part's protocol state: the string the API
 // returned, as a JSON string.
-func geminiState(signature string) *llm.ProtocolState {
+func googleGenerateContentState(signature string) *llm.ProtocolState {
 	data, _ := json.Marshal(signature)
 	return &llm.ProtocolState{Protocol: protocol.ProtocolGoogleGenerateContent, Data: data}
 }
 
-// geminiStopReason maps the candidate's finish reason onto the stop reason
+// googleGenerateContentStopReason maps the candidate's finish reason onto the stop reason
 // llm.Agent reads, or reports the ones that are failures.
-func geminiStopReason(state *geminiStreamState) (string, error) {
+func googleGenerateContentStopReason(state *googleGenerateContentStreamState) (string, error) {
 	// Called only once a finish reason has arrived — parseStream errors on a
 	// stream that ends without one — so every case here names a value the API
 	// actually sent.
@@ -701,10 +701,10 @@ func geminiStopReason(state *geminiStreamState) (string, error) {
 	}
 }
 
-// geminiUsageOf maps the wire usage onto the domain's disjoint buckets:
+// googleGenerateContentUsageOf maps the wire usage onto the domain's disjoint buckets:
 // `promptTokenCount` counts the cached tokens and `candidatesTokenCount` leaves
 // the thought tokens out, while the domain's four buckets add up to one total.
-func geminiUsageOf(u geminiUsage) llm.Usage {
+func googleGenerateContentUsageOf(u googleGenerateContentUsage) llm.Usage {
 	input := u.PromptTokenCount - u.CachedContentTokenCount
 	if input < 0 {
 		input = 0

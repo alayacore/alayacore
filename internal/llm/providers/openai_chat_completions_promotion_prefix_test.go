@@ -68,7 +68,7 @@ func mediaRound(id string) []llm.ContentPart {
 	return append(contents, out)
 }
 
-// TestOpenAIPromotionIsDeterministicAndPrefixStable locks the property asserted
+// TestOpenAIChatCompletionsPromotionIsDeterministicAndPrefixStable locks the property asserted
 // in docs/providers.md → "Tool results": promoted media sits in the MIDDLE of
 // the conversation (a user message after the tool messages), so it must be a
 // pure function of history. If it were not, every task would rewrite the prefix
@@ -78,7 +78,7 @@ func mediaRound(id string) []llm.ContentPart {
 // still succeed, answers stay correct — only cache hit rates (and the bill)
 // move. A future "optimization" that memoizes, reorders, or lets request state
 // leak into the promoted message would break it silently.
-func TestOpenAIPromotionIsDeterministicAndPrefixStable(t *testing.T) {
+func TestOpenAIChatCompletionsPromotionIsDeterministicAndPrefixStable(t *testing.T) {
 	// Built as independent groups so neither history can alias the other's
 	// backing array.
 	concat := func(groups ...[]llm.ContentPart) []llm.ContentPart {

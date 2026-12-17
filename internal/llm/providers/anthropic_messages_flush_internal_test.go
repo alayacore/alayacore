@@ -15,7 +15,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-func TestAnthropicMessageStopReportsAStoppedConsumer(t *testing.T) {
+func TestAnthropicMessagesMessageStopReportsAStoppedConsumer(t *testing.T) {
 	p := &AnthropicMessagesProvider{}
 	state := &anthropicStreamState{}
 

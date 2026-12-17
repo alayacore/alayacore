@@ -20,7 +20,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-func TestOpenAIRegularMediaDropsUnfetchableURI(t *testing.T) {
+func TestOpenAIChatCompletionsRegularMediaDropsUnfetchableURI(t *testing.T) {
 	cases := []struct {
 		name string
 		part llm.ContentPart
@@ -49,7 +49,7 @@ func TestOpenAIRegularMediaDropsUnfetchableURI(t *testing.T) {
 	}
 }
 
-func TestOpenAIRegularMediaKeepsFetchableURI(t *testing.T) {
+func TestOpenAIChatCompletionsRegularMediaKeepsFetchableURI(t *testing.T) {
 	cases := []struct {
 		name string
 		part llm.ContentPart
@@ -73,7 +73,7 @@ func TestOpenAIRegularMediaKeepsFetchableURI(t *testing.T) {
 	}
 }
 
-func TestAnthropicRegularMediaDropsUnfetchableURI(t *testing.T) {
+func TestAnthropicMessagesRegularMediaDropsUnfetchableURI(t *testing.T) {
 	cases := []struct {
 		name string
 		part llm.ContentPart
@@ -103,7 +103,7 @@ func TestAnthropicRegularMediaDropsUnfetchableURI(t *testing.T) {
 	}
 }
 
-func TestAnthropicRegularMediaKeepsFetchableURI(t *testing.T) {
+func TestAnthropicMessagesRegularMediaKeepsFetchableURI(t *testing.T) {
 	cases := []struct {
 		name string
 		part llm.ContentPart

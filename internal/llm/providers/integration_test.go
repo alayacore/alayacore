@@ -44,8 +44,8 @@ func collectToolCallsCallback(dest *[]string) func(string, json.RawMessage, uint
 	}
 }
 
-// TestAnthropicRealAPI tests the Anthropic-compatible provider with real API
-func TestAnthropicRealAPI(t *testing.T) {
+// TestAnthropicMessagesRealAPI tests the Anthropic-compatible provider with real API
+func TestAnthropicMessagesRealAPI(t *testing.T) {
 	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
 	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
 	model := os.Getenv("ANTHROPIC_TEST_MODEL")
@@ -102,8 +102,8 @@ func TestAnthropicRealAPI(t *testing.T) {
 	}
 }
 
-// TestOpenAICompatibleRealAPI tests an OpenAI-compatible provider with real API
-func TestOpenAICompatibleRealAPI(t *testing.T) {
+// TestOpenAIChatCompletionsCompatibleRealAPI tests an OpenAI-compatible provider with real API
+func TestOpenAIChatCompletionsCompatibleRealAPI(t *testing.T) {
 	baseURL := os.Getenv("OPENAI_COMPAT_TEST_BASE_URL")
 	apiKey := os.Getenv("OPENAI_COMPAT_TEST_API_KEY")
 	model := os.Getenv("OPENAI_COMPAT_TEST_MODEL")
@@ -147,8 +147,8 @@ func TestOpenAICompatibleRealAPI(t *testing.T) {
 	t.Logf("Received text: %q", textReceived)
 }
 
-// TestAnthropicRealToolCall tests tool calling with a real Anthropic-compatible API
-func TestAnthropicRealToolCall(t *testing.T) {
+// TestAnthropicMessagesRealToolCall tests tool calling with a real Anthropic-compatible API
+func TestAnthropicMessagesRealToolCall(t *testing.T) {
 	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
 	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
 	model := os.Getenv("ANTHROPIC_TEST_MODEL")
@@ -220,8 +220,8 @@ func TestAnthropicRealToolCall(t *testing.T) {
 	}
 }
 
-// TestOpenAIRealAPI tests the OpenAI provider with real API
-func TestOpenAIRealAPI(t *testing.T) {
+// TestOpenAIChatCompletionsRealAPI tests the OpenAI provider with real API
+func TestOpenAIChatCompletionsRealAPI(t *testing.T) {
 	baseURL := os.Getenv("OPENAI_TEST_BASE_URL")
 	apiKey := os.Getenv("OPENAI_TEST_API_KEY")
 	model := os.Getenv("OPENAI_TEST_MODEL")
@@ -558,9 +558,9 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 	t.Logf("Third query - Text received: %q", textReceived.String())
 }
 
-// TestOpenAICompatSequentialQueriesWithTools tests multiple sequential queries with tool calls
+// TestOpenAIChatCompletionsCompatSequentialQueriesWithTools tests multiple sequential queries with tool calls
 // using an OpenAI-compatible API
-func TestOpenAICompatSequentialQueriesWithTools(t *testing.T) {
+func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	baseURL := os.Getenv("OPENAI_COMPAT_TEST_BASE_URL")
 	apiKey := os.Getenv("OPENAI_COMPAT_TEST_API_KEY")
 	model := os.Getenv("OPENAI_COMPAT_TEST_MODEL")

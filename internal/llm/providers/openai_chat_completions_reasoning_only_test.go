@@ -75,7 +75,7 @@ func captureRequest(t *testing.T, history []llm.ContentPart, reasoning bool) []m
 
 // A history whose assistant message holds only reasoning — the salvage of a
 // stream that died mid-thinking — must go out with content present and empty.
-func TestOpenAIReasoningOnlyAssistantMessageCarriesEmptyContent(t *testing.T) {
+func TestOpenAIChatCompletionsReasoningOnlyAssistantMessageCarriesEmptyContent(t *testing.T) {
 	history := []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.ReasoningPart{Text: "half a thought", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
@@ -106,7 +106,7 @@ func TestOpenAIReasoningOnlyAssistantMessageCarriesEmptyContent(t *testing.T) {
 // An assistant message that carries a tool call needs no content: tool_calls is
 // what the endpoint asks for, and inventing an empty string there would be a
 // second field saying nothing.
-func TestOpenAIToolCallAssistantMessageNeedsNoContent(t *testing.T) {
+func TestOpenAIChatCompletionsToolCallAssistantMessageNeedsNoContent(t *testing.T) {
 	history := []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.ToolInputPart{ID: "c1", Name: "noop", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},

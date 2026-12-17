@@ -76,7 +76,7 @@ func mustStreamAnthropic(t *testing.T, withStop bool) []llm.ContentPart {
 // text streamed to the display never reached history, so they vanished on
 // save-and-reopen. The premature end is now an error, and llm.Agent's
 // failed-step path still contributes the streamed blocks.
-func TestAnthropicStreamWithoutMessageStopIsAnError(t *testing.T) {
+func TestAnthropicMessagesStreamWithoutMessageStopIsAnError(t *testing.T) {
 	_, err := streamAnthropic(t, anthropicEvents(false))
 	if err == nil {
 		t.Fatal("a stream that never sent message_stop must not report success")
@@ -86,7 +86,7 @@ func TestAnthropicStreamWithoutMessageStopIsAnError(t *testing.T) {
 	}
 }
 
-func TestAnthropicStreamWithoutMessageStopKeepsStreamedContent(t *testing.T) {
+func TestAnthropicMessagesStreamWithoutMessageStopKeepsStreamedContent(t *testing.T) {
 	published, err := streamAnthropic(t, anthropicEvents(false))
 	if err == nil {
 		t.Fatal("expected an error, got nil")
@@ -100,7 +100,7 @@ func TestAnthropicStreamWithoutMessageStopKeepsStreamedContent(t *testing.T) {
 
 // The normal path must be untouched: message_stop present, no error, contents
 // from the authoritative step.
-func TestAnthropicStreamWithMessageStopUnaffected(t *testing.T) {
+func TestAnthropicMessagesStreamWithMessageStopUnaffected(t *testing.T) {
 	published, err := streamAnthropic(t, anthropicEvents(true))
 	if err != nil {
 		t.Fatalf("complete stream must not error, got: %v", err)
@@ -119,7 +119,7 @@ func TestAnthropicStreamWithMessageStopUnaffected(t *testing.T) {
 //
 // This is the property the previous design hoped for and could not enforce, since
 // each path assembled the record with its own code.
-func TestAnthropicCutStepMatchesFinishedStep(t *testing.T) {
+func TestAnthropicMessagesCutStepMatchesFinishedStep(t *testing.T) {
 	summarize := func(parts []llm.ContentPart) []string {
 		var out []string
 		for _, p := range parts {

@@ -144,7 +144,7 @@ Three consequences of promotion worth knowing:
   cached/synthesized message it cannot drift between tasks: the same history
   serializes to the same bytes, and the message sequence of a shorter history
   stays an exact prefix of a longer one, with new content appended after it
-  (locked by `TestOpenAIPromotionIsDeterministicAndPrefixStable` — a property
+  (locked by `TestOpenAIChatCompletionsPromotionIsDeterministicAndPrefixStable` — a property
   that no failure mode would reveal, since only cache hit rates change).
   The promoted media therefore sits inside the cached prefix and is typically
   accounted as cache reads rather than fresh input tokens on caching endpoints
@@ -224,7 +224,7 @@ Why the declaration must ride with the content rather than only with the closure
 
 `Position` is the record's layout and nothing else: it never renumbers history IDs, which stay arrival-based because they are how the display addresses a block (`TestPositionDoesNotReorderIDs`). A block no one declared for lands after the declared ones; ordering it any other way would invent a slot the protocol never named.
 
-Pinned by `TestDeclaredPositionOrdersBlocksThatNeverClosed`, `TestAnthropicCutStepStillOrdersByDeclaredIndex` and `TestOpenAICutStepRecordsAssistantTurnShape`. Guarded for the future by `TestAnthropicDeclaresPositionOnEveryContentEvent` and `TestOpenAIDeclaresPositionOnEveryContentEvent`: each walks a full stream from its provider and fails if ANY content event arrives without a position, or declares two different ones for one block. Without that guard the rule decays the day someone adds a fourth event site — the failure would surface as scrambled order in a saved session, far from the cause.
+Pinned by `TestDeclaredPositionOrdersBlocksThatNeverClosed`, `TestAnthropicMessagesCutStepStillOrdersByDeclaredIndex` and `TestOpenAIChatCompletionsCutStepRecordsAssistantTurnShape`. Guarded for the future by `TestAnthropicMessagesDeclaresPositionOnEveryContentEvent` and `TestOpenAIChatCompletionsDeclaresPositionOnEveryContentEvent`: each walks a full stream from its provider and fails if ANY content event arrives without a position, or declares two different ones for one block. Without that guard the rule decays the day someone adds a fourth event site — the failure would surface as scrambled order in a saved session, far from the cause.
 
 `TestSessionFileKeepsProtocolOrderForCutStep` (internal/agent) closes the loop at the level that actually matters: a cut stream, through a real task, written by `saveContentToFile`, read back by `loadSession`, asserting the **file** reads thinking-then-answer.
 
@@ -424,7 +424,7 @@ its own item, and a tool result carries content items rather than a string.
   `filename` derived from the data URI's media type: the API requires it with
   `file_data` (without one it answers 400 `Missing required parameter:
   'input[N].content[M]'`), although the OpenAPI schema's required list names
-  only `type`. Pinned by `TestResponsesInlineDocumentCarriesTheRequiredFilename`.
+  only `type`. Pinned by `TestOpenAIResponsesInlineDocumentCarriesTheRequiredFilename`.
   Video has none: it is a reference to an uploaded file or a client-side frame
   read, so it is degraded to a note that says nothing was delivered, as
   Anthropic degrades audio and video. A tool result's media rides the
@@ -673,7 +673,7 @@ Some OpenAI-compatible providers (e.g. DeepSeek) return `reasoning_content` in a
 
 This agent sends `tools` on every request except one: `--builtin-tools=` with no MCP server contributing a tool leaves the list empty, and an empty list is not sent at all (see [architecture.md](architecture.md) → "Tools"). So every assistant message sends back the reasoning the record holds for it, under the key `reasoning-field` names — `reasoning_content` by default, the spelling DeepSeek expects.
 
-**The field an endpoint has been observed to require is `content`**, not the reasoning key: an assistant message carrying neither `content` nor `tool_calls` is rejected with `Invalid assistant message: content or tool_calls must be set`. That is the shape a stream cut mid-reasoning leaves in history, so it decides whether a resumed task can be sent at all; `openaiConvertContents` answers it with `"content": ""`, pinned by `TestOpenAIReasoningOnlyAssistantMessageCarriesEmptyContent`.
+**The field an endpoint has been observed to require is `content`**, not the reasoning key: an assistant message carrying neither `content` nor `tool_calls` is rejected with `Invalid assistant message: content or tool_calls must be set`. That is the shape a stream cut mid-reasoning leaves in history, so it decides whether a resumed task can be sent at all; `openaiConvertContents` answers it with `"content": ""`, pinned by `TestOpenAIChatCompletionsReasoningOnlyAssistantMessageCarriesEmptyContent`.
 
 ### Which key carries reasoning (`reasoning-field`)
 
@@ -717,8 +717,8 @@ Rules:
   alayacore answer with `reasoning_content`; and `reasoning` is vLLM's own
   canonical input field (`ChatMessage.reasoning`), so the symmetric choice is
   also the non-translated one. There is no separate send-side knob.
-  Pinned by `TestOpenAIReasoningFieldAppliesToSendSide` and
-  `TestOpenAIReasoningKeyCarriesOnlyReasoningTheRecordHas`.
+  Pinned by `TestOpenAIChatCompletionsReasoningFieldAppliesToSendSide` and
+  `TestOpenAIChatCompletionsReasoningKeyCarriesOnlyReasoningTheRecordHas`.
 
 Why the key is configured rather than auto-detected: a guess has no sound
 tie-break once a server populates two names at once (OpenRouter does, as
@@ -728,7 +728,7 @@ whereas the model.conf entry already knows which stack it points at.
 **The failure mode to watch for:** reasoning disappearing with no error. A
 wrong or missing `reasoning-field` produces exactly that — the `REASONING`
 window never appears, text streams normally, nothing logs. Check this setting
-before suspecting `:reasoning-level-set` itself. See `TestOpenAIReasoningField`.
+before suspecting `:reasoning-level-set` itself. See `TestOpenAIChatCompletionsReasoningField`.
 
 ### Reasoning in an assistant message
 

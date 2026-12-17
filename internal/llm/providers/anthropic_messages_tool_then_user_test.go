@@ -6,14 +6,14 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// TestAnthropicGroupsToolResultWithFollowingUserText pins the wire rule that a
+// TestAnthropicMessagesGroupsToolResultWithFollowingUserText pins the wire rule that a
 // tool_result and a text part that follows it form ONE user message.
 //
 // This is the exact shape a mid-task summarization produces: the summarize
 // prompt is appended right after the pending tool result, so the model reads
 // that result before summarizing it. Without the merge, GroupByRole would emit
 // two consecutive user messages, which the Messages API rejects.
-func TestAnthropicGroupsToolResultWithFollowingUserText(t *testing.T) {
+func TestAnthropicMessagesGroupsToolResultWithFollowingUserText(t *testing.T) {
 	text := &llm.TextPart{Text: "working"}
 	text.SetRole(llm.RoleAssistant)
 
@@ -46,10 +46,10 @@ func TestAnthropicGroupsToolResultWithFollowingUserText(t *testing.T) {
 	}
 }
 
-// TestAnthropicSplitsAssistantAndUser turns the same rule around: a plain user
+// TestAnthropicMessagesSplitsAssistantAndUser turns the same rule around: a plain user
 // message after an assistant message stays its own message (the merge only folds a
 // user part into a tool task, never two distinct tasks).
-func TestAnthropicSplitsAssistantAndUser(t *testing.T) {
+func TestAnthropicMessagesSplitsAssistantAndUser(t *testing.T) {
 	asst := &llm.TextPart{Text: "answer"}
 	asst.SetRole(llm.RoleAssistant)
 	user := &llm.TextPart{Text: "next question"}

@@ -1055,7 +1055,7 @@ func openaiConvertRegularContent(apiMsg *openAIMessage, contents []llm.ContentPa
 	// stream cut mid-reasoning leaves exactly that in history: a part holding
 	// nothing but thinking. The empty string is what makes such a message
 	// sendable, so a resumed task can be. Pinned at the wire by
-	// TestOpenAIReasoningOnlyAssistantMessageCarriesEmptyContent.
+	// TestOpenAIChatCompletionsReasoningOnlyAssistantMessageCarriesEmptyContent.
 	if len(contentParts) == 0 {
 		apiMsg.Content = ""
 	} else {

@@ -343,9 +343,9 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 	}
 }
 
-// TestOpenAIMultiTurnWithTools tests multi-step conversation with tool calls for OpenAI-compatible APIs
+// TestOpenAIChatCompletionsMultiTurnWithTools tests multi-step conversation with tool calls for OpenAI-compatible APIs
 // This simulates the session pattern where messages are accumulated across queries
-func TestOpenAIMultiTurnWithTools(t *testing.T) {
+func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 	callCount := 0
 
 	// Mock server that returns tool call on first request, text on second
@@ -401,7 +401,7 @@ func TestOpenAIMultiTurnWithTools(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Define echo tool for TestOpenAIMultiTurnWithTools
+	// Define echo tool for TestOpenAIChatCompletionsMultiTurnWithTools
 	echoTool := llm.Tool{
 		Definition: llm.ToolDefinition{
 			Name:        "echo",
@@ -467,8 +467,8 @@ func TestOpenAIMultiTurnWithTools(t *testing.T) {
 	}
 }
 
-// TestOpenAISequentialQueriesWithTools tests multiple sequential queries each with tool calls
-func TestOpenAISequentialQueriesWithTools(t *testing.T) {
+// TestOpenAIChatCompletionsSequentialQueriesWithTools tests multiple sequential queries each with tool calls
+func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	callCount := 0
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

@@ -13,7 +13,7 @@ package providers
 //    issued — id plus encrypted_content — sent back on the next request. That
 //    item rides the record as the part's protocol state; its display channels
 //    (summary, content) are what the part already holds as its text and are not
-//    stored a second time (responsesItemState). A reasoning part with no state
+//    stored a second time (openAIResponsesItemState). A reasoning part with no state
 //    is left out of the request: the item is the server's opaque object (the
 //    only thing the API renders as earlier reasoning), and the text the part
 //    holds is its display summary, not a replay of it.
@@ -46,10 +46,10 @@ import (
 // Wire types
 // ============================================================================
 
-// responsesContentItem is one content part of an input message or of a tool
+// openAIResponsesContentItem is one content part of an input message or of a tool
 // result's output. One struct for the four kinds: Type selects which field is
 // meaningful, as a content item does everywhere else in this tree.
-type responsesContentItem struct {
+type openAIResponsesContentItem struct {
 	Type     string `json:"type"` // input_text | input_image | input_file | input_audio
 	Text     string `json:"text,omitempty"`
 	ImageURL string `json:"image_url,omitempty"`
@@ -57,33 +57,33 @@ type responsesContentItem struct {
 	// other way to carry the file type, and the API answers 400 Missing
 	// required parameter without it. The OpenAPI schema's required list names
 	// only type, which is why the field can look unused — do not drop it;
-	// TestResponsesInlineDocumentCarriesTheRequiredFilename pins it.
+	// TestOpenAIResponsesInlineDocumentCarriesTheRequiredFilename pins it.
 	Filename string `json:"filename,omitempty"`
 	FileData string `json:"file_data,omitempty"`
 	FileURL  string `json:"file_url,omitempty"`
 	AudioURL string `json:"audio_url,omitempty"`
 }
 
-type responsesMessage struct {
+type openAIResponsesMessage struct {
 	Role    string `json:"role"`
-	Content any    `json:"content"` // string for an assistant message, []responsesContentItem otherwise
+	Content any    `json:"content"` // string for an assistant message, []openAIResponsesContentItem otherwise
 	Type    string `json:"type,omitempty"`
 }
 
-type responsesFunctionCall struct {
+type openAIResponsesFunctionCall struct {
 	Type      string `json:"type"` // function_call
 	CallID    string `json:"call_id"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
 }
 
-type responsesFunctionCallOutput struct {
+type openAIResponsesFunctionCallOutput struct {
 	Type   string `json:"type"` // function_call_output
 	CallID string `json:"call_id"`
-	Output any    `json:"output"` // string, or []responsesContentItem
+	Output any    `json:"output"` // string, or []openAIResponsesContentItem
 }
 
-type responsesTool struct {
+type openAIResponsesTool struct {
 	Type        string          `json:"type"` // function
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
@@ -97,9 +97,9 @@ type responsesTool struct {
 // The item kinds this provider records. A Response output list may hold others
 // (a built-in tool call); those have no part type here and are left out.
 const (
-	responsesItemMessage      = "message"
-	responsesItemReasoning    = "reasoning"
-	responsesItemFunctionCall = "function_call"
+	openAIResponsesItemMessage      = "message"
+	openAIResponsesItemReasoning    = "reasoning"
+	openAIResponsesItemFunctionCall = "function_call"
 )
 
 // The two reasoning channels this wire has. The summary is what the API produces
@@ -109,37 +109,37 @@ const (
 // owns it and the other is ignored for that item — reading both would draw it
 // twice.
 const (
-	responsesReasoningSummary = "summary"
-	responsesReasoningText    = "text"
+	openAIResponsesReasoningSummary = "summary"
+	openAIResponsesReasoningText    = "text"
 )
 
-// responsesSSEItem is the item inside output_item.added / output_item.done. Only
+// openAIResponsesSSEItem is the item inside output_item.added / output_item.done. Only
 // the identity is read here: the arguments arrive as deltas and the reasoning
 // item's body is kept as raw JSON, because the state it becomes is the item's
-// fields — trimmed of display text (responsesItemState), not re-encoded through
+// fields — trimmed of display text (openAIResponsesItemState), not re-encoded through
 // a struct that would know more about the item than this wire does.
-type responsesSSEItem struct {
+type openAIResponsesSSEItem struct {
 	Type   string `json:"type"` // message | reasoning | function_call
 	ID     string `json:"id"`
 	CallID string `json:"call_id"`
 	Name   string `json:"name"`
 }
 
-type responsesSSEOutputItem struct {
+type openAIResponsesSSEOutputItem struct {
 	OutputIndex int             `json:"output_index"`
 	Item        json.RawMessage `json:"item"`
 }
 
-type responsesSSEDelta struct {
+type openAIResponsesSSEDelta struct {
 	Type        string `json:"type"`
 	ItemID      string `json:"item_id"`
 	OutputIndex int    `json:"output_index"`
 	Delta       string `json:"delta"`
 }
 
-// responsesSSETerminal is the payload of response.completed / response.incomplete
+// openAIResponsesSSETerminal is the payload of response.completed / response.incomplete
 // / response.failed.
-type responsesSSETerminal struct {
+type openAIResponsesSSETerminal struct {
 	Type     string `json:"type"`
 	Response struct {
 		Status            string `json:"status"`
@@ -150,15 +150,15 @@ type responsesSSETerminal struct {
 			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
-		Usage responsesUsage `json:"usage"`
+		Usage openAIResponsesUsage `json:"usage"`
 	} `json:"response"`
 }
 
-// responsesUsage is the usage the Responses API reports. Both totals include
+// openAIResponsesUsage is the usage the Responses API reports. Both totals include
 // their details — `input_tokens` counts the cached tokens and `output_tokens`
 // counts the reasoning tokens — while llm.Usage's buckets are disjoint, so the
 // cached count is subtracted out before it is stored (docs/context-tracking.md).
-type responsesUsage struct {
+type openAIResponsesUsage struct {
 	InputTokens        int64 `json:"input_tokens"`
 	OutputTokens       int64 `json:"output_tokens"`
 	InputTokensDetails struct {
@@ -169,7 +169,7 @@ type responsesUsage struct {
 	} `json:"output_tokens_details"`
 }
 
-type responsesSSEError struct {
+type openAIResponsesSSEError struct {
 	Type    string `json:"type"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -210,7 +210,7 @@ func (p *OpenAIResponsesProvider) StreamMessages(
 
 	body := p.mergeReasoningConfig(map[string]any{
 		"model":  p.model,
-		"input":  responsesConvertContents(contents),
+		"input":  openAIResponsesConvertContents(contents),
 		"stream": true,
 		// The conversation is this client's. Storing a copy server-side would be
 		// a second history to keep in step — and the default is to store.
@@ -227,9 +227,9 @@ func (p *OpenAIResponsesProvider) StreamMessages(
 		body["max_output_tokens"] = p.maxTokens
 	}
 	if len(tools) > 0 {
-		apiTools := make([]responsesTool, 0, len(tools))
+		apiTools := make([]openAIResponsesTool, 0, len(tools))
 		for _, tool := range tools {
-			apiTools = append(apiTools, responsesTool{
+			apiTools = append(apiTools, openAIResponsesTool{
 				Type:        "function",
 				Name:        tool.Name,
 				Description: tool.Description,
@@ -276,7 +276,7 @@ func (p *OpenAIResponsesProvider) SetReasoningConfigs(configs map[int]json.RawMe
 // Domain → wire
 // ============================================================================
 
-// responsesConvertContents turns the record into the input item list.
+// openAIResponsesConvertContents turns the record into the input item list.
 //
 // A run of user parts becomes one message carrying its content items, a run of
 // tool results becomes one function_call_output each, and an assistant run
@@ -285,21 +285,21 @@ func (p *OpenAIResponsesProvider) SetReasoningConfigs(configs map[int]json.RawMe
 // object, and the part's text is display, so a part with no state has nothing to
 // send and is left out), a message for the text, a function_call for a tool
 // call.
-func responsesConvertContents(contents []llm.ContentPart) []any {
+func openAIResponsesConvertContents(contents []llm.ContentPart) []any {
 	items := make([]any, 0, len(contents))
-	var userContent []responsesContentItem
+	var userContent []openAIResponsesContentItem
 
 	flushUser := func() {
 		if len(userContent) == 0 {
 			return
 		}
-		items = append(items, responsesMessage{Role: wireRoleUser, Content: userContent})
+		items = append(items, openAIResponsesMessage{Role: wireRoleUser, Content: userContent})
 		userContent = nil
 	}
 
 	for _, part := range contents {
 		if part.GetRole() == llm.RoleUser {
-			if c, ok := responsesUserContent(part); ok {
+			if c, ok := openAIResponsesUserContent(part); ok {
 				userContent = append(userContent, c)
 			}
 			continue
@@ -307,23 +307,23 @@ func responsesConvertContents(contents []llm.ContentPart) []any {
 		flushUser()
 		switch v := part.(type) {
 		case *llm.TextPart:
-			items = append(items, responsesMessage{Role: "assistant", Content: v.Text})
+			items = append(items, openAIResponsesMessage{Role: "assistant", Content: v.Text})
 		case *llm.ReasoningPart:
-			if item := responsesReasoningItem(part); item != nil {
+			if item := openAIResponsesReasoningItem(part); item != nil {
 				items = append(items, item)
 			}
 		case *llm.ToolInputPart:
-			items = append(items, responsesFunctionCall{
-				Type:      responsesItemFunctionCall,
+			items = append(items, openAIResponsesFunctionCall{
+				Type:      openAIResponsesItemFunctionCall,
 				CallID:    v.ID,
 				Name:      v.Name,
 				Arguments: string(v.Input),
 			})
 		case *llm.ToolOutputPart:
-			items = append(items, responsesFunctionCallOutput{
+			items = append(items, openAIResponsesFunctionCallOutput{
 				Type:   "function_call_output",
 				CallID: v.ID,
-				Output: responsesToolOutput(v),
+				Output: openAIResponsesToolOutput(v),
 			})
 		}
 	}
@@ -331,35 +331,35 @@ func responsesConvertContents(contents []llm.ContentPart) []any {
 	return items
 }
 
-// responsesUserContent maps one user part to its content item. A kind the API
+// openAIResponsesUserContent maps one user part to its content item. A kind the API
 // has no item for (video) and a URI it cannot reach degrade to a text note that
 // says so — the same rule the other providers follow, because the alternative is
 // a request that fails whole and keeps failing, the part being history.
-func responsesUserContent(part llm.ContentPart) (responsesContentItem, bool) {
+func openAIResponsesUserContent(part llm.ContentPart) (openAIResponsesContentItem, bool) {
 	switch v := part.(type) {
 	case *llm.TextPart:
-		return responsesContentItem{Type: "input_text", Text: v.Text}, true
+		return openAIResponsesContentItem{Type: "input_text", Text: v.Text}, true
 	case *llm.ImagePart:
 		if !llm.FetchableMediaURI(v.URI) {
-			return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API fetches only a data: or http(s) URI")}, true
+			return openAIResponsesContentItem{Type: "input_text", Text: openAIResponsesNotDeliveredNote(part, "this API fetches only a data: or http(s) URI")}, true
 		}
-		return responsesContentItem{Type: "input_image", ImageURL: v.URI}, true
+		return openAIResponsesContentItem{Type: "input_image", ImageURL: v.URI}, true
 	case *llm.DocumentPart:
-		return responsesDocumentItem(part, v.URI), true
+		return openAIResponsesDocumentItem(part, v.URI), true
 	case *llm.AudioPart:
 		if _, _, ok := llm.ParseDataURI(v.URI); !ok {
 			// input_audio takes a base64 data URL or an uploaded file id; a remote
 			// URL is not fetched for audio.
-			return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API takes audio as an inline base64 data URL only")}, true
+			return openAIResponsesContentItem{Type: "input_text", Text: openAIResponsesNotDeliveredNote(part, "this API takes audio as an inline base64 data URL only")}, true
 		}
-		return responsesContentItem{Type: "input_audio", AudioURL: v.URI}, true
+		return openAIResponsesContentItem{Type: "input_audio", AudioURL: v.URI}, true
 	case *llm.VideoPart:
-		return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API has no inline video item (video is a file reference or a client-side frame read)")}, true
+		return openAIResponsesContentItem{Type: "input_text", Text: openAIResponsesNotDeliveredNote(part, "this API has no inline video item (video is a file reference or a client-side frame read)")}, true
 	}
-	return responsesContentItem{}, false
+	return openAIResponsesContentItem{}, false
 }
 
-// responsesDocumentItem maps a document: inline base64 as `file_data`, a remote
+// openAIResponsesDocumentItem maps a document: inline base64 as `file_data`, a remote
 // URL as `file_url`, and nothing else — the same fetchability gate as every
 // other media block.
 //
@@ -367,21 +367,21 @@ func responsesUserContent(part llm.ContentPart) (responsesContentItem, bool) {
 // is taken from the name, and a request without one is rejected with 400
 // Missing required parameter. DocumentPart has only the URI, so the name is
 // derived from the data URI's media type.
-func responsesDocumentItem(part llm.ContentPart, uri string) responsesContentItem {
+func openAIResponsesDocumentItem(part llm.ContentPart, uri string) openAIResponsesContentItem {
 	if mediaType, b64, ok := llm.ParseDataURI(uri); ok {
-		return responsesContentItem{Type: "input_file", Filename: responsesDocumentFilename(mediaType), FileData: b64}
+		return openAIResponsesContentItem{Type: "input_file", Filename: openAIResponsesDocumentFilename(mediaType), FileData: b64}
 	}
 	if llm.FetchableMediaURI(uri) {
-		return responsesContentItem{Type: "input_file", FileURL: uri}
+		return openAIResponsesContentItem{Type: "input_file", FileURL: uri}
 	}
-	return responsesContentItem{Type: "input_text", Text: responsesNotDeliveredNote(part, "this API fetches only a data: or http(s) URI")}
+	return openAIResponsesContentItem{Type: "input_text", Text: openAIResponsesNotDeliveredNote(part, "this API fetches only a data: or http(s) URI")}
 }
 
-// responsesDocumentExtensions maps the media types a DocumentPart's data URI
+// openAIResponsesDocumentExtensions maps the media types a DocumentPart's data URI
 // can carry onto the extension the API reads the file type from. The list
 // covers the document, text and office types the Responses file-input guide
 // accepts; anything else still gets a filename, just without an extension.
-var responsesDocumentExtensions = map[string]string{
+var openAIResponsesDocumentExtensions = map[string]string{
 	"application/json":              ".json",
 	"application/msword":            ".doc",
 	"application/pdf":               ".pdf",
@@ -400,22 +400,22 @@ var responsesDocumentExtensions = map[string]string{
 	"text/xml":        ".xml",
 }
 
-func responsesDocumentFilename(mediaType string) string {
-	if ext, ok := responsesDocumentExtensions[mediaType]; ok {
+func openAIResponsesDocumentFilename(mediaType string) string {
+	if ext, ok := openAIResponsesDocumentExtensions[mediaType]; ok {
 		return "document" + ext
 	}
 	return "document"
 }
 
-// responsesToolOutput is a function call's output: the tool's text, or — when the
+// openAIResponsesToolOutput is a function call's output: the tool's text, or — when the
 // result carries media — an array of content items, which is what this wire
 // takes where Chat Completions takes a string alone.
-func responsesToolOutput(v *llm.ToolOutputPart) any {
-	items := make([]responsesContentItem, 0, len(v.Output))
+func openAIResponsesToolOutput(v *llm.ToolOutputPart) any {
+	items := make([]openAIResponsesContentItem, 0, len(v.Output))
 	hasMedia := false
 	var text strings.Builder
 	for _, p := range v.Output {
-		c, ok := responsesUserContent(p)
+		c, ok := openAIResponsesUserContent(p)
 		if !ok {
 			continue
 		}
@@ -437,52 +437,52 @@ func responsesToolOutput(v *llm.ToolOutputPart) any {
 	return items
 }
 
-// responsesNotDeliveredNote is what a media part says when it cannot go out as a
+// openAIResponsesNotDeliveredNote is what a media part says when it cannot go out as a
 // content item: what the media is, why it cannot, and that nothing was
 // perceived. The last clause is the substance — a bare label reads to a model as
 // "a file came back", and it will describe what it never received.
-func responsesNotDeliveredNote(part llm.ContentPart, reason string) string {
-	return "[" + responsesMediaLabel(part) + "] — " + reason +
+func openAIResponsesNotDeliveredNote(part llm.ContentPart, reason string) string {
+	return "[" + openAIResponsesMediaLabel(part) + "] — " + reason +
 		", so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it."
 }
 
-func responsesMediaLabel(part llm.ContentPart) string {
+func openAIResponsesMediaLabel(part llm.ContentPart) string {
 	switch v := part.(type) {
 	case *llm.ImagePart:
-		return "Image (" + responsesMediaType(v.URI) + ")"
+		return "Image (" + openAIResponsesMediaType(v.URI) + ")"
 	case *llm.DocumentPart:
-		return "Document (" + responsesMediaType(v.URI) + ")"
+		return "Document (" + openAIResponsesMediaType(v.URI) + ")"
 	case *llm.AudioPart:
-		return "Audio (" + responsesMediaType(v.URI) + ")"
+		return "Audio (" + openAIResponsesMediaType(v.URI) + ")"
 	case *llm.VideoPart:
-		return "Video (" + responsesMediaType(v.URI) + ")"
+		return "Video (" + openAIResponsesMediaType(v.URI) + ")"
 	}
 	return "Media"
 }
 
-func responsesMediaType(uri string) string {
+func openAIResponsesMediaType(uri string) string {
 	if mediaType, _, ok := llm.ParseDataURI(uri); ok {
 		return mediaType
 	}
 	return "remote"
 }
 
-// responsesItemState wraps a reasoning item as the part's protocol state.
+// openAIResponsesItemState wraps a reasoning item as the part's protocol state.
 //
 // The state is what the API needs back — the item's id and its encrypted
 // payload, plus the rest of the item as it was issued. Its display channels are
 // not part of that: `summary` and `content` carry the same thinking the part
 // already holds as its text, so keeping the item whole would put a second copy
-// of it in the session file and on every later request. See responsesReplayItem
+// of it in the session file and on every later request. See openAIResponsesReplayItem
 // for when the item is kept as issued instead.
-func responsesItemState(item json.RawMessage) *llm.ProtocolState {
+func openAIResponsesItemState(item json.RawMessage) *llm.ProtocolState {
 	if len(item) == 0 || !json.Valid(item) {
 		return nil
 	}
-	return &llm.ProtocolState{Protocol: protocol.ProtocolOpenAIResponses, Data: responsesReplayItem(item)}
+	return &llm.ProtocolState{Protocol: protocol.ProtocolOpenAIResponses, Data: openAIResponsesReplayItem(item)}
 }
 
-// responsesReplayItem returns the reasoning item as the state keeps it.
+// openAIResponsesReplayItem returns the reasoning item as the state keeps it.
 //
 // With a complete replay payload on the item (an id and a non-empty
 // encrypted_content), the display channels are dropped — `content` removed,
@@ -493,7 +493,7 @@ func responsesItemState(item json.RawMessage) *llm.ProtocolState {
 // Without that payload the text is all the item has to replay — an item with no
 // encrypted content is not something this client can strip without emptying it
 // of the only thing it holds — so the item is kept byte for byte.
-func responsesReplayItem(item json.RawMessage) json.RawMessage {
+func openAIResponsesReplayItem(item json.RawMessage) json.RawMessage {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(item, &fields); err != nil {
 		return item
@@ -518,14 +518,14 @@ func responsesReplayItem(item json.RawMessage) json.RawMessage {
 	return bytes.TrimRight(buf.Bytes(), "\n")
 }
 
-// responsesReasoningItem returns the reasoning item a part replays as, or nil.
+// openAIResponsesReasoningItem returns the reasoning item a part replays as, or nil.
 //
 // What the state holds is what goes back, byte for byte: the item was trimmed
-// once, when it arrived (responsesItemState), and nothing here decides what to
+// once, when it arrived (openAIResponsesItemState), and nothing here decides what to
 // send. A part whose state is absent, or was written by another protocol, has
 // nothing to send: a reasoning item is the server's opaque object, and the text
 // the part holds is its display summary, not a replay of it.
-func responsesReasoningItem(part llm.ContentPart) json.RawMessage {
+func openAIResponsesReasoningItem(part llm.ContentPart) json.RawMessage {
 	st := part.GetState()
 	if st == nil || st.Protocol != protocol.ProtocolOpenAIResponses {
 		return nil
@@ -540,8 +540,8 @@ func responsesReasoningItem(part llm.ContentPart) json.RawMessage {
 // SSE Stream Parsing
 // ============================================================================
 
-// responsesBlock is one output item being streamed.
-type responsesBlock struct {
+// openAIResponsesBlock is one output item being streamed.
+type openAIResponsesBlock struct {
 	kind     string // message | reasoning | function_call
 	key      string
 	position int
@@ -551,21 +551,21 @@ type responsesBlock struct {
 	// its state still has to reach the record.
 	emitted bool
 	// channel is the reasoning channel this block is being read from, fixed by
-	// the first one that speaks for it (see responsesReasoningSummary).
+	// the first one that speaks for it (see openAIResponsesReasoningSummary).
 	channel string
 }
 
-type responsesStreamState struct {
+type openAIResponsesStreamState struct {
 	usage      llm.Usage
 	stopReason string
 	terminal   bool
 	toolCalled bool
-	blocks     map[int]*responsesBlock
+	blocks     map[int]*openAIResponsesBlock
 }
 
-func (s *responsesStreamState) blockAt(index int) *responsesBlock {
+func (s *openAIResponsesStreamState) blockAt(index int) *openAIResponsesBlock {
 	if s.blocks == nil {
-		s.blocks = map[int]*responsesBlock{}
+		s.blocks = map[int]*openAIResponsesBlock{}
 	}
 	b, ok := s.blocks[index]
 	if !ok {
@@ -574,7 +574,7 @@ func (s *responsesStreamState) blockAt(index int) *responsesBlock {
 	return b
 }
 
-func responsesItemKey(index int) string {
+func openAIResponsesItemKey(index int) string {
 	return fmt.Sprintf("item:%d", index)
 }
 
@@ -587,7 +587,7 @@ func (p *OpenAIResponsesProvider) parseStream(reader io.Reader) iter.Seq2[llm.St
 			}
 		}()
 
-		state := &responsesStreamState{}
+		state := &openAIResponsesStreamState{}
 		events := sse.NewReader(reader, maxEventBytes)
 		for events.Next() {
 			if !p.handleEvent(events.Event().Data, yield, state) {
@@ -614,7 +614,7 @@ func (p *OpenAIResponsesProvider) parseStream(reader io.Reader) iter.Seq2[llm.St
 // handleEvent dispatches one SSE event. The event's own type is read from the
 // payload, which every Responses event carries; the SSE "event:" line says the
 // same thing and is not required.
-func (p *OpenAIResponsesProvider) handleEvent(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleEvent(data string, yield func(llm.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
 	var env struct {
 		Type string `json:"type"`
 	}
@@ -631,9 +631,9 @@ func (p *OpenAIResponsesProvider) handleEvent(data string, yield func(llm.Stream
 	case "response.output_text.delta":
 		return p.handleTextDelta(data, yield, state)
 	case "response.reasoning_summary_text.delta":
-		return p.handleReasoningDelta(data, yield, state, responsesReasoningSummary)
+		return p.handleReasoningDelta(data, yield, state, openAIResponsesReasoningSummary)
 	case "response.reasoning_text.delta":
-		return p.handleReasoningDelta(data, yield, state, responsesReasoningText)
+		return p.handleReasoningDelta(data, yield, state, openAIResponsesReasoningText)
 	case "response.function_call_arguments.delta":
 		return p.handleToolArgsDelta(data, yield, state)
 	case "response.completed", "response.incomplete", "response.failed":
@@ -647,31 +647,31 @@ func (p *OpenAIResponsesProvider) handleEvent(data string, yield func(llm.Stream
 	return true
 }
 
-func (p *OpenAIResponsesProvider) handleItemAdded(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
-	event, ok := unmarshalSSE[responsesSSEOutputItem](data, yield)
+func (p *OpenAIResponsesProvider) handleItemAdded(data string, yield func(llm.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+	event, ok := unmarshalSSE[openAIResponsesSSEOutputItem](data, yield)
 	if !ok {
 		return false
 	}
-	var item responsesSSEItem
+	var item openAIResponsesSSEItem
 	if err := json.Unmarshal(event.Item, &item); err != nil {
 		yield(nil, fmt.Errorf("responses: malformed item: %w", err))
 		return false
 	}
-	block := &responsesBlock{
-		key:      responsesItemKey(event.OutputIndex),
+	block := &openAIResponsesBlock{
+		key:      openAIResponsesItemKey(event.OutputIndex),
 		position: event.OutputIndex + 1,
 	}
 	switch item.Type {
-	case responsesItemMessage:
-		block.kind = responsesItemMessage
-	case responsesItemReasoning:
-		block.kind = responsesItemReasoning
-	case responsesItemFunctionCall:
-		block.kind = responsesItemFunctionCall
+	case openAIResponsesItemMessage:
+		block.kind = openAIResponsesItemMessage
+	case openAIResponsesItemReasoning:
+		block.kind = openAIResponsesItemReasoning
+	case openAIResponsesItemFunctionCall:
+		block.kind = openAIResponsesItemFunctionCall
 		block.callID = item.CallID
 		state.toolCalled = true
 		if state.blocks == nil {
-			state.blocks = map[int]*responsesBlock{}
+			state.blocks = map[int]*openAIResponsesBlock{}
 		}
 		state.blocks[event.OutputIndex] = block
 		return yield(llm.ToolInputStartEvent{
@@ -686,19 +686,19 @@ func (p *OpenAIResponsesProvider) handleItemAdded(data string, yield func(llm.St
 		return true
 	}
 	if state.blocks == nil {
-		state.blocks = map[int]*responsesBlock{}
+		state.blocks = map[int]*openAIResponsesBlock{}
 	}
 	state.blocks[event.OutputIndex] = block
 	return true
 }
 
-func (p *OpenAIResponsesProvider) handleTextDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
-	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
+func (p *OpenAIResponsesProvider) handleTextDelta(data string, yield func(llm.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+	event, ok := unmarshalSSE[openAIResponsesSSEDelta](data, yield)
 	if !ok {
 		return false
 	}
 	block := state.blockAt(event.OutputIndex)
-	if block == nil || block.kind != responsesItemMessage {
+	if block == nil || block.kind != openAIResponsesItemMessage {
 		return true
 	}
 	block.emitted = true
@@ -709,13 +709,13 @@ func (p *OpenAIResponsesProvider) handleTextDelta(data string, yield func(llm.St
 // the one a request has to ask for; the raw text is what some endpoints send
 // instead. Whichever speaks first for an item owns it: the other is dropped for
 // that item rather than concatenated, because both describe the same thinking.
-func (p *OpenAIResponsesProvider) handleReasoningDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState, channel string) bool {
-	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
+func (p *OpenAIResponsesProvider) handleReasoningDelta(data string, yield func(llm.StreamEvent, error) bool, state *openAIResponsesStreamState, channel string) bool {
+	event, ok := unmarshalSSE[openAIResponsesSSEDelta](data, yield)
 	if !ok {
 		return false
 	}
 	block := state.blockAt(event.OutputIndex)
-	if block == nil || block.kind != responsesItemReasoning {
+	if block == nil || block.kind != openAIResponsesItemReasoning {
 		return true
 	}
 	if block.channel == "" {
@@ -728,21 +728,21 @@ func (p *OpenAIResponsesProvider) handleReasoningDelta(data string, yield func(l
 	return yield(llm.ReasoningDeltaEvent{Delta: event.Delta, Key: block.key, Position: block.position}, nil)
 }
 
-func (p *OpenAIResponsesProvider) handleToolArgsDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
-	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
+func (p *OpenAIResponsesProvider) handleToolArgsDelta(data string, yield func(llm.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+	event, ok := unmarshalSSE[openAIResponsesSSEDelta](data, yield)
 	if !ok {
 		return false
 	}
 	block := state.blockAt(event.OutputIndex)
-	if block == nil || block.kind != responsesItemFunctionCall {
+	if block == nil || block.kind != openAIResponsesItemFunctionCall {
 		return true
 	}
 	block.emitted = true
 	return yield(llm.ToolInputDeltaEvent{ID: block.callID, Delta: event.Delta, Key: block.key, Position: block.position}, nil)
 }
 
-func (p *OpenAIResponsesProvider) handleItemDone(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
-	event, ok := unmarshalSSE[responsesSSEOutputItem](data, yield)
+func (p *OpenAIResponsesProvider) handleItemDone(data string, yield func(llm.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+	event, ok := unmarshalSSE[openAIResponsesSSEOutputItem](data, yield)
 	if !ok {
 		return false
 	}
@@ -751,11 +751,11 @@ func (p *OpenAIResponsesProvider) handleItemDone(data string, yield func(llm.Str
 		return true
 	}
 	switch block.kind {
-	case responsesItemMessage:
+	case openAIResponsesItemMessage:
 		return yield(llm.TextCompleteEvent{Key: block.key, Position: block.position}, nil)
-	case responsesItemReasoning:
+	case openAIResponsesItemReasoning:
 		// The item is the state — kept as what it replays as, trimmed of the
-		// text the part already holds (responsesItemState) — and it can arrive
+		// text the part already holds (openAIResponsesItemState) — and it can arrive
 		// carrying no text at all. The state still belongs in the record, which
 		// needs a block to hang on: an empty delta opens one.
 		if !block.emitted {
@@ -764,25 +764,25 @@ func (p *OpenAIResponsesProvider) handleItemDone(data string, yield func(llm.Str
 				return false
 			}
 		}
-		if st := responsesItemState(event.Item); st != nil {
+		if st := openAIResponsesItemState(event.Item); st != nil {
 			if !yield(llm.BlockStateEvent{Key: block.key, Position: block.position, State: st}, nil) {
 				return false
 			}
 		}
 		return yield(llm.ReasoningCompleteEvent{Key: block.key, Position: block.position}, nil)
-	case responsesItemFunctionCall:
+	case openAIResponsesItemFunctionCall:
 		return yield(llm.ToolInputCompleteEvent{ID: block.callID, Key: block.key, Position: block.position}, nil)
 	}
 	return true
 }
 
-func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
-	event, ok := unmarshalSSE[responsesSSETerminal](data, yield)
+func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+	event, ok := unmarshalSSE[openAIResponsesSSETerminal](data, yield)
 	if !ok {
 		return false
 	}
 	state.terminal = true
-	state.usage = responsesUsageOf(event.Response.Usage)
+	state.usage = openAIResponsesUsageOf(event.Response.Usage)
 
 	switch event.Type {
 	case "response.failed":
@@ -821,7 +821,7 @@ func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.Str
 }
 
 func (p *OpenAIResponsesProvider) handleErrorEvent(data string, yield func(llm.StreamEvent, error) bool) bool {
-	var event responsesSSEError
+	var event openAIResponsesSSEError
 	if err := json.Unmarshal([]byte(data), &event); err != nil {
 		yield(nil, fmt.Errorf("responses: API error"))
 		return false
@@ -834,8 +834,8 @@ func (p *OpenAIResponsesProvider) handleErrorEvent(data string, yield func(llm.S
 	return false
 }
 
-// responsesUsageOf maps the wire usage onto the domain's disjoint buckets.
-func responsesUsageOf(u responsesUsage) llm.Usage {
+// openAIResponsesUsageOf maps the wire usage onto the domain's disjoint buckets.
+func openAIResponsesUsageOf(u openAIResponsesUsage) llm.Usage {
 	cached := u.InputTokensDetails.CachedTokens
 	input := u.InputTokens - cached
 	if input < 0 {

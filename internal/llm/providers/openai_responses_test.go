@@ -22,8 +22,8 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
-// responsesBody writes the given event payloads as an SSE stream.
-func responsesBody(payloads ...string) func(io.Writer) {
+// openAIResponsesBody writes the given event payloads as an SSE stream.
+func openAIResponsesBody(payloads ...string) func(io.Writer) {
 	return func(w io.Writer) {
 		for _, p := range payloads {
 			fmt.Fprintf(w, "data: %s\n\n", p)
@@ -31,7 +31,7 @@ func responsesBody(payloads ...string) func(io.Writer) {
 	}
 }
 
-const responsesCompleted = `{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":100,"output_tokens":20,"input_tokens_details":{"cached_tokens":40},"output_tokens_details":{"reasoning_tokens":0}}}}`
+const openAIResponsesCompleted = `{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":100,"output_tokens":20,"input_tokens_details":{"cached_tokens":40},"output_tokens_details":{"reasoning_tokens":0}}}}`
 
 // jsonEqual reports whether two JSON texts encode the same value.
 func jsonEqual(t *testing.T, got []byte, want string) bool {
@@ -46,9 +46,9 @@ func jsonEqual(t *testing.T, got []byte, want string) bool {
 	return reflect.DeepEqual(g, w)
 }
 
-// responsesStream runs one step's stream against a stub body and returns the
+// openAIResponsesStream runs one step's stream against a stub body and returns the
 // record the step built.
-func responsesStream(t *testing.T, body func(io.Writer), tools ...llm.Tool) []llm.ContentPart {
+func openAIResponsesStream(t *testing.T, body func(io.Writer), tools ...llm.Tool) []llm.ContentPart {
 	t.Helper()
 	server := newMockSSEServer(t, body)
 	provider, err := providers.NewOpenAIResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
@@ -58,9 +58,9 @@ func responsesStream(t *testing.T, body func(io.Writer), tools ...llm.Tool) []ll
 	return stepRecordWithTools(t, provider, tools...)
 }
 
-// responsesRequest runs one StreamMessages against a stub that records the
+// openAIResponsesRequest runs one StreamMessages against a stub that records the
 // request body, and returns what the provider sent.
-func responsesRequest(t *testing.T, cfg providers.BaseConfig, history []llm.ContentPart, tools []llm.ToolDefinition) map[string]any {
+func openAIResponsesRequest(t *testing.T, cfg providers.BaseConfig, history []llm.ContentPart, tools []llm.ToolDefinition) map[string]any {
 	t.Helper()
 
 	var body []byte
@@ -98,13 +98,13 @@ func responsesRequest(t *testing.T, cfg providers.BaseConfig, history []llm.Cont
 	return request
 }
 
-func TestResponsesTextStreamsIntoTheRecord(t *testing.T) {
-	record := responsesStream(t, responsesBody(
+func TestOpenAIResponsesTextStreamsIntoTheRecord(t *testing.T) {
+	record := openAIResponsesStream(t, openAIResponsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Hel"}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"lo"}`,
 		`{"type":"response.output_item.done","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello"}]}}`,
-		responsesCompleted,
+		openAIResponsesCompleted,
 	))
 
 	var text string
@@ -120,8 +120,8 @@ func TestResponsesTextStreamsIntoTheRecord(t *testing.T) {
 
 // The request says what the agent needs it to say: stateless, with reasoning
 // carried back, and no server-side conversation id of any kind.
-func TestResponsesRequestIsStateless(t *testing.T) {
-	request := responsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
+func TestOpenAIResponsesRequestIsStateless(t *testing.T) {
+	request := openAIResponsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
 
 	if got, ok := request["store"]; !ok || got != false {
 		t.Errorf("store = %v (present %v), want false: the conversation is the client's", got, ok)
@@ -153,19 +153,19 @@ func TestResponsesRequestIsStateless(t *testing.T) {
 // already holds as its text, so the state drops them: the record stores the
 // thinking once, and the next request replays the item, not a second copy of
 // the text.
-func TestResponsesReasoningStateKeepsTheReplayItem(t *testing.T) {
+func TestOpenAIResponsesReasoningStateKeepsTheReplayItem(t *testing.T) {
 	const (
 		item   = `{"id":"rs_1","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"raw thinking"}],"summary":[{"type":"summary_text","text":"think"}],"encrypted_content":"gAAAA"}`
 		replay = `{"encrypted_content":"gAAAA","id":"rs_1","status":"completed","summary":[],"type":"reasoning"}`
 	)
-	record := responsesStream(t, responsesBody(
+	record := openAIResponsesStream(t, openAIResponsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`,
 		`{"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"think"}`,
 		`{"type":"response.output_item.done","output_index":0,"item":`+item+`}`,
 		`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":1,"content_index":0,"delta":"answer"}`,
 		`{"type":"response.output_item.done","output_index":1,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}}`,
-		responsesCompleted,
+		openAIResponsesCompleted,
 	))
 
 	var reasoning *llm.ReasoningPart
@@ -195,7 +195,7 @@ func TestResponsesReasoningStateKeepsTheReplayItem(t *testing.T) {
 	history := make([]llm.ContentPart, 0, len(record)+1)
 	history = append(history, record...)
 	history = append(history, &llm.TextPart{Text: "thanks", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}})
-	request := responsesRequest(t, providers.BaseConfig{}, history, nil)
+	request := openAIResponsesRequest(t, providers.BaseConfig{}, history, nil)
 	input, _ := request["input"].([]any)
 	found := false
 	var want any
@@ -216,18 +216,18 @@ func TestResponsesReasoningStateKeepsTheReplayItem(t *testing.T) {
 // the block's whole content, so the part survives with empty text — and when the
 // state is absent (another protocol's reasoning, or none), there is nothing to
 // send and nothing to keep.
-func TestResponsesReasoningWithoutSummaryKeepsItsState(t *testing.T) {
+func TestOpenAIResponsesReasoningWithoutSummaryKeepsItsState(t *testing.T) {
 	const (
 		item   = `{"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"gAAAA"}`
 		replay = `{"encrypted_content":"gAAAA","id":"rs_1","summary":[],"type":"reasoning"}`
 	)
-	record := responsesStream(t, responsesBody(
+	record := openAIResponsesStream(t, openAIResponsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`,
 		`{"type":"response.output_item.done","output_index":0,"item":`+item+`}`,
 		`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":1,"content_index":0,"delta":"answer"}`,
 		`{"type":"response.output_item.done","output_index":1,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}}`,
-		responsesCompleted,
+		openAIResponsesCompleted,
 	))
 
 	var reasoning *llm.ReasoningPart
@@ -252,7 +252,7 @@ func TestResponsesReasoningWithoutSummaryKeepsItsState(t *testing.T) {
 // text is not a copy of something the part holds — it is all the item has — and
 // the item is kept as issued. A summary key the item did not carry is not
 // invented, either.
-func TestResponsesReasoningStateKeepsAnIncompleteItemAsIssued(t *testing.T) {
+func TestOpenAIResponsesReasoningStateKeepsAnIncompleteItemAsIssued(t *testing.T) {
 	const (
 		noEncrypted = `{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"think"}]}`
 		noID        = `{"type":"reasoning","summary":[{"type":"summary_text","text":"think"}],"encrypted_content":"gAAAA"}`
@@ -269,13 +269,13 @@ func TestResponsesReasoningStateKeepsAnIncompleteItemAsIssued(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			record := responsesStream(t, responsesBody(
+			record := openAIResponsesStream(t, openAIResponsesBody(
 				`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`,
 				`{"type":"response.output_item.done","output_index":0,"item":`+tc.item+`}`,
 				`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 				`{"type":"response.output_text.delta","item_id":"msg_1","output_index":1,"content_index":0,"delta":"answer"}`,
 				`{"type":"response.output_item.done","output_index":1,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}}`,
-				responsesCompleted,
+				openAIResponsesCompleted,
 			))
 			var reasoning *llm.ReasoningPart
 			for _, p := range record {
@@ -298,11 +298,11 @@ func TestResponsesReasoningStateKeepsAnIncompleteItemAsIssued(t *testing.T) {
 // item is the server's opaque object, and the part's text is its display
 // summary, not a replay. It is left out rather than turned into text the model
 // never said.
-func TestResponsesSkipsReasoningWithoutItsState(t *testing.T) {
+func TestOpenAIResponsesSkipsReasoningWithoutItsState(t *testing.T) {
 	foreign := &llm.ReasoningPart{Text: "another protocol's thinking", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	foreign.SetState(&llm.ProtocolState{Protocol: protocol.ProtocolAnthropicMessages, Data: json.RawMessage(`{"kind":"signature","value":"x"}`)})
 
-	request := responsesRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+	request := openAIResponsesRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		foreign,
 		&llm.TextPart{Text: "answer", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
@@ -320,7 +320,7 @@ func TestResponsesSkipsReasoningWithoutItsState(t *testing.T) {
 
 // A tool call is paired by call_id — the item's own id names the item, not the
 // correlation — and the output goes back as its own item.
-func TestResponsesToolCallUsesCallID(t *testing.T) {
+func TestOpenAIResponsesToolCallUsesCallID(t *testing.T) {
 	readFile := llm.Tool{
 		Definition: llm.ToolDefinition{Name: "read-file"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
@@ -328,12 +328,12 @@ func TestResponsesToolCallUsesCallID(t *testing.T) {
 		},
 	}
 
-	record := responsesStream(t, responsesBody(
+	record := openAIResponsesStream(t, openAIResponsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read-file","arguments":""}}`,
 		`{"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":0,"delta":"{\"path\":"}`,
 		`{"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":0,"delta":"\"main.go\"}"}`,
 		`{"type":"response.output_item.done","output_index":0,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"read-file","arguments":"{\"path\":\"main.go\"}"}}`,
-		responsesCompleted,
+		openAIResponsesCompleted,
 	), readFile)
 
 	var call *llm.ToolInputPart
@@ -360,7 +360,7 @@ func TestResponsesToolCallUsesCallID(t *testing.T) {
 	history := make([]llm.ContentPart, 0, len(record)+1)
 	history = append(history, record...)
 	history = append(history, &llm.TextPart{Text: "thanks", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}})
-	request := responsesRequest(t, providers.BaseConfig{}, history, nil)
+	request := openAIResponsesRequest(t, providers.BaseConfig{}, history, nil)
 	encoded, _ := json.Marshal(request["input"])
 	for _, want := range []string{
 		`"type":"function_call"`, `"call_id":"call_1"`, `"name":"read-file"`,
@@ -374,8 +374,8 @@ func TestResponsesToolCallUsesCallID(t *testing.T) {
 
 // The usage totals are inclusive and the domain's buckets are not: the cached
 // count is subtracted out, or every context measurement would count it twice.
-func TestResponsesUsageBucketsAreDisjoint(t *testing.T) {
-	server := newMockSSEServer(t, responsesBody(
+func TestOpenAIResponsesUsageBucketsAreDisjoint(t *testing.T) {
+	server := newMockSSEServer(t, openAIResponsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"ok"}`,
 		`{"type":"response.output_item.done","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}}`,
@@ -392,8 +392,8 @@ func TestResponsesUsageBucketsAreDisjoint(t *testing.T) {
 }
 
 // The output cap reached is a truncation, spelled the way llm.Agent reads it.
-func TestResponsesIncompleteMaxTokensIsTruncation(t *testing.T) {
-	server := newMockSSEServer(t, responsesBody(
+func TestOpenAIResponsesIncompleteMaxTokensIsTruncation(t *testing.T) {
+	server := newMockSSEServer(t, openAIResponsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"half an ans"}`,
 		`{"type":"response.output_item.done","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"half an ans"}]}}`,
@@ -423,8 +423,8 @@ func TestResponsesIncompleteMaxTokensIsTruncation(t *testing.T) {
 
 // A body that stops without a terminal event is a cut stream, and the error says
 // so — the same rule the other protocols follow.
-func TestResponsesStreamWithoutTerminalEventIsAnError(t *testing.T) {
-	server := newMockSSEServer(t, responsesBody(
+func TestOpenAIResponsesStreamWithoutTerminalEventIsAnError(t *testing.T) {
+	server := newMockSSEServer(t, openAIResponsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"half"}`,
 	))
@@ -448,7 +448,7 @@ func TestResponsesStreamWithoutTerminalEventIsAnError(t *testing.T) {
 }
 
 // A failed response and an error event are both errors, not empty answers.
-func TestResponsesFailureIsAnError(t *testing.T) {
+func TestOpenAIResponsesFailureIsAnError(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		payload string
@@ -459,7 +459,7 @@ func TestResponsesFailureIsAnError(t *testing.T) {
 		{"content filter", `{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}}`, "safety filter"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := newMockSSEServer(t, responsesBody(tc.payload))
+			server := newMockSSEServer(t, openAIResponsesBody(tc.payload))
 			provider, err := providers.NewOpenAIResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 			if err != nil {
 				t.Fatal(err)
@@ -483,7 +483,7 @@ func TestResponsesFailureIsAnError(t *testing.T) {
 
 // Media has native items for image, file and audio; video does not, and a URI
 // the server cannot fetch is a text note rather than a request that fails whole.
-func TestResponsesMediaMapping(t *testing.T) {
+func TestOpenAIResponsesMediaMapping(t *testing.T) {
 	const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 	const pdf = "data:application/pdf;base64,JVBERi0="
 	history := []llm.ContentPart{
@@ -495,7 +495,7 @@ func TestResponsesMediaMapping(t *testing.T) {
 		&llm.AudioPart{URI: "https://example.com/a.wav", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.ImagePart{URI: "file:///tmp/x.png", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 	}
-	request := responsesRequest(t, providers.BaseConfig{}, history, nil)
+	request := openAIResponsesRequest(t, providers.BaseConfig{}, history, nil)
 	encoded, _ := json.Marshal(request["input"])
 
 	for _, want := range []string{
@@ -524,7 +524,7 @@ func TestResponsesMediaMapping(t *testing.T) {
 // answers 400 Missing required parameter: 'input[N].content[M]'. The OpenAPI
 // schema's required list names only type, so the field once looked unused and
 // was removed — this test is what keeps it from being removed again.
-func TestResponsesInlineDocumentCarriesTheRequiredFilename(t *testing.T) {
+func TestOpenAIResponsesInlineDocumentCarriesTheRequiredFilename(t *testing.T) {
 	cases := []struct {
 		name string
 		uri  string
@@ -536,10 +536,10 @@ func TestResponsesInlineDocumentCarriesTheRequiredFilename(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			request := responsesRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+			request := openAIResponsesRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 				&llm.DocumentPart{URI: tc.uri, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 			}, nil)
-			item := responsesInputFile(t, request)
+			item := openAIResponsesInputFile(t, request)
 			if item["filename"] != tc.want {
 				t.Errorf("filename = %v, want %q (file_data without one is rejected by the API)", item["filename"], tc.want)
 			}
@@ -550,10 +550,10 @@ func TestResponsesInlineDocumentCarriesTheRequiredFilename(t *testing.T) {
 	}
 
 	// A file_url document carries no file_data and needs no filename.
-	request := responsesRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+	request := openAIResponsesRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.DocumentPart{URI: "https://example.com/report.pdf", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 	}, nil)
-	item := responsesInputFile(t, request)
+	item := openAIResponsesInputFile(t, request)
 	if _, ok := item["filename"]; ok {
 		t.Errorf("file_url document carries a filename: %v", item)
 	}
@@ -562,9 +562,9 @@ func TestResponsesInlineDocumentCarriesTheRequiredFilename(t *testing.T) {
 	}
 }
 
-// responsesInputFile returns the first input_file content item in a captured
+// openAIResponsesInputFile returns the first input_file content item in a captured
 // request.
-func responsesInputFile(t *testing.T, request map[string]any) map[string]any {
+func openAIResponsesInputFile(t *testing.T, request map[string]any) map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(request["input"])
 	if err != nil {
@@ -590,7 +590,7 @@ func responsesInputFile(t *testing.T, request map[string]any) map[string]any {
 // A tool result's media rides the function_call_output's own content array: this
 // wire takes items there, where Chat Completions takes a string alone and has to
 // promote media to a follow-up message.
-func TestResponsesToolOutputCarriesMediaNatively(t *testing.T) {
+func TestOpenAIResponsesToolOutputCarriesMediaNatively(t *testing.T) {
 	const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 	result := &llm.ToolOutputPart{
 		ID: "call_1",
@@ -605,7 +605,7 @@ func TestResponsesToolOutputCarriesMediaNatively(t *testing.T) {
 		&llm.ToolInputPart{ID: "call_1", Name: "shot", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
 		result,
 	}
-	request := responsesRequest(t, providers.BaseConfig{}, history, nil)
+	request := openAIResponsesRequest(t, providers.BaseConfig{}, history, nil)
 	encoded, _ := json.Marshal(request["input"])
 	if !strings.Contains(string(encoded), `"type":"function_call_output"`) || !strings.Contains(string(encoded), `"type":"input_image"`) {
 		t.Errorf("media did not ride the output item: %s", encoded)
@@ -619,14 +619,14 @@ func TestResponsesToolOutputCarriesMediaNatively(t *testing.T) {
 // The tool declaration is this wire's flat shape, with `strict` stated rather
 // than left to the API's judgment, and parallel_tool_calls follows the same
 // inversion the Chat Completions provider applies.
-func TestResponsesToolsAndSerialMode(t *testing.T) {
+func TestOpenAIResponsesToolsAndSerialMode(t *testing.T) {
 	tools := []llm.ToolDefinition{{
 		Name:        "read-file",
 		Description: "read a file",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}}
 
-	request := responsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
+	request := openAIResponsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
 	encodedTools, _ := json.Marshal(request["tools"])
 	if !strings.Contains(string(encodedTools), `"name":"read-file"`) ||
 		!strings.Contains(string(encodedTools), `"strict":false`) ||
@@ -637,13 +637,13 @@ func TestResponsesToolsAndSerialMode(t *testing.T) {
 		t.Errorf("parallel_tool_calls = %v, want true when serial-tool-calls is unset", request["parallel_tool_calls"])
 	}
 
-	serial := responsesRequest(t, providers.BaseConfig{SerialToolCalls: true}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
+	serial := openAIResponsesRequest(t, providers.BaseConfig{SerialToolCalls: true}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
 	if serial["parallel_tool_calls"] != false {
 		t.Errorf("parallel_tool_calls = %v, want false when serial-tool-calls is set", serial["parallel_tool_calls"])
 	}
 
 	// With no tools there is nothing to batch, and neither field travels.
-	none := responsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
+	none := openAIResponsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
 	if _, ok := none["tools"]; ok {
 		t.Errorf("tools is sent with none: %v", none["tools"])
 	}
@@ -653,8 +653,8 @@ func TestResponsesToolsAndSerialMode(t *testing.T) {
 }
 
 // The output cap is this wire's name for max_tokens.
-func TestResponsesMaxOutputTokens(t *testing.T) {
-	request := responsesRequest(t, providers.BaseConfig{MaxTokens: 4096}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
+func TestOpenAIResponsesMaxOutputTokens(t *testing.T) {
+	request := openAIResponsesRequest(t, providers.BaseConfig{MaxTokens: 4096}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
 	if request["max_output_tokens"] != float64(4096) {
 		t.Errorf("max_output_tokens = %v, want 4096", request["max_output_tokens"])
 	}
@@ -664,7 +664,7 @@ func TestResponsesMaxOutputTokens(t *testing.T) {
 // one. An endpoint that streams the raw text instead — the summary channel never
 // speaks for that item — is still read, and an item that carries both is drawn
 // once: whichever channel speaks first owns it.
-func TestResponsesReadsEitherReasoningChannelOnce(t *testing.T) {
+func TestOpenAIResponsesReadsEitherReasoningChannelOnce(t *testing.T) {
 	const item = `{"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"gAAAA"}`
 	open := `{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`
 	done := `{"type":"response.output_item.done","output_index":0,"item":` + item + `}`
@@ -689,7 +689,7 @@ func TestResponsesReadsEitherReasoningChannelOnce(t *testing.T) {
 				`{"type":"response.reasoning_text.delta","item_id":"rs_1","output_index":0,"content_index":0,"delta":"raw thinking"}`,
 				done,
 				answer[0], answer[1], answer[2],
-				responsesCompleted,
+				openAIResponsesCompleted,
 			},
 			want: "raw thinking",
 		},
@@ -701,7 +701,7 @@ func TestResponsesReadsEitherReasoningChannelOnce(t *testing.T) {
 				`{"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"summary thinking"}`,
 				done,
 				answer[0], answer[1], answer[2],
-				responsesCompleted,
+				openAIResponsesCompleted,
 			},
 			want: "raw thinking",
 		},
@@ -709,7 +709,7 @@ func TestResponsesReadsEitherReasoningChannelOnce(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			record := responsesStream(t, responsesBody(tc.body...))
+			record := openAIResponsesStream(t, openAIResponsesBody(tc.body...))
 			var text string
 			for _, p := range record {
 				if r, ok := p.(*llm.ReasoningPart); ok {

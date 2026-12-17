@@ -13,7 +13,7 @@ import (
 // including the case that motivated it: a model calling read-file on a video
 // (which the tool description invites) must not take down its own next task.
 
-func TestAnthropicToolResultVideoDegradesToText(t *testing.T) {
+func TestAnthropicMessagesToolResultVideoDegradesToText(t *testing.T) {
 	// Exactly what read-file returns for a clip: a text line plus a media part.
 	contents := testMsg(llm.RoleUser, &llm.TextPart{Text: "watch clip.mp4"})
 	contents = append(contents, testMsg(llm.RoleAssistant,
@@ -41,7 +41,7 @@ func TestAnthropicToolResultVideoDegradesToText(t *testing.T) {
 	}
 }
 
-func TestAnthropicUserAttachedMediaDegradesToText(t *testing.T) {
+func TestAnthropicMessagesUserAttachedMediaDegradesToText(t *testing.T) {
 	contents := testMsg(llm.RoleUser,
 		&llm.TextPart{Text: "listen"},
 		&llm.AudioPart{URI: "data:audio/wav;base64,UklGRiQ="},
@@ -64,11 +64,11 @@ func TestAnthropicUserAttachedMediaDegradesToText(t *testing.T) {
 	}
 }
 
-// TestAnthropicPlaceholderDeniesPerception guards the wording, which is the
+// TestAnthropicMessagesPlaceholderDeniesPerception guards the wording, which is the
 // real substance of this change. "[video unsupported]" would be read by a
 // model as an ordinary tool result, after which it will confidently describe
 // frames it never received.
-func TestAnthropicPlaceholderDeniesPerception(t *testing.T) {
+func TestAnthropicMessagesPlaceholderDeniesPerception(t *testing.T) {
 	contents := testMsg(llm.RoleTool, &llm.ToolOutputPart{ID: "call-v", Output: []llm.ContentPart{
 		&llm.VideoPart{URI: "data:video/mp4;base64,AAAA"},
 	}})
@@ -95,13 +95,13 @@ func TestAnthropicPlaceholderDeniesPerception(t *testing.T) {
 	}
 }
 
-// TestAnthropicImageDocumentStillNative is the regression guard: degrading
+// TestAnthropicMessagesImageDocumentStillNative is the regression guard: degrading
 // audio/video must not disturb the two media types this provider serializes as
 // native blocks, including inside a tool result (the path that makes
 // tool-driven multimodal reading possible here at all). Note this locks *our
 // serialization*; server acceptance of a document block nested in
 // tool_result is not verified by this test — see docs/providers.md.
-func TestAnthropicImageDocumentStillNative(t *testing.T) {
+func TestAnthropicMessagesImageDocumentStillNative(t *testing.T) {
 	contents := testMsg(llm.RoleTool,
 		&llm.ToolOutputPart{ID: "call-i", Output: []llm.ContentPart{&llm.ImagePart{URI: mustPNGDataURI(1, 1)}}, IsError: false},
 		&llm.ToolOutputPart{ID: "call-d", Output: []llm.ContentPart{&llm.DocumentPart{URI: "data:application/pdf;base64,JVBERi0="}}},
@@ -117,11 +117,11 @@ func TestAnthropicImageDocumentStillNative(t *testing.T) {
 	}
 }
 
-// TestAnthropicPlaceholderTextMatchesDocs pins the full placeholder sentence.
+// TestAnthropicMessagesPlaceholderTextMatchesDocs pins the full placeholder sentence.
 // docs/internal/data-mapping.md Example 5 quotes this string verbatim as wire
 // format documentation; without a pin, rewording the message would leave the
 // docs describing bytes no code ever produces. If this fails, fix both.
-func TestAnthropicPlaceholderTextMatchesDocs(t *testing.T) {
+func TestAnthropicMessagesPlaceholderTextMatchesDocs(t *testing.T) {
 	contents := testMsg(llm.RoleUser, &llm.AudioPart{URI: "data:audio/wav;base64,UklGRiQ="})
 	msgs := captureAnthropicMessages(t, contents)
 	got := contentBlocks(t, msgs[0])[0]["text"]

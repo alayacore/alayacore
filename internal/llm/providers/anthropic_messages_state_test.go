@@ -41,7 +41,7 @@ func recordFromStream(t *testing.T, body func(io.Writer)) []llm.ContentPart {
 	return stepRecord(t, provider)
 }
 
-func TestAnthropicSignatureReachesTheRecordAndTheNextRequest(t *testing.T) {
+func TestAnthropicMessagesSignatureReachesTheRecordAndTheNextRequest(t *testing.T) {
 	record := recordFromStream(t, thinkingStream(
 		"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n"+
 			"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"six times seven\"}}\n\n"+
@@ -82,7 +82,7 @@ func TestAnthropicSignatureReachesTheRecordAndTheNextRequest(t *testing.T) {
 	t.Errorf("the next request replayed no signature: %+v", anthropicRequestMessages(t, history))
 }
 
-func TestAnthropicRedactedThinkingIsRecordedAsItsData(t *testing.T) {
+func TestAnthropicMessagesRedactedThinkingIsRecordedAsItsData(t *testing.T) {
 	record := recordFromStream(t, thinkingStream(
 		"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"redacted_thinking\",\"data\":\"opaque-block\"}}\n\n"+
 			"event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n"))

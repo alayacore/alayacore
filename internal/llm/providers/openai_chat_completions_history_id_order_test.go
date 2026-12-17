@@ -23,7 +23,7 @@ import (
 // numbering came from the trailing boundary events instead, and a text-first
 // emission produced reasoning=101 against text=100 — inverted with the record
 // order, which no consumer could recover from.
-func TestOpenAIHistoryIDsMonotonicWithContentPositions(t *testing.T) {
+func TestOpenAIChatCompletionsHistoryIDsMonotonicWithContentPositions(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning\":\"thinking hard\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer.\"}}]}\n\n")
@@ -91,7 +91,7 @@ func TestOpenAIHistoryIDsMonotonicWithContentPositions(t *testing.T) {
 // was 2+2=4, so the positional lookup found nothing and the part was persisted
 // with a zero HistoryID, silently. Identity is bound by block key now, so the
 // array position is irrelevant and every part claims its own ID.
-func TestOpenAINonContiguousToolIndicesAllGetIDs(t *testing.T) {
+func TestOpenAIChatCompletionsNonContiguousToolIndicesAllGetIDs(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer.\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_a\",\"function\":{\"name\":\"read-file\",\"arguments\":\"{}\"}}]}}]}\n\n")

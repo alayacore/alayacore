@@ -33,7 +33,7 @@ func openAIMessages(t *testing.T, body map[string]any) []map[string]any {
 	return messages
 }
 
-func TestOpenAISystemPromptsTravelAsOneMessage(t *testing.T) {
+func TestOpenAIChatCompletionsSystemPromptsTravelAsOneMessage(t *testing.T) {
 	body := postOpenAI(t, providers.BaseConfig{}, nil, "You are the agent.", "You work on a canvas.")
 	messages := openAIMessages(t, body)
 
@@ -71,7 +71,7 @@ func countRole(messages []map[string]any, role any) int {
 
 // One half alone is that text and nothing else: no separator out of nowhere, and no empty system
 // message when neither prompt is set.
-func TestOpenAISystemPromptHalfAlone(t *testing.T) {
+func TestOpenAIChatCompletionsSystemPromptHalfAlone(t *testing.T) {
 	tests := []struct {
 		name  string
 		base  string

@@ -80,7 +80,7 @@ func postOpenAI(t *testing.T, cfg providers.BaseConfig, tools []llm.ToolDefiniti
 // and the request says so out loud rather than relying on a server default that
 // varies between deployments (some OpenAI-compatible servers default this to
 // off, which is invisible from here and reads as "the option does nothing").
-func TestOpenAIRequestAlwaysCarriesParallelToolCalls(t *testing.T) {
+func TestOpenAIChatCompletionsRequestAlwaysCarriesParallelToolCalls(t *testing.T) {
 	tools := oneTool()
 
 	parallel := postOpenAI(t, providers.BaseConfig{}, tools, "", "")
@@ -102,7 +102,7 @@ func TestOpenAIRequestAlwaysCarriesParallelToolCalls(t *testing.T) {
 // strict endpoint would be right to reject it as describing a request with no
 // tools. It travels with the tools block, which is the only place it can mean
 // something.
-func TestOpenAIRequestWithoutToolsCarriesNoParallelToolCalls(t *testing.T) {
+func TestOpenAIChatCompletionsRequestWithoutToolsCarriesNoParallelToolCalls(t *testing.T) {
 	body := postOpenAI(t, providers.BaseConfig{}, nil, "", "")
 
 	if _, ok := body["tools"]; ok {
@@ -115,7 +115,7 @@ func TestOpenAIRequestWithoutToolsCarriesNoParallelToolCalls(t *testing.T) {
 
 // Also with an explicit serial configuration, so the "no tools" rule is not
 // merely the zero value passing by accident.
-func TestOpenAIRequestWithoutToolsCarriesNoParallelToolCallsWhenSerial(t *testing.T) {
+func TestOpenAIChatCompletionsRequestWithoutToolsCarriesNoParallelToolCallsWhenSerial(t *testing.T) {
 	body := postOpenAI(t, providers.BaseConfig{SerialToolCalls: true}, nil, "", "")
 	if _, ok := body["parallel_tool_calls"]; ok {
 		t.Errorf("parallel_tool_calls sent with no tools: %v", body["parallel_tool_calls"])
@@ -126,7 +126,7 @@ func TestOpenAIRequestWithoutToolsCarriesNoParallelToolCallsWhenSerial(t *testin
 // through the agent's serial driver, which is protocol-agnostic — but it must
 // not be invented onto this wire, where a strict server would refuse the whole
 // request for a field it does not define.
-func TestAnthropicRequestNeverCarriesParallelToolCalls(t *testing.T) {
+func TestAnthropicMessagesRequestNeverCarriesParallelToolCalls(t *testing.T) {
 	for _, serial := range []bool{false, true} {
 		bodyCh := make(chan map[string]any, 1)
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

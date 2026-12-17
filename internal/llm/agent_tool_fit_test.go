@@ -122,7 +122,7 @@ func TestFitWithinNeverEnlarges(t *testing.T) {
 // docs/providers.md quotes this string verbatim as the block an endpoint
 // receives for an image this client cannot read. Without a pin, rewording the
 // message would leave the docs describing bytes no code ever produces — the
-// same rule TestAnthropicPlaceholderTextMatchesDocs applies to the audio/video
+// same rule TestAnthropicMessagesPlaceholderTextMatchesDocs applies to the audio/video
 // placeholder. If this fails, fix both.
 func TestUnsendableImageNoteMatchesDocs(t *testing.T) {
 	got := unsendableImageNote("data:image/webp;base64,AAAA")

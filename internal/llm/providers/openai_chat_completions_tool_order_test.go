@@ -23,7 +23,7 @@ import (
 // identity and order agree by construction. Do not switch either to
 // first-appearance order: that would number and lay out calls by streaming
 // luck instead of by what the model asked for.
-func TestOpenAIKeepsToolOrderFromProtocolIndexNotArrival(t *testing.T) {
+func TestOpenAIChatCompletionsKeepsToolOrderFromProtocolIndexNotArrival(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"working\"}}]}\n\n")
 		// index 1 is streamed first on purpose.

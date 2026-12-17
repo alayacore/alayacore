@@ -15,7 +15,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm/providers"
 )
 
-func TestOpenAIProvider(t *testing.T) {
+func TestOpenAIChatCompletionsProvider(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Verify request
 		if r.Header.Get("Authorization") != "Bearer test-key" {
@@ -69,7 +69,7 @@ func TestOpenAIProvider(t *testing.T) {
 	}
 }
 
-func TestOpenAIProviderMultiLineData(t *testing.T) {
+func TestOpenAIChatCompletionsProviderMultiLineData(t *testing.T) {
 	// Regression test: some providers split a JSON event's data across
 	// multiple "data:" lines (legal per the SSE spec). The scanner must
 	// join them into a single event — the previous per-line emission
@@ -325,7 +325,7 @@ func TestToolCallStreamingWithNullArguments(t *testing.T) {
 	}
 }
 
-func TestToolInputStartEventOpenAI(t *testing.T) {
+func TestToolInputStartEventOpenAIChatCompletions(t *testing.T) {
 	// Verify ToolInputStartEvent is emitted before ToolInputPart for OpenAI.
 	// This allows the UI to show a tool window immediately when the tool name
 	// is known, before the potentially large arguments finish streaming.
@@ -384,7 +384,7 @@ func TestToolInputStartEventOpenAI(t *testing.T) {
 	}
 }
 
-func TestOpenAIContentFilter(t *testing.T) {
+func TestOpenAIChatCompletionsContentFilter(t *testing.T) {
 	// Test OpenAI content_filter finish reason handling
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Some content\"}}]}\n\n")
@@ -419,7 +419,7 @@ func TestOpenAIContentFilter(t *testing.T) {
 	}
 }
 
-func TestOpenAILengthFinishReason(t *testing.T) {
+func TestOpenAIChatCompletionsLengthFinishReason(t *testing.T) {
 	// Test OpenAI length finish reason (should NOT error - it's valid)
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Truncated\"},\"finish_reason\":\"length\"}]}\n\n")
@@ -465,7 +465,7 @@ func TestOpenAILengthFinishReason(t *testing.T) {
 	}
 }
 
-func TestOpenAIAPIError(t *testing.T) {
+func TestOpenAIChatCompletionsAPIError(t *testing.T) {
 	// Test OpenAI API error handling
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
@@ -489,7 +489,7 @@ func TestOpenAIAPIError(t *testing.T) {
 	}
 }
 
-func TestOpenAINetworkError(t *testing.T) {
+func TestOpenAIChatCompletionsNetworkError(t *testing.T) {
 	// Test OpenAI network_error finish reason handling
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"}}]}\n\n")
@@ -524,7 +524,7 @@ func TestOpenAINetworkError(t *testing.T) {
 	}
 }
 
-func TestOpenAIWithSystemPrompt(t *testing.T) {
+func TestOpenAIChatCompletionsWithSystemPrompt(t *testing.T) {
 	// Test that system prompt is included in OpenAI requests
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Verify request body
@@ -578,7 +578,7 @@ func TestOpenAIWithSystemPrompt(t *testing.T) {
 	}
 }
 
-func TestOpenAIWithReasoning(t *testing.T) {
+func TestOpenAIChatCompletionsWithReasoning(t *testing.T) {
 	// Test OpenAI provider with reasoning support (DeepSeek, Qwen, etc.)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -658,7 +658,7 @@ func TestOpenAIWithReasoning(t *testing.T) {
 	}
 }
 
-// TestOpenAIReasoningField covers where reasoning text is read from: the
+// TestOpenAIChatCompletionsReasoningField covers where reasoning text is read from: the
 // delta key named by model.conf `reasoning-field` (BaseConfig.ReasoningField).
 //
 // That key is not part of the OpenAI schema — ChatCompletionStreamResponseDelta
@@ -673,7 +673,7 @@ func TestOpenAIWithReasoning(t *testing.T) {
 //
 // Unset means providers.DefaultReasoningField (reasoning_content), so existing
 // configs keep working unchanged. A configured name is used exclusively.
-func TestOpenAIReasoningField(t *testing.T) {
+func TestOpenAIChatCompletionsReasoningField(t *testing.T) {
 	tests := []struct {
 		name          string
 		field         string   // BaseConfig.ReasoningField ("" = unset)
@@ -846,13 +846,13 @@ func TestOpenAIReasoningField(t *testing.T) {
 	}
 }
 
-// TestOpenAIReasoningFieldAppliesToSendSide pins the symmetry of
+// TestOpenAIChatCompletionsReasoningFieldAppliesToSendSide pins the symmetry of
 // reasoning-field: which key a deployment uses for reasoning is one property of
 // that deployment, so it governs where reasoning is READ from and, in a
 // tool-call chain, the key replayed reasoning is SENT under (gotchas 3 and 7).
 // An asymmetric reading of the setting would mean telling alayacore "this
 // endpoint calls it reasoning" and having it answer with reasoning_content.
-func TestOpenAIReasoningFieldAppliesToSendSide(t *testing.T) {
+func TestOpenAIChatCompletionsReasoningFieldAppliesToSendSide(t *testing.T) {
 	tests := []struct {
 		name        string
 		field       string // BaseConfig.ReasoningField ("" = default)
@@ -915,11 +915,11 @@ func TestOpenAIReasoningFieldAppliesToSendSide(t *testing.T) {
 	}
 }
 
-// TestOpenAIReasoningKeyCarriesOnlyReasoningTheRecordHas covers both directions
+// TestOpenAIChatCompletionsReasoningKeyCarriesOnlyReasoningTheRecordHas covers both directions
 // of the replay rule at the wire: the key appears when the history holds
 // reasoning, under whichever name `reasoning-field` declares, and does not appear
 // at all when the message reasoned nothing.
-func TestOpenAIReasoningKeyCarriesOnlyReasoningTheRecordHas(t *testing.T) {
+func TestOpenAIChatCompletionsReasoningKeyCarriesOnlyReasoningTheRecordHas(t *testing.T) {
 	send := func(t *testing.T, messages []llm.ContentPart) map[string]any {
 		t.Helper()
 		var requestBody map[string]any
@@ -1004,7 +1004,7 @@ func findAssistantMessage(t *testing.T, body map[string]any) map[string]any {
 	return nil
 }
 
-func TestOpenAITextWithToolCallsConversion(t *testing.T) {
+func TestOpenAIChatCompletionsTextWithToolCallsConversion(t *testing.T) {
 	// Test that text content is preserved when converting assistant messages
 	// with tool calls back to wire format (for multi-step tool call chains).
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1086,7 +1086,7 @@ func TestOpenAITextWithToolCallsConversion(t *testing.T) {
 	}
 }
 
-func TestOpenAIToolResultMessageFormat(t *testing.T) {
+func TestOpenAIChatCompletionsToolResultMessageFormat(t *testing.T) {
 	// Test that tool result messages are properly formatted for OpenAI API
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Verify request body
@@ -1167,7 +1167,7 @@ func TestOpenAIToolResultMessageFormat(t *testing.T) {
 	}
 }
 
-func TestOpenAIMultiToolResultMessageFormat(t *testing.T) {
+func TestOpenAIChatCompletionsMultiToolResultMessageFormat(t *testing.T) {
 	// Test that multiple tool results in a single message are converted to separate API messages
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Verify request body
@@ -1286,10 +1286,10 @@ func TestOpenAIMultiToolResultMessageFormat(t *testing.T) {
 // OpenAI uses reasoning_effort; the Anthropic shape is exercised in
 // anthropic_messages_test.go.
 
-// TestOpenAINoReasoningConfig verifies that with no reasoning_N
+// TestOpenAIChatCompletionsNoReasoningConfig verifies that with no reasoning_N
 // configured, the OpenAI request body has neither thinking nor
 // reasoning_effort — letting the server pick its own defaults.
-func TestOpenAINoReasoningConfig(t *testing.T) {
+func TestOpenAIChatCompletionsNoReasoningConfig(t *testing.T) {
 	var requestBody map[string]any
 	server := newReasoningCaptureServer(t, &requestBody,
 		"data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\n"+
@@ -1323,10 +1323,10 @@ func TestOpenAINoReasoningConfig(t *testing.T) {
 	}
 }
 
-// TestOpenAIReasoningConfigMerged verifies that the user's reasoning_N
+// TestOpenAIChatCompletionsReasoningConfigMerged verifies that the user's reasoning_N
 // JSON is merged into the OpenAI request body — the canonical DeepSeek
 // shape with reasoning_effort.
-func TestOpenAIReasoningConfigMerged(t *testing.T) {
+func TestOpenAIChatCompletionsReasoningConfigMerged(t *testing.T) {
 	var requestBody map[string]any
 	server := newReasoningCaptureServer(t, &requestBody,
 		"data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\n"+
@@ -1367,9 +1367,9 @@ func TestOpenAIReasoningConfigMerged(t *testing.T) {
 	}
 }
 
-// TestOpenAIReasoningConfigXHigh verifies level 2 picks up the
+// TestOpenAIChatCompletionsReasoningConfigXHigh verifies level 2 picks up the
 // reasoning-2 "xhigh" payload — the OpenAI-specific max spelling.
-func TestOpenAIReasoningConfigXHigh(t *testing.T) {
+func TestOpenAIChatCompletionsReasoningConfigXHigh(t *testing.T) {
 	var requestBody map[string]any
 	server := newReasoningCaptureServer(t, &requestBody,
 		"data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\n"+

@@ -79,7 +79,7 @@ func boundaryOrder(t *testing.T, provider *providers.AnthropicMessagesProvider) 
 // index the server declared, not the order its stop events happened to arrive
 // in, so a server closing block 1 first cannot put the answer above the thinking
 // that produced it — in the session file, in the live TUI, or under --plainio.
-func TestAnthropicDeliversBoundariesInDeclaredIndexOrder(t *testing.T) {
+func TestAnthropicMessagesDeliversBoundariesInDeclaredIndexOrder(t *testing.T) {
 	provider := newAnthropicOrdered(t, anthropicOrderedBody(false, true))
 
 	got := strings.Join(boundaryOrder(t, provider), " ")
@@ -104,7 +104,7 @@ func TestAnthropicDeliversBoundariesInDeclaredIndexOrder(t *testing.T) {
 
 // The ordinary case must be untouched: blocks closing as they are written are
 // delivered as they close, with nothing held back to the end of the message.
-func TestAnthropicInOrderStopsDeliveredImmediately(t *testing.T) {
+func TestAnthropicMessagesInOrderStopsDeliveredImmediately(t *testing.T) {
 	provider := newAnthropicOrdered(t, anthropicOrderedBody(true, true))
 
 	got := strings.Join(boundaryOrder(t, provider), " ")
@@ -119,7 +119,7 @@ func TestAnthropicInOrderStopsDeliveredImmediately(t *testing.T) {
 // A block that never closes must not strand the blocks behind it. The closure of
 // block 1 waits briefly on block 0, and message_stop releases it: holding the
 // order is a delivery rule, not a bet that every server finishes what it started.
-func TestAnthropicStrandedBoundaryReleasedAtMessageStop(t *testing.T) {
+func TestAnthropicMessagesStrandedBoundaryReleasedAtMessageStop(t *testing.T) {
 	provider := newAnthropicOrdered(t, anthropicOrderedBody(true, false))
 
 	got := strings.Join(boundaryOrder(t, provider), " ")
@@ -157,7 +157,7 @@ func TestAnthropicStrandedBoundaryReleasedAtMessageStop(t *testing.T) {
 //
 // What the closure still decides is whether a block is *finished*; it no longer
 // has to decide where things go.
-func TestAnthropicCutStepStillOrdersByDeclaredIndex(t *testing.T) {
+func TestAnthropicMessagesCutStepStillOrdersByDeclaredIndex(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n")
 		fmt.Fprint(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n")
@@ -195,7 +195,7 @@ func TestAnthropicCutStepStillOrdersByDeclaredIndex(t *testing.T) {
 // future event site that forgets Position silently re-opens the hole this file
 // exists to keep shut, and it would show up as scrambled order in a saved session
 // rather than as a failure anywhere near the cause.
-func TestAnthropicDeclaresPositionOnEveryContentEvent(t *testing.T) {
+func TestAnthropicMessagesDeclaresPositionOnEveryContentEvent(t *testing.T) {
 	provider := newAnthropicOrdered(t, anthropicToolMessageBody())
 	events, err := provider.StreamMessages(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil, "", "")

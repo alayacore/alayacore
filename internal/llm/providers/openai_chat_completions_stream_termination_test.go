@@ -71,7 +71,7 @@ const wantOpenAIHistory = "reasoning:a long reasoning,text:Answer."
 // close the stream with `[DONE]` instead, and demanding `[DONE]` on top of a
 // `finish_reason` fails endpoints that end the body after the final chunk. Each
 // of those is a server that *did* terminate, just by the other signal.
-func TestOpenAIStreamTerminationSignals(t *testing.T) {
+func TestOpenAIChatCompletionsStreamTerminationSignals(t *testing.T) {
 	tests := []struct {
 		name         string
 		finishReason bool

@@ -145,7 +145,7 @@ func TestCutStepRecordsWhatAFinishedStepWouldHave(t *testing.T) {
 // out in the shape an assistant message has in this protocol (reasoning, content,
 // tool calls), because that array is what gets replayed and what a saved session
 // re-lays on reopen.
-func TestOpenAICutStepRecordsAssistantTurnShape(t *testing.T) {
+func TestOpenAIChatCompletionsCutStepRecordsAssistantTurnShape(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		// content streamed first, reasoning second; no finish_reason, no [DONE]
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ANSWER\"}}]}\n\n")
@@ -178,7 +178,7 @@ func TestOpenAICutStepRecordsAssistantTurnShape(t *testing.T) {
 // The same rule for OpenAI, whose protocol gives it nothing to forward: the
 // positions are constants derived from the assistant-task shape, so a new event
 // site (a fourth block kind, a new delta field) is the realistic way this breaks.
-func TestOpenAIDeclaresPositionOnEveryContentEvent(t *testing.T) {
+func TestOpenAIChatCompletionsDeclaresPositionOnEveryContentEvent(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"THINK\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ANSWER\"}}]}\n\n")
@@ -243,7 +243,7 @@ func TestOpenAIDeclaresPositionOnEveryContentEvent(t *testing.T) {
 //
 // Asserted through the record rather than the helper, so it survives the helper
 // being renamed or re-derived.
-func TestOpenAImalformedToolIndexCannotReorderTheRecord(t *testing.T) {
+func TestOpenAIChatCompletionsMalformedToolIndexCannotReorderTheRecord(t *testing.T) {
 	for _, rawIndex := range []string{"-1", "-5", "4611686018427387904"} {
 		t.Run("index="+rawIndex, func(t *testing.T) {
 			server := newMockSSEServer(t, func(w io.Writer) {

@@ -14,7 +14,7 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
-func TestAnthropicProvider(t *testing.T) {
+func TestAnthropicMessagesProvider(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Verify request
 		if r.Header.Get("x-api-key") != "test-key" {
@@ -83,7 +83,7 @@ func TestAnthropicProvider(t *testing.T) {
 	}
 }
 
-func TestAnthropicToolCallStreaming(t *testing.T) {
+func TestAnthropicMessagesToolCallStreaming(t *testing.T) {
 	// Test that tool calls are properly streamed from Anthropic
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_123\",\"name\":\"get_weather\"}}\n\n")
@@ -140,7 +140,7 @@ func TestAnthropicToolCallStreaming(t *testing.T) {
 	}
 }
 
-func TestToolInputStartEventAnthropic(t *testing.T) {
+func TestToolInputStartEventAnthropicMessages(t *testing.T) {
 	// Verify ToolInputStartEvent is emitted before ToolInputPart for Anthropic.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -197,7 +197,7 @@ func TestToolInputStartEventAnthropic(t *testing.T) {
 	}
 }
 
-func TestAnthropicReasoningStreaming(t *testing.T) {
+func TestAnthropicMessagesReasoningStreaming(t *testing.T) {
 	// Test that reasoning/thinking content is properly streamed
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n")
@@ -272,7 +272,7 @@ func TestAnthropicReasoningStreaming(t *testing.T) {
 	}
 }
 
-func TestAnthropicThinkingOmittedMode(t *testing.T) {
+func TestAnthropicMessagesThinkingOmittedMode(t *testing.T) {
 	// The "display: omitted" mode: the thinking block has no thinking_delta
 	// events and arrives as a signature_delta then immediately stop, with text
 	// streaming right after it. The signature is the block's whole record — a
@@ -336,7 +336,7 @@ func TestAnthropicThinkingOmittedMode(t *testing.T) {
 	}
 }
 
-func TestAnthropicAPIError(t *testing.T) {
+func TestAnthropicMessagesAPIError(t *testing.T) {
 	// Test API error handling
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -360,7 +360,7 @@ func TestAnthropicAPIError(t *testing.T) {
 	}
 }
 
-func TestAnthropicRefusalStopReason(t *testing.T) {
+func TestAnthropicMessagesRefusalStopReason(t *testing.T) {
 	// Test Anthropic refusal stop reason handling
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_123\",\"role\":\"assistant\",\"content\":[]}}\n\n")
@@ -396,7 +396,7 @@ func TestAnthropicRefusalStopReason(t *testing.T) {
 	}
 }
 
-func TestAnthropicUnknownStopReason(t *testing.T) {
+func TestAnthropicMessagesUnknownStopReason(t *testing.T) {
 	// Test Anthropic unknown stop reason handling
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_123\",\"role\":\"assistant\",\"content\":[]}}\n\n")
@@ -432,7 +432,7 @@ func TestAnthropicUnknownStopReason(t *testing.T) {
 	}
 }
 
-func TestAnthropicValidStopReasons(t *testing.T) {
+func TestAnthropicMessagesValidStopReasons(t *testing.T) {
 	// Test that valid Anthropic stop reasons don't trigger errors
 	validReasons := []string{"end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn"}
 
@@ -488,7 +488,7 @@ func TestAnthropicValidStopReasons(t *testing.T) {
 	}
 }
 
-func TestAnthropicWithTools(t *testing.T) {
+func TestAnthropicMessagesWithTools(t *testing.T) {
 	// Test that tools are properly sent to Anthropic API
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Verify request body
@@ -549,7 +549,7 @@ func TestAnthropicWithTools(t *testing.T) {
 	}
 }
 
-func TestAnthropicToolResultMessageFormat(t *testing.T) {
+func TestAnthropicMessagesToolResultMessageFormat(t *testing.T) {
 	// Test that tool result messages are properly formatted for Anthropic API
 	// Tool results must be in a "user" role message, not "tool" role
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -637,7 +637,7 @@ func TestAnthropicToolResultMessageFormat(t *testing.T) {
 	}
 }
 
-func TestAnthropicMultiToolCall(t *testing.T) {
+func TestAnthropicMessagesMultiToolCall(t *testing.T) {
 	// Test multiple tool calls in a single response
 	server := newMockSSEServer(t, func(w io.Writer) {
 		// First tool call
@@ -687,7 +687,7 @@ func TestAnthropicMultiToolCall(t *testing.T) {
 	}
 }
 
-func TestAnthropicToolResultError(t *testing.T) {
+func TestAnthropicMessagesToolResultError(t *testing.T) {
 	// Test that tool result errors are properly formatted
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Verify request body
@@ -779,11 +779,11 @@ func TestAnthropicToolResultError(t *testing.T) {
 // Anthropic uses output_config.effort; the OpenAI shape is exercised in
 // openai_chat_completions_test.go.
 
-// TestAnthropicNoReasoningConfig verifies that with no reasoning_N
+// TestAnthropicMessagesNoReasoningConfig verifies that with no reasoning_N
 // configured, the request body has neither thinking nor output_config.
 // This is the new default behavior — letting the server pick its own
 // defaults instead of always sending a synthetic {"type":"disabled"}.
-func TestAnthropicNoReasoningConfig(t *testing.T) {
+func TestAnthropicMessagesNoReasoningConfig(t *testing.T) {
 	var requestBody map[string]any
 	server := newReasoningCaptureServer(t, &requestBody,
 		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[]}}\n\n"+
@@ -819,11 +819,11 @@ func TestAnthropicNoReasoningConfig(t *testing.T) {
 	}
 }
 
-// TestAnthropicReasoningConfigMerged verifies that the user's
+// TestAnthropicMessagesReasoningConfigMerged verifies that the user's
 // reasoning_N JSON is merged into the request body at the matching
 // reasoning level. Level 1 in the test uses output_config.effort="high"
 // — the canonical Anthropic shape.
-func TestAnthropicReasoningConfigMerged(t *testing.T) {
+func TestAnthropicMessagesReasoningConfigMerged(t *testing.T) {
 	var requestBody map[string]any
 	server := newReasoningCaptureServer(t, &requestBody,
 		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[]}}\n\n"+
@@ -869,9 +869,9 @@ func TestAnthropicReasoningConfigMerged(t *testing.T) {
 	}
 }
 
-// TestAnthropicReasoningConfigMax verifies reasoning level 2 picks up
+// TestAnthropicMessagesReasoningConfigMax verifies reasoning level 2 picks up
 // reasoning-2's effort="max" payload.
-func TestAnthropicReasoningConfigMax(t *testing.T) {
+func TestAnthropicMessagesReasoningConfigMax(t *testing.T) {
 	var requestBody map[string]any
 	server := newReasoningCaptureServer(t, &requestBody,
 		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[]}}\n\n"+

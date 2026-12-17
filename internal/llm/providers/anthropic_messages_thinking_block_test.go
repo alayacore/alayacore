@@ -82,7 +82,7 @@ func anthropicRequestMessages(t *testing.T, history []llm.ContentPart) []wireMes
 
 // An assistant message that produced no reasoning carries no thinking block, and
 // one that did carries exactly the block it produced — first, as the API wants.
-func TestAnthropicSendsNoThinkingBlockForAnAssistantMessageWithoutReasoning(t *testing.T) {
+func TestAnthropicMessagesSendsNoThinkingBlockForAnAssistantMessageWithoutReasoning(t *testing.T) {
 	history := []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
@@ -100,7 +100,7 @@ func TestAnthropicSendsNoThinkingBlockForAnAssistantMessageWithoutReasoning(t *t
 	}
 }
 
-func TestAnthropicSendsTheThinkingBlockItHas(t *testing.T) {
+func TestAnthropicMessagesSendsTheThinkingBlockItHas(t *testing.T) {
 	history := []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.ReasoningPart{Text: "half a thought", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
@@ -126,7 +126,7 @@ func TestAnthropicSendsTheThinkingBlockItHas(t *testing.T) {
 // The signature a thinking block was issued travels back on that block, and a
 // redacted block travels back as its data: the state is the protocol's, replayed
 // as received.
-func TestAnthropicSendsTheStateItsBlocksWereIssued(t *testing.T) {
+func TestAnthropicMessagesSendsTheStateItsBlocksWereIssued(t *testing.T) {
 	signed := &llm.ReasoningPart{Text: "half a thought", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	signed.SetState(&llm.ProtocolState{
 		Protocol: protocol.ProtocolAnthropicMessages,
@@ -165,7 +165,7 @@ func TestAnthropicSendsTheStateItsBlocksWereIssued(t *testing.T) {
 // that ran on another wire and switched back carries parts tagged with that
 // protocol's state, and the Anthropic request must be built from the text alone.
 // Sending someone else's signature would be inventing one.
-func TestAnthropicIgnoresAnotherProtocolsState(t *testing.T) {
+func TestAnthropicMessagesIgnoresAnotherProtocolsState(t *testing.T) {
 	foreign := &llm.ReasoningPart{Text: "half a thought", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	foreign.SetState(&llm.ProtocolState{
 		Protocol: "google-generate-content",

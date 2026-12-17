@@ -14,10 +14,10 @@ import (
 // way a model on this protocol can actually see a multimodal file it asked a
 // tool to read.
 
-// TestOpenAIToolResultImageIsPromoted locks the core capability: an image
+// TestOpenAIChatCompletionsToolResultImageIsPromoted locks the core capability: an image
 // returned by a tool reaches the model as pixels, on a user message that comes
 // AFTER the tool message.
-func TestOpenAIToolResultImageIsPromoted(t *testing.T) {
+func TestOpenAIChatCompletionsToolResultImageIsPromoted(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID:     "call-1",
 		Output: []llm.ContentPart{&llm.TextPart{Text: "Read a.png (1.2KB, image/png)"}, &llm.ImagePart{URI: testImageURI}},
@@ -57,10 +57,10 @@ func TestOpenAIToolResultImageIsPromoted(t *testing.T) {
 	}
 }
 
-// TestOpenAIToolMediaAggregatedIntoOneMessage checks that a parallel batch
+// TestOpenAIChatCompletionsToolMediaAggregatedIntoOneMessage checks that a parallel batch
 // produces exactly one promoted message, that each media-carrying result opens
 // its own heading, and that a text-only result contributes nothing at all.
-func TestOpenAIToolMediaAggregatedIntoOneMessage(t *testing.T) {
+func TestOpenAIChatCompletionsToolMediaAggregatedIntoOneMessage(t *testing.T) {
 	msgs := captureMessages(t, toolRound(
 		&llm.ToolOutputPart{ID: "call-1", Output: []llm.ContentPart{&llm.ImagePart{URI: testImageURI}}},
 		&llm.ToolOutputPart{ID: "call-2", Output: []llm.ContentPart{&llm.TextPart{Text: "plain result"}}},
@@ -87,13 +87,13 @@ func TestOpenAIToolMediaAggregatedIntoOneMessage(t *testing.T) {
 	}
 }
 
-// TestOpenAIToolMediaGroupedPerResult locks the case a single global header
+// TestOpenAIChatCompletionsToolMediaGroupedPerResult locks the case a single global header
 // could not express: one MCP call may return several items, so when call-1
 // yields two visually identical PNGs and call-3 yields a third, the only thing
 // that tells them apart is which heading they sit under. A header listing ids
 // would leave the model to count items per id to find the boundary — and a
 // miscount misattributes media without any error to show for it.
-func TestOpenAIToolMediaGroupedPerResult(t *testing.T) {
+func TestOpenAIChatCompletionsToolMediaGroupedPerResult(t *testing.T) {
 	msgs := captureMessages(t, toolRound(
 		&llm.ToolOutputPart{ID: "call-1", Output: []llm.ContentPart{
 			&llm.ImagePart{URI: mustPNGDataURI(1, 1)},
@@ -137,10 +137,10 @@ func TestOpenAIToolMediaGroupedPerResult(t *testing.T) {
 	}
 }
 
-// TestOpenAIToolResultVideoPromotedWithConfig verifies video carries the
+// TestOpenAIChatCompletionsToolResultVideoPromotedWithConfig verifies video carries the
 // fps/media_resolution settings (a non-standard extension the video-capable
 // gateways expect).
-func TestOpenAIToolResultVideoPromotedWithConfig(t *testing.T) {
+func TestOpenAIChatCompletionsToolResultVideoPromotedWithConfig(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID:     "call-1",
 		Output: []llm.ContentPart{&llm.VideoPart{URI: testVideoURI, FPS: 8, Res: 1}},
@@ -159,9 +159,9 @@ func TestOpenAIToolResultVideoPromotedWithConfig(t *testing.T) {
 	}
 }
 
-// TestOpenAIToolResultAudioPromoted checks audio becomes input_audio with raw
+// TestOpenAIChatCompletionsToolResultAudioPromoted checks audio becomes input_audio with raw
 // base64 plus a format derived from the MIME type.
-func TestOpenAIToolResultAudioPromoted(t *testing.T) {
+func TestOpenAIChatCompletionsToolResultAudioPromoted(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID:     "call-1",
 		Output: []llm.ContentPart{&llm.AudioPart{URI: testWavURI}},
@@ -177,12 +177,12 @@ func TestOpenAIToolResultAudioPromoted(t *testing.T) {
 	}
 }
 
-// TestOpenAIToolMediaNotPromoted covers the shapes Chat Completions cannot
+// TestOpenAIChatCompletionsToolMediaNotPromoted covers the shapes Chat Completions cannot
 // carry as blocks: documents (no block type) and audio behind a remote URL
 // (server will not fetch it). These must keep being flattened to text and must
 // not spawn a promoted message, or we would send a user message with nothing
 // but a label in it.
-func TestOpenAIToolMediaNotPromoted(t *testing.T) {
+func TestOpenAIChatCompletionsToolMediaNotPromoted(t *testing.T) {
 	cases := []struct {
 		name     string
 		part     llm.ContentPart
@@ -215,9 +215,9 @@ func TestOpenAIToolMediaNotPromoted(t *testing.T) {
 	}
 }
 
-// TestOpenAINoMediaAddsNoUserMessage is the regression guard: text-only tool
+// TestOpenAIChatCompletionsNoMediaAddsNoUserMessage is the regression guard: text-only tool
 // results must produce exactly one tool message, as before promotion existed.
-func TestOpenAINoMediaAddsNoUserMessage(t *testing.T) {
+func TestOpenAIChatCompletionsNoMediaAddsNoUserMessage(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID:     "call-1",
 		Output: []llm.ContentPart{&llm.TextPart{Text: "Result A"}},
@@ -231,10 +231,10 @@ func TestOpenAINoMediaAddsNoUserMessage(t *testing.T) {
 	}
 }
 
-// TestOpenAIErrorToolResultMediaPromoted: screenshots and frames can come back
+// TestOpenAIChatCompletionsErrorToolResultMediaPromoted: screenshots and frames can come back
 // on a failed run (a test harness returning the captured screen). The failure
 // marker must survive and the media must still be visible.
-func TestOpenAIErrorToolResultMediaPromoted(t *testing.T) {
+func TestOpenAIChatCompletionsErrorToolResultMediaPromoted(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID:      "call-1",
 		IsError: true,
@@ -251,12 +251,12 @@ func TestOpenAIErrorToolResultMediaPromoted(t *testing.T) {
 	}
 }
 
-// TestOpenAIToolTextIsSentVerbatim: a tool message's content is the tool's own
+// TestOpenAIChatCompletionsToolTextIsSentVerbatim: a tool message's content is the tool's own
 // text, unescaped and unwrapped. The form that carried the failure bit as
 // {"status":...,"data":...} cost every single result 29 characters plus an
 // escape pass over every newline, quote and backslash, and this is the
 // regression guard for that.
-func TestOpenAIToolTextIsSentVerbatim(t *testing.T) {
+func TestOpenAIChatCompletionsToolTextIsSentVerbatim(t *testing.T) {
 	const text = "line one\nhe said \"hi\"\nC:\\tmp\\x"
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID: "call-1", Output: []llm.ContentPart{&llm.TextPart{Text: text}},
@@ -271,12 +271,12 @@ func TestOpenAIToolTextIsSentVerbatim(t *testing.T) {
 	}
 }
 
-// TestOpenAIToolErrorMarker pins the failure marker exactly: inline, at the very
+// TestOpenAIChatCompletionsToolErrorMarker pins the failure marker exactly: inline, at the very
 // start, and the only addition to the text. A newline of its own, a different
 // word, or a return of the JSON envelope must all fail here — the tool's own
 // header lines ("Exit Code: 130") already open the text, so a separate marker
 // line would stack two headers with the reason second.
-func TestOpenAIToolErrorMarker(t *testing.T) {
+func TestOpenAIChatCompletionsToolErrorMarker(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID:      "call-1",
 		IsError: true,
@@ -288,10 +288,10 @@ func TestOpenAIToolErrorMarker(t *testing.T) {
 	}
 }
 
-// TestOpenAISeparateRoundsPromoteSeparately checks each tool round gets its own
+// TestOpenAIChatCompletionsSeparateRoundsPromoteSeparately checks each tool round gets its own
 // promoted message right after its own tool messages — interleaving them all
 // into one trailing message would detach media from the round that produced it.
-func TestOpenAISeparateRoundsPromoteSeparately(t *testing.T) {
+func TestOpenAIChatCompletionsSeparateRoundsPromoteSeparately(t *testing.T) {
 	contents := toolRound(&llm.ToolOutputPart{
 		ID:     "call-1",
 		Output: []llm.ContentPart{&llm.ImagePart{URI: testImageURI}},
@@ -316,10 +316,10 @@ func TestOpenAISeparateRoundsPromoteSeparately(t *testing.T) {
 	}
 }
 
-// TestOpenAIUserAttachedMediaUnchanged guards the refactor that made promotion
+// TestOpenAIChatCompletionsUserAttachedMediaUnchanged guards the refactor that made promotion
 // share openaiMediaBlock with the regular content path: user-attached media
 // must keep its exact wire shape.
-func TestOpenAIUserAttachedMediaUnchanged(t *testing.T) {
+func TestOpenAIChatCompletionsUserAttachedMediaUnchanged(t *testing.T) {
 	contents := testMsg(llm.RoleUser,
 		&llm.TextPart{Text: "look"},
 		&llm.ImagePart{URI: testImageURI},
@@ -343,12 +343,12 @@ func TestOpenAIUserAttachedMediaUnchanged(t *testing.T) {
 	}
 }
 
-// TestOpenAIToolMediaWithUnfetchableURINotPromoted covers the trust boundary.
+// TestOpenAIChatCompletionsToolMediaWithUnfetchableURINotPromoted covers the trust boundary.
 // Promotion forwards the URI verbatim, so a value the server cannot retrieve
 // (bare filesystem path, file:// URI, empty string) would fail the whole
 // request rather than one block. These must fall back to a text note saying
 // the content was not delivered.
-func TestOpenAIToolMediaWithUnfetchableURINotPromoted(t *testing.T) {
+func TestOpenAIChatCompletionsToolMediaWithUnfetchableURINotPromoted(t *testing.T) {
 	cases := []struct {
 		name string
 		part llm.ContentPart
@@ -389,13 +389,13 @@ func TestOpenAIToolMediaWithUnfetchableURINotPromoted(t *testing.T) {
 	}
 }
 
-// TestOpenAIDocumentPayloadNotEchoed guards the placeholder text itself. A
+// TestOpenAIChatCompletionsDocumentPayloadNotEchoed guards the placeholder text itself. A
 // document arrives as a data URI carrying the whole file, so a placeholder built
 // from the URI puts the largest thing in the conversation into a text block no
 // model can use — the mistake anthropicUnsupportedMediaBlock documents. Both
 // paths that can flatten a document must name the media type and say it was not
 // delivered.
-func TestOpenAIDocumentPayloadNotEchoed(t *testing.T) {
+func TestOpenAIChatCompletionsDocumentPayloadNotEchoed(t *testing.T) {
 	// A distinctive body: if it turns up in the text, the payload leaked.
 	payload := "JVBERi0xLjQKJcOkw7zDtsOfCjIgMCBvYmoK"
 	uri := "data:application/pdf;base64," + payload
@@ -420,9 +420,9 @@ func TestOpenAIDocumentPayloadNotEchoed(t *testing.T) {
 	}
 }
 
-// TestOpenAIRemoteImageURLStillPromoted is the other side of the boundary: a
+// TestOpenAIChatCompletionsRemoteImageURLStillPromoted is the other side of the boundary: a
 // remote http(s) URL is the server's to fetch, and promoting it is the feature.
-func TestOpenAIRemoteImageURLStillPromoted(t *testing.T) {
+func TestOpenAIChatCompletionsRemoteImageURLStillPromoted(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID:     "call-1",
 		Output: []llm.ContentPart{&llm.ImagePart{URI: "https://example.com/a.png"}},

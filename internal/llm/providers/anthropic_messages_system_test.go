@@ -7,7 +7,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-func TestAnthropicSystemMessageArray(t *testing.T) {
+func TestAnthropicMessagesSystemMessageArray(t *testing.T) {
 	// Test that the Anthropic request body supports the system message
 	// array shape. The body is now built as map[string]any in
 	// StreamMessages, with thinking-related keys merged in from
@@ -70,7 +70,7 @@ func TestAnthropicSystemMessageArray(t *testing.T) {
 	}
 }
 
-func TestAnthropicEmptyExtraPrompt(t *testing.T) {
+func TestAnthropicMessagesEmptyExtraPrompt(t *testing.T) {
 	// Test that empty extra prompt results in only one system message
 	// in the request body. Mirrors the conditional in StreamMessages
 	// that only adds the "system" key when systemMessages is non-empty.

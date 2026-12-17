@@ -20,8 +20,8 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
-// geminiBody writes the given chunks as an SSE stream.
-func geminiBody(chunks ...string) func(io.Writer) {
+// googleGenerateContentBody writes the given chunks as an SSE stream.
+func googleGenerateContentBody(chunks ...string) func(io.Writer) {
 	return func(w io.Writer) {
 		for _, c := range chunks {
 			fmt.Fprintf(w, "data: %s\n\n", c)
@@ -29,10 +29,10 @@ func geminiBody(chunks ...string) func(io.Writer) {
 	}
 }
 
-const geminiTextChunk = `{"candidates":[{"content":{"parts":[{"text":"Hel"},{"text":"lo"}],"role":"model"},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":20,"thoughtsTokenCount":30,"cachedContentTokenCount":40}}`
+const googleGenerateContentTextChunk = `{"candidates":[{"content":{"parts":[{"text":"Hel"},{"text":"lo"}],"role":"model"},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":20,"thoughtsTokenCount":30,"cachedContentTokenCount":40}}`
 
-// geminiStream runs one step's stream against a stub body and returns the record.
-func geminiStream(t *testing.T, body func(io.Writer), tools ...llm.Tool) []llm.ContentPart {
+// googleGenerateContentStream runs one step's stream against a stub body and returns the record.
+func googleGenerateContentStream(t *testing.T, body func(io.Writer), tools ...llm.Tool) []llm.ContentPart {
 	t.Helper()
 	server := newMockSSEServer(t, body)
 	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
@@ -42,9 +42,9 @@ func geminiStream(t *testing.T, body func(io.Writer), tools ...llm.Tool) []llm.C
 	return stepRecordWithTools(t, provider, tools...)
 }
 
-// geminiRequest runs one StreamMessages and returns the request the provider
+// googleGenerateContentRequest runs one StreamMessages and returns the request the provider
 // built, plus the path and headers it used.
-func geminiRequest(t *testing.T, cfg providers.BaseConfig, history []llm.ContentPart, tools []llm.ToolDefinition) (map[string]any, *http.Request) {
+func googleGenerateContentRequest(t *testing.T, cfg providers.BaseConfig, history []llm.ContentPart, tools []llm.ToolDefinition) (map[string]any, *http.Request) {
 	t.Helper()
 
 	var body []byte
@@ -53,7 +53,7 @@ func geminiRequest(t *testing.T, cfg providers.BaseConfig, history []llm.Content
 		seen = r
 		body, _ = io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = io.WriteString(w, "data: "+geminiTextChunk+"\n\n")
+		_, _ = io.WriteString(w, "data: "+googleGenerateContentTextChunk+"\n\n")
 	}))
 	t.Cleanup(server.Close)
 
@@ -84,9 +84,9 @@ func geminiRequest(t *testing.T, cfg providers.BaseConfig, history []llm.Content
 	return request, seen
 }
 
-// geminiContents decodes a request's contents so an assertion is about fields
+// googleGenerateContentMessages decodes a request's contents so an assertion is about fields
 // rather than about the key order a map marshals in.
-func geminiContents(t *testing.T, request map[string]any) []map[string]any {
+func googleGenerateContentMessages(t *testing.T, request map[string]any) []map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(request["contents"])
 	if err != nil {
@@ -99,8 +99,8 @@ func geminiContents(t *testing.T, request map[string]any) []map[string]any {
 	return out
 }
 
-// geminiParts is the parts array of one content.
-func geminiParts(t *testing.T, content map[string]any) []map[string]any {
+// googleGenerateContentParts is the parts array of one content.
+func googleGenerateContentParts(t *testing.T, content map[string]any) []map[string]any {
 	t.Helper()
 	raw, _ := json.Marshal(content["parts"])
 	var out []map[string]any
@@ -110,8 +110,8 @@ func geminiParts(t *testing.T, content map[string]any) []map[string]any {
 	return out
 }
 
-func TestGeminiTextMapsToTheRecordAndUsageBucketsAreDisjoint(t *testing.T) {
-	record := geminiStream(t, geminiBody(geminiTextChunk))
+func TestGoogleGenerateContentTextMapsToTheRecordAndUsageBucketsAreDisjoint(t *testing.T) {
+	record := googleGenerateContentStream(t, googleGenerateContentBody(googleGenerateContentTextChunk))
 
 	var text string
 	for _, p := range record {
@@ -123,7 +123,7 @@ func TestGeminiTextMapsToTheRecordAndUsageBucketsAreDisjoint(t *testing.T) {
 		t.Errorf("assistant text = %q, want %q", text, "Hello")
 	}
 
-	server := newMockSSEServer(t, geminiBody(geminiTextChunk))
+	server := newMockSSEServer(t, googleGenerateContentBody(googleGenerateContentTextChunk))
 	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {
 		t.Fatal(err)
@@ -138,8 +138,8 @@ func TestGeminiTextMapsToTheRecordAndUsageBucketsAreDisjoint(t *testing.T) {
 
 // The request goes where this API lives: the version and the model are the path,
 // and the key is a header. base-url is the host.
-func TestGeminiRequestPathAndHeaders(t *testing.T) {
-	_, req := geminiRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
+func TestGoogleGenerateContentRequestPathAndHeaders(t *testing.T) {
+	_, req := googleGenerateContentRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
 	if got, want := req.URL.Path, "/v1beta/models/gemini-test:streamGenerateContent"; got != want {
 		t.Errorf("path = %q, want %q", got, want)
 	}
@@ -153,8 +153,8 @@ func TestGeminiRequestPathAndHeaders(t *testing.T) {
 
 // Both system prompts become parts of one systemInstruction, and roles are this
 // protocol's two.
-func TestGeminiSystemInstructionAndRoles(t *testing.T) {
-	request, _ := geminiRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+func TestGoogleGenerateContentSystemInstructionAndRoles(t *testing.T) {
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
 		&llm.TextPart{Text: "again", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
@@ -183,8 +183,8 @@ func TestGeminiSystemInstructionAndRoles(t *testing.T) {
 
 // A thought part replays as a thought part, and the signature goes back on the
 // part it arrived on — never moved to another one.
-func TestGeminiSignatureStaysOnItsPart(t *testing.T) {
-	record := geminiStream(t, geminiBody(
+func TestGoogleGenerateContentSignatureStaysOnItsPart(t *testing.T) {
+	record := googleGenerateContentStream(t, googleGenerateContentBody(
 		`{"candidates":[{"content":{"parts":[{"text":"weighing it","thought":true},{"text":"42"}],"role":"model"},"finishReason":"STOP"}]}`,
 	))
 	// The fixture above has no signature; drive one in through the state instead
@@ -197,7 +197,7 @@ func TestGeminiSignatureStaysOnItsPart(t *testing.T) {
 		Data:     json.RawMessage(`"sig-abc"`),
 	})
 
-	request, _ := geminiRequest(t, providers.BaseConfig{}, append(record, &llm.TextPart{Text: "next", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}}), nil)
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, append(record, &llm.TextPart{Text: "next", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}}), nil)
 	encoded, _ := json.Marshal(request["contents"])
 
 	if !strings.Contains(string(encoded), `{"text":"weighing it","thought":true,"thoughtSignature":"sig-abc"}`) {
@@ -210,8 +210,8 @@ func TestGeminiSignatureStaysOnItsPart(t *testing.T) {
 
 // A signature arriving on a part of its own — no text at all — still reaches the
 // record: the empty delta opens the block, and the state is the block.
-func TestGeminiSignatureOnlyPartSurvives(t *testing.T) {
-	record := geminiStream(t, geminiBody(
+func TestGoogleGenerateContentSignatureOnlyPartSurvives(t *testing.T) {
+	record := googleGenerateContentStream(t, googleGenerateContentBody(
 		`{"candidates":[{"content":{"parts":[{"text":"","thoughtSignature":"sig-only"}],"role":"model"},"finishReason":"STOP"}]}`,
 	))
 	var found bool
@@ -234,14 +234,14 @@ func TestGeminiSignatureOnlyPartSurvives(t *testing.T) {
 // A function call: the arguments arrive whole, the call is replayed with its id,
 // and the response answers with the same name and id. A call whose signature is
 // missing goes out with the documented placeholder rather than a 400.
-func TestGeminiFunctionCallAndResponse(t *testing.T) {
+func TestGoogleGenerateContentFunctionCallAndResponse(t *testing.T) {
 	readFile := llm.Tool{
 		Definition: llm.ToolDefinition{Name: "read-file"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
 			return []llm.ContentPart{&llm.TextPart{Text: "package main"}}, nil
 		},
 	}
-	record := geminiStream(t, geminiBody(
+	record := googleGenerateContentStream(t, googleGenerateContentBody(
 		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","id":"call_1","args":{"path":"main.go"}},"thoughtSignature":"sig-1"}],"role":"model"},"finishReason":"STOP"}]}`,
 	), readFile)
 
@@ -264,10 +264,10 @@ func TestGeminiFunctionCallAndResponse(t *testing.T) {
 	history := make([]llm.ContentPart, 0, len(record)+1)
 	history = append(history, record...)
 	history = append(history, &llm.TextPart{Text: "done", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}})
-	request, _ := geminiRequest(t, providers.BaseConfig{}, history, nil)
-	contents := geminiContents(t, request)
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, history, nil)
+	contents := googleGenerateContentMessages(t, request)
 
-	callPart := geminiParts(t, contents[0])[0]
+	callPart := googleGenerateContentParts(t, contents[0])[0]
 	fc, _ := callPart["functionCall"].(map[string]any)
 	if fc["name"] != "read-file" || fc["id"] != "call_1" {
 		t.Errorf("the call is not replayed whole: %v", callPart)
@@ -275,7 +275,7 @@ func TestGeminiFunctionCallAndResponse(t *testing.T) {
 	if callPart["thoughtSignature"] != "sig-1" {
 		t.Errorf("the call's signature = %v, want it on the call's own part", callPart["thoughtSignature"])
 	}
-	responsePart := geminiParts(t, contents[1])[0]
+	responsePart := googleGenerateContentParts(t, contents[1])[0]
 	fr, _ := responsePart["functionResponse"].(map[string]any)
 	if fr["name"] != "read-file" || fr["id"] != "call_1" {
 		t.Errorf("the response does not answer by name and id: %v", responsePart)
@@ -287,26 +287,26 @@ func TestGeminiFunctionCallAndResponse(t *testing.T) {
 
 	// Same call with no signature of this protocol's: the placeholder.
 	bare := &llm.ToolInputPart{ID: "call_2", Name: "read-file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
-	req2, _ := geminiRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+	req2, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		bare,
 		&llm.ToolOutputPart{ID: "call_2", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}}, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}},
 	}, nil)
-	part2 := geminiParts(t, geminiContents(t, req2)[1])[0]
-	if part2["thoughtSignature"] != geminiSkipSignaturePlaceholder {
+	part2 := googleGenerateContentParts(t, googleGenerateContentMessages(t, req2)[1])[0]
+	if part2["thoughtSignature"] != googleGenerateContentSkipSignaturePlaceholder {
 		t.Errorf("a call with no signature was sent with %v, want the placeholder", part2["thoughtSignature"])
 	}
 }
 
 // The placeholder is the server's own sentinel; naming it here keeps the test
 // honest about which string is going out.
-const geminiSkipSignaturePlaceholder = "skip_thought_signature_validator"
+const googleGenerateContentSkipSignaturePlaceholder = "skip_thought_signature_validator"
 
 // A failure is a named key in the response object, not a flag.
-func TestGeminiToolErrorIsNamedInTheResponse(t *testing.T) {
+func TestGoogleGenerateContentToolErrorIsNamedInTheResponse(t *testing.T) {
 	call := &llm.ToolInputPart{ID: "c1", Name: "read-file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	result := &llm.ToolOutputPart{ID: "c1", Output: []llm.ContentPart{&llm.TextPart{Text: "no such file"}}, IsError: true, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}}
-	request, _ := geminiRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		call, result,
 		&llm.TextPart{Text: "ok", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
@@ -320,7 +320,7 @@ func TestGeminiToolErrorIsNamedInTheResponse(t *testing.T) {
 
 // Parallel calls stay together: one model content with both calls, then one user
 // content with both responses. Interleaved, the API answers 400.
-func TestGeminiParallelCallsKeepTheirTurns(t *testing.T) {
+func TestGoogleGenerateContentParallelCallsKeepTheirTurns(t *testing.T) {
 	history := []llm.ContentPart{
 		&llm.TextPart{Text: "weather?", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.ToolInputPart{ID: "c1", Name: "weather", Input: json.RawMessage(`{"city":"sh"}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
@@ -330,7 +330,7 @@ func TestGeminiParallelCallsKeepTheirTurns(t *testing.T) {
 		&llm.TextPart{Text: "both", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
 		&llm.TextPart{Text: "thanks", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 	}
-	request, _ := geminiRequest(t, providers.BaseConfig{}, history, nil)
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, history, nil)
 	contents, _ := request["contents"].([]any)
 
 	// user prompt, model (2 calls), user (2 responses), model (text), user
@@ -352,8 +352,8 @@ func TestGeminiParallelCallsKeepTheirTurns(t *testing.T) {
 
 // A stream that stops without a finish reason is a cut stream, and the blocks it
 // delivered still reach the record.
-func TestGeminiStreamWithoutFinishReasonIsAnError(t *testing.T) {
-	server := newMockSSEServer(t, geminiBody(
+func TestGoogleGenerateContentStreamWithoutFinishReasonIsAnError(t *testing.T) {
+	server := newMockSSEServer(t, googleGenerateContentBody(
 		`{"candidates":[{"content":{"parts":[{"text":"half"}],"role":"model"}}]}`,
 	))
 	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
@@ -376,7 +376,7 @@ func TestGeminiStreamWithoutFinishReasonIsAnError(t *testing.T) {
 }
 
 // The reasons that are failures, and the one that is a truncation.
-func TestGeminiFinishReasons(t *testing.T) {
+func TestGoogleGenerateContentFinishReasons(t *testing.T) {
 	for _, tc := range []struct {
 		reason   string
 		wantErr  string // "" means a step, and wantStop says which
@@ -389,7 +389,7 @@ func TestGeminiFinishReasons(t *testing.T) {
 		{"MALFORMED_FUNCTION_CALL", "MALFORMED_FUNCTION_CALL", ""},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
-			server := newMockSSEServer(t, geminiBody(
+			server := newMockSSEServer(t, googleGenerateContentBody(
 				fmt.Sprintf(`{"candidates":[{"content":{"parts":[{"text":"x"}],"role":"model"},"finishReason":%q}]}`, tc.reason),
 			))
 			provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
@@ -429,8 +429,8 @@ func TestGeminiFinishReasons(t *testing.T) {
 
 // A blocked prompt comes back as a 200 with no candidates: an error, not an
 // empty answer.
-func TestGeminiBlockedPromptIsAnError(t *testing.T) {
-	server := newMockSSEServer(t, geminiBody(`{"promptFeedback":{"blockReason":"SAFETY"}}`))
+func TestGoogleGenerateContentBlockedPromptIsAnError(t *testing.T) {
+	server := newMockSSEServer(t, googleGenerateContentBody(`{"promptFeedback":{"blockReason":"SAFETY"}}`))
 	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {
 		t.Fatal(err)
@@ -452,14 +452,14 @@ func TestGeminiBlockedPromptIsAnError(t *testing.T) {
 
 // Media goes inline as a data URI; anything else is a note, because the API does
 // not fetch a URL and this client issues no Files API reference.
-func TestGeminiMediaMapping(t *testing.T) {
+func TestGoogleGenerateContentMediaMapping(t *testing.T) {
 	const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-	request, _ := geminiRequest(t, providers.BaseConfig{}, []llm.ContentPart{
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "look", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.ImagePart{URI: png, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		&llm.ImagePart{URI: "https://example.com/a.png", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 	}, nil)
-	parts := geminiParts(t, geminiContents(t, request)[0])
+	parts := googleGenerateContentParts(t, googleGenerateContentMessages(t, request)[0])
 	if len(parts) != 3 {
 		t.Fatalf("parts = %v, want text, an inline blob and a note", parts)
 	}
@@ -478,9 +478,9 @@ func TestGeminiMediaMapping(t *testing.T) {
 
 // maxOutputTokens and the thinking config share generationConfig, so the user's
 // reasoning_N merges into that object instead of replacing it.
-func TestGeminiGenerationConfigMergesWithReasoning(t *testing.T) {
+func TestGoogleGenerateContentGenerationConfigMergesWithReasoning(t *testing.T) {
 	level := llm.NewReasoningLevel(2)
-	request, _ := geminiRequest(t, providers.BaseConfig{
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{
 		MaxTokens:      4096,
 		ReasoningLevel: level,
 		ReasoningConfigs: map[int]json.RawMessage{
@@ -498,13 +498,13 @@ func TestGeminiGenerationConfigMergesWithReasoning(t *testing.T) {
 
 // The tool declarations are this protocol's shape: one tools entry carrying
 // functionDeclarations.
-func TestGeminiToolDeclarations(t *testing.T) {
+func TestGoogleGenerateContentToolDeclarations(t *testing.T) {
 	tools := []llm.ToolDefinition{{
 		Name:        "read-file",
 		Description: "read a file",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}}
-	request, _ := geminiRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
+	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
 	encoded, _ := json.Marshal(request["tools"])
 	if !strings.Contains(string(encoded), `"functionDeclarations":[{`) {
 		t.Fatalf("tools = %s, want functionDeclarations", encoded)
@@ -517,8 +517,8 @@ func TestGeminiToolDeclarations(t *testing.T) {
 // The task's record, assembled by llm.Agent from this provider's stream, for a
 // step that ends in a tool call: the stop reason is the one llm.Agent reads as
 // "the model asked for work", not a protocol-specific string.
-func TestGeminiToolCallStopReason(t *testing.T) {
-	server := newMockSSEServer(t, geminiBody(
+func TestGoogleGenerateContentToolCallStopReason(t *testing.T) {
+	server := newMockSSEServer(t, googleGenerateContentBody(
 		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","id":"c1","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
 	))
 	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})

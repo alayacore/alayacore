@@ -91,9 +91,9 @@ func TestWebpImageDegradedToText(t *testing.T) {
 	}
 }
 
-// TestAnthropicOversizeImageShrunk is the same assertion on the other protocol,
+// TestAnthropicMessagesOversizeImageShrunk is the same assertion on the other protocol,
 // where the image is nested in a content block.
-func TestAnthropicOversizeImageShrunk(t *testing.T) {
+func TestAnthropicMessagesOversizeImageShrunk(t *testing.T) {
 	msgs := captureAnthropicMessages(t, testMsg(llm.RoleUser, &llm.ImagePart{URI: mustPNGDataURI(9000, 3000)}))
 	types := allBlockTypes(t, msgs)
 
