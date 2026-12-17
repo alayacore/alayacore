@@ -54,9 +54,18 @@ func NewWriteFileTool() llm.Tool {
 // safer write). The fallback it uses is not atomic, which is what
 // internal/atomicfile documents; AlayaCore's own config files call Write and fail
 // loudly instead.
-func executeWriteFile(_ context.Context, args WriteFileInput) ([]llm.ContentPart, error) {
+func executeWriteFile(ctx context.Context, args WriteFileInput) ([]llm.ContentPart, error) {
 	if args.Path == "" {
 		return nil, fmt.Errorf("path is required")
+	}
+
+	// A canceled call writes nothing: the tool is one write, and the caller
+	// asked for it to stop. Checked before anything is resolved or created, and
+	// again once the mutation lock is held — waiting for it is the only step
+	// here that can take long enough for a cancel to arrive in between (an
+	// edit-file holds it while it does its own read-rewrite-rename).
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCanceled, err)
 	}
 
 	// Serialize against other in-process file mutations (notably edit-file) so
@@ -64,6 +73,9 @@ func executeWriteFile(_ context.Context, args WriteFileInput) ([]llm.ContentPart
 	// See fileMutationMu.
 	fileMutationMu.Lock()
 	defer fileMutationMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCanceled, err)
+	}
 
 	// Made absolute rather than left as the caller wrote it: the temp file this
 	// tool picks is a path the tool chose, and its name reaches the model inside
