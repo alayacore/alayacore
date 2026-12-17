@@ -364,6 +364,39 @@ func stepEventOf(t *testing.T, provider llm.Provider) *llm.StepCompleteEvent {
 	return nil
 }
 
+// stepUsage runs one step and returns the usage its terminal event reported.
+func stepUsage(t *testing.T, provider llm.Provider) llm.Usage {
+	t.Helper()
+	next := uint64(1)
+	var usage llm.Usage
+	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
+	_, err := agent.Stream(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), llm.StreamCallbacks{
+		IDGen:        func() uint64 { n := next; next++; return n },
+		OnStepFinish: func(_ []llm.ContentPart, u llm.Usage) error { usage = u; return nil },
+	})
+	if err != nil && !errors.Is(err, llm.ErrMaxStepsExceeded) {
+		t.Fatalf("step: %v", err)
+	}
+	return usage
+}
+
+// describe renders the assistant-visible parts of a record as "reasoning:<text>"
+// and "text:<text>" entries, for order and salvage assertions.
+func describe(parts []llm.ContentPart) []string {
+	var out []string
+	for _, p := range parts {
+		switch v := p.(type) {
+		case *llm.ReasoningPart:
+			out = append(out, "reasoning:"+v.Text)
+		case *llm.TextPart:
+			if p.GetRole() == llm.RoleAssistant {
+				out = append(out, "text:"+v.Text)
+			}
+		}
+	}
+	return out
+}
+
 // contentBlocks returns a message's content as block maps, or nil when the
 // content is a plain string (which is what a tool message must be).
 func contentBlocks(t *testing.T, msg map[string]any) []map[string]any {

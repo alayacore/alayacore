@@ -70,21 +70,6 @@ func mustStreamAnthropic(t *testing.T, withStop bool) []llm.ContentPart {
 	return parts
 }
 
-func describe(parts []llm.ContentPart) []string {
-	var out []string
-	for _, p := range parts {
-		switch v := p.(type) {
-		case *llm.ReasoningPart:
-			out = append(out, "reasoning:"+v.Text)
-		case *llm.TextPart:
-			if p.GetRole() == llm.RoleAssistant {
-				out = append(out, "text:"+v.Text)
-			}
-		}
-	}
-	return out
-}
-
 // message_stop is the only event that ends an Anthropic message and the only
 // place StepCompleteEvent is emitted. Without it the old code returned no
 // events and no error: the task was reported successful while the reasoning and

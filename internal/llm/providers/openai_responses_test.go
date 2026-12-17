@@ -9,7 +9,6 @@ package providers_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -45,22 +44,6 @@ func jsonEqual(t *testing.T, got []byte, want string) bool {
 		t.Fatalf("unmarshal the expected JSON: %v", err)
 	}
 	return reflect.DeepEqual(g, w)
-}
-
-// stepUsage runs one step and returns the usage its terminal event reported.
-func stepUsage(t *testing.T, provider llm.Provider) llm.Usage {
-	t.Helper()
-	next := uint64(1)
-	var usage llm.Usage
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
-	_, err := agent.Stream(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), llm.StreamCallbacks{
-		IDGen:        func() uint64 { n := next; next++; return n },
-		OnStepFinish: func(_ []llm.ContentPart, u llm.Usage) error { usage = u; return nil },
-	})
-	if err != nil && !errors.Is(err, llm.ErrMaxStepsExceeded) {
-		t.Fatalf("step: %v", err)
-	}
-	return usage
 }
 
 // responsesStream runs one step's stream against a stub body and returns the
