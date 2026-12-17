@@ -15,6 +15,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/termio"
 )
 
 func TestNewInputRefusesANonConsole(t *testing.T) {
@@ -25,7 +27,7 @@ func TestNewInputRefusesANonConsole(t *testing.T) {
 	defer pr.Close()
 	defer pw.Close()
 
-	_, err = newKeyReader(&TTY{in: pr, out: pr})
+	_, err = newKeyReader(termio.New(pr, pr))
 	if err == nil {
 		t.Fatal("newKeyReader accepted a pipe as a console input buffer")
 	}

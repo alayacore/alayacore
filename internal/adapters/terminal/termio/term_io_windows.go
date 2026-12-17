@@ -1,6 +1,6 @@
 //go:build windows
 
-package terminal
+package termio
 
 // Windows implementation of openTTY: use stdin/stdout when they are
 // consoles, otherwise fall back to CONIN$/CONOUT$.

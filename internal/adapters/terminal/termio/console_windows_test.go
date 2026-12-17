@@ -1,6 +1,6 @@
 //go:build windows
 
-package terminal
+package termio
 
 // Tests for the console-mode bit arithmetic in console_windows.go.
 //

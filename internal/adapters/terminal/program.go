@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/screen"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/termio"
 )
 
 // Msg contains data from the result of an I/O operation. Messages trigger the
@@ -187,7 +189,7 @@ const escSequenceTimeout = 50 * time.Millisecond
 
 // Program runs a Model.
 type Program struct {
-	tty    *TTY
+	tty    *termio.TTY
 	parser *KeyParser
 	screen *screen.Screen
 
@@ -226,7 +228,7 @@ type Program struct {
 // Run starts the TUI program: opens the TTY, enters raw mode and the alt
 // screen, drives the model, and restores the terminal before returning.
 func Run(model Model) (Model, error) {
-	tty, err := OpenTTY()
+	tty, err := termio.Open()
 	if err != nil {
 		return model, err
 	}

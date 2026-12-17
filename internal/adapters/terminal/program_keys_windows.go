@@ -39,6 +39,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/termio"
 )
 
 const (
@@ -78,7 +80,7 @@ type consoleInput struct {
 // would fail the first read instead. Failing here is the honest answer — the
 // interface cannot read keys from this handle — and it is the same judgment
 // enterVT makes about the output handle.
-func newKeyReader(t *TTY) (keySource, error) {
+func newKeyReader(t *termio.TTY) (keySource, error) {
 	h := windows.Handle(t.In().Fd())
 	if _, err := pendingConsoleEvents(h); err != nil {
 		return nil, fmt.Errorf("terminal: this stream is not a console keyboard the interface can read (%w)", err)

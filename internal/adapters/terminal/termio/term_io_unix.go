@@ -1,10 +1,10 @@
 //go:build !windows
 
-package terminal
+package termio
 
 // Unix implementation of openTTY: use stdin/stdout when they are terminals,
 // otherwise fall back to the controlling terminal (/dev/tty) — the same
-// strategy bubbletea uses (uv.OpenTTY).
+// strategy bubbletea uses (uv.Open).
 
 import (
 	"fmt"

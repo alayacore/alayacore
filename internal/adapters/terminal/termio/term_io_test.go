@@ -1,4 +1,4 @@
-package terminal
+package termio
 
 // TTY.Close's contract: the files openTTY opened are released; the files it did
 // not — the process's own stdin and stdout, which is the usual case — are left
@@ -58,7 +58,7 @@ func mustClosed(t *testing.T, what string, f *os.File) {
 }
 
 // TestTTYCloseLeavesUnownedStreamsAlone is the ordinary case: stdin and stdout are
-// the process's own, OpenTTY took them as they were, and Close must not touch
+// the process's own, Open took them as they were, and Close must not touch
 // them.
 func TestTTYCloseLeavesUnownedStreamsAlone(t *testing.T) {
 	in, out := openDevNullPair(t)
@@ -72,7 +72,7 @@ func TestTTYCloseLeavesUnownedStreamsAlone(t *testing.T) {
 }
 
 // TestTTYCloseReleasesOwnedFallback is the case the flags exist for: the streams
-// were redirected, OpenTTY opened the controlling terminal itself, and that handle
+// were redirected, Open opened the controlling terminal itself, and that handle
 // is the one to give back. When one file serves both, it is closed once — and a
 // second Close reports it closed rather than panicking on a double release.
 func TestTTYCloseReleasesOwnedFallback(t *testing.T) {
@@ -106,7 +106,7 @@ func TestTTYCloseReleasesOnlyWhatItOpened(t *testing.T) {
 	mustClosed(t, "the opened stdout", out)
 }
 
-// TestTTYCloseZeroValueIsNoOp: the fields are zero before OpenTTY has produced a
+// TestTTYCloseZeroValueIsNoOp: the fields are zero before Open has produced a
 // TTY, and the teardown runs on every exit path — including the ones that get
 // there without one.
 func TestTTYCloseZeroValueIsNoOp(t *testing.T) {

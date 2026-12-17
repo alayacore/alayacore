@@ -1,11 +1,11 @@
-package terminal
+package termio
 
 // Terminal I/O layer: TTY opening, raw mode (including the platform's
 // sequence-processing mode — console_unix.go / console_windows.go), and byte
 // reading. This is module 1 of the self-built TUI stack
 // (see docs/tui-architecture.md).
 //
-// OpenTTY prefers the real stdin/stdout when they are terminals and falls
+// Open prefers the real stdin/stdout when they are terminals and falls
 // back to the controlling TTY (/dev/tty on Unix, CONIN$/CONOUT$ on Windows)
 // when stdin/stdout are piped — mirroring bubbletea's behavior.
 
@@ -36,9 +36,15 @@ type TTY struct {
 	vt vtState
 }
 
-// OpenTTY opens the terminal's input and output files (see file comment).
-func OpenTTY() (*TTY, error) {
+// Open opens the terminal's input and output files (see file comment).
+func Open() (*TTY, error) {
 	return openTTY()
+}
+
+// New wraps two files as a TTY this program does not own — Close leaves them
+// open (see ownsIn/ownsOut above). Open is the one that opens the terminal's.
+func New(in, out *os.File) *TTY {
+	return &TTY{in: in, out: out}
 }
 
 // In returns the input file.

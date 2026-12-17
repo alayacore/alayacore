@@ -17,6 +17,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/termio"
 )
 
 func TestUnixInputParksWhileSuspended(t *testing.T) {
@@ -27,7 +29,7 @@ func TestUnixInputParksWhileSuspended(t *testing.T) {
 	defer pr.Close()
 	defer pw.Close()
 
-	input, err := newKeyReader(&TTY{in: pr, out: pr})
+	input, err := newKeyReader(termio.New(pr, pr))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +100,7 @@ func TestParkGivesTheKeystrokeToTheOtherReader(t *testing.T) {
 	defer pr.Close()
 	defer pw.Close()
 
-	input, err := newKeyReader(&TTY{in: pr, out: pr})
+	input, err := newKeyReader(termio.New(pr, pr))
 	if err != nil {
 		t.Fatal(err)
 	}

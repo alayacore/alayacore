@@ -35,11 +35,11 @@
 //
 //	One flat directory. Start at tui.go (the root model) and program.go (the
 //	event loop); everything else groups by concern rather than by file, so a
-//	new file rarely needs a line here. Two layers have been taken out of it,
+//	new file rarely needs a line here. Three layers have been taken out of it,
 //	below this package and imported by it: internal/cellwidth (the one width
-//	table, its cutters and its breakers) and screen/ (the terminal surface —
-//	alt screen, cursor, the raw frame renderer). Neither is re-implemented
-//	here:
+//	table, its cutters and its breakers), screen/ (the terminal surface — alt
+//	screen, cursor, the raw frame renderer) and termio/ (the TTY itself: open,
+//	raw mode, the byte read). None is re-implemented here:
 //
 //	  - input     — bytes → keys (key_parser.go, console_events.go), then
 //	                the bindings and the dispatch stack (keys.go,
@@ -57,7 +57,7 @@
 //	                markdown.go, diff.go, constants.go (glyph policy); the
 //	                themes folder is prepared by internal/theme's Manager
 //	  - I/O       — output.go, tool_render.go / tool_handler.go, exec.go,
-//	                editor.go, term_io*.go, program_keys*.go
+//	                editor.go, program_keys*.go; the TTY itself is termio/
 //
 //	docs/tui-architecture.md maps the whole stack.
 //

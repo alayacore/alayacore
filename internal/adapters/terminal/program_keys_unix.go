@@ -10,7 +10,11 @@ package terminal
 // the loop is between reads once every inputPollTimeout at the latest, and a
 // foreground child is handed a terminal with no read of ours pending on it.
 
-import "golang.org/x/sys/unix"
+import (
+	"golang.org/x/sys/unix"
+
+	"github.com/alayacore/alayacore/internal/adapters/terminal/termio"
+)
 
 // inputPollTimeout is how long next() waits for the terminal to become readable,
 // in the milliseconds unix.Poll counts in. Input costs nothing: Poll returns as
@@ -26,7 +30,7 @@ const inputReadSize = 256
 
 // ttyKeys is the Unix implementation of keySource.
 type ttyKeys struct {
-	tty *TTY
+	tty *termio.TTY
 	buf []byte
 	fds []unix.PollFd
 }
@@ -34,7 +38,7 @@ type ttyKeys struct {
 // newKeyReader prepares the program's input source. There is nothing to negotiate:
 // MakeRaw has already proved this stream is a terminal, and a terminal is read as
 // bytes.
-func newKeyReader(t *TTY) (keySource, error) {
+func newKeyReader(t *termio.TTY) (keySource, error) {
 	return &ttyKeys{
 		tty: t,
 		buf: make([]byte, inputReadSize),

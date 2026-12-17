@@ -24,9 +24,9 @@ dependency:
   restored)
 - **`key_parser.go`** — byte stream → key messages; streaming escape
   sequence state machine; bracketed paste passthrough; UTF-8
-- **`term_io.go`** — TTY opening (`/dev/tty` fallback, `CONIN$`/`CONOUT$` on
-  Windows), raw mode via `golang.org/x/term`, and the platform's
-  sequence-processing mode via the `enterVT`/`exitVT` hooks in
+- **`termio/` (the terminal I/O package)** — TTY opening (`/dev/tty` fallback,
+  `CONIN$`/`CONOUT$` on Windows), raw mode via `golang.org/x/term`, and the
+  platform's sequence-processing mode via the `enterVT`/`exitVT` hooks in
   `console_unix.go` / `console_windows.go`
 - **`screen/` (the screen package)** — alternate screen, cursor management, and
   the raw passthrough frame renderer, in `screen/screen.go` (frame shape and its

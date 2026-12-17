@@ -1,6 +1,6 @@
 //go:build !windows
 
-package terminal
+package termio
 
 // Console-mode hooks for platforms without a console mode to negotiate.
 //

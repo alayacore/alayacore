@@ -1,6 +1,6 @@
 //go:build windows
 
-package terminal
+package termio
 
 // Windows console-mode hooks (the TTY lifecycle lives in term_io.go).
 //
