@@ -95,6 +95,9 @@ Server configurations are validated at load time. A server block is **rejected**
   otherwise makes Gemini refuse the whole request the tool array is part of —
   every tool the session sends, not just that server's
 - `server` name duplicates another block — the first occurrence is kept, subsequent duplicates are skipped
+- `url` and `command` are both set, or neither is — they are the two transports
+  (HTTP and stdio), and a block naming both would have had `command` win
+  silently while one naming neither could not connect at all
 - `proto-version` is missing or unsupported — see [Protocol Support](#protocol-support) for valid versions
 
 Rejected servers are skipped and an error is reported to the adapter. Other valid servers in the same file are unaffected.

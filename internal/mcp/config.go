@@ -153,6 +153,21 @@ func parseServerBlock(block string, blockIdx int, file string) (ServerConfig, []
 		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: its tool-name prefix %q begins with %q, and every tool name has to begin with a letter or %q — Gemini refuses any other start", file, blockIdx+1, fileCfg.Server, prefix, first, "_"))
 		return ServerConfig{}, errs, false
 	}
+	// url and command are the two transports, and a block that names both
+	// names no transport: createTransport's switch reaches Command first, so an
+	// HTTP server with a leftover command line silently starts a process
+	// instead of connecting. A block that names neither cannot connect at all
+	// (that switch's default); its failure would arrive later, from inside a
+	// connection attempt, naming neither the file nor the block. Both are
+	// refused here, where the line can be fixed.
+	switch {
+	case fileCfg.URL != "" && fileCfg.Command != "":
+		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: both url and command are set — url is the HTTP transport and command is stdio, so name one", file, blockIdx+1, fileCfg.Server))
+		return ServerConfig{}, errs, false
+	case fileCfg.URL == "" && fileCfg.Command == "":
+		errs = append(errs, fmt.Sprintf("%s block %d: skipping server %q: neither url nor command is set — url is the HTTP transport and command is stdio, so name one", file, blockIdx+1, fileCfg.Server))
+		return ServerConfig{}, errs, false
+	}
 	return fileCfg.ToServerConfig(), errs, true
 }
 

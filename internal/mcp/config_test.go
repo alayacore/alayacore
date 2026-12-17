@@ -467,7 +467,7 @@ func TestLoadConfigs_DuplicateKeyInBlock(t *testing.T) {
 server: first
 command: npx
 server: second
-url: "https://example.com/mcp"
+args: ["x"]
 ---
 `
 	dir := t.TempDir()
@@ -562,5 +562,47 @@ func TestLoadConfigs_CRLF(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("expected duplicate error for 'my-db' in CRLF file, got: %v", errs)
+	}
+}
+
+// url and command are the two transports, so a block naming both names no
+// transport: createTransport's switch reaches Command first, and an HTTP server
+// with a leftover command line silently started a process instead of
+// connecting. A block naming neither could not connect at all, and its failure
+// would have arrived later from inside the connection attempt. Both are
+// refused at load, by block, where the line can be fixed.
+func TestLoadConfigs_TransportMustBeNamedOnce(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"both url and command", "server: both\ncommand: npx\nurl: \"https://example.com/mcp\"\n", "both url and command"},
+		{"neither url nor command", "server: neither\nargs: [\"x\"]\n", "neither url nor command"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			content := "---\n" + tc.body + "---\n"
+			configs, errs := parseServerConfigs(content, "mcp.conf")
+			if len(configs) != 0 {
+				t.Fatalf("configs = %+v, want none: a block with no one transport must not load", configs)
+			}
+			found := false
+			for _, e := range errs {
+				if strings.Contains(e, tc.want) && strings.Contains(e, "mcp.conf block 1") {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Errorf("errs = %v, want one saying %q for block 1", errs, tc.want)
+			}
+		})
+	}
+
+	// A block naming one of the two is untouched by the rule.
+	configs, errs := parseServerConfigs("---\nserver: ok\nurl: \"https://example.com/mcp\"\n---\n", "mcp.conf")
+	if len(configs) != 1 || len(errs) != 0 {
+		t.Errorf("configs = %+v, errs = %v, want the url server to load cleanly", configs, errs)
 	}
 }
