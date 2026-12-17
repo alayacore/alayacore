@@ -128,6 +128,14 @@ fmt:
 vet:
 	$(GOCMD) vet ./...
 
+## vet-windows: Type-check every package, test files included, for GOOS=windows
+##
+## `go vet` on this host reads no Windows file, and `GOOS=windows go build` reads
+## only the non-test ones — so a mistake in a `*_windows_test.go` reaches CI's
+## windows job and nowhere earlier. This is the check that compiles them.
+vet-windows:
+	GOOS=windows $(GOCMD) vet ./...
+
 ## clean: Clean build artifacts
 clean:
 	$(GOCLEAN)
@@ -172,10 +180,10 @@ check-yaml-block-scalars:
 	./misc/check-yaml-block-scalars.sh
 
 ## check: Run all checks (attributes, shell style, doc links, terms, fmt, vet, lint, test, bench)
-check: check-gitattributes check-shell-style check-docs check-terms fmt vet lint test bench
+check: check-gitattributes check-shell-style check-docs check-terms fmt vet vet-windows lint test bench
 
 ## pre-commit: Run checks before committing
-pre-commit: fmt vet test
+pre-commit: fmt vet vet-windows test
 
 ## help: Show this help
 help:
