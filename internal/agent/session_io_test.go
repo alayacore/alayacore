@@ -1258,3 +1258,49 @@ func TestHandleTaskDone_ToleratesAHandleWithoutCancel(t *testing.T) {
 		t.Error("activeTask is still set after the task completed")
 	}
 }
+
+// A provider that reuses one call-id for two calls must not leave the second
+// confirmation waiting forever: :tool-confirm <call-id> names one answer for
+// one id, so overwriting the first channel stranded its goroutine (the task
+// never ended). The second request for an id already pending is denied at
+// once and never reaches the user, and the answer the user gives releases the
+// call they were actually shown.
+func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.T) {
+	s := &Session{
+		sessionConfig: sessionConfig{
+			SessionConfig: SessionConfig{Output: &MockOutput{}},
+		},
+		sharedState: sharedState{
+			confirmChs: make(map[string]chan bool),
+		},
+	}
+
+	first := s.handleToolConfirm(llm.ToolConfirmRequest{ID: "dup", Name: "t"})
+	select {
+	case v := <-first:
+		t.Fatalf("the first confirmation was answered with %v before the user responded", v)
+	default:
+	}
+
+	second := s.handleToolConfirm(llm.ToolConfirmRequest{ID: "dup", Name: "t"})
+	select {
+	case v := <-second:
+		if v {
+			t.Fatal("a second call reusing the pending id was allowed without being shown")
+		}
+	default:
+		t.Fatal("a second call reusing the pending id was left waiting")
+	}
+
+	if _, err := s.resolveToolConfirm("dup", true); err != nil {
+		t.Fatalf("resolveToolConfirm: %v", err)
+	}
+	select {
+	case v := <-first:
+		if !v {
+			t.Fatal("the shown confirmation was not released by :tool-confirm")
+		}
+	default:
+		t.Fatal("the shown confirmation channel received no answer")
+	}
+}

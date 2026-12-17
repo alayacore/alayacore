@@ -473,6 +473,11 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 // handleToolConfirm handles a tool confirmation request.
 // It creates a buffered channel and either:
 //   - Sends false immediately if output is broken (no map entry needed)
+//   - Sends false immediately for a call-id that already has a confirmation
+//     pending (a provider reusing one id for two calls: the one command the
+//     plane has, :tool-confirm <call-id>, cannot tell the two apart, so an
+//     unshown call must not be released by answering the shown one — and
+//     overwriting the first channel would leave its goroutine parked forever)
 //   - Registers the channel in confirmChs map and sends the SM notification
 //   - On SM write failure: removes the map entry and sends false
 //
@@ -491,8 +496,16 @@ func (s *Session) handleToolConfirm(req llm.ToolConfirmRequest) <-chan bool {
 	}
 
 	// Store in map first so the channel is findable the instant the
-	// user sees the SM notification and responds.
+	// user sees the SM notification and responds. A second request for an id
+	// already waiting is denied here and never reaches the user: the answer
+	// names only the call-id, so it would resolve the first channel and leave
+	// this one waiting for a response that can never arrive.
 	s.confirmMu.Lock()
+	if _, pending := s.confirmChs[req.ID]; pending {
+		s.confirmMu.Unlock()
+		ch <- false
+		return ch
+	}
 	s.confirmChs[req.ID] = ch
 	s.confirmMu.Unlock()
 

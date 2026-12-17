@@ -201,7 +201,7 @@ session (built-in tools exist from the start; an MCP tool's name is known only
 after its server has answered). A name nothing answers to is reported as a
 notification, naming the name and the consequence.
 
-Each tool has its own confirm channel (buffered, capacity 1), following the same pattern used by MCP OAuth confirmation. This keeps the tool lifecycle continuous — no artificial segmentation between streaming, confirmation collection, and execution.
+Each tool has its own confirm channel (buffered, capacity 1), following the same pattern used by MCP OAuth confirmation. This keeps the tool lifecycle continuous — no artificial segmentation between streaming, confirmation collection, and execution. A provider that reuses one call-id for two calls cannot make two distinct confirmations out of `:tool-confirm <call-id>`: the second request for an id already pending is denied at once and never reaches the user, so the answer the user gives releases the call they were shown and the reused-id call cannot run unapproved (nor overwrite the first channel and strand its goroutine).
 
 The TUI adapter processes confirmations sequentially (one dialog at a time). Other adapters can process them in parallel. In serial mode there is at most one confirmation outstanding per step anyway, so a parallel-capable adapter sees the same one-at-a-time flow the TUI enforces.
 
