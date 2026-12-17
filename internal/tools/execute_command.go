@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -121,7 +122,17 @@ func runCommand(ctx context.Context, args ExecuteCommandInput, dir string, stdou
 	cmd.Stderr = stderr
 	shell.SetDetachFlags(cmd)
 
+	// job is this command's own process-tree handle (Windows only; nil on
+	// Unix), captured by Cancel instead of looked up from a package global:
+	// tool calls run concurrently, so a second execute-command starting while
+	// this one is in flight must not become the job a cancel of this call
+	// terminates. An atomic because exec's context watcher may call Cancel at
+	// any moment after Start, including before the handle is stored.
+	var job atomic.Pointer[shell.Job]
 	cmd.Cancel = func() error {
+		if j := job.Load(); j != nil {
+			return j.Terminate()
+		}
 		if cmd.Process == nil {
 			return nil
 		}
@@ -133,12 +144,9 @@ func runCommand(ctx context.Context, args ExecuteCommandInput, dir string, stdou
 		return 0, fmt.Errorf("failed to start command: %w", err)
 	}
 
-	job := shell.AssignJob(cmd.Process)
-	if job != nil {
-		defer func() {
-			shell.ClearJob()
-			_ = job.Close()
-		}()
+	if j := shell.AssignJob(cmd.Process); j != nil {
+		job.Store(j)
+		defer func() { _ = j.Close() }()
 	}
 
 	execErr := cmd.Wait()

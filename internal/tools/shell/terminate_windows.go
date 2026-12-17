@@ -131,19 +131,13 @@ func (j *Job) Close() error {
 	return windows.CloseHandle(j.handle)
 }
 
-// --- per-command Job tracking ---
-
-// currentJob stores the Job Object associated with the running command.
-var currentJob struct {
-	mu  sync.Mutex
-	job *Job
-}
-
-// AssignJob creates a Job Object and assigns the process to it.
-// Returns the Job for the caller to close after cmd.Wait() returns.
-// Returns nil if the Job Object cannot be created (e.g. nested job
-// restriction) — the caller should still proceed, as SignalProcessGroup
-// will fall back to taskkill.
+// AssignJob creates a Job Object and assigns the process to it. The returned
+// Job belongs to this call alone: the caller closes it when the command has
+// been waited for, and its Cancel terminates this job — never a global "last
+// command started", which two concurrent execute-command calls would fight
+// over. Returns nil if the Job Object cannot be created (e.g. nested job
+// restriction) — the caller should still proceed, as SignalProcessGroup will
+// fall back to taskkill.
 func AssignJob(process *os.Process) *Job {
 	job, err := NewJob()
 	if err != nil {
@@ -155,46 +149,17 @@ func AssignJob(process *os.Process) *Job {
 		return nil
 	}
 
-	currentJob.mu.Lock()
-	currentJob.job = job
-	currentJob.mu.Unlock()
-
 	return job
 }
 
-// ClearJob removes the job reference.  Called after the Job is closed.
-func ClearJob() {
-	currentJob.mu.Lock()
-	currentJob.job = nil
-	currentJob.mu.Unlock()
-}
-
-// loadJob returns the current command's Job Object (if any).
-func loadJob() *Job {
-	currentJob.mu.Lock()
-	defer currentJob.mu.Unlock()
-	return currentJob.job
-}
-
-// --- termination ---
-
-// SignalProcessGroup initiates termination of the process tree on
-// Windows and returns immediately. The caller should ensure the
-// process is eventually cleaned up (e.g. via exec.Cmd.WaitDelay + the
-// Job Object's KILL_ON_JOB_CLOSE flag).
+// SignalProcessGroup initiates termination of the process tree on Windows and
+// returns immediately. It is the fallback for a call with no Job handle (the
+// Job Object could not be created, or Cancel ran before it was assigned).
 //
 // The wait-and-kill cycle is handled by exec.Cmd.Cancel + WaitDelay:
-// SignalProcessGroup triggers the initial termination, and Go kills
-// the process after WaitDelay if it hasn't exited.
+// SignalProcessGroup triggers the initial termination, and Go kills the
+// process after WaitDelay if it hasn't exited.
 func SignalProcessGroup(process *os.Process) error {
-	// Try Job Object first (fast, kernel-level, covers entire tree).
-	if job := loadJob(); job != nil {
-		if err := job.Terminate(); err == nil {
-			return nil
-		}
-		// Job termination failed; fall through to taskkill.
-	}
-
 	// Fallback: taskkill /F /T kills the process tree.
 	if killProcessTree(process.Pid) {
 		return nil
