@@ -468,3 +468,37 @@ func TestParseKeyValueSkipsDashTag(t *testing.T) {
 		t.Errorf("ID should remain 0 (config:\"-\" should be unsettable), got %d", cfg.ID)
 	}
 }
+
+// A block separator is a line, whatever surrounds it. The exact "\n---\n"
+// substring the split used to look for missed a separator on the first line, a
+// trailing one, one with spaces after it and two of them touching — and each of
+// those produced an empty block, which counts as a block wherever the count is
+// used and shifts the block numbers in every error message about the file.
+func TestParseKeyValueBlocksSeparatorIsALine(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		want    []string
+	}{
+		{"one block", "name: a", []string{"name: a"}},
+		{"leading separator", "---\nname: a", []string{"name: a"}},
+		{"trailing separator", "name: a\n---\n", []string{"name: a"}},
+		{"trailing spaces", "name: a\n---  \nname: b", []string{"name: a", "name: b"}},
+		{"touching separators", "name: a\n---\n---\nname: b", []string{"name: a", "name: b"}},
+		{"blank block", "name: a\n---\n\n---\nname: b", []string{"name: a", "name: b"}},
+		{"only a separator", "---\n", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ParseKeyValueBlocks(tc.content)
+			if len(got) != len(tc.want) {
+				t.Fatalf("blocks = %q, want %q", got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Errorf("block %d = %q, want %q", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}

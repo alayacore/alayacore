@@ -32,15 +32,44 @@ func (e ParseError) String() string {
 	return fmt.Sprintf("key %q: cannot parse value %q: %s", e.Key, e.Value, e.Err)
 }
 
-// ParseKeyValueBlocks parses multiple config blocks separated by "---"
+// ParseKeyValueBlocks splits config content into its blocks, one record each.
+//
+// A block separator is a line of its own: "---", with nothing else on it. The
+// exact substring "\n---\n" used to be the rule, and every other placement
+// split or merged the wrong thing — a "---" on the first line, a trailing
+// separator, one with spaces after it, two of them touching. Each of those
+// produced an empty block, which counts wherever the count is used
+// (modelManager's totalBlocks) and shifts the block numbers in every error
+// message about the file.
+//
+// A block with nothing in it is not a block: separators that touch each other
+// or an end of the file produce none, and neither does a run of blank lines
+// between two of them. Content with no separator at all is one block.
 func ParseKeyValueBlocks(content string) []string {
-	// Normalize CRLF to LF first: block splitting relies on the exact
-	// "\n---\n" separator, so a CRLF-saved file (e.g. from a Windows
-	// editor) would otherwise merge all blocks into one, silently
-	// overwriting duplicate keys with the last occurrence.
+	// CRLF is normalized first, so a file saved on a platform that writes it
+	// splits the way one that does not does: the separator is a line, and a
+	// stray \r would be a character on it.
 	content = strings.ReplaceAll(content, "\r\n", "\n")
-	// Split by "\n---\n" to get individual blocks
-	return strings.Split(content, "\n---\n")
+
+	var blocks []string
+	var cur strings.Builder
+	flush := func() {
+		block := cur.String()
+		if strings.TrimSpace(block) != "" {
+			blocks = append(blocks, strings.TrimSuffix(block, "\n"))
+		}
+		cur.Reset()
+	}
+	for line := range strings.SplitSeq(content, "\n") {
+		if strings.TrimSpace(line) == "---" {
+			flush()
+			continue
+		}
+		cur.WriteString(line)
+		cur.WriteByte('\n')
+	}
+	flush()
+	return blocks
 }
 
 // ParseKeyValue parses key-value config content into a struct using `config` tags.
