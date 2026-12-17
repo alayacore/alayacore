@@ -1,10 +1,14 @@
 package providers_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"iter"
 	"net/http"
@@ -12,7 +16,29 @@ import (
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/llm/providers"
 )
+
+// Media fixtures shared by the wire-level provider tests. Every one is a real
+// payload of its type: the send-time image gate measures image headers, so a
+// stub that is not a genuine image would be degraded to text instead of
+// forwarded and every assertion about a media block would test the wrong thing.
+const (
+	testVideoURI = "data:video/mp4;base64,AAAA"
+	testWavURI   = "data:audio/wav;base64,UklGRiQ="
+	testPDFURI   = "data:application/pdf;base64,JVBERi0="
+)
+
+var testImageURI = mustPNGDataURI(1, 1)
+
+// mustPNGDataURI encodes a w×h PNG as a data URI.
+func mustPNGDataURI(w, h int) string {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+		panic(err) // a fixed-size fixture cannot fail to encode
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+}
 
 // testMsg builds the flat ContentParts a provider call takes from a role and
 // the parts of one message. Shared by the unit tests and the integration
@@ -20,6 +46,151 @@ import (
 func testMsg(role llm.MessageRole, parts ...llm.ContentPart) []llm.ContentPart {
 	for _, p := range parts {
 		p.SetRole(role)
+	}
+	return parts
+}
+
+// captureMessages runs the Chat Completions provider against a stub server and
+// returns the wire-format messages it received, so assertions are made on the
+// real JSON body rather than on internal Go structures.
+func captureMessages(t *testing.T, contents []llm.ContentPart) []map[string]any {
+	t.Helper()
+
+	var captured []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var reqBody struct {
+			Messages []map[string]any `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		captured = reqBody.Messages
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(server.Close)
+
+	p, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := p.StreamMessages(context.Background(), contents, nil, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range events {
+	}
+	return captured
+}
+
+// captureAnthropicMessages runs the Anthropic provider against a stub server
+// and returns the wire messages it received.
+func captureAnthropicMessages(t *testing.T, contents []llm.ContentPart) []map[string]any {
+	t.Helper()
+
+	var captured []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var reqBody struct {
+			Messages []map[string]any `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		captured = reqBody.Messages
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, "data: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"role\":\"assistant\",\"content\":[]}}\n\n")
+		fmt.Fprint(w, "data: {\"type\":\"message_stop\"}\n\n")
+	}))
+	t.Cleanup(server.Close)
+
+	p, err := providers.NewAnthropicMessages(providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL, Model: "claude-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := p.StreamMessages(context.Background(), contents, nil, "You are helpful", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range events {
+	}
+	return captured
+}
+
+// roles returns the role of each message, for order assertions.
+func roles(messages []map[string]any) []string {
+	out := make([]string, len(messages))
+	for i, m := range messages {
+		out[i] = fmt.Sprint(m["role"])
+	}
+	return out
+}
+
+// allBlockTypes collects every "type" value anywhere in the request, including
+// blocks nested inside tool_result content. A single flat scan is not enough:
+// the media block we must not send lives one level deeper than usual.
+func allBlockTypes(t *testing.T, messages []map[string]any) []string {
+	t.Helper()
+	enc, err := json.Marshal(messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var generic any
+	if err := json.Unmarshal(enc, &generic); err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	var walk func(any)
+	walk = func(node any) {
+		switch n := node.(type) {
+		case []any:
+			for _, item := range n {
+				walk(item)
+			}
+		case map[string]any:
+			if ty, ok := n["type"].(string); ok {
+				types = append(types, ty)
+			}
+			for _, v := range n {
+				walk(v)
+			}
+		}
+	}
+	walk(generic)
+	return types
+}
+
+func contains(types []string, want string) bool {
+	for _, ty := range types {
+		if ty == want {
+			return true
+		}
+	}
+	return false
+}
+
+// toolRound builds one user prompt, an assistant tool call per output, and the
+// tool results answering them — the smallest record that reaches a provider's
+// tool-result path.
+func toolRound(toolOutputs ...*llm.ToolOutputPart) []llm.ContentPart {
+	inputs := make([]llm.ContentPart, 0, len(toolOutputs))
+	for _, o := range toolOutputs {
+		inputs = append(inputs, &llm.ToolInputPart{ID: o.ID, Name: "test_tool", Input: json.RawMessage(`{}`)})
+	}
+	contents := testMsg(llm.RoleUser, &llm.TextPart{Text: "read it"})
+	contents = append(contents, testMsg(llm.RoleAssistant, inputs...)...)
+	contents = append(contents, testMsg(llm.RoleTool, toParts(toolOutputs)...)...)
+	return contents
+}
+
+func toParts(outputs []*llm.ToolOutputPart) []llm.ContentPart {
+	parts := make([]llm.ContentPart, 0, len(outputs))
+	for _, o := range outputs {
+		parts = append(parts, o)
 	}
 	return parts
 }

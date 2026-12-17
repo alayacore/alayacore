@@ -8,11 +8,9 @@ package providers_test
 // The function's own behavior is tested in internal/llm/media_fit_test.go.
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"image"
-	"image/png"
 	"strings"
 	"testing"
 
@@ -21,14 +19,6 @@ import (
 
 // testMaxImageEdge mirrors the unexported maxImageEdge in package llm.
 const testMaxImageEdge = 4096
-
-func mustPNGDataURI(w, h int) string {
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
-		panic(err) // a fixed-size fixture cannot fail to encode
-	}
-	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
-}
 
 func dataURIDims(t *testing.T, uri string) (int, int) {
 	t.Helper()

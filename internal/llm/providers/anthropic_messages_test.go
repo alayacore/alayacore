@@ -769,16 +769,15 @@ func TestAnthropicToolResultError(t *testing.T) {
 // Reasoning config merge tests — data-driven via model.conf reasoning_N
 // ============================================================================
 //
-// These tests replace the previous hardcoded thinking/output_config/
-// reasoning_effort behavior. Now thinking-related wire fields are NOT
-// emitted unless the user supplies a reasoning_N JSON block for the
-// current level. The provider merges those blocks into the request
-// body verbatim, so a provider's specific vocabulary lives in
-// model.conf rather than in the binary.
+// These tests replace the previous hardcoded thinking/output_config
+// behavior. Now thinking-related wire fields are NOT emitted unless the
+// user supplies a reasoning_N JSON block for the current level. The
+// provider merges those blocks into the request body verbatim, so a
+// provider's specific vocabulary lives in model.conf rather than in the
+// binary.
 //
-// Anthropic uses output_config.effort; OpenAI uses reasoning_effort.
-// The tests below exercise both shapes to confirm the merge is
-// protocol-agnostic.
+// Anthropic uses output_config.effort; the OpenAI shape is exercised in
+// openai_chat_completions_test.go.
 
 // TestAnthropicNoReasoningConfig verifies that with no reasoning_N
 // configured, the request body has neither thinking nor output_config.

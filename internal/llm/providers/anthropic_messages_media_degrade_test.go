@@ -1,100 +1,17 @@
 package providers_test
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/llm"
-	"github.com/alayacore/alayacore/internal/llm/providers"
 )
 
 // The Messages API has no audio/video content block, and an unrecognized block
 // type fails the entire request. These tests lock the degradation to text —
 // including the case that motivated it: a model calling read-file on a video
 // (which the tool description invites) must not take down its own next task.
-
-// captureAnthropicMessages runs the Anthropic provider against a stub server
-// and returns the wire messages it received.
-func captureAnthropicMessages(t *testing.T, contents []llm.ContentPart) []map[string]any {
-	t.Helper()
-
-	var captured []map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var reqBody struct {
-			Messages []map[string]any `json:"messages"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-			t.Errorf("decode request body: %v", err)
-		}
-		captured = reqBody.Messages
-
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, "data: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"role\":\"assistant\",\"content\":[]}}\n\n")
-		fmt.Fprint(w, "data: {\"type\":\"message_stop\"}\n\n")
-	}))
-	t.Cleanup(server.Close)
-
-	p, err := providers.NewAnthropicMessages(providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL, Model: "claude-test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := p.StreamMessages(context.Background(), contents, nil, "You are helpful", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range events {
-	}
-	return captured
-}
-
-// allBlockTypes collects every "type" value anywhere in the request, including
-// blocks nested inside tool_result content. A single flat scan is not enough:
-// the media block we must not send lives one level deeper than usual.
-func allBlockTypes(t *testing.T, messages []map[string]any) []string {
-	t.Helper()
-	enc, err := json.Marshal(messages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var generic any
-	if err := json.Unmarshal(enc, &generic); err != nil {
-		t.Fatal(err)
-	}
-	var types []string
-	var walk func(any)
-	walk = func(node any) {
-		switch n := node.(type) {
-		case []any:
-			for _, item := range n {
-				walk(item)
-			}
-		case map[string]any:
-			if ty, ok := n["type"].(string); ok {
-				types = append(types, ty)
-			}
-			for _, v := range n {
-				walk(v)
-			}
-		}
-	}
-	walk(generic)
-	return types
-}
-
-func contains(types []string, want string) bool {
-	for _, ty := range types {
-		if ty == want {
-			return true
-		}
-	}
-	return false
-}
 
 func TestAnthropicToolResultVideoDegradesToText(t *testing.T) {
 	// Exactly what read-file returns for a clip: a text line plus a media part.

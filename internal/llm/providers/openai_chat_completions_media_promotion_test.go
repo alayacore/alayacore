@@ -1,16 +1,11 @@
 package providers_test
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/llm"
-	"github.com/alayacore/alayacore/internal/llm/providers"
 )
 
 // These tests cover media promotion out of OpenAI tool results: a `tool`
@@ -18,82 +13,6 @@ import (
 // follow-up `user` message that accepts a content array. Promotion is the only
 // way a model on this protocol can actually see a multimodal file it asked a
 // tool to read.
-
-const (
-	testVideoURI = "data:video/mp4;base64,AAAA"
-	testWavURI   = "data:audio/wav;base64,UklGRiQ="
-	testPDFURI   = "data:application/pdf;base64,JVBERi0="
-)
-
-// testImageURI is a real, small PNG rather than a stub. The send-time image
-// gate (media_fit.go) measures image headers, so a fixture that is not a
-// genuine image would be degraded to text instead of forwarded, and every test
-// that means "an image goes on the wire" would assert the wrong thing.
-var testImageURI = mustPNGDataURI(1, 1)
-
-// captureMessages runs a provider against a stub server and returns the
-// wire-format messages it received, so assertions are made on the real JSON
-// body rather than on internal Go structures.
-func captureMessages(t *testing.T, contents []llm.ContentPart) []map[string]any {
-	t.Helper()
-
-	var captured []map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var reqBody struct {
-			Messages []map[string]any `json:"messages"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-			t.Errorf("decode request body: %v", err)
-		}
-		captured = reqBody.Messages
-
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n")
-		fmt.Fprint(w, "data: [DONE]\n\n")
-	}))
-	t.Cleanup(server.Close)
-
-	p, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := p.StreamMessages(context.Background(), contents, nil, "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range events {
-	}
-	return captured
-}
-
-// roles returns the role of each message, for order assertions.
-func roles(messages []map[string]any) []string {
-	out := make([]string, len(messages))
-	for i, m := range messages {
-		out[i] = fmt.Sprint(m["role"])
-	}
-	return out
-}
-
-func toolRound(toolOutputs ...*llm.ToolOutputPart) []llm.ContentPart {
-	inputs := make([]llm.ContentPart, 0, len(toolOutputs))
-	for _, o := range toolOutputs {
-		inputs = append(inputs, &llm.ToolInputPart{ID: o.ID, Name: "test_tool", Input: json.RawMessage(`{}`)})
-	}
-	contents := testMsg(llm.RoleUser, &llm.TextPart{Text: "read it"})
-	contents = append(contents, testMsg(llm.RoleAssistant, inputs...)...)
-	contents = append(contents, testMsg(llm.RoleTool, toParts(toolOutputs)...)...)
-	return contents
-}
-
-func toParts(outputs []*llm.ToolOutputPart) []llm.ContentPart {
-	parts := make([]llm.ContentPart, 0, len(outputs))
-	for _, o := range outputs {
-		parts = append(parts, o)
-	}
-	return parts
-}
 
 // TestOpenAIToolResultImageIsPromoted locks the core capability: an image
 // returned by a tool reaches the model as pixels, on a user message that comes
