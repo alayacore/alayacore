@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
+	"github.com/alayacore/alayacore/internal/adapters/terminal/keys"
 )
 
 type (
@@ -54,7 +55,7 @@ const (
 	ModSuper      = elm.ModSuper
 	ModCapsLock   = elm.ModCapsLock
 	ModNumLock    = elm.ModNumLock
-	ModScrollLock = elm.ModScrollLock
+	ModScrollLock = keys.ModScrollLock
 	KeyExtended   = elm.KeyExtended
 
 	KeyUp        = elm.KeyUp
@@ -79,7 +80,7 @@ const (
 	KeyF10       = elm.KeyF10
 	KeyF11       = elm.KeyF11
 	KeyF12       = elm.KeyF12
-	KeyBackspace = elm.KeyBackspace
+	KeyBackspace = keys.KeyBackspace
 	KeyTab       = elm.KeyTab
 	KeyEnter     = elm.KeyEnter
 	KeyEscape    = elm.KeyEscape

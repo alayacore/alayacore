@@ -35,15 +35,15 @@
 //
 //	One flat directory. Start at tui.go (the root model); everything else
 //	groups by concern rather than by file, so a new file rarely needs a line
-//	here. Five layers have been taken out of it, below this package and
+//	here. Six layers have been taken out of it, below this package and
 //	imported by it: internal/cellwidth (the one width table, its cutters and
 //	its breakers), text/ (the wrap that keeps ANSI styles across a break, tabs,
-//	markdown tables, the line diff, UTF-8 repair), screen/ (the terminal
-//	surface — alt screen, cursor, the raw frame renderer), termio/ (the TTY
-//	itself: open, raw mode, the byte read) and elm/ (the Elm core: Msg/Cmd/
-//	Model/View, the event loop, the message set, the key vocabulary and the
-//	input reader). None is re-implemented here; elm_aliases.go carries the
-//	names this package has always used for the core's types.
+//	markdown tables, the line diff, UTF-8 repair), keys/ (the key vocabulary:
+//	Key, KeyMod, Chord, the key codes), screen/ (the terminal surface — alt
+//	screen, cursor, the raw frame renderer), termio/ (the TTY itself: open, raw
+//	mode, the byte read) and elm/ (the Elm core: Msg/Cmd/Model/View, the event
+//	loop, the message set and the input reader). None is re-implemented here;
+//	elm_aliases.go carries the names this package has always used for them.
 //
 //	  - input     — the bindings and the dispatch stack (keys.go,
 //	                keybinds.go, input_layers.go); bytes → keys and the

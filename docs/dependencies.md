@@ -22,10 +22,13 @@ dependency:
 - **`elm/` (the Elm package)** — the core: `Msg`/`Cmd`/`Model`/`View`, the
   event loop (`program.go`: `Update`/`Cmd`/`Msg` dispatch, batches and
   sequences, timers (`Tick`), quit, panic recovery — terminal always
-  restored), the sealed message set, the key vocabulary and the input reader
-  (`key_parser.go`: byte stream → key messages, streaming escape sequence
-  state machine, bracketed paste passthrough, UTF-8), the editor handoff and
-  Ctrl-Z suspend (`exec.go`)
+  restored), the sealed message set and the input reader (`key_parser.go`:
+  byte stream → key messages, streaming escape sequence state machine,
+  bracketed paste passthrough, UTF-8), the editor handoff and Ctrl-Z suspend
+  (`exec.go`)
+- **`keys/` (the key vocabulary)** — `Key`, `KeyMod`, `Chord` and the key
+  codes: what a key is and the identity a binding switches on, below the
+  parser and the bindings that both name it
 - **`termio/` (the terminal I/O package)** — TTY opening (`/dev/tty` fallback,
   `CONIN$`/`CONOUT$` on Windows), raw mode via `golang.org/x/term`, and the
   platform's sequence-processing mode via the `enterVT`/`exitVT` hooks in
