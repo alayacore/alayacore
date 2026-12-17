@@ -94,6 +94,9 @@ func TestOpenAIChatCompletionsStreamTerminationSignals(t *testing.T) {
 				if !strings.Contains(err.Error(), "terminating signal") {
 					t.Errorf("error should name the missing terminal signal, got: %v", err)
 				}
+				if !strings.Contains(err.Error(), "openai-chat-completions") {
+					t.Errorf("error should name the protocol, got: %v", err)
+				}
 				// The error must cost nothing: what streamed is still history,
 				// marked by the absence of a terminator rather than erased.
 				if got := strings.Join(describe(published), ","); got != wantOpenAIHistory {

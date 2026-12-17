@@ -606,7 +606,7 @@ func (p *OpenAIResponsesProvider) parseStream(reader io.Reader) iter.Seq2[llm.St
 		// a cut-off answer as a concluded one (docs/providers.md → "Stream
 		// termination").
 		if !state.terminal {
-			yield(nil, fmt.Errorf("responses stream ended before a terminal event"))
+			yield(nil, fmt.Errorf("openai-responses stream ended before a terminal event"))
 		}
 	}
 }
@@ -619,7 +619,7 @@ func (p *OpenAIResponsesProvider) handleEvent(data string, yield func(llm.Stream
 		Type string `json:"type"`
 	}
 	if err := json.Unmarshal([]byte(data), &env); err != nil {
-		yield(nil, fmt.Errorf("responses: malformed event: %w", err))
+		yield(nil, fmt.Errorf("openai-responses: malformed event: %w", err))
 		return false
 	}
 
@@ -654,7 +654,7 @@ func (p *OpenAIResponsesProvider) handleItemAdded(data string, yield func(llm.St
 	}
 	var item openAIResponsesSSEItem
 	if err := json.Unmarshal(event.Item, &item); err != nil {
-		yield(nil, fmt.Errorf("responses: malformed item: %w", err))
+		yield(nil, fmt.Errorf("openai-responses: malformed item: %w", err))
 		return false
 	}
 	block := &openAIResponsesBlock{
@@ -786,9 +786,9 @@ func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.Str
 
 	switch event.Type {
 	case "response.failed":
-		message := "responses: response failed"
+		message := "openai-responses: response failed"
 		if e := event.Response.Error; e != nil && e.Message != "" {
-			message = "responses: " + e.Message
+			message = "openai-responses: " + e.Message
 		}
 		yield(nil, fmt.Errorf("%s", message))
 		return false
@@ -807,7 +807,7 @@ func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.Str
 			yield(nil, fmt.Errorf("content blocked by safety filter"))
 			return false
 		default:
-			yield(nil, fmt.Errorf("responses: response incomplete: %s", reason))
+			yield(nil, fmt.Errorf("openai-responses: response incomplete: %s", reason))
 			return false
 		}
 	}
@@ -823,7 +823,7 @@ func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.Str
 func (p *OpenAIResponsesProvider) handleErrorEvent(data string, yield func(llm.StreamEvent, error) bool) bool {
 	var event openAIResponsesSSEError
 	if err := json.Unmarshal([]byte(data), &event); err != nil {
-		yield(nil, fmt.Errorf("responses: API error"))
+		yield(nil, fmt.Errorf("openai-responses: API error"))
 		return false
 	}
 	message := event.Message

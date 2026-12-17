@@ -373,6 +373,9 @@ func TestGoogleGenerateContentStreamWithoutFinishReasonIsAnError(t *testing.T) {
 	if gotErr == nil || !strings.Contains(gotErr.Error(), "finish reason") {
 		t.Fatalf("error = %v, want one naming the missing finish reason", gotErr)
 	}
+	if !strings.Contains(gotErr.Error(), "google-generate-content") {
+		t.Fatalf("error = %v, want one naming the protocol", gotErr)
+	}
 }
 
 // The reasons that are failures, and the one that is a truncation.

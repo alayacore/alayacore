@@ -463,7 +463,7 @@ func (p *OpenAIChatCompletionsProvider) parseStream(reader io.Reader) iter.Seq2[
 		}
 
 		if incomplete {
-			yield(nil, fmt.Errorf("openai stream ended before its terminating signal"))
+			yield(nil, fmt.Errorf("openai-chat-completions stream ended before its terminating signal"))
 			return
 		}
 

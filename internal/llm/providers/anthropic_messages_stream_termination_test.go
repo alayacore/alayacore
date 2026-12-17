@@ -84,6 +84,9 @@ func TestAnthropicMessagesStreamWithoutMessageStopIsAnError(t *testing.T) {
 	if !strings.Contains(err.Error(), "message_stop") {
 		t.Errorf("error should name the missing terminal event, got: %v", err)
 	}
+	if !strings.Contains(err.Error(), "anthropic-messages") {
+		t.Errorf("error should name the protocol, got: %v", err)
+	}
 }
 
 func TestAnthropicMessagesStreamWithoutMessageStopKeepsStreamedContent(t *testing.T) {

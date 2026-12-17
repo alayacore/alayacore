@@ -506,7 +506,7 @@ func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) iter.Seq2[
 		// — there is no terminal event and no sentinel. A body that stops without
 		// one is a cut stream (docs/providers.md → "Stream termination").
 		if !state.finishSeen {
-			yield(nil, fmt.Errorf("gemini stream ended before a finish reason"))
+			yield(nil, fmt.Errorf("google-generate-content stream ended before a finish reason"))
 			return
 		}
 
@@ -524,7 +524,7 @@ func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) iter.Seq2[
 func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(llm.StreamEvent, error) bool, state *googleGenerateContentStreamState) bool {
 	var chunk googleGenerateContentChunk
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-		yield(nil, fmt.Errorf("gemini: malformed chunk: %w", err))
+		yield(nil, fmt.Errorf("google-generate-content: malformed chunk: %w", err))
 		return false
 	}
 	if fb := chunk.PromptFeedback; fb != nil && fb.BlockReason != "" {
@@ -697,7 +697,7 @@ func googleGenerateContentStopReason(state *googleGenerateContentStreamState) (s
 		// so is what keeps a half sentence from being recorded as concluded.
 		return stopReasonMaxTokens, nil
 	default:
-		return "", fmt.Errorf("gemini: response ended with finish reason %s", state.stopReason)
+		return "", fmt.Errorf("google-generate-content: response ended with finish reason %s", state.stopReason)
 	}
 }
 

@@ -81,10 +81,10 @@ any of them is a cut stream — an error, not an empty answer.
 | `response.completed` | Finished (`status: completed`) | Normal completion (`tool_use` when the output carried function calls) |
 | `response.incomplete` → `max_output_tokens` | Hit the output cap | **Error** — `ErrResponseTruncated` (the provider reports `max_tokens`) |
 | `response.incomplete` → `content_filter` | Content blocked | **Error** — `"content blocked by safety filter"` |
-| `response.incomplete` → anything else | Unknown reason | **Error** — `"responses: response incomplete: ..."` |
-| `response.failed` | Server-reported failure | **Error** — `"responses: <error.message>"` |
+| `response.incomplete` → anything else | Unknown reason | **Error** — `"openai-responses: response incomplete: ..."` |
+| `response.failed` | Server-reported failure | **Error** — `"openai-responses: <error.message>"` |
 | `error` event | Mid-stream failure | **Error** — `"API error: <message>"` |
-| no terminal event | The body stopped | **Error** — `"responses stream ended before a terminal event"` |
+| no terminal event | The body stopped | **Error** — `"openai-responses stream ended before a terminal event"` |
 
 `internal/llm/providers/openai_responses.go` → `handleTerminal`, `handleErrorEvent`,
 `parseStream`.
@@ -101,9 +101,9 @@ answer.
 | `STOP` | Finished | Normal completion (`tool_use` when the response carried function calls) |
 | `MAX_TOKENS` | Hit the output cap | **Error** — `ErrResponseTruncated` (the provider reports `max_tokens`) |
 | `CONTINUATION` | Output cap reached, continuation offered | **Error** — `ErrResponseTruncated`; this client does not follow the continuation token |
-| `SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII`, `MALFORMED_FUNCTION_CALL`, … any other value | Stopped for a reason that is not an answer | **Error** — `"gemini: response ended with finish reason <reason>"` |
+| `SAFETY`, `RECITATION`, `BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII`, `MALFORMED_FUNCTION_CALL`, … any other value | Stopped for a reason that is not an answer | **Error** — `"google-generate-content: response ended with finish reason <reason>"` |
 | `promptFeedback.blockReason` | The prompt itself was blocked | **Error** — `"prompt blocked by safety filter: <reason>"` |
-| no finish reason at all | The body stopped | **Error** — `"gemini stream ended before a finish reason"` |
+| no finish reason at all | The body stopped | **Error** — `"google-generate-content stream ended before a finish reason"` |
 
 `internal/llm/providers/google_generate_content.go` → `googleGenerateContentStopReason`, `handleChunk`,
 `parseStream`.

@@ -445,6 +445,9 @@ func TestOpenAIResponsesStreamWithoutTerminalEventIsAnError(t *testing.T) {
 	if gotErr == nil || !strings.Contains(gotErr.Error(), "terminal event") {
 		t.Fatalf("error = %v, want one naming the missing terminal event", gotErr)
 	}
+	if !strings.Contains(gotErr.Error(), "openai-responses") {
+		t.Fatalf("error = %v, want one naming the protocol", gotErr)
+	}
 }
 
 // A failed response and an error event are both errors, not empty answers.

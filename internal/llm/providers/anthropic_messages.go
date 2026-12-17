@@ -365,7 +365,7 @@ func (p *AnthropicMessagesProvider) parseStream(reader io.Reader) iter.Seq2[llm.
 		// (OpenAI's parseStream does synthesize at EOF, which preserves content
 		// but has the same honesty problem.)
 		if !state.sawMessageStop {
-			yield(nil, fmt.Errorf("anthropic stream ended before message_stop"))
+			yield(nil, fmt.Errorf("anthropic-messages stream ended before message_stop"))
 		}
 	}
 }
