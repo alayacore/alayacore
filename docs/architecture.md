@@ -302,8 +302,14 @@ The `execute-command` tool uses a cross-platform shell detection system. On star
 
 The tool description (shown to the LLM) is the detected shell's syntax fragment, so the LLM uses the correct syntax. It holds nothing else on purpose: a description is prompt prefix, and `--command-timeout` — which a description used to spell out — is stated in the result of a command it stops instead (`Command timed out. (30s)`; see [tool-execution.md](tool-execution.md#where-the-command-timeout-is-stated)). Platform-specific process isolation is handled per-OS:
 
-- **Unix**: `setsid` creates a new session; `SIGINT` → `SIGKILL` for cancellation
-- **Windows**: `CREATE_NO_WINDOW` isolates the child; `process.Kill()` for cancellation
+- **Unix**: `setsid` creates a new session; cancellation sends `SIGINT` to the
+  process group, then `exec.Cmd.WaitDelay` sends `SIGKILL` to the direct child
+  alone — a grandchild that ignores `SIGINT` (a `… &` in a non-interactive shell
+  does) or leaves the group is not killed
+- **Windows**: `CREATE_NO_WINDOW`, and one Job Object per command —
+  `TerminateJobObject` on cancel, `KILL_ON_JOB_CLOSE` when the handle closes, so
+  the whole tree goes; `taskkill /F /T` is the fallback when the Job cannot be
+  created
 
 The package uses Go build tags (`//go:build !windows` / `//go:build windows`) for all OS-specific code.
 

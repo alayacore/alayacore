@@ -9,6 +9,7 @@ How AlayaCore handles large outputs from tools to stay within context budgets.
 | `read-file` | Truncates at 64KB with metadata header; lines above 1MB are truncated and marked; media files above 16MB (`tools.MaxMediaBytes`) are reported instead of read | N/A (in-memory) |
 | `execute-command` | Saves to file | `cmd-*.txt` |
 | `search-content` | Saves to file when over 64KB or `max-lines` (`0` = no line limit) | `search-*.txt` |
+| MCP tools (`tools/call`, `{server}-read-resource`, `{server}-get-prompt`) | Text capped at 64KB with a truncation note; parts after it dropped; a blob above 16MB (`tools.MaxMediaBytes`) is described instead of attached | N/A (in-memory) |
 
 Output size is bounded in **memory** as well as in what the model sees. A tool
 stream is kept in RAM only up to the 64KB budget; beyond that it spills to a
@@ -105,6 +106,26 @@ Use read-file to access specific matches.
 
   The same line is appended to the saved file, for the reason the command section above gives: the file is what a model reads back through `read-file`, and a list of matches that does not say the tree was only partly read is a false negative at the point it is consulted.
 - Searches run under the same global timeout as `execute-command` (`shell.DefaultCommandTimeout`, default: no limit); timed-out and canceled searches are distinguished, and a timed-out search names the limit in its error text (`timed out (30s): context deadline exceeded`) — the same fact `execute-command` puts in its header, since the tool description carries no timeout
+
+## MCP tools
+
+An MCP result is text a remote server chose, and the text is re-sent on every
+later turn, so a `tools/call` — and equally the injected reads
+`{server}-read-resource` and `{server}-get-prompt` — may add at most 64KB of
+text per call (`maxToolResultText`, the budget `read-file` applies). The text
+part that crosses the budget is cut on a rune boundary and says so; the parts
+after it are dropped:
+
+```
+[MCP tool output truncated: 64KB of 200KB shown]
+```
+
+Media is never truncated, only described: an image, audio, or embedded resource
+over 16MB (`tools.MaxMediaBytes`) becomes a note in place of the attachment —
+`[image content from db omitted: 20000000 bytes exceeds the 16MB media limit]`
+— in the same shape for a top-level part of `tools/call` and for a blob inside a
+resource read. [mcp.md](mcp.md#what-a-read-may-cost) states the rule where the
+injected tools are listed.
 
 ## Temp File Location
 

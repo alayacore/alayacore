@@ -253,6 +253,21 @@ The one thing that stays in the prompt is the server's own `instructions`
 (bounded at 4KB): guidance that applies across its tools, which no tool
 description has room for and no call can carry.
 
+### What a read may cost
+
+A read is bounded the way a `tools/call` result is, because the text is the
+remote server's to choose and is re-sent on every later turn: the text a
+`{server}-read-resource` or `{server}-get-prompt` result adds to the
+conversation is capped at 64KB (`maxToolResultText`, the same budget `read-file`
+applies), the part that crosses it is cut on a rune boundary and ends
+`[MCP tool output truncated: 64KB of 200KB shown]`, and the parts after it are
+dropped. Media is not truncated but described: an embedded blob above the 16MB
+media limit (`tools.MaxMediaBytes`) becomes
+`[application/pdf content from db omitted: 20000000 bytes exceeds the 16MB media limit]`
+rather than being attached — the same note a top-level image or audio part of
+`tools/call` gets. The budget is stated in [truncation.md](truncation.md) with
+the other tools'.
+
 ## How It Works
 
 ```
