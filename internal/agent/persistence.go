@@ -241,9 +241,9 @@ func parseMessageFrames(body string) ([]llm.ContentPart, error) {
 
 	reader := wire.NewReader(strings.NewReader(body))
 	var seqID uint64
-	// frameNo counts frames read, not parts kept: control frames and AF start
-	// frames are skipped, and a position that counted the kept ones would name
-	// the wrong line of the file.
+	// frameNo counts frames read, not parts kept, because a frame that fails to
+	// parse is reported at its own line — a position that counted the kept
+	// ones would name the wrong line of the file.
 	frameNo := 0
 
 	for {
@@ -259,9 +259,6 @@ func parseMessageFrames(body string) ([]llm.ContentPart, error) {
 		msgPart, err := contentPartFromJSON(tag, []byte(value))
 		if err != nil {
 			return contents, fmt.Errorf("parse error at frame %d (tag %q): %w", frameNo, tag, err)
-		}
-		if msgPart == nil {
-			continue
 		}
 
 		seqID++

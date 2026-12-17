@@ -139,3 +139,54 @@ func TestVideoSettingsLiveOnThePartNotTheFrontmatter(t *testing.T) {
 		t.Errorf("loaded video fps/res = %g/%d, want 5/1", v.FPS, v.Res)
 	}
 }
+
+// A persisted tool call carries its name; the writer always writes it. A frame
+// with no name is refused where it is read — the old loader skipped it as an
+// "AF start frame" (the comment was inverted: a start frame is the one with a
+// name and no input), and the result left behind then failed the whole file as
+// an orphan ("tool result … answers no tool call"), hiding both the real defect
+// and the frame it was on.
+func TestSessionFileRefusesAToolCallFrameWithoutAName(t *testing.T) {
+	raw := "---\ncreated-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: 23\nreasoning-level: 1\n---\n" +
+		`AF{"call-id":"c1","input":{}}` + "\n" +
+		`UF{"call-id":"c1","output":[{"type":"text","text":"ok"}]}` + "\n"
+
+	_, err := parseSessionData([]byte(raw))
+	if err == nil {
+		t.Fatal("parseSessionData accepted a tool call frame with no name")
+	}
+	if !strings.Contains(err.Error(), "c1") || !strings.Contains(err.Error(), "no name") {
+		t.Errorf("err = %v, want it to name the call and the missing name", err)
+	}
+}
+
+// A tool call with no arguments is a valid call — its name is what makes the
+// frame a record. The loader must not decide by the input being empty: that is
+// exactly the shape a no-argument call has.
+func TestSessionFileRoundTripsAToolCallWithNoArguments(t *testing.T) {
+	contents := []llm.ContentPart{
+		&llm.ToolInputPart{ID: "c1", Name: "noop", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+		&llm.ToolOutputPart{ID: "c1", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
+			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}},
+	}
+	s := newSaveSession()
+	path := filepath.Join(t.TempDir(), "noargs.alaya")
+	if err := s.saveContentToFile(path, contents); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	loaded, err := loadSession(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(loaded.Contents) != 2 {
+		t.Fatalf("loaded %d parts, want 2", len(loaded.Contents))
+	}
+	tc, ok := loaded.Contents[0].(*llm.ToolInputPart)
+	if !ok {
+		t.Fatalf("part 0 = %T, want *llm.ToolInputPart", loaded.Contents[0])
+	}
+	if tc.Name != "noop" || len(tc.Input) != 0 {
+		t.Errorf("round-tripped call = %+v, want name noop with empty input", tc)
+	}
+}

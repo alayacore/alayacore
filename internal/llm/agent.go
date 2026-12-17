@@ -684,6 +684,15 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			// execution and history use — one value for both, so a tool cannot
 			// run with an input different from the one it was recorded with.
 			_, name, args := assembler.toolCall(e.Key)
+			if name == "" {
+				// A tool_use needs a name to be replayed: every provider's
+				// request builder sends it back under that name, and the
+				// session file refuses a frame without one. A provider that
+				// completed a call without ever naming it has not described a
+				// call — fail the step here rather than record a part no later
+				// request can build (or write a session file that cannot load).
+				return nil, Usage{}, false, fmt.Errorf("provider streamed a tool call without a name (call-id %q)", e.ID)
+			}
 			input := json.RawMessage(args)
 			repairToolInput(&input, name, a.config.Tools)
 			tc, created := assembler.beginToolCall(e.Key, input)

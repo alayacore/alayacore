@@ -197,11 +197,16 @@ func contentPartJSON(part llm.ContentPart, id string) (tag string, body string, 
 }
 
 // contentPartFromJSON converts a frame tag + JSON body into a ContentPart with
-// Role and Time set. A nil part with a nil error means "nothing to keep": an AF
-// start frame carries only a name, and is skipped, matching the writer's shape.
+// Role and Time set.
 //
-// Everything else either becomes a part or is an error — including the stream's
-// control frames, whose meaning a file cannot express (see their case below).
+// Every frame that reaches a session file either becomes a part or is an
+// error. The AF start/complete split of the live wire does not exist in a file:
+// the writer emits one frame per ToolInputPart, carrying the call's name and its
+// arguments (empty for a call with no arguments). A call frame with no name is
+// therefore not a start frame — it is a call that cannot be replayed, refused
+// here where the frame can be named, instead of being dropped and leaving its
+// result to fail the whole file as an orphan ("tool result … answers no tool
+// call").
 func contentPartFromJSON(tag string, body []byte) (llm.ContentPart, error) {
 	switch tag {
 	case wire.TagUserX, wire.TagAssistantX:
@@ -212,7 +217,7 @@ func contentPartFromJSON(tag string, body []byte) (llm.ContentPart, error) {
 			return nil, fmt.Errorf("failed to parse function data: %w", err)
 		}
 		if fd.Name == "" {
-			return nil, nil
+			return nil, fmt.Errorf("tool call frame %q carries no name", fd.CallID)
 		}
 		part := &llm.ToolInputPart{
 			ID: fd.CallID, Name: fd.Name, Input: fd.Input,
