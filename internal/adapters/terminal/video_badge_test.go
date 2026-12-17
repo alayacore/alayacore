@@ -68,8 +68,8 @@ func TestVideoBadgeShowsTheSettingsThePartCarries(t *testing.T) {
 
 // TestVideoBadgeDrawsNoParenthesisWhenThePartCarriesNone: a video the record
 // holds no settings for is 0/0 — "the provider decides" — and the badge stays
-// the plain label. The fallback (2 fps, the default resolution) is the
-// provider's, not the video's, so the badge never speaks it.
+// the plain label. The fallback rate is the provider's, not the video's, so the
+// badge never speaks it.
 func TestVideoBadgeDrawsNoParenthesisWhenThePartCarriesNone(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	if err := wire.WriteFrame(out, wire.TagUserX, userVideoBody(t, "3", 0, 0)); err != nil {

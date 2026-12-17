@@ -42,6 +42,9 @@ func partFromContentItem(item protocol.ContentItem) (llm.ContentPart, error) {
 	case protocol.TypeImage:
 		return &llm.ImagePart{URI: item.URI}, nil
 	case protocol.TypeVideo:
+		if err := validateVideoSettings(item); err != nil {
+			return nil, err
+		}
 		return &llm.VideoPart{URI: item.URI, FPS: item.FPS, Res: item.Res}, nil
 	case protocol.TypeAudio:
 		return &llm.AudioPart{URI: item.URI}, nil
@@ -49,6 +52,24 @@ func partFromContentItem(item protocol.ContentItem) (llm.ContentPart, error) {
 		return &llm.DocumentPart{URI: item.URI}, nil
 	}
 	return nil, fmt.Errorf("unknown content item type: %s", item.Type)
+}
+
+// validateVideoSettings refuses a video content item whose fps or res is not a
+// value the model can carry. Both fields travel as given into the provider
+// block (fps 0 = unset, the provider picks its own rate; res 1 = max, anything
+// else = default), so a negative fps or a res other than 0/1 is a setting the
+// adapter asked for that nothing downstream can mean — dropped silently, it
+// would be the same class of silent loss the zero-pair rule in applyVideoDefault
+// exists to prevent. Refusing it here (frames, tool output and session files all
+// read a content item through this function) reports the frame instead.
+func validateVideoSettings(item protocol.ContentItem) error {
+	if item.FPS < 0 {
+		return fmt.Errorf("video fps %d is negative", item.FPS)
+	}
+	if item.Res != 0 && item.Res != 1 {
+		return fmt.Errorf("video res %d is neither 0 (default) nor 1 (max)", item.Res)
+	}
+	return nil
 }
 
 // contentItemsFromParts converts a list of parts to wire items.

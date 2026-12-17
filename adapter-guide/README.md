@@ -110,7 +110,10 @@ A content item is `{"type":...}` plus that kind's payload:
 
 The same shape is used at the top level and inside a tool result's `output`
 array. `fps`/`res` are a video's own settings: they are fixed when the video
-enters the conversation, so a later `:video-config-set` never rewrites it.
+enters the conversation, so a later `:video-config-set` never rewrites it. A
+video that gives either field keeps both as given (`fps` omitted = the provider
+picks its default rate); only a video that gives neither takes the session
+default pair.
 
 Which kinds a plane admits is fixed by the protocol, not by the shape: `UX`
 bodies and `UF.output` elements carry `text`/`image`/`video`/`audio`/`document`
@@ -359,8 +362,12 @@ Session writes → stdout:      UX{"id":"1","time":"...","type":"image","uri":".
 
 All media types accept either `data:` URIs or plain URLs. Media frames and text
 can be combined in any order. The adapter accumulates them all until the first
-non-`UX` tag. A video may carry its own `fps`/`res`; if it does not, the core
-stamps the session default (from `:video-config-set`) when the video is ingested.
+non-`UX` tag. A video's `fps`/`res` are its own settings when it gives either
+one — both are kept exactly as given, and an omitted `fps` leaves the rate to
+the provider. Only a video that gives neither takes the session default pair,
+stamped by the core (from `:video-config-set`) when the video is ingested. `res`
+is 0 (default) or 1 (max), and `fps` must not be negative; any other value is
+refused as a malformed content frame.
 
 ## Example: Session Replay Flow
 

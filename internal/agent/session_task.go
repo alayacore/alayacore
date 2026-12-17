@@ -373,13 +373,17 @@ func (s *Session) finalizeUserPart(part llm.ContentPart) {
 	}
 }
 
-// applyVideoDefault fills an unset video's fps/res from the session default, so
-// the part's serialization is a pure function of the part. Tool results nest
-// their content, so it recurses.
+// applyVideoDefault fills a video that carries no settings of its own with the
+// session default pair, so the part's serialization is a pure function of the
+// part. "No settings" is the zero pair — fps and res both unset. A video that
+// carries either field keeps both exactly as given: res without fps is a video
+// at whatever sampling rate the provider defaults to and the resolution it
+// named, not a preset that forgot to say fps, so the default must not overwrite
+// it. Tool results nest their content, so it recurses.
 func (s *Session) applyVideoDefault(part llm.ContentPart) {
 	switch v := part.(type) {
 	case *llm.VideoPart:
-		if v.FPS == 0 && s.modelService != nil {
+		if v.FPS == 0 && v.Res == 0 && s.modelService != nil {
 			// One load for the pair: :video-config-set can land while a task runs,
 			// so the task goroutine can be stamping a video while run() swaps the
 			// default, and two reads could pair the new fps with the old res.

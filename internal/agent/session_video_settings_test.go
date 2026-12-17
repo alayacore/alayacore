@@ -1,0 +1,106 @@
+package agent
+
+import (
+	"bytes"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/wire"
+)
+
+// TestVideoWithResAloneKeepsItsSettings: a video that names only a resolution
+// is carrying its own settings, not asking for the session default. The zero
+// pair — fps and res both unset — is what takes the default; res alone is a
+// video with a resolution and no fps, which leaves the sampling rate to the
+// provider, so it must survive ingest, echo and the session file as it was sent.
+func TestVideoWithResAloneKeepsItsSettings(t *testing.T) {
+	s := newSaveSession()
+	s.modelService = &modelService{}
+	s.modelService.SetVideoConfig(5, 1)
+
+	part := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}
+	s.applyVideoDefault(part)
+	if part.FPS != 0 || part.Res != 1 {
+		t.Fatalf("video with res alone = %d/%d, want 0/1 — the session default must not overwrite settings the part carries", part.FPS, part.Res)
+	}
+
+	_, body, err := contentPartJSON(part, "")
+	if err != nil {
+		t.Fatalf("serialize: %v", err)
+	}
+	if !strings.Contains(body, `"res":1`) || strings.Contains(body, `"fps"`) {
+		t.Errorf("serialized body = %s, want res 1 and no fps", body)
+	}
+
+	back, err := contentPartFromJSON(wire.TagUserX, []byte(body))
+	if err != nil {
+		t.Fatalf("parse back: %v", err)
+	}
+	v, ok := back.(*llm.VideoPart)
+	if !ok || v.FPS != 0 || v.Res != 1 {
+		t.Errorf("parsed back = %#v, want a VideoPart at 0/1", back)
+	}
+}
+
+// TestVideoResAloneIsEchoedAsSent: the echo is what the record holds, so a
+// res-only video comes back the way the adapter sent it — res 1, no fps — over
+// the same splice/echo path a real prompt takes, with a session default in
+// force that must not touch it.
+func TestVideoResAloneIsEchoedAsSent(t *testing.T) {
+	var out bytes.Buffer
+	ms := &modelService{}
+	ms.SetVideoConfig(5, 1)
+	s := &Session{
+		sessionConfig: sessionConfig{
+			SessionConfig: SessionConfig{Output: &out},
+			modelService:  ms,
+		},
+		sharedState: sharedState{outputBroken: atomic.Bool{}},
+	}
+
+	parts := s.spliceUserParts([]llm.ContentPart{&llm.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}})
+	v, ok := parts[0].(*llm.VideoPart)
+	if !ok || v.FPS != 0 || v.Res != 1 {
+		t.Fatalf("spliced part = %#v, want a VideoPart at 0/1", parts[0])
+	}
+
+	echo := out.String()
+	if !strings.HasPrefix(echo, "UX{") || !strings.Contains(echo, `"type":"video"`) ||
+		!strings.Contains(echo, `"res":1`) || strings.Contains(echo, `"fps"`) {
+		t.Errorf("echo = %q, want a UX video frame with res 1 and no fps", echo)
+	}
+}
+
+// TestVideoSettingsAreValidated: fps and res travel verbatim into the provider
+// block (fps 0 = unset, the provider picks its rate; res 1 = max, anything else
+// = default), so a negative fps or a res other than 0/1 is a setting nothing
+// downstream can mean. It is refused where a content item becomes a part —
+// frames, tool output, session files — rather than silently turned into
+// something else.
+func TestVideoSettingsAreValidated(t *testing.T) {
+	cases := []struct {
+		name    string
+		tag     string
+		body    string
+		wantErr bool
+	}{
+		{"unset", wire.TagUserX, `{"type":"video","uri":"x"}`, false},
+		{"fps and res", wire.TagUserX, `{"type":"video","uri":"x","fps":5,"res":1}`, false},
+		{"res alone", wire.TagUserX, `{"type":"video","uri":"x","res":1}`, false},
+		{"negative fps", wire.TagUserX, `{"type":"video","uri":"x","fps":-1}`, true},
+		{"res above 1", wire.TagUserX, `{"type":"video","uri":"x","res":2}`, true},
+		{"negative res", wire.TagUserX, `{"type":"video","uri":"x","res":-1}`, true},
+		{"in a tool result", wire.TagUserF,
+			`{"call-id":"t1","output":[{"type":"video","uri":"x","res":2}]}`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := contentPartFromJSON(tc.tag, []byte(tc.body))
+			if (err != nil) != tc.wantErr {
+				t.Errorf("contentPartFromJSON(%s, %s) err = %v, wantErr = %v", tc.tag, tc.body, err, tc.wantErr)
+			}
+		})
+	}
+}
