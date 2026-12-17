@@ -383,6 +383,81 @@ model-id: ""
 	}
 }
 
+// A successful :model-load re-reads model.conf, switches the session to the new
+// active model, and broadcasts the new list. The notice-removal commit deleted
+// the only test that walked this path; the failure case above was all that
+// remained.
+func TestHandleModelLoad_ReloadsModels(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "model.conf")
+	const twoModels = `name: "Model A"
+protocol-type: "openai-chat-completions"
+base-url: "https://a.test/v1"
+api-key: "key-a"
+model-id: "model-a"
+---
+name: "Model B"
+protocol-type: "openai-chat-completions"
+base-url: "https://b.test/v1"
+api-key: "key-b"
+model-id: "model-b"
+`
+	if err := os.WriteFile(configPath, []byte(twoModels), 0o600); err != nil {
+		t.Fatalf("failed to write config: %v", err)
+	}
+
+	output := &MockOutput{}
+	s := &Session{
+		sessionConfig: sessionConfig{
+			modelService: newModelService(newModelManager(configPath), newRuntimeManager("")),
+			SessionConfig: SessionConfig{
+				Input:  &nopInput{},
+				Output: output,
+			},
+		},
+	}
+
+	result, err := s.handleModelLoad()
+	if err != nil {
+		t.Fatalf("model-load: %v", err)
+	}
+	payload, ok := result.(map[string]any)
+	if !ok {
+		t.Fatalf("model-load returned %T, want map[string]any", result)
+	}
+	models, ok := payload["models"].([]modelConfig)
+	if !ok || len(models) != 2 {
+		t.Fatalf("model-load returned %v models, want 2", payload["models"])
+	}
+	if got := s.activeModelName(); got != "Model A" {
+		t.Errorf("active model = %q, want %q", got, "Model A")
+	}
+	joined := strings.Join(output.Messages, "")
+	if !strings.Contains(joined, "Model A") || !strings.Contains(joined, "Model B") {
+		t.Errorf("model-list broadcast lacks a loaded model: %s", joined)
+	}
+
+	// Reloading an edited file replaces the list and follows its first entry.
+	const oneModel = `name: "Model C"
+protocol-type: "anthropic-messages"
+base-url: "https://c.test"
+api-key: "key-c"
+model-id: "claude-test"
+`
+	if err := os.WriteFile(configPath, []byte(oneModel), 0o600); err != nil {
+		t.Fatalf("failed to rewrite config: %v", err)
+	}
+	output.Messages = nil
+	if _, err := s.handleModelLoad(); err != nil {
+		t.Fatalf("model-load after edit: %v", err)
+	}
+	if got := s.activeModelName(); got != "Model C" {
+		t.Errorf("active model after reload = %q, want %q", got, "Model C")
+	}
+	if joined := strings.Join(output.Messages, ""); !strings.Contains(joined, "Model C") {
+		t.Errorf("model-list broadcast lacks the reloaded model: %s", joined)
+	}
+}
+
 // ============================================================================
 // Async task commands (continue/summarize) — CO started + taskMsg command-id
 // ============================================================================
