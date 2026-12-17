@@ -59,13 +59,13 @@ func NewProvider(config ProviderConfig) (llm.Provider, error) {
 
 	switch config.Type {
 	case protocol.ProtocolAnthropicMessages:
-		return providers.NewAnthropic(cfg)
+		return providers.NewAnthropicMessages(cfg)
 	case protocol.ProtocolGoogleGenerateContent:
-		return providers.NewGemini(cfg)
+		return providers.NewGoogleGenerateContent(cfg)
 	case protocol.ProtocolOpenAIChatCompletions:
-		return providers.NewOpenAI(cfg)
+		return providers.NewOpenAIChatCompletions(cfg)
 	case protocol.ProtocolOpenAIResponses:
-		return providers.NewResponses(cfg)
+		return providers.NewOpenAIResponses(cfg)
 	default:
 		return nil, fmt.Errorf("provider: unknown protocol type %q", config.Type)
 	}

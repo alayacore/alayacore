@@ -123,7 +123,7 @@ which does accept a content array.
 > long-standing and exercised in practice; `document` nested in `tool_result`
 > is **not verified here**. An unrecognized block type anywhere in the request
 > fails the whole request — the exact failure mode audio and video had until
-> `anthropic.go` gotcha 3 was introduced. Verify against a live API before
+> `anthropic_messages.go` gotcha 3 was introduced. Verify against a live API before
 > relying on a tool that returns a PDF.
 
 Three consequences of promotion worth knowing:
@@ -195,7 +195,10 @@ Two rules make one assembler possible:
 
 What stays in the providers is what only they can know: that OpenAI splits tool arguments across chunks whose continuation carries no ID, that `arguments` may be a JSON string or raw JSON (`unquoteToolArg`), that a chunk has no per-field terminator, that Anthropic declares a block index and closes blocks in it.
 
-**Order is still two different things, deliberately.** A block's history ID is fixed by when it *appeared*, which is what the display is keyed by; its place in the record is where the provider *closed* it, which is protocol shape (Anthropic: the declared index; OpenAI: reasoning, content, tool calls). `TestAssemblerNumbersByArrivalAndLaysOutByClose` pins that they are distinct, and `openai_salvage_parity_test.go` pins the property the old design only hoped for: the same stream, run finished and run cut, lands the same history — same parts, same order, same IDs.
+**Order is still two different things, deliberately.** A block's history ID is fixed by when it *appeared*, which is what the display is keyed by; its place in the record is where the provider *closed* it, which is protocol shape (Anthropic: the declared index; OpenAI: reasoning, content, tool calls). `TestAssemblerNumbersByArrivalAndLaysOutByClose` pins that they are distinct, and
+`openai_chat_completions_salvage_parity_test.go` pins the property the old design
+only hoped for: the same stream, run finished and run cut, lands the same
+history — same parts, same order, same IDs.
 
 The adapter's `pendingTextDeltas` is a third buffer and unrelated to any of this: it exists to batch redraws, is emptied at flush, and holds nothing durable. `--no-delta` changes none of this — it selects which frames the session sends to its adapter, not whether the response streams, so numbering is still arrival-based there (`TestStreamNumbersBlocksAtDeltasEvenWithNoDeltaCallbacks`).
 
@@ -244,13 +247,13 @@ Row 2's numbering did not move because of the frame reorder. It moved because nu
 
 **Why the record is ordered by kind, not by arrival.** For Anthropic the question does not arise: the server declares a block index, blocks arrive in it, and `anthropicConvertContents` emits content blocks back in array order, so arrival order *is* record order. For OpenAI it is a real choice, and arrival order was rejected because it is not reliably observable. `ChatCompletionStreamResponseDelta` has no notion of a block — `reasoning`, `content` and `tool_calls` are three flat fields that can all be populated in the same chunk, and `handleDelta` walks them in a fixed field order. So "which arrived first" is partly decided by our own handler, not by the model. Recording that as history would be exactly the invented-authority move that produced the bug above. OpenAI instead closes its blocks in the one shape its protocol defines for an assistant message — reasoning, content, tool calls — so the same reply yields the same record however it is transported. One order constraint is hard and unrelated to this: a `ToolInputPart` must precede its `ToolOutputPart`, since `attachToolResults` sequences results by input order (outputs are appended by the agent after execution, never by the provider).
 
-Order *within* the tools is the protocol's, not ours to reinterpret: `closedToolCalls()` sorts by the declared `tool_calls[].index`, so a server that streams index 1 before index 0 still persists `call_first` first, and `attachToolResults` then sequences the results by that same call order. Block keys are `"tool:<index>"`, taken from that same value, so identity and order agree by construction. Nothing here may switch to first-appearance order — that would lay out and number parallel calls by streaming luck instead of by what the model asked for. Pinned by `openai_tool_order_test.go`.
+Order *within* the tools is the protocol's, not ours to reinterpret: `closedToolCalls()` sorts by the declared `tool_calls[].index`, so a server that streams index 1 before index 0 still persists `call_first` first, and `attachToolResults` then sequences the results by that same call order. Block keys are `"tool:<index>"`, taken from that same value, so identity and order agree by construction. Nothing here may switch to first-appearance order — that would lay out and number parallel calls by streaming luck instead of by what the model asked for. Pinned by `openai_chat_completions_tool_order_test.go`.
 
 So the remaining residue is OpenAI-only, needs a server to stream against its own message shape, and has never been observed; the code path is confirmed with a synthetic stream. Note also that array order carries no weight on OpenAI's *request* side (`openaiConvertContents` routes parts into separate fields by kind) — it is Anthropic, where the array becomes an ordered block list, where record order decides what the model sees next task. Either way the divergence is not durable: IDs are not saved, and reload renumbers in record order.
 
 **Separately fixed:** an ID no longer depends on a position matching. Blocks are bound by the opaque key they stream under (see [data-mapping.md](internal/data-mapping.md) → "Block keys"), which retired the `2 + index` arithmetic entirely. A server whose tool-call indices skipped a number used to leave that tool holding `HistoryID = 0` for the rest of the session — indistinguishable from "never numbered", invisible, and unresolvable by `:fork`, which looks parts up by ID. It now claims its own ID, and a part naming a block that was never streamed is rejected with an error instead. (The bad value never reached disk: history IDs are not stored in the session file and are re-issued on load — see [architecture.md](architecture.md) → session file format.)
 
-Pinned by `openai_event_order_test.go` (emission order, tools last), `openai_history_id_order_test.go` (ID numbering monotonic with content position; non-contiguous tool indices all get IDs), and `agent_blockkey_test.go` in the llm package (unstreamed block key is an error; no `IDGen` means no numbering to bind).
+Pinned by `openai_chat_completions_event_order_test.go` (emission order, tools last), `openai_chat_completions_history_id_order_test.go` (ID numbering monotonic with content position; non-contiguous tool indices all get IDs), and `agent_blockkey_test.go` in the llm package (unstreamed block key is an error; no `IDGen` means no numbering to bind).
 
 ## Stream termination
 
@@ -266,7 +269,14 @@ Each protocol ends a stream differently, and the difference is load-bearing for 
 
 Why *either*, not both: each signal alone is a legitimate ending for real endpoints, and demanding the pair would reject them. Measured against this repo's own suite — requiring `finish_reason` specifically fails 12 tests whose bodies close with `[DONE]` and never name a reason (including every tool-call streaming test); requiring `[DONE]` on top of a `finish_reason` fails the ones that end the body after the final chunk. A body with neither is the only shape that cannot be a finished task.
 
-Pinned by `anthropic_stream_termination_test.go` and `openai_stream_termination_test.go` (each terminal signal accepted on its own, no signal rejected, and the rejected stream's content verified to land in history anyway). `openai_salvage_parity_test.go` pins the stronger property, which is the one that keeps the two independent assemblers honest: the same body run terminated and run cut must land the *same* history — same parts, same order, same IDs — and must execute the tool both times.
+Pinned by `anthropic_messages_stream_termination_test.go` and
+`openai_chat_completions_stream_termination_test.go` (each terminal signal
+accepted on its own, no signal rejected, and the rejected stream's content
+verified to land in history anyway). `openai_chat_completions_salvage_parity_test.go`
+pins the stronger property, which is the one that keeps the two independent
+assemblers honest: the same body run terminated and run cut must land the *same*
+history — same parts, same order, same IDs — and must execute the tool both
+times.
 
 ## Stream size bound
 
@@ -302,13 +312,13 @@ Some providers emit no-op deltas with `"arguments": null` (JSON literal null):
 
 After `json.Unmarshal` into `json.RawMessage`, `args` becomes the 4 bytes `null`. `unquoteToolArg` unmarshals it into a string, which succeeds with an empty string — so the chunk contributes nothing to the accumulated arguments. Without that, a null chunk would corrupt the accumulated JSON (e.g. `{"path": "README.md"}null`), causing tool execution to fail.
 
-`unquoteToolArg` handles three shapes: a JSON-string-encoded fragment (`"{\"path\":...}"` → the inner text, the standard OpenAI form), a raw JSON fragment (`{"path":...}` → passed through as-is, used by some compatible providers), and `null` (→ empty string). `OpenAIProvider.handleDelta` emits each fragment as a `ToolInputDeltaEvent`, and `llm.Agent`'s `streamAssembler` appends it to the call's arguments.
+`unquoteToolArg` handles three shapes: a JSON-string-encoded fragment (`"{\"path\":...}"` → the inner text, the standard OpenAI form), a raw JSON fragment (`{"path":...}` → passed through as-is, used by some compatible providers), and `null` (→ empty string). `OpenAIChatCompletionsProvider.handleDelta` emits each fragment as a `ToolInputDeltaEvent`, and `llm.Agent`'s `streamAssembler` appends it to the call's arguments.
 
 ## One system message on the OpenAI protocol
 
 alayacore carries two system prompts — its own, and the operator's `--system` text — and the Chat
 Completions conventions put a system prompt at the front of `messages`, once. They travel as **one
-message**, the two texts joined by a blank line (`joinSystemPrompts` in `providers/openai.go`).
+message**, the two texts joined by a blank line (`joinSystemPrompts` in `providers/base.go`).
 
 A server may enforce that literally. llama.cpp's Jinja chat templates for the Qwen3.5 family raise
 `System message must be at the beginning.` on the second `role: "system"` message, and every request in
@@ -334,7 +344,8 @@ The two names run in opposite directions, which is a trap worth stating plainly:
 `serial-tool-calls: true` is the same request as `"parallel_tool_calls": false`.
 The config is spelled negatively so that omitting it keeps the behavior alayacore
 has always had (an omitted key is `false` in this format); the request keeps the
-API's own positive name. `providers/openai.go` and `providers/responses.go` hold
+API's own positive name. `providers/openai_chat_completions.go` and
+`providers/openai_responses.go` hold
 the one `!` each, and no other layer may have one.
 
 Sending it is safe on this protocol because unknown top-level fields are recorded

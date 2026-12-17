@@ -37,13 +37,13 @@ func TestFactoryAnthropicProvider(t *testing.T) {
 		t.Fatalf("Failed to create provider: %v", err)
 	}
 
-	anthropicProvider, ok := provider.(*providers.AnthropicProvider)
+	anthropicProvider, ok := provider.(*providers.AnthropicMessagesProvider)
 	if !ok {
-		t.Fatalf("Expected AnthropicProvider, got %T", provider)
+		t.Fatalf("Expected AnthropicMessagesProvider, got %T", provider)
 	}
 
 	if anthropicProvider == nil {
-		t.Fatal("AnthropicProvider is nil")
+		t.Fatal("AnthropicMessagesProvider is nil")
 	}
 }
 
@@ -60,9 +60,9 @@ func TestFactoryOpenAIProvider(t *testing.T) {
 		t.Fatalf("Failed to create provider: %v", err)
 	}
 
-	_, ok := provider.(*providers.OpenAIProvider)
+	_, ok := provider.(*providers.OpenAIChatCompletionsProvider)
 	if !ok {
-		t.Fatalf("Expected OpenAIProvider, got %T", provider)
+		t.Fatalf("Expected OpenAIChatCompletionsProvider, got %T", provider)
 	}
 }
 
@@ -80,8 +80,8 @@ func TestFactoryAnthropicWithAllOptions(t *testing.T) {
 		t.Fatalf("Failed to create provider: %v", err)
 	}
 
-	_, ok := provider.(*providers.AnthropicProvider)
+	_, ok := provider.(*providers.AnthropicMessagesProvider)
 	if !ok {
-		t.Fatalf("Expected AnthropicProvider, got %T", provider)
+		t.Fatalf("Expected AnthropicMessagesProvider, got %T", provider)
 	}
 }

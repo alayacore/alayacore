@@ -173,16 +173,16 @@ type responsesSSEError struct {
 // Responses Provider
 // ============================================================================
 
-type ResponsesProvider struct {
+type OpenAIResponsesProvider struct {
 	baseProvider
 }
 
-// NewResponses creates a Responses provider from a BaseConfig.
-func NewResponses(cfg BaseConfig) (*ResponsesProvider, error) {
+// NewOpenAIResponses creates a Responses provider from a BaseConfig.
+func NewOpenAIResponses(cfg BaseConfig) (*OpenAIResponsesProvider, error) {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = "https://api.openai.com/v1"
 	}
-	p := &ResponsesProvider{}
+	p := &OpenAIResponsesProvider{}
 	p.setBaseConfig(cfg, "gpt-4o")
 	if p.apiKey == "" {
 		return nil, fmt.Errorf("API key is required")
@@ -191,7 +191,7 @@ func NewResponses(cfg BaseConfig) (*ResponsesProvider, error) {
 }
 
 // StreamMessages streams one step from the Responses API.
-func (p *ResponsesProvider) StreamMessages(
+func (p *OpenAIResponsesProvider) StreamMessages(
 	ctx context.Context,
 	contents []llm.ContentPart,
 	tools []llm.ToolDefinition,
@@ -253,7 +253,7 @@ func (p *ResponsesProvider) StreamMessages(
 
 // SetReasoningConfigs stores per-level provider wire-format JSON merged into the
 // request body at the level BaseConfig.ReasoningLevel currently holds.
-func (p *ResponsesProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
+func (p *OpenAIResponsesProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
 	p.reasoningConfigs = nil
 	if len(configs) == 0 {
 		return
@@ -388,7 +388,7 @@ func responsesToolOutput(v *llm.ToolOutputPart) any {
 		out := text.String()
 		if v.IsError {
 			// This wire has no is_error on a tool result either; the failure is
-			// marked in the text, as Chat Completions marks it (see openai.go).
+			// marked in the text, as Chat Completions marks it (see openai_chat_completions.go).
 			out = "Error: " + out
 		}
 		return out
@@ -538,7 +538,7 @@ func responsesItemKey(index int) string {
 }
 
 // parseStream returns an iterator that yields events from the Responses stream.
-func (p *ResponsesProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
+func (p *OpenAIResponsesProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
 	return func(yield func(llm.StreamEvent, error) bool) {
 		defer func() {
 			if closer, ok := reader.(io.Closer); ok {
@@ -573,7 +573,7 @@ func (p *ResponsesProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEv
 // handleEvent dispatches one SSE event. The event's own type is read from the
 // payload, which every Responses event carries; the SSE "event:" line says the
 // same thing and is not required.
-func (p *ResponsesProvider) handleEvent(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleEvent(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
 	var env struct {
 		Type string `json:"type"`
 	}
@@ -606,7 +606,7 @@ func (p *ResponsesProvider) handleEvent(data string, yield func(llm.StreamEvent,
 	return true
 }
 
-func (p *ResponsesProvider) handleItemAdded(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleItemAdded(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
 	event, ok := unmarshalSSE[responsesSSEOutputItem](data, yield)
 	if !ok {
 		return false
@@ -651,7 +651,7 @@ func (p *ResponsesProvider) handleItemAdded(data string, yield func(llm.StreamEv
 	return true
 }
 
-func (p *ResponsesProvider) handleTextDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleTextDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
 	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
 	if !ok {
 		return false
@@ -668,7 +668,7 @@ func (p *ResponsesProvider) handleTextDelta(data string, yield func(llm.StreamEv
 // the one a request has to ask for; the raw text is what some endpoints send
 // instead. Whichever speaks first for an item owns it: the other is dropped for
 // that item rather than concatenated, because both describe the same thinking.
-func (p *ResponsesProvider) handleReasoningDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState, channel string) bool {
+func (p *OpenAIResponsesProvider) handleReasoningDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState, channel string) bool {
 	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
 	if !ok {
 		return false
@@ -687,7 +687,7 @@ func (p *ResponsesProvider) handleReasoningDelta(data string, yield func(llm.Str
 	return yield(llm.ReasoningDeltaEvent{Delta: event.Delta, Key: block.key, Position: block.position}, nil)
 }
 
-func (p *ResponsesProvider) handleToolArgsDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleToolArgsDelta(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
 	event, ok := unmarshalSSE[responsesSSEDelta](data, yield)
 	if !ok {
 		return false
@@ -700,7 +700,7 @@ func (p *ResponsesProvider) handleToolArgsDelta(data string, yield func(llm.Stre
 	return yield(llm.ToolInputDeltaEvent{ID: block.callID, Delta: event.Delta, Key: block.key, Position: block.position}, nil)
 }
 
-func (p *ResponsesProvider) handleItemDone(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleItemDone(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
 	event, ok := unmarshalSSE[responsesSSEOutputItem](data, yield)
 	if !ok {
 		return false
@@ -735,7 +735,7 @@ func (p *ResponsesProvider) handleItemDone(data string, yield func(llm.StreamEve
 	return true
 }
 
-func (p *ResponsesProvider) handleTerminal(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.StreamEvent, error) bool, state *responsesStreamState) bool {
 	event, ok := unmarshalSSE[responsesSSETerminal](data, yield)
 	if !ok {
 		return false
@@ -779,7 +779,7 @@ func (p *ResponsesProvider) handleTerminal(data string, yield func(llm.StreamEve
 	return yield(llm.StepCompleteEvent{Usage: state.usage, StopReason: state.stopReason}, nil)
 }
 
-func (p *ResponsesProvider) handleErrorEvent(data string, yield func(llm.StreamEvent, error) bool) bool {
+func (p *OpenAIResponsesProvider) handleErrorEvent(data string, yield func(llm.StreamEvent, error) bool) bool {
 	var event responsesSSEError
 	if err := json.Unmarshal([]byte(data), &event); err != nil {
 		yield(nil, fmt.Errorf("responses: API error"))

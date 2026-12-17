@@ -20,7 +20,7 @@ import (
 // is the normal case for a short reasoning. flushPendingDeltas now sorts by
 // historyID.
 //
-// Both frame sequences are covered: the one providers/openai.go emits today
+// Both frame sequences are covered: the one providers/openai_chat_completions.go emits today
 // (reasoning complete first) and the one it emitted before its complete-event
 // reorder. The flush must place windows by historyID either way, so a provider
 // that finishes its blocks out of order cannot scramble the display.

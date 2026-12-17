@@ -34,7 +34,7 @@ func thinkingStream(extra string) func(io.Writer) {
 func recordFromStream(t *testing.T, body func(io.Writer)) []llm.ContentPart {
 	t.Helper()
 	server := newMockSSEServer(t, body)
-	provider, err := providers.NewAnthropic(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}

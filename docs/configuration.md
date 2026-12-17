@@ -100,7 +100,7 @@ have silently switched modes.
 
 The request field keeps Chat Completions' own name, which is positive, so the
 request body says the opposite word from the config line. That inversion happens
-once per OpenAI protocol — in `openai.go` and in `responses.go`, and nowhere
+once per OpenAI protocol — in `openai_chat_completions.go` and in `openai_responses.go`, and nowhere
 else.
 
 The request field is sent on **every** request that carries tools — never

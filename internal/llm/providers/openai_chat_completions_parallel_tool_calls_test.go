@@ -28,8 +28,8 @@ func oneTool() []llm.ToolDefinition {
 // postOpenAI sends one request through a capturing server and returns the body
 // the provider built. The response is a plain text task: only the request is
 // under test here. The two system prompts are parameters because
-// openai_system_message_test.go is the other caller; the tests in this file ask
-// for none, and pass "".
+// openai_chat_completions_system_message_test.go is the other caller; the
+// tests in this file ask for none, and pass "".
 func postOpenAI(t *testing.T, cfg providers.BaseConfig, tools []llm.ToolDefinition, systemPrompt, extraSystemPrompt string) map[string]any {
 	t.Helper()
 
@@ -51,7 +51,7 @@ func postOpenAI(t *testing.T, cfg providers.BaseConfig, tools []llm.ToolDefiniti
 
 	cfg.APIKey = "test-key"
 	cfg.BaseURL = server.URL
-	provider, err := providers.NewOpenAI(cfg)
+	provider, err := providers.NewOpenAIChatCompletions(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestAnthropicRequestNeverCarriesParallelToolCalls(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		}))
 
-		provider, err := providers.NewAnthropic(providers.BaseConfig{
+		provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 			APIKey:          "test-key",
 			BaseURL:         server.URL,
 			SerialToolCalls: serial,

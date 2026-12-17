@@ -42,10 +42,10 @@ func anthropicOrderedBody(inOrder bool, closeZero bool) func(io.Writer) {
 	}
 }
 
-func newAnthropicOrdered(t *testing.T, body func(io.Writer)) *providers.AnthropicProvider {
+func newAnthropicOrdered(t *testing.T, body func(io.Writer)) *providers.AnthropicMessagesProvider {
 	t.Helper()
 	server := newMockSSEServer(t, body)
-	provider, err := providers.NewAnthropic(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func newAnthropicOrdered(t *testing.T, body func(io.Writer)) *providers.Anthropi
 }
 
 // boundaryOrder lists the block boundaries in the order they reach llm.Agent.
-func boundaryOrder(t *testing.T, provider *providers.AnthropicProvider) []string {
+func boundaryOrder(t *testing.T, provider *providers.AnthropicMessagesProvider) []string {
 	t.Helper()
 	events, err := provider.StreamMessages(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil, "", "")
@@ -166,7 +166,7 @@ func TestAnthropicCutStepStillOrdersByDeclaredIndex(t *testing.T) {
 		fmt.Fprint(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"THINK\"}}\n\n")
 		// no content_block_stop, no message_stop: the body just ends
 	})
-	provider, err := providers.NewAnthropic(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}

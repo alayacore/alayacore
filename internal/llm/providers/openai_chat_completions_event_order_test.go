@@ -24,7 +24,7 @@ func TestOpenAICompleteEventsFollowContentPositions(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:         "test",
 		BaseURL:        server.URL,
 		ReasoningField: "reasoning",
@@ -87,7 +87,7 @@ func TestOpenAICompleteEventsIncludeToolsLast(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey: "test", BaseURL: server.URL, ReasoningField: "reasoning",
 	})
 	if err != nil {

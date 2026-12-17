@@ -35,7 +35,7 @@ const geminiTextChunk = `{"candidates":[{"content":{"parts":[{"text":"Hel"},{"te
 func geminiStream(t *testing.T, body func(io.Writer), tools ...llm.Tool) []llm.ContentPart {
 	t.Helper()
 	server := newMockSSEServer(t, body)
-	provider, err := providers.NewGemini(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
+	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,9 +64,9 @@ func geminiRequest(t *testing.T, cfg providers.BaseConfig, history []llm.Content
 	if cfg.Model == "" {
 		cfg.Model = "gemini-test"
 	}
-	provider, err := providers.NewGemini(cfg)
+	provider, err := providers.NewGoogleGenerateContent(cfg)
 	if err != nil {
-		t.Fatalf("NewGemini: %v", err)
+		t.Fatalf("NewGoogleGenerateContent: %v", err)
 	}
 	events, err := provider.StreamMessages(t.Context(), history, tools, "base system", "extra system")
 	if err != nil {
@@ -124,7 +124,7 @@ func TestGeminiTextMapsToTheRecordAndUsageBucketsAreDisjoint(t *testing.T) {
 	}
 
 	server := newMockSSEServer(t, geminiBody(geminiTextChunk))
-	provider, err := providers.NewGemini(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
+	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +356,7 @@ func TestGeminiStreamWithoutFinishReasonIsAnError(t *testing.T) {
 	server := newMockSSEServer(t, geminiBody(
 		`{"candidates":[{"content":{"parts":[{"text":"half"}],"role":"model"}}]}`,
 	))
-	provider, err := providers.NewGemini(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
+	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +392,7 @@ func TestGeminiFinishReasons(t *testing.T) {
 			server := newMockSSEServer(t, geminiBody(
 				fmt.Sprintf(`{"candidates":[{"content":{"parts":[{"text":"x"}],"role":"model"},"finishReason":%q}]}`, tc.reason),
 			))
-			provider, err := providers.NewGemini(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
+			provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -431,7 +431,7 @@ func TestGeminiFinishReasons(t *testing.T) {
 // empty answer.
 func TestGeminiBlockedPromptIsAnError(t *testing.T) {
 	server := newMockSSEServer(t, geminiBody(`{"promptFeedback":{"blockReason":"SAFETY"}}`))
-	provider, err := providers.NewGemini(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
+	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -521,7 +521,7 @@ func TestGeminiToolCallStopReason(t *testing.T) {
 	server := newMockSSEServer(t, geminiBody(
 		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","id":"c1","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
 	))
-	provider, err := providers.NewGemini(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
+	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {
 		t.Fatal(err)
 	}

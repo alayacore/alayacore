@@ -72,7 +72,7 @@ func TestAnthropicProvider(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -135,7 +135,7 @@ func TestOpenAIProvider(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -176,7 +176,7 @@ func TestOpenAIProviderMultiLineData(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -232,7 +232,7 @@ func TestToolCallStreaming(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -286,7 +286,7 @@ func TestToolCallStreamingRawJSONArguments(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -330,7 +330,7 @@ func TestToolCallStreamingChunked(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -388,7 +388,7 @@ func TestToolCallStreamingWithNullArguments(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -432,7 +432,7 @@ func TestAnthropicToolCallStreaming(t *testing.T) {
 		fmt.Fprint(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
 	})
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -501,7 +501,7 @@ func TestToolInputStartEventOpenAI(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -558,7 +558,7 @@ func TestToolInputStartEventAnthropic(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -608,7 +608,7 @@ func TestAnthropicReasoningStreaming(t *testing.T) {
 		fmt.Fprint(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
 	})
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -691,7 +691,7 @@ func TestAnthropicThinkingOmittedMode(t *testing.T) {
 		fmt.Fprint(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
 	})
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -741,7 +741,7 @@ func TestAnthropicAPIError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "invalid-key",
 		BaseURL: server.URL,
 	})
@@ -766,7 +766,7 @@ func TestAnthropicRefusalStopReason(t *testing.T) {
 		fmt.Fprint(w, "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"refusal\"}}\n\n")
 	})
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -802,7 +802,7 @@ func TestAnthropicUnknownStopReason(t *testing.T) {
 		fmt.Fprint(w, "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"unknown_reason\"}}\n\n")
 	})
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -844,7 +844,7 @@ func TestAnthropicValidStopReasons(t *testing.T) {
 				fmt.Fprint(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
 			})
 
-			provider, err := providers.NewAnthropic(providers.BaseConfig{
+			provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 				APIKey:  "test-key",
 				BaseURL: server.URL,
 			})
@@ -893,7 +893,7 @@ func TestOpenAIContentFilter(t *testing.T) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reason\":\"content_filter\"}]}\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -927,7 +927,7 @@ func TestOpenAILengthFinishReason(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -974,7 +974,7 @@ func TestOpenAIAPIError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -998,7 +998,7 @@ func TestOpenAINetworkError(t *testing.T) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reason\":\"network_error\"}]}\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -1059,7 +1059,7 @@ func TestOpenAIWithSystemPrompt(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -1112,7 +1112,7 @@ func TestAnthropicWithTools(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -1158,7 +1158,7 @@ func TestOpenAIWithReasoning(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -1318,7 +1318,7 @@ func TestOpenAIReasoningField(t *testing.T) {
 				fmt.Fprint(w, "data: [DONE]\n\n")
 			})
 
-			provider, err := providers.NewOpenAI(providers.BaseConfig{
+			provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 				APIKey:         "test",
 				BaseURL:        server.URL,
 				ReasoningField: tt.field,
@@ -1433,7 +1433,7 @@ func TestOpenAIReasoningFieldAppliesToSendSide(t *testing.T) {
 					"data: [DONE]\n\n",
 			)
 
-			provider, err := providers.NewOpenAI(providers.BaseConfig{
+			provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 				ReasoningLevel: llm.NewReasoningLevel(config.ReasoningLevelNormal),
 				APIKey:         "test-key",
 				BaseURL:        server.URL,
@@ -1489,7 +1489,7 @@ func TestOpenAIReasoningKeyCarriesOnlyReasoningTheRecordHas(t *testing.T) {
 			"data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}\n\n"+
 				"data: [DONE]\n\n",
 		)
-		provider, err := providers.NewOpenAI(providers.BaseConfig{
+		provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 			ReasoningLevel: llm.NewReasoningLevel(config.ReasoningLevelNormal),
 			APIKey:         "test-key",
 			BaseURL:        server.URL,
@@ -1620,7 +1620,7 @@ func TestOpenAITextWithToolCallsConversion(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test",
 		BaseURL: server.URL,
 	})
@@ -1707,7 +1707,7 @@ func TestAnthropicToolResultMessageFormat(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -1753,7 +1753,7 @@ func TestAnthropicMultiToolCall(t *testing.T) {
 		fmt.Fprint(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
 	})
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -1838,7 +1838,7 @@ func TestOpenAIToolResultMessageFormat(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -1942,7 +1942,7 @@ func TestOpenAIMultiToolResultMessageFormat(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -2022,7 +2022,7 @@ func TestAnthropicToolResultError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})
@@ -2099,7 +2099,7 @@ func TestAnthropicNoReasoningConfig(t *testing.T) {
 	)
 
 	for _, level := range []int{0, 1, 2} {
-		provider, err := providers.NewAnthropic(providers.BaseConfig{
+		provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 			ReasoningLevel: llm.NewReasoningLevel(level),
 			APIKey:         "test-key",
 			BaseURL:        server.URL,
@@ -2138,7 +2138,7 @@ func TestAnthropicReasoningConfigMerged(t *testing.T) {
 			"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
 	)
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		ReasoningLevel: llm.NewReasoningLevel(1),
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
@@ -2186,7 +2186,7 @@ func TestAnthropicReasoningConfigMax(t *testing.T) {
 			"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
 	)
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		ReasoningLevel: llm.NewReasoningLevel(2),
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
@@ -2226,7 +2226,7 @@ func TestOpenAINoReasoningConfig(t *testing.T) {
 	)
 
 	for _, level := range []int{0, 1, 2} {
-		provider, err := providers.NewOpenAI(providers.BaseConfig{
+		provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 			ReasoningLevel: llm.NewReasoningLevel(level),
 			APIKey:         "test-key",
 			BaseURL:        server.URL,
@@ -2262,7 +2262,7 @@ func TestOpenAIReasoningConfigMerged(t *testing.T) {
 			"data: [DONE]\n\n",
 	)
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		ReasoningLevel: llm.NewReasoningLevel(1),
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
@@ -2305,7 +2305,7 @@ func TestOpenAIReasoningConfigXHigh(t *testing.T) {
 			"data: [DONE]\n\n",
 	)
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		ReasoningLevel: llm.NewReasoningLevel(2),
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
@@ -2342,7 +2342,7 @@ func TestReasoningConfigPassesThroughUnknownFields(t *testing.T) {
 			"data: [DONE]\n\n",
 	)
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		ReasoningLevel: llm.NewReasoningLevel(1),
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
@@ -2381,7 +2381,7 @@ func TestSetReasoningConfigsClearsPrior(t *testing.T) {
 			"data: [DONE]\n\n",
 	)
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		ReasoningLevel: llm.NewReasoningLevel(1),
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
@@ -2421,7 +2421,7 @@ func TestSetReasoningConfigsDropsEmptyEntries(t *testing.T) {
 			"data: [DONE]\n\n",
 	)
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		ReasoningLevel: llm.NewReasoningLevel(1),
 		APIKey:         "test-key",
 		BaseURL:        server.URL,

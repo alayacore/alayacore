@@ -40,7 +40,7 @@ func captureAnthropicMessages(t *testing.T, contents []llm.ContentPart) []map[st
 	}))
 	t.Cleanup(server.Close)
 
-	p, err := providers.NewAnthropic(providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL, Model: "claude-test"})
+	p, err := providers.NewAnthropicMessages(providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL, Model: "claude-test"})
 	if err != nil {
 		t.Fatal(err)
 	}

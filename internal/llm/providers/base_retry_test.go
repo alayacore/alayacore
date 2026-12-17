@@ -66,7 +66,7 @@ func TestStreamMessagesConnectionClosedBeforeResponseIsRetryable(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p, err := NewOpenAI(BaseConfig{APIKey: "k", BaseURL: srv.URL})
+	p, err := NewOpenAIChatCompletions(BaseConfig{APIKey: "k", BaseURL: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestStreamMessagesPeerGoneWhileSendingBodyIsRetryable(t *testing.T) {
 			// LIFO: the handler is released before srv.Close waits for it.
 			defer close(hold)
 
-			p, err := NewOpenAI(BaseConfig{APIKey: "k", BaseURL: srv.URL})
+			p, err := NewOpenAIChatCompletions(BaseConfig{APIKey: "k", BaseURL: srv.URL})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -176,7 +176,7 @@ func TestStreamMessagesConnectionRefusedIsRetryable(t *testing.T) {
 	addr := ln.Addr().String()
 	ln.Close() // from here on, nothing is listening there
 
-	p, err := NewOpenAI(BaseConfig{APIKey: "k", BaseURL: "http://" + addr})
+	p, err := NewOpenAIChatCompletions(BaseConfig{APIKey: "k", BaseURL: "http://" + addr})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestStreamMessagesDialTimeoutIsRetryable(t *testing.T) {
 	client := &http.Client{Transport: &http.Transport{
 		DialContext: (&net.Dialer{Timeout: time.Nanosecond}).DialContext,
 	}}
-	p, err := NewOpenAI(BaseConfig{APIKey: "k", BaseURL: "http://127.0.0.1:1", HTTPClient: client})
+	p, err := NewOpenAIChatCompletions(BaseConfig{APIKey: "k", BaseURL: "http://127.0.0.1:1", HTTPClient: client})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestDoRequestReturnsTypedAPIError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p, err := NewOpenAI(BaseConfig{APIKey: "k", BaseURL: srv.URL})
+	p, err := NewOpenAIChatCompletions(BaseConfig{APIKey: "k", BaseURL: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

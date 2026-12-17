@@ -7,8 +7,8 @@
 //   - HTTP request construction and response handling
 //
 // Provider-specific wire formats (message conversion, event parsing, tool
-// formatting, and SSE scanning) live one to a file: anthropic.go, openai.go,
-// responses.go and gemini.go.
+// formatting, and SSE scanning) live one to a file: anthropic_messages.go,
+// openai_chat_completions.go, openai_responses.go and google_generate_content.go.
 package providers
 
 import (
@@ -79,7 +79,6 @@ type BaseConfig struct {
 const DefaultReasoningField = "reasoning_content"
 
 // baseProvider holds the common fields shared by all LLM providers.
-// Embedded by AnthropicProvider and OpenAIProvider.
 type baseProvider struct {
 	apiKey           string
 	baseURL          string
@@ -98,7 +97,8 @@ type baseProvider struct {
 	reasoningLevel *llm.ReasoningLevel
 
 	// serialToolCalls is model.conf `serial-tool-calls`, carried through without
-	// inversion. OpenAI negates it into the request field; see openai.go.
+	// inversion. The OpenAI protocols negate it into the request field; see
+	// openai_chat_completions.go and openai_responses.go.
 	serialToolCalls bool
 }
 
@@ -313,4 +313,18 @@ func (b *baseProvider) doRequest(req *http.Request) (io.ReadCloser, error) {
 	}
 
 	return resp.Body, nil
+}
+
+// joinSystemPrompts joins the default and extra system prompts with a blank
+// line when both are non-empty, for wires that accept a single system text
+// (`openai-chat-completions` and `openai-responses`).
+func joinSystemPrompts(systemPrompt, extraSystemPrompt string) string {
+	switch {
+	case systemPrompt == "":
+		return extraSystemPrompt
+	case extraSystemPrompt == "":
+		return systemPrompt
+	default:
+		return systemPrompt + "\n\n" + extraSystemPrompt
+	}
 }

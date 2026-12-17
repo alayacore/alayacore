@@ -16,7 +16,7 @@ import (
 )
 
 func TestAnthropicMessageStopReportsAStoppedConsumer(t *testing.T) {
-	p := &AnthropicProvider{}
+	p := &AnthropicMessagesProvider{}
 	state := &anthropicStreamState{}
 
 	// Block 0 is opened and never closed, so block 1's closure cannot be

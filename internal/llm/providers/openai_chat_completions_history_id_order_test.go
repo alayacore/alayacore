@@ -14,7 +14,7 @@ import (
 // HistoryIDs are minted by llm.Agent's assembler at the first streamed event of
 // each content block, whether or not a callback consumes it, so numbering tracks
 // arrival. What must still line up with the record is the *closure* order
-// providers deliver (see openai_event_order_test.go): an assistant message is
+// providers deliver (see openai_chat_completions_event_order_test.go): an assistant message is
 // [reasoning, text, tools], and under --no-delta that closure order is what
 // creates each TUI window.
 //
@@ -30,7 +30,7 @@ func TestOpenAIHistoryIDsMonotonicWithContentPositions(t *testing.T) {
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:         "test",
 		BaseURL:        server.URL,
 		ReasoningField: "reasoning",
@@ -98,7 +98,7 @@ func TestOpenAINonContiguousToolIndicesAllGetIDs(t *testing.T) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":2,\"id\":\"call_b\",\"function\":{\"name\":\"read-file\",\"arguments\":\"{}\"}}]}}]}\n\n")
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
-	provider, err := providers.NewOpenAI(providers.BaseConfig{APIKey: "test", BaseURL: server.URL})
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{APIKey: "test", BaseURL: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

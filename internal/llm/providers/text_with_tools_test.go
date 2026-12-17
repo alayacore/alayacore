@@ -32,7 +32,7 @@ func TestTextWithToolCalls(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:  "test-key",
 		BaseURL: server.URL,
 	})

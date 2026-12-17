@@ -15,7 +15,7 @@ package providers
 //    history, not decoration. A part recorded before that state existed replays
 //    its text alone.
 //    Unlike Chat Completions, nothing here is configurable: this wire has one
-//    shape (gotcha 7 in openai.go covers the OpenAI-side naming).
+//    shape (gotcha 7 in openai_chat_completions.go covers the OpenAI-side naming).
 //
 // 3. AUDIO/VIDEO DEGRADATION: The Messages API defines content blocks for image
 //    and document, but none for audio or video — and an unknown block type
@@ -24,7 +24,7 @@ package providers
 //    to delete, not a policy to maintain: the moment the API gains the blocks,
 //    the two cases move back onto anthropicMediaBlock and nothing else changes.
 //    Contrast with Chat Completions, where media is *promoted* to a
-//    follow-up user message instead (see openai.go gotcha 6) — that protocol has
+//    follow-up user message instead (see openai_chat_completions.go gotcha 6) — that protocol has
 //    native audio/video blocks, it just cannot put them on a tool message.
 
 import (
@@ -211,17 +211,17 @@ type anthropicSSEError struct {
 // Anthropic Provider
 // ============================================================================
 
-type AnthropicProvider struct {
+type AnthropicMessagesProvider struct {
 	baseProvider
 }
 
-// NewAnthropic creates an Anthropic provider from a BaseConfig.
+// NewAnthropicMessages creates an Anthropic provider from a BaseConfig.
 // This is the primary constructor used by the provider factory.
-func NewAnthropic(cfg BaseConfig) (*AnthropicProvider, error) {
+func NewAnthropicMessages(cfg BaseConfig) (*AnthropicMessagesProvider, error) {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = "https://api.anthropic.com"
 	}
-	p := &AnthropicProvider{}
+	p := &AnthropicMessagesProvider{}
 	p.setBaseConfig(cfg, "claude-3-5-sonnet-20241022")
 	if p.apiKey == "" {
 		return nil, fmt.Errorf("API key is required")
@@ -230,7 +230,7 @@ func NewAnthropic(cfg BaseConfig) (*AnthropicProvider, error) {
 }
 
 // StreamMessages streams messages from Anthropic
-func (p *AnthropicProvider) StreamMessages(
+func (p *AnthropicMessagesProvider) StreamMessages(
 	ctx context.Context,
 	contents []llm.ContentPart,
 	tools []llm.ToolDefinition,
@@ -300,7 +300,7 @@ func (p *AnthropicProvider) StreamMessages(
 // is merged into the request body at the level BaseConfig.ReasoningLevel
 // currently holds. nil/empty entries are dropped so an unset level
 // produces no fields in the body.
-func (p *AnthropicProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
+func (p *AnthropicMessagesProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
 	p.reasoningConfigs = nil
 	if len(configs) == 0 {
 		return
@@ -322,7 +322,7 @@ func (p *AnthropicProvider) SetReasoningConfigs(configs map[int]json.RawMessage)
 // ============================================================================
 
 // parseStream returns an iterator that yields SSE events from the Anthropic response.
-func (p *AnthropicProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
+func (p *AnthropicMessagesProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
 	return func(yield func(llm.StreamEvent, error) bool) {
 		defer func() {
 			if closer, ok := reader.(io.Closer); ok {
@@ -567,7 +567,7 @@ func anthropicBlockStateOf(part llm.ContentPart) (kind, value string, ok bool) {
 // ============================================================================
 
 // handleEvent handles a single SSE event. Returns false if iteration should stop.
-func (p *AnthropicProvider) handleEvent(eventType, data string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleEvent(eventType, data string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
 	switch eventType {
 	case "message_start":
 		event, ok := unmarshalSSE[anthropicSSEMessageStart](data, yield)
@@ -628,7 +628,7 @@ func (p *AnthropicProvider) handleEvent(eventType, data string, yield func(llm.S
 }
 
 // handleContentBlockStart handles content_block_start events.
-func (p *AnthropicProvider) handleContentBlockStart(data string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleContentBlockStart(data string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
 	event, ok := unmarshalSSE[anthropicSSEContentBlockStart](data, yield)
 	if !ok {
 		return false
@@ -671,7 +671,7 @@ func (p *AnthropicProvider) handleContentBlockStart(data string, yield func(llm.
 // interleave (e.g. thinking[0], text[1], thinking[2], tool_use[3]), so the
 // index is critical for the adapter to distinguish multiple blocks of the
 // same type within a single step.
-func (p *AnthropicProvider) handleContentDelta(index int, delta anthropicSSEDelta, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleContentDelta(index int, delta anthropicSSEDelta, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
 	block, ok := state.blocks[index]
 	if !ok {
 		return true
@@ -714,7 +714,7 @@ func (p *AnthropicProvider) handleContentDelta(index int, delta anthropicSSEDelt
 }
 
 // handleContentBlockStop handles content_block_stop events
-func (p *AnthropicProvider) handleContentBlockStop(index int, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleContentBlockStop(index int, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
 	blockType, id, existed := state.closeBlock(index)
 	if !existed {
 		// A stop for a block the server never opened declares the end of
@@ -727,7 +727,7 @@ func (p *AnthropicProvider) handleContentBlockStop(index int, yield func(llm.Str
 }
 
 // handleMessageDeltaEvent handles "message_delta" SSE events.
-func (p *AnthropicProvider) handleMessageDeltaEvent(data string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleMessageDeltaEvent(data string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
 	event, ok := unmarshalSSE[anthropicSSEMessageDelta](data, yield)
 	if !ok {
 		return false
@@ -740,7 +740,7 @@ func (p *AnthropicProvider) handleMessageDeltaEvent(data string, yield func(llm.
 }
 
 // handleSSEError handles "error" SSE events.
-func (p *AnthropicProvider) handleSSEError(data string, yield func(llm.StreamEvent, error) bool) bool {
+func (p *AnthropicMessagesProvider) handleSSEError(data string, yield func(llm.StreamEvent, error) bool) bool {
 	event, ok := unmarshalSSE[anthropicSSEError](data, yield)
 	if !ok {
 		return false
@@ -754,7 +754,7 @@ func (p *AnthropicProvider) handleSSEError(data string, yield func(llm.StreamEve
 }
 
 // handleStopReason validates the stop reason and updates state.
-func (p *AnthropicProvider) handleStopReason(stopReason string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleStopReason(stopReason string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
 	if stopReason == "" {
 		return true
 	}
@@ -773,7 +773,7 @@ func (p *AnthropicProvider) handleStopReason(stopReason string, yield func(llm.S
 }
 
 // mergeUsage merges partial usage data from an SSE event into the current state.
-func (p *AnthropicProvider) mergeUsage(usage anthropicUsage, state *anthropicStreamState) {
+func (p *AnthropicMessagesProvider) mergeUsage(usage anthropicUsage, state *anthropicStreamState) {
 	current := state.getUsage()
 	if usage.InputTokens != nil {
 		current.InputTokens = *usage.InputTokens
@@ -791,23 +791,7 @@ func (p *AnthropicProvider) mergeUsage(usage anthropicUsage, state *anthropicStr
 }
 
 // ============================================================================
-// Generic SSE Unmarshaling Helper
-// ============================================================================
-
-// unmarshalSSE is a generic helper that unmarshals SSE event data into a typed struct.
-// On error, it yields the error and returns the zero value with ok=false.
-func unmarshalSSE[T any](data string, yield func(llm.StreamEvent, error) bool) (T, bool) {
-	var event T
-	if err := json.Unmarshal([]byte(data), &event); err != nil {
-		var zero T
-		yield(nil, fmt.Errorf("failed to parse SSE event: %w", err))
-		return zero, false
-	}
-	return event, true
-}
-
-// ============================================================================
-// Message Conversion (Anthropic wire format)
+// Message Conversion (Anthropic Messages wire format)
 // ============================================================================
 
 // groupForAnthropic groups consecutive parts by their Anthropic wire role.

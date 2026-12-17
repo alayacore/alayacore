@@ -7,9 +7,11 @@ package providers
 // model.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 
+	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/sse"
 )
 
@@ -39,4 +41,16 @@ func sseErr(err error) error {
 		return fmt.Errorf("SSE event exceeded %dMB — the model may have generated an oversized tool call", maxEventBytes>>20)
 	}
 	return err
+}
+
+// unmarshalSSE is a generic helper that unmarshals SSE event data into a typed struct.
+// On error, it yields the error and returns the zero value with ok=false.
+func unmarshalSSE[T any](data string, yield func(llm.StreamEvent, error) bool) (T, bool) {
+	var event T
+	if err := json.Unmarshal([]byte(data), &event); err != nil {
+		var zero T
+		yield(nil, fmt.Errorf("failed to parse SSE event: %w", err))
+		return zero, false
+	}
+	return event, true
 }

@@ -210,7 +210,7 @@ scattered fixes in the provider code:
 
 | Existing fix | Layer | Relationship |
 |-------------|-------|-------------|
-| `OpenAIProvider.handleDelta` null handling | Streaming transport | Prevents chunk-level corruption; repair layer works on final JSON |
+| `OpenAIChatCompletionsProvider.handleDelta` null handling | Streaming transport | Prevents chunk-level corruption; repair layer works on final JSON |
 | `unquoteToolArg` string unquoting | Streaming transport | Same — different abstraction level |
 | `streamAssembler` | Content array structure | Records only blocks that streamed content, so an empty reasoning/text slot never becomes a part; unrelated to tool input JSON |
 | `openaiConvertToolInputs` JSON-string wrapping | API compatibility | OpenAI wire format requirement, not a model-error fix |

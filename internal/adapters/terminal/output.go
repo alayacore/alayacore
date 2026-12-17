@@ -417,7 +417,8 @@ func (to *outputWriter) flushPendingDeltas() {
 	// flushPendingDeltas does not run: the authoritative AX frames create the
 	// AT/AR windows themselves, in the order they arrive. Out of
 	// array order, that put ASSISTANT above its own REASONING. Pinned by
-	// openai_event_order_test.go, openai_history_id_order_test.go, and
+	// openai_chat_completions_event_order_test.go,
+	// openai_chat_completions_history_id_order_test.go, and
 	// TestStreamNumbersBlocksAtDeltasEvenWithNoDeltaCallbacks for the
 	// numbering half (docs/providers.md → "Complete-event order").
 	type pendingFlush struct {

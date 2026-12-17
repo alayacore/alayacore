@@ -34,7 +34,7 @@ func captureRawMessages(t *testing.T, contents []llm.ContentPart) []json.RawMess
 	}))
 	t.Cleanup(server.Close)
 
-	p, err := providers.NewOpenAI(providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL})
+	p, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

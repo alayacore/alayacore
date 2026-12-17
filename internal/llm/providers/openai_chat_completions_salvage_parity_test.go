@@ -39,7 +39,7 @@ func openaiStepBody(terminate, withTool bool) func(io.Writer) {
 func runOpenAIStep(t *testing.T, body func(io.Writer)) (record []string, ranTool int32, err error) {
 	t.Helper()
 	server := newMockSSEServer(t, body)
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:         "k",
 		BaseURL:        server.URL,
 		ReasoningField: "reasoning_content",
@@ -151,7 +151,7 @@ func TestOpenAICutStepRecordsAssistantTurnShape(t *testing.T) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ANSWER\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"THINK\"}}]}\n\n")
 	})
-	provider, err := providers.NewOpenAI(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, ReasoningField: "reasoning_content"})
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, ReasoningField: "reasoning_content"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestOpenAIDeclaresPositionOnEveryContentEvent(t *testing.T) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"noop\",\"arguments\":\"{}\"}}]}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n")
 	})
-	provider, err := providers.NewOpenAI(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, ReasoningField: "reasoning_content"})
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, ReasoningField: "reasoning_content"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestOpenAImalformedToolIndexCannotReorderTheRecord(t *testing.T) {
 				fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":%s,\"id\":\"c1\",\"function\":{\"name\":\"noop\",\"arguments\":\"{}\"}}]}}]}\n\n", rawIndex)
 				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n")
 			})
-			provider, err := providers.NewOpenAI(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, ReasoningField: "reasoning_content"})
+			provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, ReasoningField: "reasoning_content"})
 			if err != nil {
 				t.Fatal(err)
 			}

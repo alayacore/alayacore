@@ -12,8 +12,8 @@ import (
 // scriptedProvider is a hermetic stand-in for a real provider. It yields a
 // scripted event stream per step so the example below runs offline with stable
 // output and an `// Output:` block that `go test` actually checks. A real
-// deployment builds its provider with providers.NewOpenAI or
-// providers.NewAnthropic.
+// deployment builds its provider with providers.NewOpenAIChatCompletions or
+// providers.NewAnthropicMessages.
 type scriptedProvider struct{ step int }
 
 func (p *scriptedProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {

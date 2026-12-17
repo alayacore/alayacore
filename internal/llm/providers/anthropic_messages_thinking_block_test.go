@@ -51,14 +51,14 @@ func anthropicRequestMessages(t *testing.T, history []llm.ContentPart) []wireMes
 	}))
 	t.Cleanup(server.Close)
 
-	provider, err := providers.NewAnthropic(providers.BaseConfig{
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
 		APIKey:         "k",
 		BaseURL:        server.URL,
 		Model:          "m",
 		ReasoningLevel: llm.NewReasoningLevel(1),
 	})
 	if err != nil {
-		t.Fatalf("NewAnthropic: %v", err)
+		t.Fatalf("NewAnthropicMessages: %v", err)
 	}
 
 	events, err := provider.StreamMessages(t.Context(), history, nil, "", "")

@@ -32,7 +32,7 @@ func openaiChunks(finishReason bool, done bool) func(io.Writer) {
 func streamOpenAI(t *testing.T, body func(io.Writer)) ([]llm.ContentPart, error) {
 	t.Helper()
 	server := newMockSSEServer(t, body)
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:         "k",
 		BaseURL:        server.URL,
 		ReasoningField: "reasoning_content",

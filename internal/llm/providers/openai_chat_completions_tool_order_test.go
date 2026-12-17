@@ -31,7 +31,7 @@ func TestOpenAIKeepsToolOrderFromProtocolIndexNotArrival(t *testing.T) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_first\",\"function\":{\"name\":\"noop\",\"arguments\":\"{}\"}}]}}]}\n\n")
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	})
-	provider, err := providers.NewOpenAI(providers.BaseConfig{APIKey: "test", BaseURL: server.URL})
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{APIKey: "test", BaseURL: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

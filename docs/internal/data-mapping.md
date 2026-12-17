@@ -68,7 +68,7 @@ Compare the three representations for the same assistant message:
 ```
 
 ```go
-// Anthropic wire (anthropic.go) — array of concrete blocks, nearly 1:1
+// Anthropic Messages wire (anthropic_messages.go) — array of concrete blocks, nearly 1:1
 anthropicMessage{
 	Role: "assistant",
 	Content: []anthropicContentBlock{
@@ -80,7 +80,7 @@ anthropicMessage{
 ```
 
 ```go
-// OpenAI wire (openai.go) — THREE separate top-level fields
+// OpenAI Chat Completions wire (openai_chat_completions.go) — THREE separate top-level fields
 openAIMessage{
 	Role:             "assistant",
 	ReasoningContent: &"Let me think...",

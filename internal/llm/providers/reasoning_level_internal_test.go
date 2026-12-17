@@ -21,9 +21,9 @@ import (
 
 func TestReasoningLevelIsReadableWhileItIsSet(t *testing.T) {
 	level := llm.NewReasoningLevel(0)
-	p, err := NewOpenAI(BaseConfig{APIKey: "test-key", ReasoningLevel: level})
+	p, err := NewOpenAIChatCompletions(BaseConfig{APIKey: "test-key", ReasoningLevel: level})
 	if err != nil {
-		t.Fatalf("NewOpenAI: %v", err)
+		t.Fatalf("NewOpenAIChatCompletions: %v", err)
 	}
 	p.SetReasoningConfigs(map[int]json.RawMessage{
 		// A distinct top-level key per level, so a body says which level it was
@@ -78,9 +78,9 @@ func TestReasoningLevelIsReadableWhileItIsSet(t *testing.T) {
 // what the second one sees. Nothing tells the provider about it.
 func TestSetReasoningLevelTakesEffectOnTheNextBody(t *testing.T) {
 	level := llm.NewReasoningLevel(1)
-	p, err := NewAnthropic(BaseConfig{APIKey: "test-key", ReasoningLevel: level})
+	p, err := NewAnthropicMessages(BaseConfig{APIKey: "test-key", ReasoningLevel: level})
 	if err != nil {
-		t.Fatalf("NewAnthropic: %v", err)
+		t.Fatalf("NewAnthropicMessages: %v", err)
 	}
 	p.SetReasoningConfigs(map[int]json.RawMessage{
 		1: json.RawMessage(`{"thinking":{"type":"enabled"}}`),
@@ -103,9 +103,9 @@ func TestSetReasoningLevelTakesEffectOnTheNextBody(t *testing.T) {
 // test, a one-off) must behave exactly as a plain int field would — level 0, no
 // fields merged — instead of panicking on a nil the caller never knew about.
 func TestProviderWithoutASharedLevelOwnsOne(t *testing.T) {
-	p, err := NewAnthropic(BaseConfig{APIKey: "test-key"})
+	p, err := NewAnthropicMessages(BaseConfig{APIKey: "test-key"})
 	if err != nil {
-		t.Fatalf("NewAnthropic: %v", err)
+		t.Fatalf("NewAnthropicMessages: %v", err)
 	}
 	p.SetReasoningConfigs(map[int]json.RawMessage{
 		0: json.RawMessage(`{"thinking":{"type":"disabled"}}`),

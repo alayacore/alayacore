@@ -26,7 +26,7 @@ Every provider reports why a streaming response ended — a finish reason, a sto
 
 ### Implementation
 
-`internal/llm/providers/openai.go` → `handleEvent`:
+`internal/llm/providers/openai_chat_completions.go` → `handleEvent`:
 
 ```go
 if choice.FinishReason == "content_filter" {
@@ -59,7 +59,7 @@ if choice.FinishReason != "" && choice.FinishReason != "stop" &&
 
 ### Implementation
 
-`internal/llm/providers/anthropic.go` → `handleStopReason`:
+`internal/llm/providers/anthropic_messages.go` → `handleStopReason`:
 
 ```go
 if stopReason == "refusal" {
@@ -86,7 +86,7 @@ any of them is a cut stream — an error, not an empty answer.
 | `error` event | Mid-stream failure | **Error** — `"API error: <message>"` |
 | no terminal event | The body stopped | **Error** — `"responses stream ended before a terminal event"` |
 
-`internal/llm/providers/responses.go` → `handleTerminal`, `handleErrorEvent`,
+`internal/llm/providers/openai_responses.go` → `handleTerminal`, `handleErrorEvent`,
 `parseStream`.
 
 ## Gemini Provider
@@ -105,7 +105,7 @@ answer.
 | `promptFeedback.blockReason` | The prompt itself was blocked | **Error** — `"prompt blocked by safety filter: <reason>"` |
 | no finish reason at all | The body stopped | **Error** — `"gemini stream ended before a finish reason"` |
 
-`internal/llm/providers/gemini.go` → `geminiStopReason`, `handleChunk`,
+`internal/llm/providers/google_generate_content.go` → `geminiStopReason`, `handleChunk`,
 `parseStream`.
 
 ## Error Propagation
@@ -304,7 +304,7 @@ Answering is **text or a tool call**. Reasoning alone is not an answer: it says
 what the model thought, not what it told the user, and an assistant message
 carrying neither `content` nor `tool_calls` is the shape providers reject
 (`Invalid assistant message: content or tool_calls must be set` — see
-`openai_reasoning_only_test.go`). Both shapes are one failure, `llm.ErrNoAnswer`,
+`openai_chat_completions_reasoning_only_test.go`). Both shapes are one failure, `llm.ErrNoAnswer`,
 and both are **resumed** ([A Cut Stream Is Resumed, Not Re-sent](#a-cut-stream-is-resumed-not-re-sent)),
 because a model that answered nothing is a hiccup far more often than a verdict:
 a server reloading its model, a generation dropped by the slot, an immediate EOS

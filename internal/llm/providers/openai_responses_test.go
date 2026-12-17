@@ -68,7 +68,7 @@ func stepUsage(t *testing.T, provider llm.Provider) llm.Usage {
 func responsesStream(t *testing.T, body func(io.Writer), tools ...llm.Tool) []llm.ContentPart {
 	t.Helper()
 	server := newMockSSEServer(t, body)
-	provider, err := providers.NewResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
+	provider, err := providers.NewOpenAIResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,9 +95,9 @@ func responsesRequest(t *testing.T, cfg providers.BaseConfig, history []llm.Cont
 	if cfg.Model == "" {
 		cfg.Model = "m"
 	}
-	provider, err := providers.NewResponses(cfg)
+	provider, err := providers.NewOpenAIResponses(cfg)
 	if err != nil {
-		t.Fatalf("NewResponses: %v", err)
+		t.Fatalf("NewOpenAIResponses: %v", err)
 	}
 	events, err := provider.StreamMessages(t.Context(), history, tools, "base system", "extra system")
 	if err != nil {
@@ -398,7 +398,7 @@ func TestResponsesUsageBucketsAreDisjoint(t *testing.T) {
 		`{"type":"response.output_item.done","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}}`,
 		`{"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":1000,"output_tokens":200,"input_tokens_details":{"cached_tokens":600},"output_tokens_details":{"reasoning_tokens":150}}}}`,
 	))
-	provider, err := providers.NewResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
+	provider, err := providers.NewOpenAIResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestResponsesIncompleteMaxTokensIsTruncation(t *testing.T) {
 		`{"type":"response.output_item.done","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"half an ans"}]}}`,
 		`{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":10,"output_tokens":5}}}`,
 	))
-	provider, err := providers.NewResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
+	provider, err := providers.NewOpenAIResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestResponsesStreamWithoutTerminalEventIsAnError(t *testing.T) {
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"half"}`,
 	))
-	provider, err := providers.NewResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
+	provider, err := providers.NewOpenAIResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +477,7 @@ func TestResponsesFailureIsAnError(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := newMockSSEServer(t, responsesBody(tc.payload))
-			provider, err := providers.NewResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
+			provider, err := providers.NewOpenAIResponses(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "m"})
 			if err != nil {
 				t.Fatal(err)
 			}

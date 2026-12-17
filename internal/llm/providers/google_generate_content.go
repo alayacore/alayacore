@@ -158,17 +158,17 @@ type geminiChunk struct {
 // Gemini Provider
 // ============================================================================
 
-type GeminiProvider struct {
+type GoogleGenerateContentProvider struct {
 	baseProvider
 }
 
-// NewGemini creates a Gemini provider from a BaseConfig. base-url is the host
+// NewGoogleGenerateContent creates a Gemini provider from a BaseConfig. base-url is the host
 // the API lives on; the version and the model are the path this provider builds.
-func NewGemini(cfg BaseConfig) (*GeminiProvider, error) {
+func NewGoogleGenerateContent(cfg BaseConfig) (*GoogleGenerateContentProvider, error) {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = "https://generativelanguage.googleapis.com"
 	}
-	p := &GeminiProvider{}
+	p := &GoogleGenerateContentProvider{}
 	p.setBaseConfig(cfg, "gemini-2.5-flash")
 	if p.apiKey == "" {
 		return nil, fmt.Errorf("API key is required")
@@ -177,7 +177,7 @@ func NewGemini(cfg BaseConfig) (*GeminiProvider, error) {
 }
 
 // StreamMessages streams one step from the generateContent API.
-func (p *GeminiProvider) StreamMessages(
+func (p *GoogleGenerateContentProvider) StreamMessages(
 	ctx context.Context,
 	contents []llm.ContentPart,
 	tools []llm.ToolDefinition,
@@ -232,7 +232,7 @@ func (p *GeminiProvider) StreamMessages(
 
 // SetReasoningConfigs stores per-level provider wire-format JSON merged into the
 // request body at the level BaseConfig.ReasoningLevel currently holds.
-func (p *GeminiProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
+func (p *GoogleGenerateContentProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
 	p.reasoningConfigs = nil
 	if len(configs) == 0 {
 		return
@@ -471,7 +471,7 @@ type geminiStreamState struct {
 }
 
 // parseStream returns an iterator that yields events from the Gemini stream.
-func (p *GeminiProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
+func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
 	return func(yield func(llm.StreamEvent, error) bool) {
 		defer func() {
 			if closer, ok := reader.(io.Closer); ok {
@@ -521,7 +521,7 @@ func (p *GeminiProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent
 
 // handleChunk reads one streaming chunk: its parts, its finish reason and its
 // usage.
-func (p *GeminiProvider) handleChunk(data string, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
+func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
 	var chunk geminiChunk
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 		yield(nil, fmt.Errorf("gemini: malformed chunk: %w", err))
@@ -554,7 +554,7 @@ func (p *GeminiProvider) handleChunk(data string, yield func(llm.StreamEvent, er
 }
 
 // handlePart folds one streamed part into the record.
-func (p *GeminiProvider) handlePart(part geminiChunkPart, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
+func (p *GoogleGenerateContentProvider) handlePart(part geminiChunkPart, yield func(llm.StreamEvent, error) bool, state *geminiStreamState) bool {
 	if fc := part.FunctionCall; fc != nil {
 		return p.handleFunctionCall(part, fc, yield, state)
 	}
@@ -623,7 +623,7 @@ func (b *geminiBlock) emit(delta string, yield func(llm.StreamEvent, error) bool
 // handleFunctionCall delivers a complete tool call. The arguments arrive whole on
 // this wire — no delta stream — so the call is three events in a row: named,
 // filled, complete.
-func (p *GeminiProvider) handleFunctionCall(part geminiChunkPart, fc *struct {
+func (p *GoogleGenerateContentProvider) handleFunctionCall(part geminiChunkPart, fc *struct {
 	Name string          `json:"name"`
 	ID   string          `json:"id"`
 	Args json.RawMessage `json:"args"`

@@ -241,17 +241,17 @@ func (d openAIDelta) reasoningText(field string) string {
 // OpenAI Provider
 // ============================================================================
 
-type OpenAIProvider struct {
+type OpenAIChatCompletionsProvider struct {
 	baseProvider
 }
 
-// NewOpenAI creates an OpenAI provider from a BaseConfig.
+// NewOpenAIChatCompletions creates an OpenAI provider from a BaseConfig.
 // This is the primary constructor used by the provider factory.
-func NewOpenAI(cfg BaseConfig) (*OpenAIProvider, error) {
+func NewOpenAIChatCompletions(cfg BaseConfig) (*OpenAIChatCompletionsProvider, error) {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = "https://api.openai.com/v1"
 	}
-	p := &OpenAIProvider{}
+	p := &OpenAIChatCompletionsProvider{}
 	p.setBaseConfig(cfg, "gpt-4o")
 	if p.apiKey == "" {
 		return nil, fmt.Errorf("API key is required")
@@ -260,7 +260,7 @@ func NewOpenAI(cfg BaseConfig) (*OpenAIProvider, error) {
 }
 
 // StreamMessages streams messages from OpenAI
-func (p *OpenAIProvider) StreamMessages(
+func (p *OpenAIChatCompletionsProvider) StreamMessages(
 	ctx context.Context,
 	contents []llm.ContentPart,
 	tools []llm.ToolDefinition,
@@ -347,7 +347,7 @@ func (p *OpenAIProvider) StreamMessages(
 // is merged into the request body at the level BaseConfig.ReasoningLevel
 // currently holds. nil/empty entries are dropped so an unset level
 // produces no fields in the body.
-func (p *OpenAIProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
+func (p *OpenAIChatCompletionsProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
 	p.reasoningConfigs = nil
 	if len(configs) == 0 {
 		return
@@ -369,7 +369,7 @@ func (p *OpenAIProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
 // ============================================================================
 
 // parseStream returns an iterator that yields SSE events from the OpenAI response.
-func (p *OpenAIProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
+func (p *OpenAIChatCompletionsProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
 	return func(yield func(llm.StreamEvent, error) bool) {
 		defer func() {
 			if closer, ok := reader.(io.Closer); ok {
@@ -633,7 +633,7 @@ func openaiToolPos(rawIndex int) int {
 // ============================================================================
 
 // handleEvent handles a single SSE data event. Returns false if iteration should stop.
-func (p *OpenAIProvider) handleEvent(data string, yield func(llm.StreamEvent, error) bool, state *openAIStreamState) bool {
+func (p *OpenAIChatCompletionsProvider) handleEvent(data string, yield func(llm.StreamEvent, error) bool, state *openAIStreamState) bool {
 	var streamResp struct {
 		Choices []struct {
 			Delta        openAIDelta `json:"delta"`
@@ -674,7 +674,7 @@ func (p *OpenAIProvider) handleEvent(data string, yield func(llm.StreamEvent, er
 }
 
 // checkFinishReason validates the finish reason.
-func (p *OpenAIProvider) checkFinishReason(reason string) (bool, error) {
+func (p *OpenAIChatCompletionsProvider) checkFinishReason(reason string) (bool, error) {
 	if reason == "content_filter" {
 		return false, fmt.Errorf("content blocked by safety filter")
 	}
@@ -685,7 +685,7 @@ func (p *OpenAIProvider) checkFinishReason(reason string) (bool, error) {
 }
 
 // handleDelta processes the delta content from a streaming chunk.
-func (p *OpenAIProvider) handleDelta(delta openAIDelta, yield func(llm.StreamEvent, error) bool, state *openAIStreamState) bool {
+func (p *OpenAIChatCompletionsProvider) handleDelta(delta openAIDelta, yield func(llm.StreamEvent, error) bool, state *openAIStreamState) bool {
 	if reasoning := delta.reasoningText(p.reasoningField); reasoning != "" {
 		if !yield(llm.ReasoningDeltaEvent{Delta: reasoning, Key: openaiReasoningKey, Position: openaiReasoningPos}, nil) {
 			return false
@@ -740,22 +740,8 @@ func (p *OpenAIProvider) handleDelta(delta openAIDelta, yield func(llm.StreamEve
 }
 
 // ============================================================================
-// Message Conversion (OpenAI wire format)
+// Message Conversion (OpenAI Chat Completions wire format)
 // ============================================================================
-
-// joinSystemPrompts is the two halves of a system prompt as the one message this protocol can
-// carry. An empty half is not a paragraph break: the blank line separates two texts that both
-// exist.
-func joinSystemPrompts(systemPrompt, extraSystemPrompt string) string {
-	switch {
-	case systemPrompt == "":
-		return extraSystemPrompt
-	case extraSystemPrompt == "":
-		return systemPrompt
-	default:
-		return systemPrompt + "\n\n" + extraSystemPrompt
-	}
-}
 
 // openaiConvertContents converts domain ContentParts to OpenAI wire format.
 // It groups consecutive same-role ContentParts into API messages.

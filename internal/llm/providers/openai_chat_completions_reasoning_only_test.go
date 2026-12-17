@@ -44,7 +44,7 @@ func captureRequest(t *testing.T, history []llm.ContentPart, reasoning bool) []m
 	if reasoning {
 		level.Set(1)
 	}
-	provider, err := providers.NewOpenAI(providers.BaseConfig{
+	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:         "k",
 		BaseURL:        server.URL,
 		ReasoningField: "reasoning_content",

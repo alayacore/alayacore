@@ -36,7 +36,7 @@ func anthropicEvents(withStop bool) func(io.Writer) {
 func streamAnthropic(t *testing.T, body func(io.Writer)) ([]llm.ContentPart, error) {
 	t.Helper()
 	server := newMockSSEServer(t, body)
-	provider, err := providers.NewAnthropic(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "claude-test"})
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "claude-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
