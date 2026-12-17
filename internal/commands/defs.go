@@ -14,12 +14,15 @@ type Arg struct {
 	optional bool
 }
 
-// Token declares an argument that ends at the first whitespace.
+// Token declares an argument that ends at the first whitespace — or one quoted
+// value ("…", spaces included), which is how a value that may hold a space is
+// written (Split reads it).
 func Token(label string) Arg { return Arg{label: label} }
 
 // Rest declares an argument that takes the remainder of the line, spaces
 // included: a filename, a theme name, a JSON blob. Only the last argument may
-// be one, which Split enforces.
+// be one, which Split enforces; a tail that opens a quote is one quoted token
+// there too.
 func Rest(label string) Arg { return Arg{label: label, rest: true} }
 
 // Optional declares an argument that may be absent. An optional argument comes
@@ -101,6 +104,16 @@ func (d Definition) EndsWithRest() bool {
 // inside, so a rest argument carries a JSON payload, a path with spaces, or a
 // multi-line blob unchanged.
 //
+// A token may be quoted: "…" is one value, spaces included, with \" and \\ as
+// its two escapes (QuoteArg writes that spelling). A quote is a delimiter only
+// where a token starts — anywhere else it is an ordinary character, so a value
+// holding one is written without escaping it unless it begins with it. A
+// quoted token that never closes is not a token: the tail is refused, not
+// passed on half-read. A rest argument reads its tail verbatim, except that a
+// tail opening a quote is one quoted token and must parse as one — the same
+// value either way, and the quoted form is the only way to write one that
+// begins or ends with a space.
+//
 // It is the one place the shape is interpreted. The dispatcher asks it once —
 // whether to refuse, and for the values — and hands those to the handler, which
 // never sees the tail: a second reading of the same text is how four of them
@@ -119,17 +132,69 @@ func (d Definition) Split(args string) ([]string, bool) {
 			if i != len(d.Args)-1 {
 				return nil, false // only the last argument may take the remainder
 			}
-			values[i] = rest
+			v, ok := restValue(rest)
+			if !ok {
+				return nil, false
+			}
+			values[i] = v
 			return values, true
 		}
-		head, tail := splitFirst(rest)
+		head, tail, ok := splitToken(rest)
+		if !ok {
+			return nil, false
+		}
 		values[i] = head
-		rest = tail
+		rest = strings.Trim(tail, cmdSpace)
 	}
 	if rest != "" {
 		return nil, false // more words than the command declares
 	}
 	return values, true
+}
+
+// splitToken reads one token from the front of s, which is already trimmed on
+// the left: the value, what follows it, and ok=false for a quoted token that
+// never closes. Only a token that starts with a quote is quoted; a quote after
+// its first character is an ordinary byte.
+func splitToken(s string) (tok, rest string, ok bool) {
+	if !strings.HasPrefix(s, `"`) {
+		if i := strings.IndexAny(s, cmdSpace); i >= 0 {
+			return s[:i], s[i:], true
+		}
+		return s, "", true
+	}
+	var b strings.Builder
+	for i := 1; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			if i+1 < len(s) && (s[i+1] == '"' || s[i+1] == '\\') {
+				b.WriteByte(s[i+1])
+				i++
+				continue
+			}
+			b.WriteByte('\\')
+		case '"':
+			return b.String(), s[i+1:], true
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return "", "", false
+}
+
+// restValue reads a rest argument's tail. A tail that does not open a quote is
+// taken as it stands; one that does is a single quoted token, so `:save "my
+// report.alaya"` names the file the unquoted spelling names, and a value that
+// starts or ends with a space has a spelling at all.
+func restValue(s string) (string, bool) {
+	if !strings.HasPrefix(s, `"`) {
+		return s, true
+	}
+	tok, tail, ok := splitToken(s)
+	if !ok || strings.Trim(tail, cmdSpace) != "" {
+		return "", false
+	}
+	return tok, true
 }
 
 // Defs is every command a session dispatches, in the order a command list should

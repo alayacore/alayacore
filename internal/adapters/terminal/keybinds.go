@@ -256,7 +256,7 @@ func (m Terminal) handleConfirmMCPAuth(r *ConfirmResult, fromCmd bool) (Terminal
 		m.out.ClearMCPAuths()
 		cmd = m.emitCommand(":" + commands.CommandNameMCPSkip)
 	default:
-		cmd = m.emitCommand(":" + commands.CommandNameMCPDecline + " " + commands.EncodeServerToken(r.ToolID))
+		cmd = m.emitCommand(":" + commands.CommandNameMCPDecline + " " + commands.QuoteArg(r.ToolID))
 	}
 
 	m = m.restoreFocusAfterConfirm()

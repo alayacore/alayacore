@@ -428,11 +428,10 @@ only thing to fill in; the command line carries no `[mcp: …]` prefix for
 it to be copied with. The redirect URI is spelled out for the same reason
 the URL is printed bare — it is meant to be selected and typed.
 
-A server name holding a space is printed percent-encoded in those commands
-(`my server` → `my+server`): a command argument is one whitespace-separated
-token, and the encoding is unambiguous — `%` and `+` cannot appear in a server
-name. The automatic flow encodes the name itself, so a server named `my server`
-authorizes without anyone typing the token.
+A server name holding a space is printed quoted in those commands
+(`:mcp-decline "my server"`): a command argument is one token, and a quoted one
+holds spaces. The automatic flow quotes the name itself, so a server named `my
+server` authorizes without anyone typing the token.
 
 `:mcp-decline <server>` skips just that server (the rest of MCP init and
 any other server's authorization stay intact); `:mcp-skip` cancels the

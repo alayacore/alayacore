@@ -951,34 +951,34 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 	})
 }
 
-// A server name holding a space arrives percent-encoded as one command token
-// (commands.EncodeServerToken), because a configured name may hold a space
-// while an argument is one whitespace-separated token. The session decodes it
-// before looking the pending authorization up: the name the error names is the
-// one the adapter was told about, not the encoded spelling. A token that is
-// not valid percent-encoding is refused as an argument error.
-func TestMCPCommandsDecodeTheEncodedServerName(t *testing.T) {
+// A server name holding a space arrives quoted as one command token
+// (commands.QuoteArg), because a configured name may hold a space while an
+// argument is one token. The dispatcher's Split hands the handler the name the
+// adapter held — the quoted spelling never reaches a lookup — so the name the
+// error names is the one the adapter was told about.
+func TestMCPCommandsReadAQuotedServerName(t *testing.T) {
 	s := newSettingsSession()
 	s.mcpService = newMCPService(mcp.NewInitializer([]mcp.ServerConfig{{Name: "my server"}}))
 
-	encoded := commands.EncodeServerToken("my server")
+	quoted := commands.QuoteArg("my server")
 	for _, tc := range []struct {
 		name string
 		args string
 	}{
-		{commands.CommandNameMCPAuthorize, encoded + " code http://127.0.0.1/cb"},
-		{commands.CommandNameMCPDecline, encoded},
+		{commands.CommandNameMCPAuthorize, quoted + " code http://127.0.0.1/cb"},
+		{commands.CommandNameMCPDecline, quoted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			joined := runCI(t, s, tc.name, tc.args)
 			if !strings.Contains(joined, `No pending authorization for MCP server \"my server\"`) {
-				t.Errorf("the decoded server name is not the one looked up: %s", joined)
+				t.Errorf("the server name is not the one looked up: %s", joined)
 			}
 		})
 	}
 
-	if joined := runCI(t, s, commands.CommandNameMCPDecline, "bad%zz"); !strings.Contains(joined, `"code":"request-invalid-args"`) {
-		t.Errorf("invalid percent-encoding should be request-invalid-args, got: %s", joined)
+	// A quoted token that never closes is not an argument the command can read.
+	if joined := runCI(t, s, commands.CommandNameMCPDecline, `"my server`); !strings.Contains(joined, `"code":"request-invalid-args"`) {
+		t.Errorf("an unterminated quote should be request-invalid-args, got: %s", joined)
 	}
 }
 

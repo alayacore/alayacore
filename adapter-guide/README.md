@@ -806,7 +806,9 @@ CI{"command-id":"<command-id>","name":"<command>","args":"<args-string>"}
 The `args` is an opaque string whose syntax is defined by each command
 (e.g. `"/tmp/x.alaya"` for `save`, `"3"` for `model-set`). The adapter does
 not need to understand command semantics — it only splits the human-facing
-text into name + args.
+text into name + args. A value that may hold a space is one quoted token
+(`"\"my server\""`), which is what the built-in adapters send for an MCP server
+name; the quoting rule is in [commands.md](../docs/commands.md#arguments).
 
 The command vocabulary — every name, its arguments, and its result — is listed
 in [commands.md](../docs/commands.md); this chapter documents how a command

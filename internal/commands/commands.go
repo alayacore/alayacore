@@ -12,7 +12,6 @@
 package commands
 
 import (
-	"net/url"
 	"strings"
 )
 
@@ -50,37 +49,6 @@ const (
 	CommandNameMCPDecline   = "mcp-decline"
 	CommandNameMCPSkip      = "mcp-skip"
 )
-
-// EncodeServerToken renders a configured MCP server name (mcp.conf `server`)
-// as one command token. A server name may hold spaces — and '.', '/', ':' —
-// while a command argument is a whitespace-separated token, so a name with a
-// space cannot be sent as itself: the automatic OAuth flow would produce a
-// command whose server field is the first word, and the pending authorization
-// (keyed by the full name) would never be found. Percent-encoding makes it one
-// token.
-//
-// The encoding is unambiguous in both directions because '%' cannot be part of
-// a server name (parseServerBlock refuses it), so decoding a token that a
-// client sent as a plain name — the spelling every client used before this —
-// yields that name unchanged, and a name with a space has a spelling that does
-// not collide with it. The names produced are url-safe and contain no
-// whitespace.
-func EncodeServerToken(name string) string {
-	return url.QueryEscape(name)
-}
-
-// DecodeServerToken reverses EncodeServerToken. ok is false for a token that
-// is not valid percent-encoding. A plain token (no '%' or '+') decodes to
-// itself, so every CI written before the encoding existed still names its
-// server. (A '+' is not a character a server name can hold either, so
-// QueryUnescape's space spelling has nothing to collide with.)
-func DecodeServerToken(token string) (string, bool) {
-	name, err := url.QueryUnescape(token)
-	if err != nil {
-		return "", false
-	}
-	return name, true
-}
 
 // CancelArgKeepSteering is :cancel's one argument value: cancel the task but
 // leave the queued steering alone, so it runs as the next prompt.
@@ -125,9 +93,9 @@ func ShortForms() map[string]string {
 	return out
 }
 
-// cmdSpace is the separator set a command's name ends at, and the one
-// SplitFirst splits on. One constant, so the two splitters cannot disagree
-// about what whitespace is.
+// cmdSpace is the separator set a command's name ends at, and the one every
+// splitter here splits on (SplitCommand, Definition.Split's tokens). One
+// constant, so the splitters cannot disagree about what whitespace is.
 const cmdSpace = " \t\r\n"
 
 // SplitCommand splits a command string into its name and argument tail at
@@ -144,14 +112,29 @@ func SplitCommand(cmd string) (name, args string) {
 	return name, args
 }
 
-// splitFirst splits an argument tail into its first token and the rest, with
-// surrounding whitespace trimmed from both. It is SplitCommand's rule one level
-// down: the separator is consumed, and whitespace inside the rest is preserved
-// (two spaces in the middle of a filename are part of the name).
-func splitFirst(args string) (head, rest string) {
-	args = strings.Trim(args, cmdSpace)
-	if i := strings.IndexAny(args, cmdSpace); i >= 0 {
-		return args[:i], strings.Trim(args[i:], cmdSpace)
+// QuoteArg renders one argument value for a command's args text: the value as
+// it stands when a token can hold it — no whitespace, not empty, not opening a
+// quote — and "…" otherwise, with " and \ escaped. An adapter that builds a
+// command from a value it holds (a server name, a path) quotes it rather than
+// inventing an encoding for it: Definition.Split reads the quotes back, so the
+// value that arrives is the value the adapter held, spaces and all, and the
+// ordinary value keeps the spelling it has always had.
+func QuoteArg(s string) string {
+	if s != "" && !strings.ContainsAny(s, cmdSpace) && !strings.HasPrefix(s, `"`) {
+		return s
 	}
-	return args, ""
+	var b strings.Builder
+	b.Grow(len(s) + 2)
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case '"', '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }

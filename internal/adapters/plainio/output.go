@@ -449,6 +449,6 @@ func (o *stdoutOutput) printLine(format string, args ...any) {
 func (o *stdoutOutput) printManualFallback(serverName, redirectURI, reason string) {
 	o.printLine("\n[mcp: %s]\n", reason)
 	o.printLine("[mcp: to finish by hand (code = the ?code= value in the redirect URL), type:]\n")
-	o.printLine(":%s %s <code> %s\n", commands.CommandNameMCPAuthorize, commands.EncodeServerToken(serverName), redirectURI)
-	o.printLine("[mcp: to skip this server: :%s %s]\n", commands.CommandNameMCPDecline, commands.EncodeServerToken(serverName))
+	o.printLine(":%s %s <code> %s\n", commands.CommandNameMCPAuthorize, commands.QuoteArg(serverName), redirectURI)
+	o.printLine("[mcp: to skip this server: :%s %s]\n", commands.CommandNameMCPDecline, commands.QuoteArg(serverName))
 }

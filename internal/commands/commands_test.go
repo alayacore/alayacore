@@ -2,7 +2,6 @@ package commands
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -139,41 +138,94 @@ func TestDefsAreWellFormed(t *testing.T) {
 	}
 }
 
-// The MCP authorize/decline commands carry the server name as one token. A
-// configured name may hold a space, so the adapters percent-encode it; the
-// token must split as one value and decode back to the name, and a name with
-// no space must keep the spelling every earlier client sent.
-func TestServerTokenIsOneTokenAndDecodesToTheName(t *testing.T) {
-	encoded := EncodeServerToken("my server")
-	if strings.ContainsAny(encoded, " \t\r\n") {
-		t.Fatalf("EncodeServerToken(%q) = %q, want no whitespace", "my server", encoded)
+// The MCP authorize/decline commands carry the server name as one token, and a
+// configured name may hold a space: QuoteArg writes the quoted spelling and
+// Split reads it back, so the value that arrives is the name the adapter held.
+func TestQuotedTokenIsOneValue(t *testing.T) {
+	if got := QuoteArg("my server"); got != `"my server"` {
+		t.Fatalf("QuoteArg(%q) = %q, want the quoted spelling", "my server", got)
 	}
 	authz, _ := DefinitionOf(CommandNameMCPAuthorize)
-	values, ok := authz.Split(encoded + " code http://127.0.0.1:4242/callback")
+	values, ok := authz.Split(QuoteArg("my server") + " code http://127.0.0.1:4242/callback")
 	if !ok || len(values) != 4 {
-		t.Fatalf("Split of an encoded server-name command = %q ok=%v, want 4 values", values, ok)
+		t.Fatalf("Split = %q ok=%v, want 4 values", values, ok)
 	}
-	if got, ok := DecodeServerToken(values[0]); !ok || got != "my server" {
-		t.Errorf("DecodeServerToken(%q) = %q, %v; want %q", values[0], got, ok, "my server")
+	if values[0] != "my server" {
+		t.Errorf("server = %q, want %q", values[0], "my server")
 	}
 	decline, _ := DefinitionOf(CommandNameMCPDecline)
-	one, ok := decline.Split(encoded)
-	if !ok || len(one) != 1 {
-		t.Fatalf("Split of :mcp-decline with an encoded name = %q ok=%v, want 1 value", one, ok)
+	one, ok := decline.Split(QuoteArg("my server"))
+	if !ok || len(one) != 1 || one[0] != "my server" {
+		t.Fatalf(":mcp-decline with a quoted name = %q ok=%v, want one value %q", one, ok, "my server")
 	}
 
-	// Names that carry no space keep their spelling in both directions: a CI
-	// written against the old vocabulary still names its server.
+	// A value that needs no quoting keeps the spelling every earlier client
+	// sent, so a CI written before quoting existed still names its server.
 	for _, name := range []string{"github", "db_1", "a.b", "svc-2"} {
-		if got := EncodeServerToken(name); got != name {
-			t.Errorf("EncodeServerToken(%q) = %q, want it unchanged", name, got)
-		}
-		if got, ok := DecodeServerToken(name); !ok || got != name {
-			t.Errorf("DecodeServerToken(%q) = %q, %v; want it unchanged", name, got, ok)
+		if got := QuoteArg(name); got != name {
+			t.Errorf("QuoteArg(%q) = %q, want it unchanged", name, got)
 		}
 	}
-	if _, ok := DecodeServerToken("bad%zz"); ok {
-		t.Error("a token with invalid percent-encoding decoded, want ok=false")
+}
+
+// A quoted token is one value whatever it holds: whitespace of any kind, a
+// quote, a backslash. The escapes are \" and \\, and nothing else — a
+// backslash before any other byte is that backslash.
+func TestQuotedTokenRoundTripsAnyValue(t *testing.T) {
+	decline, _ := DefinitionOf(CommandNameMCPDecline)
+	for _, value := range []string{
+		"my server",
+		"two  spaces",
+		"a\tb",
+		"a\nb",
+		`say "hi"`,
+		`back\slash`,
+		`"`,
+		`\"`,
+		" pad ",
+		"",
+	} {
+		args := QuoteArg(value)
+		got, ok := decline.Split(args)
+		if !ok || len(got) != 1 || got[0] != value {
+			t.Errorf("Split(QuoteArg(%q)=%q) = %q ok=%v, want %q", value, args, got, ok, value)
+		}
+	}
+}
+
+// A quote opens a token only where a token starts; inside one it is an
+// ordinary byte, so a value holding a quote needs no escape unless it begins
+// with one. A quoted token that never closes is refused rather than read on.
+func TestQuoteIsADelimiterOnlyAtATokenStart(t *testing.T) {
+	video, _ := DefinitionOf(CommandNameVideoConfigSet) // two tokens
+	got, ok := video.Split(`5" pipe`)
+	if !ok || len(got) != 2 || got[0] != `5"` || got[1] != "pipe" {
+		t.Errorf("Split(`5\" pipe`) = %q ok=%v, want [`5\"` pipe]", got, ok)
+	}
+	if _, ok := video.Split(`"unterminated`); ok {
+		t.Error("an unterminated quoted token was accepted")
+	}
+
+	// A rest argument reads its tail verbatim, except that a tail opening a
+	// quote is one quoted token: the same value, and the only way to write one
+	// that starts or ends with a space.
+	save, _ := DefinitionOf(CommandNameSave)
+	for args, want := range map[string]string{
+		`my report.alaya`:   "my report.alaya",
+		`"my report.alaya"`: "my report.alaya",
+		`" pad "`:           " pad ",
+		`a "b" c`:           `a "b" c`,
+		`{"name": "x"}`:     `{"name": "x"}`,
+	} {
+		got, ok := save.Split(args)
+		if !ok || len(got) != 1 || got[0] != want {
+			t.Errorf(":save %q = %q ok=%v, want %q", args, got, ok, want)
+		}
+	}
+	for _, args := range []string{`"a" b`, `"unterminated`} {
+		if _, ok := save.Split(args); ok {
+			t.Errorf(":save %q was accepted, want refused: a tail opening a quote is one quoted token", args)
+		}
 	}
 }
 

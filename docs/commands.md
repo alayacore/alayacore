@@ -43,24 +43,29 @@ with the declaration in `commands.Defs`, and a handler receives the resulting
 values — it never reads, trims or splits the argument text itself. Every command
 is one of two shapes.
 
-- **Tokens** — whitespace-separated, with an exact count. There is no quoting,
-  so a value containing a space cannot be one token. The one configured value
-  that may hold a space is an MCP server name: `:mcp-authorize` and
-  `:mcp-decline` carry it percent-encoded (`my server` → `my+server`, the
-  `commands.EncodeServerToken` spelling), which is unambiguous because `%` and
-  `+` cannot appear in a server name and a plain name decodes to itself. The
-  adapters that build these commands encode the name themselves — the automatic
-  OAuth flow therefore works for such a name — and a typed command uses the
-  encoded token. Too many tokens is `request-invalid-args` too — never
-  silently ignored.
+- **Tokens** — whitespace-separated, with an exact count. A token may be
+  quoted: `"…"` is one value, spaces included, with `\"` and `\\` as its two
+  escapes (`commands.QuoteArg` writes that spelling, quoting only a value that
+  needs it — one with whitespace, one that opens a quote). A quote is a
+  delimiter only where a token starts; anywhere else it is an ordinary byte. A
+  quoted token that never closes is `request-invalid-args`, not a token read
+  half-way. That is how a value that may hold a space travels as one argument:
+  an MCP server name (`:mcp-authorize "my server" code …`, `:mcp-decline "my
+  server"`), which the adapters that build these commands quote themselves — so
+  the automatic OAuth flow works for such a name and a typed command spells it
+  the same way. Too many tokens is `request-invalid-args` too — never silently
+  ignored.
 - **A free-text tail** — the rest of the line, spaces included, with
   surrounding whitespace trimmed: `:save [filename]`, `:fork <history-id>
   <filename>`, `:theme-set <name>`. Only the last argument may be one, which is
   what makes it safe for a value that is itself full of spaces: a JSON payload
   (`{"name": "my model"}`) arrives byte for byte, newlines and all, and so does a
-  path like `my report.alaya`. Whitespace separates *declared* arguments and
-  nothing else; a command that needed a second such value would have to declare
-  a new way of reading, not lean on this one.
+  path like `my report.alaya`. A tail that opens a quote is one quoted token and
+  must parse as one — `:save "my report.alaya"` names the same file as the
+  unquoted spelling, and a value that begins or ends with a space has a spelling
+  at all. Two values that may both hold spaces is the quoted tokens' case, not
+  this one's: a command that needs a second free-text value declares two
+  tokens.
 
 A command whose usage line is empty (`:quit`, `:summarize`, `:continue`,
 `:model-load`, `:mcp-skip`) takes no arguments at all; a stray word is
@@ -254,8 +259,10 @@ The two arguments are the history ID and the filename, and **the filename is
 everything after the ID** — a path may contain spaces, so `:fork 42 my
 notes.alaya` writes `my notes.alaya`. Surrounding whitespace is trimmed from
 both (a trailing space would name a file the user cannot see), and inner
-whitespace is kept. There is no quoting: whatever follows the ID is the path,
-verbatim. `:save [filename]` takes its path the same way, and so does
+whitespace is kept. Whatever follows the ID is the path, verbatim — unless it
+opens a quote: a tail that starts with `"` is one quoted token (`:fork 42 "my
+notes.alaya"`), which is the same path and the only way to write one that
+begins or ends with a space. `:save [filename]` takes its path the same way, and so does
 `:theme-set <name>` — a theme is named by its file (`my theme.conf` →
 `my theme`), so its name may contain spaces.
 

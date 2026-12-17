@@ -57,7 +57,7 @@ func newMCPAuthFlow(out OutputWriter, input io.WriteCloser) *mcpauth.Flow {
 	flow.SetUnresolved(func(server, redirectURI, reason string) mcpauth.Action {
 		out.WriteError(fmt.Sprintf("MCP authorization for %q: %s", server, reason))
 		out.WriteNotice(fmt.Sprintf("To finish by hand, type :mcp-authorize %s <code> %s",
-			commands.EncodeServerToken(server), redirectURI))
+			commands.QuoteArg(server), redirectURI))
 		return mcpauth.WaitManual
 	})
 	return flow
@@ -71,7 +71,7 @@ func newMCPAuthFlow(out OutputWriter, input io.WriteCloser) *mcpauth.Flow {
 func (m Terminal) startMCPAuthFlow(serverName, authURL string) elm.Cmd {
 	flow := m.mcpAuthFlow
 	if flow == nil {
-		return m.emitCommand(":" + commands.CommandNameMCPDecline + " " + commands.EncodeServerToken(serverName))
+		return m.emitCommand(":" + commands.CommandNameMCPDecline + " " + commands.QuoteArg(serverName))
 	}
 	return func() elm.Msg {
 		flow.Start(serverName, authURL)

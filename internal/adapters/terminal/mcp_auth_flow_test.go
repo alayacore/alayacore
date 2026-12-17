@@ -53,7 +53,7 @@ func TestConfirmedMCPAuthStartsTheSharedFlow(t *testing.T) {
 
 // The shared flow submits its own CI frames; the terminal's send callback
 // must use the terminal's command writer (so a CO correlates with it) and
-// percent-encode a server name holding a space.
+// quote a server name holding a space into one argument.
 func TestTerminalMCPAuthFlowSendsThroughTheTerminalCommandWriter(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	var sent bytes.Buffer
@@ -76,8 +76,8 @@ func TestTerminalMCPAuthFlowSendsThroughTheTerminalCommandWriter(t *testing.T) {
 	if msg.Name != commands.CommandNameMCPAuthorize {
 		t.Errorf("command name = %q, want %q", msg.Name, commands.CommandNameMCPAuthorize)
 	}
-	if !strings.Contains(msg.Args, commands.EncodeServerToken("my server")) {
-		t.Errorf("args = %q, want the encoded server name %q", msg.Args, commands.EncodeServerToken("my server"))
+	if !strings.Contains(msg.Args, commands.QuoteArg("my server")) {
+		t.Errorf("args = %q, want the quoted server name %q", msg.Args, commands.QuoteArg("my server"))
 	}
 	if name, ok := tuiCommands.Name(msg.CommandID); !ok || name != commands.CommandNameMCPAuthorize {
 		t.Errorf("tuiCommands.Name(%q) = %q, %v; the CO would not correlate", msg.CommandID, name, ok)
