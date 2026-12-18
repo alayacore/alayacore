@@ -1,1 +1,0 @@
-AF{"call-id":"t5","name":"execute-command","id":"14","time":"2026-10-14T10:00:00Z"}

@@ -913,7 +913,7 @@ func BenchmarkGetAllDimmed(b *testing.B) {
 		id := fmt.Sprintf("af-%d", i)
 		wb.HandleToolInputEvent(protocol.ToolInputData{
 			CallID: id,
-			Name:   "read-file",
+			Name:   "read",
 			Input:  []byte("/path/to/some/file.txt"),
 		}, uint64(i))
 	}

@@ -1,14 +1,14 @@
 name: Test dependencies
 description: |
   The external tools the test suite treats as declared dependencies: tmux (the
-  terminal replay test's reference terminal) and ripgrep (search-content's
+  terminal replay test's reference terminal) and ripgrep (search's
   reference implementation).
 
   Each was undeclared once, present only because the runner image happened to
   ship it, and each cost a build. The image's tmux 3.4 and a development box's
   3.7c bill a keycap cluster differently, so the model and the pane disagreed
   about rows no code of ours controls. And a suite that skips when rg is absent
-  loses search-content's coverage without a word, because `go test ./...` runs
+  loses search's coverage without a word, because `go test ./...` runs
   without -v.
 
   So every workflow that runs the suite installs them here — the tests workflow

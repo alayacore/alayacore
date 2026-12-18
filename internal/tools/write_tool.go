@@ -18,23 +18,23 @@ const defaultWriteMode = os.FileMode(0o644)
 // umask narrows it — the mode `mkdir -p` would have made.
 const defaultDirMode = os.FileMode(0o755)
 
-// WriteFileInput represents the input for the write-file tool
-type WriteFileInput struct {
+// WriteInput represents the input for the write tool
+type WriteInput struct {
 	Path    string `json:"path" jsonschema:"required" jsonschema_desc:"File path to write"`
 	Content string `json:"content" jsonschema:"required" jsonschema_desc:"Content to write to the file"`
 }
 
-func NewWriteFileTool() llm.Tool {
+func NewWriteTool() llm.Tool {
 	return llm.NewTool(
-		"write-file",
-		"Create a new file or replace the entire content of an existing file. Missing parent directories are created. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit-file instead.",
+		"write",
+		"Create a new file or replace the entire content of an existing file. Missing parent directories are created. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit instead.",
 	).
-		WithSchema(llm.MustGenerateSchema(WriteFileInput{})).
-		WithExecute(llm.TypedExecute(executeWriteFile)).
+		WithSchema(llm.MustGenerateSchema(WriteInput{})).
+		WithExecute(llm.TypedExecute(executeWrite)).
 		Build()
 }
 
-// executeWriteFile writes a file, creating it and any missing parent directory
+// executeWrite writes a file, creating it and any missing parent directory
 // when they are not there.
 //
 // The write itself is internal/atomicfile's: the new content goes to a sibling
@@ -42,7 +42,7 @@ func NewWriteFileTool() llm.Tool {
 // never leave a half-written file where a complete one used to be, and a reader
 // outside this process cannot catch the file truncated. os.WriteFile truncated the
 // target up front, which meant a crash or a full disk destroyed the original — the
-// very risk edit-file guards against.
+// very risk edit guards against.
 //
 // That package also owns the rules this tool used to spell out here: an existing
 // file keeps its exact mode while a new one is narrowed by the umask, a writable
@@ -54,7 +54,7 @@ func NewWriteFileTool() llm.Tool {
 // safer write). The fallback it uses is not atomic, which is what
 // internal/atomicfile documents; AlayaCore's own config files call Write and fail
 // loudly instead.
-func executeWriteFile(ctx context.Context, args WriteFileInput) ([]llm.ContentPart, error) {
+func executeWrite(ctx context.Context, args WriteInput) ([]llm.ContentPart, error) {
 	if args.Path == "" {
 		return nil, fmt.Errorf("path is required")
 	}
@@ -63,12 +63,12 @@ func executeWriteFile(ctx context.Context, args WriteFileInput) ([]llm.ContentPa
 	// asked for it to stop. Checked before anything is resolved or created, and
 	// again once the mutation lock is held — waiting for it is the only step
 	// here that can take long enough for a cancel to arrive in between (an
-	// edit-file holds it while it does its own read-rewrite-rename).
+	// edit holds it while it does its own read-rewrite-rename).
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCanceled, err)
 	}
 
-	// Serialize against other in-process file mutations (notably edit-file) so
+	// Serialize against other in-process file mutations (notably edit) so
 	// a concurrent write cannot interleave with an edit's read-rewrite-rename.
 	// See fileMutationMu.
 	fileMutationMu.Lock()

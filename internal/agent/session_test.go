@@ -151,7 +151,7 @@ func TestLoadOrNewSession_UnusableFileStopsTheStart(t *testing.T) {
 		{"zero bytes", "", false, "missing frontmatter"},
 		{"whitespace only", "\n \n", false, "missing frontmatter"},
 		{"tool call with no result", `UX{"type":"text","text":"read it"}` + "\n" +
-			`AF{"call-id":"call-1","name":"read-file","input":{}}`, true, "call-1"},
+			`AF{"call-id":"call-1","name":"read","input":{}}`, true, "call-1"},
 		{"tool result with no call", `UX{"type":"text","text":"read it"}` + "\n" +
 			`UF{"call-id":"call-1","output":[{"type":"text","text":"ok"}]}`, true, "answers no tool call"},
 	}
@@ -260,7 +260,7 @@ func TestSaveAndLoadSession_WithMessages(t *testing.T) {
 		&llm.ReasoningPart{Text: "User needs help...", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
 		&llm.TextPart{Text: "Let me help you.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
 		&llm.ToolInputPart{
-			ID: "call_1", Name: "read-file", Input: json.RawMessage(`{"path":"/tmp/test.txt"}`),
+			ID: "call_1", Name: "read", Input: json.RawMessage(`{"path":"/tmp/test.txt"}`),
 			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
 		},
 		&llm.ToolOutputPart{
@@ -312,7 +312,7 @@ func TestSaveAndLoadSession_WithMessages(t *testing.T) {
 	if tp, ok := loaded.Contents[2].(*llm.TextPart); !ok || tp.Text != "Let me help you." {
 		t.Errorf("Content[2] text mismatch: got %v", loaded.Contents[2])
 	}
-	if tc, ok := loaded.Contents[3].(*llm.ToolInputPart); !ok || tc.Name != "read-file" {
+	if tc, ok := loaded.Contents[3].(*llm.ToolInputPart); !ok || tc.Name != "read" {
 		t.Errorf("Content[3] should be ToolInputPart, got %T", loaded.Contents[3])
 	}
 
@@ -586,7 +586,7 @@ func TestDisplayMessagesWithToolCalls(t *testing.T) {
 		&llm.TextPart{Text: "List files", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
 		&llm.TextPart{Text: "I'll list files for you.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
 		&llm.ToolInputPart{
-			ID: "call_123", Name: "execute-command", Input: json.RawMessage(`{"command": "ls -la"}`),
+			ID: "call_123", Name: "shell", Input: json.RawMessage(`{"command": "ls -la"}`),
 			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
 		},
 		&llm.ToolOutputPart{
@@ -650,7 +650,7 @@ func TestDisplayMessagesWithToolCalls(t *testing.T) {
 	}
 
 	// Tool call should be in frame as FC tag
-	if !strings.Contains(outputStr, "execute-command") {
+	if !strings.Contains(outputStr, "shell") {
 		t.Error("Tool call should be in frame")
 	}
 }
@@ -757,7 +757,7 @@ func TestFrameFormatRecursionProtection(t *testing.T) {
 	contents := []llm.ContentPart{
 		&llm.TextPart{Text: "Read the session file", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
 		&llm.ToolInputPart{
-			ID: "call1", Name: "read-file", Input: json.RawMessage(`{"path": "old-session.alaya"}`),
+			ID: "call1", Name: "read", Input: json.RawMessage(`{"path": "old-session.alaya"}`),
 			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
 		},
 		&llm.ToolOutputPart{

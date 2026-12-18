@@ -75,7 +75,7 @@ func TestTerseOutput_OnlyFinalText(t *testing.T) {
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "I'll check that.\n")))
 	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", ""))) // delta-mode complete
 	// Tool call + result (must be suppressed).
-	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"search-content","input":"{}"}`))
+	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"search","input":"{}"}`))
 	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is-error":false}`))
 	// Final assistant message.
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("2", "final ")))
@@ -291,7 +291,7 @@ func TestTerseOutput_FinalMessageReasoningOnly_PrintsNothing(t *testing.T) {
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "I'll check that.")))
 	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
 	// Tool call + result: UF closes the message group.
-	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"search-content","input":"{}"}`))
+	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"search","input":"{}"}`))
 	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is-error":false}`))
 	// Final message: reasoning only, no text.
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantReasoningDelta("2", "deep thinking")))
@@ -312,10 +312,10 @@ func TestTerseOutput_FinalMessageToolCallOnly_PrintsNothing(t *testing.T) {
 	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "old intermediate text")))
 	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
 	// Tool call + result closes the group.
-	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"read-file","input":"{}"}`))
+	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c1","type":"call","name":"read","input":"{}"}`))
 	o.Write(frameBytes(wire.TagUserF, `{"id":"c1","output":[],"is-error":false}`))
 	// Final message: tool call only, no text.
-	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c2","type":"call","name":"execute-command","input":"{}"}`))
+	o.Write(frameBytes(wire.TagAssistantF, `{"id":"c2","type":"call","name":"shell","input":"{}"}`))
 
 	o.Write(taskMsg(true))
 	o.Write(taskMsg(false))

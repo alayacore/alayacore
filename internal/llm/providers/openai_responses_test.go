@@ -322,17 +322,17 @@ func TestOpenAIResponsesSkipsReasoningWithoutItsState(t *testing.T) {
 // correlation — and the output goes back as its own item.
 func TestOpenAIResponsesToolCallUsesCallID(t *testing.T) {
 	readFile := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "read-file"},
+		Definition: llm.ToolDefinition{Name: "read"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
 			return []llm.ContentPart{&llm.TextPart{Text: "package main"}}, nil
 		},
 	}
 
 	record := openAIResponsesStream(t, openAIResponsesBody(
-		`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read-file","arguments":""}}`,
+		`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":""}}`,
 		`{"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":0,"delta":"{\"path\":"}`,
 		`{"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":0,"delta":"\"main.go\"}"}`,
-		`{"type":"response.output_item.done","output_index":0,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"read-file","arguments":"{\"path\":\"main.go\"}"}}`,
+		`{"type":"response.output_item.done","output_index":0,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"read","arguments":"{\"path\":\"main.go\"}"}}`,
 		openAIResponsesCompleted,
 	), readFile)
 
@@ -346,8 +346,8 @@ func TestOpenAIResponsesToolCallUsesCallID(t *testing.T) {
 			result = v
 		}
 	}
-	if call == nil || call.ID != "call_1" || call.Name != "read-file" {
-		t.Fatalf("tool call = %+v, want call_1/read-file (record: %v)", call, record)
+	if call == nil || call.ID != "call_1" || call.Name != "read" {
+		t.Fatalf("tool call = %+v, want call_1/read (record: %v)", call, record)
 	}
 	if string(call.Input) != `{"path":"main.go"}` {
 		t.Errorf("arguments = %s, want the streamed JSON", call.Input)
@@ -363,7 +363,7 @@ func TestOpenAIResponsesToolCallUsesCallID(t *testing.T) {
 	request := openAIResponsesRequest(t, providers.BaseConfig{}, history, nil)
 	encoded, _ := json.Marshal(request["input"])
 	for _, want := range []string{
-		`"type":"function_call"`, `"call_id":"call_1"`, `"name":"read-file"`,
+		`"type":"function_call"`, `"call_id":"call_1"`, `"name":"read"`,
 		`"type":"function_call_output"`, `"output":"package main"`,
 	} {
 		if !strings.Contains(string(encoded), want) {
@@ -624,14 +624,14 @@ func TestOpenAIResponsesToolOutputCarriesMediaNatively(t *testing.T) {
 // inversion the Chat Completions provider applies.
 func TestOpenAIResponsesToolsAndSerialMode(t *testing.T) {
 	tools := []llm.ToolDefinition{{
-		Name:        "read-file",
+		Name:        "read",
 		Description: "read a file",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}}
 
 	request := openAIResponsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
 	encodedTools, _ := json.Marshal(request["tools"])
-	if !strings.Contains(string(encodedTools), `"name":"read-file"`) ||
+	if !strings.Contains(string(encodedTools), `"name":"read"`) ||
 		!strings.Contains(string(encodedTools), `"strict":false`) ||
 		strings.Contains(string(encodedTools), `"function":{`) {
 		t.Errorf("tools = %s, want the flat function shape with strict stated", encodedTools)
@@ -759,7 +759,7 @@ func TestOpenAIResponsesToolOutputMarksErrorWithMedia(t *testing.T) {
 			}
 			history := []llm.ContentPart{
 				&llm.TextPart{Text: "read it", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-				&llm.ToolInputPart{ID: "call_1", Name: "read-file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+				&llm.ToolInputPart{ID: "call_1", Name: "read", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
 				result,
 			}
 			request := openAIResponsesRequest(t, providers.BaseConfig{}, history, nil)

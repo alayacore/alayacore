@@ -350,7 +350,7 @@ func TestBuildDescription(t *testing.T) {
 
 func TestToolJSON(t *testing.T) {
 	tool := Tool{
-		Name:        "read-file",
+		Name:        "read",
 		Description: "Read contents of a file",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}

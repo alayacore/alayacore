@@ -238,13 +238,13 @@ func TestGoogleGenerateContentSignatureOnlyPartSurvives(t *testing.T) {
 // missing goes out with the documented placeholder rather than a 400.
 func TestGoogleGenerateContentFunctionCallAndResponse(t *testing.T) {
 	readFile := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "read-file"},
+		Definition: llm.ToolDefinition{Name: "read"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
 			return []llm.ContentPart{&llm.TextPart{Text: "package main"}}, nil
 		},
 	}
 	record := googleGenerateContentStream(t, googleGenerateContentBody(
-		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","id":"call_1","args":{"path":"main.go"}},"thoughtSignature":"sig-1"}],"role":"model"},"finishReason":"STOP"}]}`,
+		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","id":"call_1","args":{"path":"main.go"}},"thoughtSignature":"sig-1"}],"role":"model"},"finishReason":"STOP"}]}`,
 	), readFile)
 
 	var call *llm.ToolInputPart
@@ -253,8 +253,8 @@ func TestGoogleGenerateContentFunctionCallAndResponse(t *testing.T) {
 			call = c
 		}
 	}
-	if call == nil || call.ID != "call_1" || call.Name != "read-file" {
-		t.Fatalf("tool call = %+v, want call_1/read-file", call)
+	if call == nil || call.ID != "call_1" || call.Name != "read" {
+		t.Fatalf("tool call = %+v, want call_1/read", call)
 	}
 	if string(call.Input) != `{"path":"main.go"}` {
 		t.Errorf("args = %s", call.Input)
@@ -271,7 +271,7 @@ func TestGoogleGenerateContentFunctionCallAndResponse(t *testing.T) {
 
 	callPart := googleGenerateContentParts(t, contents[0])[0]
 	fc, _ := callPart["functionCall"].(map[string]any)
-	if fc["name"] != "read-file" || fc["id"] != "call_1" {
+	if fc["name"] != "read" || fc["id"] != "call_1" {
 		t.Errorf("the call is not replayed whole: %v", callPart)
 	}
 	if callPart["thoughtSignature"] != "sig-1" {
@@ -279,7 +279,7 @@ func TestGoogleGenerateContentFunctionCallAndResponse(t *testing.T) {
 	}
 	responsePart := googleGenerateContentParts(t, contents[1])[0]
 	fr, _ := responsePart["functionResponse"].(map[string]any)
-	if fr["name"] != "read-file" || fr["id"] != "call_1" {
+	if fr["name"] != "read" || fr["id"] != "call_1" {
 		t.Errorf("the response does not answer by name and id: %v", responsePart)
 	}
 	resp, _ := fr["response"].(map[string]any)
@@ -288,7 +288,7 @@ func TestGoogleGenerateContentFunctionCallAndResponse(t *testing.T) {
 	}
 
 	// Same call with no signature of this protocol's: the placeholder.
-	bare := &llm.ToolInputPart{ID: "call_2", Name: "read-file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
+	bare := &llm.ToolInputPart{ID: "call_2", Name: "read", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	req2, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 		bare,
@@ -306,7 +306,7 @@ const googleGenerateContentSkipSignaturePlaceholder = "skip_thought_signature_va
 
 // A failure is a named key in the response object, not a flag.
 func TestGoogleGenerateContentToolErrorIsNamedInTheResponse(t *testing.T) {
-	call := &llm.ToolInputPart{ID: "c1", Name: "read-file", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
+	call := &llm.ToolInputPart{ID: "c1", Name: "read", Input: json.RawMessage(`{}`), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}}
 	result := &llm.ToolOutputPart{ID: "c1", Output: []llm.ContentPart{&llm.TextPart{Text: "no such file"}}, IsError: true, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}}
 	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{}, []llm.ContentPart{
 		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
@@ -554,7 +554,7 @@ func TestGoogleGenerateContentGenerationConfigMergesWithReasoning(t *testing.T) 
 // functionDeclarations.
 func TestGoogleGenerateContentToolDeclarations(t *testing.T) {
 	tools := []llm.ToolDefinition{{
-		Name:        "read-file",
+		Name:        "read",
 		Description: "read a file",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`),
 	}}
@@ -573,7 +573,7 @@ func TestGoogleGenerateContentToolDeclarations(t *testing.T) {
 // "the model asked for work", not a protocol-specific string.
 func TestGoogleGenerateContentToolCallStopReason(t *testing.T) {
 	server := newMockSSEServer(t, googleGenerateContentBody(
-		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","id":"c1","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
+		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","id":"c1","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
 	))
 	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {
@@ -606,7 +606,7 @@ func TestGoogleGenerateContentToolCallStopReason(t *testing.T) {
 // model name is not.
 func TestGoogleGenerateContentInventedCallIDsAreUniqueAcrossSteps(t *testing.T) {
 	server := newMockSSEServer(t, googleGenerateContentBody(
-		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read-file","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
+		`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","args":{}}}],"role":"model"},"finishReason":"STOP"}]}`,
 	))
 	provider, err := providers.NewGoogleGenerateContent(providers.BaseConfig{APIKey: "k", BaseURL: server.URL, Model: "gemini-test"})
 	if err != nil {

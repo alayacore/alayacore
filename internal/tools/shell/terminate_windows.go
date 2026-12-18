@@ -135,7 +135,7 @@ func (j *Job) Close() error {
 // AssignJob creates a Job Object and assigns the process to it. The returned
 // Job belongs to this call alone: the caller closes it when the command has
 // been waited for, and its Cancel terminates this job — never a global "last
-// command started", which two concurrent execute-command calls would fight
+// command started", which two concurrent shell calls would fight
 // over. Returns nil if the Job Object cannot be created (e.g. nested job
 // restriction) — the caller should still proceed, as SignalProcessGroup will
 // fall back to taskkill.

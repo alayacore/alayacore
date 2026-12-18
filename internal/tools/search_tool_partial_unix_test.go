@@ -17,7 +17,7 @@ import (
 // found — the one answer the model cannot check, since the failure looks like a
 // property of the tree rather than of the search. The matches are delivered and
 // the warning says the search was partial.
-func TestSearchContentKeepsMatchesWhenRipgrepReportsErrors(t *testing.T) {
+func TestSearchKeepsMatchesWhenRipgrepReportsErrors(t *testing.T) {
 	requireRipgrep(t)
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: an unreadable directory is still readable")
@@ -42,7 +42,7 @@ func TestSearchContentKeepsMatchesWhenRipgrepReportsErrors(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
-	parts, err := executeSearchContent(context.Background(), SearchContentInput{
+	parts, err := executeSearch(context.Background(), SearchInput{
 		Pattern: "needle",
 		Path:    dir,
 	})
@@ -63,11 +63,11 @@ func TestSearchContentKeepsMatchesWhenRipgrepReportsErrors(t *testing.T) {
 }
 
 // The warning has to reach the file, not just the summary. The file is what a
-// model reads back through read-file — now, or after the summary has scrolled out
+// model reads back through read — now, or after the summary has scrolled out
 // of its context — and a results list that omits why it is short is the same
-// false negative one level down. execute-command writes its stop reason into the
+// false negative one level down. shell writes its stop reason into the
 // saved file for the same reason.
-func TestSearchContentIncompleteWarningReachesTheSavedFile(t *testing.T) {
+func TestSearchIncompleteWarningReachesTheSavedFile(t *testing.T) {
 	requireRipgrep(t)
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: an unreadable directory is still readable")
@@ -94,7 +94,7 @@ func TestSearchContentIncompleteWarningReachesTheSavedFile(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
 	// max-lines below the match count forces the save-to-file path.
-	parts, err := executeSearchContent(context.Background(), SearchContentInput{
+	parts, err := executeSearch(context.Background(), SearchInput{
 		Pattern:  "needle",
 		Path:     dir,
 		MaxLines: 5,

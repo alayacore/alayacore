@@ -15,7 +15,8 @@ qualified. That is the rule the table encodes.
 | **task** | `task`, `beginTask`, `in-progress` | One run of the session: `in-progress` true → false. Contains N steps. Its *kind* — `promptKind` — is the only distinction there is: `userPrompt` (the user's words started it) or `summarizeCall` (`:summarize`, auto-summarize). | `job`, `run` (except Go's own `run()` loop), **`turn`** — a run is a task; say which kind when the difference matters |
 | **step** | `step`, `current-step` | One LLM request and the tool calls it asks for, inside a task. | `round`, `iteration` |
 | **prompt** | `prompt` | The user's words. In the TUI, the text in the prompt box. | `query`, `message` |
-| **command** | `command`, `:name` | A session command: `:save`, `:continue`. Never prompt text. | — |
+| **command** | `command`, `:name` | A session command: `:save`, `:continue`. Never prompt text. A tool's `command` argument is a **shell command** (the row below). | — |
+| **shell command** | `command` on the `shell` tool, `internal/tools/shell` | The line the `shell` tool hands to the detected shell. | `cmd`, `exec`, `terminal command`, `bash command` |
 | **content part** | `llm.ContentPart`, `Contents` | One item of conversation history. | — |
 | **protocol state** | `llm.ProtocolState`, `ContentMeta.State` | What a protocol handed out with a model part and expects back on replay: an Anthropic thinking signature, a Gemini `thoughtSignature`, a Responses reasoning item (its display text dropped — the part already holds it). One per part, tagged with the protocol that wrote it; file-only, never on a frame. | `signature` for the concept (it is one protocol's word for its own payload), `blob`, `opaque` |
 
@@ -49,6 +50,21 @@ exception to the rule — the rule is about the names **we** choose:
 mechanical half: it reflects over the struct tags and reads the value lists the
 producers keep, so a name that leaves this rule fails `go test` and not a
 reader's patience.
+
+### A built-in tool is named for what the model says
+
+The five are `read`, `edit`, `write`, `shell` and `search`. The bare verb when
+the verb alone names the operation — `read`, `edit`, `write`, `search` — and
+the medium when it does not: `shell` is where a command runs, and `run` alone
+would be the task's word (above) with no object. There is no `-file` and no
+`-content`: the argument schema already carries the object (`path`, `pattern`),
+it is the schema the model reads, and a name that repeats it goes wrong the
+moment the tool holds a second one (`read` reads media too).
+
+No name is borrowed from the program behind a tool. `rg`, `bash` and `grep` are
+other people's names: the documentation already writes `rg` for the binary the
+search tool shells out to, and a machine may not have that binary at all. The
+tool is `search`.
 
 ### A short form belongs to an adapter
 

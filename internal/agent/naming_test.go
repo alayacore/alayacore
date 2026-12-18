@@ -145,11 +145,11 @@ func TestNamesWeChooseAreKebabCase(t *testing.T) {
 		kind string
 		val  any
 	}{
-		{"read-file argument", tools.ReadFileInput{}},
-		{"edit-file argument", tools.EditFileInput{}},
-		{"write-file argument", tools.WriteFileInput{}},
-		{"execute-command argument", tools.ExecuteCommandInput{}},
-		{"search-content argument", tools.SearchContentInput{}},
+		{"read argument", tools.ReadInput{}},
+		{"edit argument", tools.EditInput{}},
+		{"write argument", tools.WriteInput{}},
+		{"shell argument", tools.ShellInput{}},
+		{"search argument", tools.SearchInput{}},
 	} {
 		check(tc.kind, tagNames(reflect.TypeOf(tc.val), "json"))
 	}

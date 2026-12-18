@@ -9,7 +9,7 @@ import (
 func toolInputHelper(id string) *ToolInputPart {
 	return &ToolInputPart{
 		ID:              id,
-		Name:            "read-file",
+		Name:            "read",
 		ContentPartMeta: ContentPartMeta{Role: RoleAssistant},
 	}
 }

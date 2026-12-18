@@ -15,8 +15,8 @@ AlayaCore supports the [Agent Skills](https://agentskills.io) specification. Ski
      </skill>
    </available_skills>
    ```
-3. **Activation** — When a task matches a skill's description, the LLM reads the `<location>` file using `read-file` to load the full instructions.
-4. **Execution** — The agent follows the loaded instructions, optionally running bundled scripts via the `execute-command` tool, passing `workdir` for the skill's own directory so relative paths inside `SKILL.md` resolve.
+3. **Activation** — When a task matches a skill's description, the LLM reads the `<location>` file using `read` to load the full instructions.
+4. **Execution** — The agent follows the loaded instructions, optionally running bundled scripts via the `shell` tool, passing `workdir` for the skill's own directory so relative paths inside `SKILL.md` resolve.
 
 ## Usage
 
@@ -145,7 +145,7 @@ the directory name — `skills/pdf -> /shared/anything` loads, `skills/pdf2 ->
 Relative paths inside a `SKILL.md` — `./scripts/fetch.sh`, `references/api.md` —
 are meant to be read from that skill's own directory, the folder containing
 `<location>`. That is a convention the agent has to act on, so two things back
-it: `<location>` is published as an absolute path, and `execute-command` takes an
+it: `<location>` is published as an absolute path, and `shell` takes an
 optional `workdir`, which the system prompt tells the agent to set to the skill
 directory when a skill's instructions name a relative path. Without `workdir` the
 only way to obey such a skill was to remember to prepend a `cd` to every command.
@@ -321,9 +321,9 @@ conversation.
 When the agent needs to know what a rendering looks like, it:
 
 1. Matches the need against the skill description
-2. Reads `<location>` (e.g. `/home/me/project/skills/inspect-image/SKILL.md`) using `read-file`
+2. Reads `<location>` (e.g. `/home/me/project/skills/inspect-image/SKILL.md`) using `read`
 3. Reads the full instructions from `SKILL.md`
-4. Runs `./scripts/inspect-image.sh "…"` via the `execute-command` tool, with `workdir` set to `/home/me/project/skills/inspect-image`
+4. Runs `./scripts/inspect-image.sh "…"` via the `shell` tool, with `workdir` set to `/home/me/project/skills/inspect-image`
 5. Reads the text the script prints — the image itself never reached it
 
 > This sample is the *unusual* shape of a skill: its script starts a second

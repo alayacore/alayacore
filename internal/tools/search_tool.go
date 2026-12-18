@@ -14,8 +14,8 @@ import (
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
-// SearchContentInput represents the input for the search-content tool.
-type SearchContentInput struct {
+// SearchInput represents the input for the search tool.
+type SearchInput struct {
 	Pattern    string `json:"pattern" jsonschema:"required" jsonschema_desc:"Regex pattern to search for"`
 	Path       string `json:"path" jsonschema_desc:"File or directory to search (default: cwd)"`
 	FileType   string `json:"file-type" jsonschema_desc:"File type filter (e.g. go, python, rust)"`
@@ -24,25 +24,25 @@ type SearchContentInput struct {
 	MaxLines   int    `json:"max-lines" jsonschema_desc:"Max matching lines (0 = no limit)"`
 }
 
-// ripgrepBinary is the external executable search-content shells out to. It is
+// ripgrepBinary is the external executable search shells out to. It is
 // a documented system requirement (see README); the name is a single constant
 // so the "not installed" error and the exec call cannot drift.
 const ripgrepBinary = "rg"
 
 // maxToolTextBytes caps the number of bytes of search output returned
-// inline, mirroring execute-command and read-file (64KB). A line-count cap
+// inline, mirroring shell and read (64KB). A line-count cap
 // alone is not enough: a single matching line (e.g. minified JS or base64 data)
 // can be arbitrarily large and would blow the context window, which is what
 // maxToolTextBytes is for.
-// NewSearchContentTool creates the search-content tool for use by the agent.
-func NewSearchContentTool() llm.Tool {
+// NewSearchTool creates the search tool for use by the agent.
+func NewSearchTool() llm.Tool {
 	return llm.NewTool(
-		"search-content",
-		`Search file contents using ripgrep. Supports regex, file type filters, glob patterns, and case-insensitive search. Use this instead of reading files to locate code, definitions, and patterns. Results exceeding max-lines (0 = no limit) or 64KB are saved to a temp file; only a summary with the file path is returned — use read-file to access specific matches.`,
+		"search",
+		`Search file contents using ripgrep. Supports regex, file type filters, glob patterns, and case-insensitive search. Use this instead of reading files to locate code, definitions, and patterns. Results exceeding max-lines (0 = no limit) or 64KB are saved to a temp file; only a summary with the file path is returned — use read to access specific matches.`,
 	).
-		WithSchema(llm.MustGenerateSchema(SearchContentInput{})).
-		WithExecute(llm.TypedExecute(executeSearchContent)).
-		WithExecuteStreaming(llm.TypedExecuteStreaming(executeSearchContentStreaming)).
+		WithSchema(llm.MustGenerateSchema(SearchInput{})).
+		WithExecute(llm.TypedExecute(executeSearch)).
+		WithExecuteStreaming(llm.TypedExecuteStreaming(executeSearchStreaming)).
 		Build()
 }
 
@@ -57,7 +57,7 @@ type searchResult struct {
 	exitCode int
 }
 
-// buildSearchContentArgs builds the ripgrep invocation. args.Path is normalized
+// buildSearchArgs builds the ripgrep invocation. args.Path is normalized
 // by the entry points (searchPath), so it is always present: an omitted path is
 // sent as "." rather than as no location argument, which ripgrep treats as a
 // separate case.
@@ -76,7 +76,7 @@ type searchResult struct {
 // scope leaves out — the two are one fact, so a flag that changes which files
 // are searched (--hidden, --no-ignore, --follow, --binary) makes searchScopeNote
 // wrong as well.
-func buildSearchContentArgs(args SearchContentInput) []string {
+func buildSearchArgs(args SearchInput) []string {
 	rgArgs := []string{
 		"-n",
 		"--no-heading",
@@ -100,7 +100,7 @@ func buildSearchContentArgs(args SearchContentInput) []string {
 	}
 
 	// -e before the terminator: the pattern is an option's value, and ripgrep
-	// takes it as one even when it starts with "-" (TestSearchContentPatternLooksLikeFlag).
+	// takes it as one even when it starts with "-" (TestSearchPatternLooksLikeFlag).
 	return append(rgArgs, "-e", args.Pattern, "--", args.Path)
 }
 
@@ -138,7 +138,7 @@ func searchDir() string {
 // writers. It returns the rg exit code and a non-exit error (e.g. binary
 // not found). rg exit codes signal status: 0 = matches found, 1 = no
 // matches, 2+ = error (bad regex, permission denied, etc.).
-func runSearch(ctx context.Context, args SearchContentInput, dir string, stdout, stderr io.Writer) (int, error) {
+func runSearch(ctx context.Context, args SearchInput, dir string, stdout, stderr io.Writer) (int, error) {
 	if args.Pattern == "" {
 		return 0, fmt.Errorf("pattern is required")
 	}
@@ -151,9 +151,9 @@ func runSearch(ctx context.Context, args SearchContentInput, dir string, stdout,
 		return 0, fmt.Errorf("cannot search %s: %w", args.Path, resolveErr)
 	}
 
-	rgArgs := buildSearchContentArgs(args)
+	rgArgs := buildSearchArgs(args)
 
-	// Search runs under the same global timeout as execute-command, so a
+	// Search runs under the same global timeout as shell, so a
 	// pathological scan (giant tree, slow filesystem) cannot hang forever
 	// when a timeout is configured (0 = no limit).
 	timeoutCtx := ctx
@@ -188,7 +188,7 @@ func runSearch(ctx context.Context, args SearchContentInput, dir string, stdout,
 		// ("exec: \"rg\": executable file not found in $PATH") tells the model
 		// nothing actionable — say what is missing and what to use instead.
 		if errors.Is(execErr, exec.ErrNotFound) {
-			return 0, fmt.Errorf("search-content needs ripgrep (%s) on PATH, which was not found: %w. Install ripgrep, or search with execute-command (e.g. grep/find) instead", ripgrepBinary, execErr)
+			return 0, fmt.Errorf("search needs ripgrep (%s) on PATH, which was not found: %w. Install ripgrep, or search with shell (e.g. grep/find) instead", ripgrepBinary, execErr)
 		}
 		return 0, execErr
 	}
@@ -197,7 +197,7 @@ func runSearch(ctx context.Context, args SearchContentInput, dir string, stdout,
 }
 
 // searchScopeNote is what ripgrep's defaults leave out of a search, in the
-// model's words. It belongs with the flags that produce it (buildSearchContentArgs)
+// model's words. It belongs with the flags that produce it (buildSearchArgs)
 // and is repeated at the only moment it matters: an answer of "no matches",
 // where the omission would otherwise read as "this exists nowhere".
 const searchScopeNote = "ripgrep skips hidden, gitignored and binary files and symlinks, unless named as the path"
@@ -307,9 +307,9 @@ func handleLargeSearchResult(stdout *capture, totalLines int64, note string) ([]
 		return nil, fmt.Errorf("failed to save large search results: %w", werr)
 	}
 	// The warning goes into the file as well as the message. The file is what a
-	// model reads back through read-file — now or after the summary has scrolled
+	// model reads back through read — now or after the summary has scrolled
 	// out of its context — and a results list that omits why it is short is the
-	// same false negative one layer down. execute-command writes its header into
+	// same false negative one layer down. shell writes its header into
 	// the saved file for exactly this reason. A failed append costs nothing: the
 	// message carries the same words, so it is not worth failing a search whose
 	// results are already on disk.
@@ -322,7 +322,7 @@ func handleLargeSearchResult(stdout *capture, totalLines int64, note string) ([]
 	}
 
 	text := fmt.Sprintf(
-		"Search found %d matching lines (%s). Results saved to: %s\nUse read-file to access specific matches.",
+		"Search found %d matching lines (%s). Results saved to: %s\nUse read to access specific matches.",
 		totalLines, describeSize(stdout.size()), path,
 	)
 	if stdout.truncated() {
@@ -331,9 +331,9 @@ func handleLargeSearchResult(stdout *capture, totalLines int64, note string) ([]
 	return []llm.ContentPart{&llm.TextPart{Text: text + note}}, nil
 }
 
-// executeSearchContent is the typed entry point for the search-content tool.
+// executeSearch is the typed entry point for the search tool.
 // It runs ripgrep and formats the results.
-func executeSearchContent(ctx context.Context, args SearchContentInput) ([]llm.ContentPart, error) {
+func executeSearch(ctx context.Context, args SearchInput) ([]llm.ContentPart, error) {
 	args.Path = searchPath(args.Path)
 
 	stdout, stderr := newCapture(maxToolTextBytes), newCapture(maxToolTextBytes)
@@ -351,11 +351,11 @@ func executeSearchContent(ctx context.Context, args SearchContentInput) ([]llm.C
 	}, args.MaxLines)
 }
 
-// executeSearchContentStreaming is the streaming variant of
-// executeSearchContent: it emits ephemeral preview snapshots (Uf) of the
+// executeSearchStreaming is the streaming variant of
+// executeSearch: it emits ephemeral preview snapshots (Uf) of the
 // ripgrep output while the search runs, then returns the authoritative
 // result exactly as the non-streaming path does.
-func executeSearchContentStreaming(ctx context.Context, args SearchContentInput, onDelta func(string)) ([]llm.ContentPart, error) {
+func executeSearchStreaming(ctx context.Context, args SearchInput, onDelta func(string)) ([]llm.ContentPart, error) {
 	args.Path = searchPath(args.Path)
 
 	sw := newStreamingWriterWith(onDelta, maxToolTextBytes)

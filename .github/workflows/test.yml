@@ -122,7 +122,7 @@ jobs:
       # -shuffle: test order is not a contract anyone wrote down, and the tree
       # already had one order-dependent pair — a test that changed the process
       # umask inside the window where currentUmask()'s sync.Once latched it
-      # (write_file_umask_unix_test.go, fixed). Shuffling turns that class from
+      # (write_tool_dirperm_unix_test.go, fixed). Shuffling turns that class from
       # "hidden until a refactor reorders the file" into a red build. Go prints
       # the seed, so a failure is reproducible with -shuffle=<seed>.
       - name: Test

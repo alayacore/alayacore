@@ -47,32 +47,32 @@ func TestSettleUnfinishedTools(t *testing.T) {
 	// Executing tool with no output yet — the straggler case.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "pending",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("sleep 60"),
 	}, 0)
 	// Executing tool with partial output — output must be preserved.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "partial",
-		Name:   "search-content",
+		Name:   "search",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutputDelta("partial", "50%", 0)
 	// Args-streaming window: the call started, its arguments never completed.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "streaming",
-		Name:   "write-file",
+		Name:   "write",
 	}, 0)
 	wb.HandleToolInputDelta("streaming", `{"path":"/tmp/`, 0)
 	// Finished tools and a text window — untouched.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "done",
-		Name:   "read-file",
+		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutput("done", "content", false, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "failed",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("boom"),
 	}, 0)
 	wb.HandleToolOutput("failed", "err", true, 0)
@@ -135,7 +135,7 @@ func TestTaskCompletionSettlesPendingTools(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	out.WindowBuffer().HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("sleep 60"),
 	}, 0)
 
@@ -160,13 +160,13 @@ func TestTaskCompletionDoesNotDisturbSettledTools(t *testing.T) {
 	wb := out.WindowBuffer()
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "ok",
-		Name:   "read-file",
+		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutput("ok", "content", false, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "bad",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("boom"),
 	}, 0)
 	wb.HandleToolOutput("bad", "err", true, 0)
@@ -208,7 +208,7 @@ func TestUnansweredToolSettlesFromItsFrame(t *testing.T) {
 
 	// The call started but its arguments never completed, so the window exists
 	// without a complete tool input.
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "call_1", Name: "edit-file"}, 7)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "call_1", Name: "edit"}, 7)
 	wb.HandleToolInputDelta("call_1", `{"path":"/tmp/x","old`, 7)
 	if !wb.InvalidateRunningToolSpinners() {
 		t.Fatal("a half-streamed call is animating; the tick refresh must see it")

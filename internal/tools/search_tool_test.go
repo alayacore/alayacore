@@ -16,15 +16,15 @@ import (
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
-// requireRipgrep gates the tests below on ripgrep, the binary search-content
+// requireRipgrep gates the tests below on ripgrep, the binary search
 // runs. A box without it skips them; `make test` refuses to start without it, so
 // a run that was meant to be complete cannot lose them (see internal/testenv).
 func requireRipgrep(t *testing.T) {
 	t.Helper()
-	testenv.RequireTool(t, "rg", "search-content's reference implementation")
+	testenv.RequireTool(t, "rg", "search's reference implementation")
 }
 
-func TestSearchContentBasicSearch(t *testing.T) {
+func TestSearchBasicSearch(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -35,7 +35,7 @@ func TestSearchContentBasicSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := executeSearchContent(context.Background(), SearchContentInput{
+	result, err := executeSearch(context.Background(), SearchInput{
 		Pattern: "hello",
 		Path:    tmpDir,
 	})
@@ -48,7 +48,7 @@ func TestSearchContentBasicSearch(t *testing.T) {
 	}
 }
 
-func TestSearchContentNoMatches(t *testing.T) {
+func TestSearchNoMatches(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -58,7 +58,7 @@ func TestSearchContentNoMatches(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := executeSearchContent(context.Background(), SearchContentInput{
+	result, err := executeSearch(context.Background(), SearchInput{
 		Pattern: "nonexistent_pattern_xyz",
 		Path:    tmpDir,
 	})
@@ -78,8 +78,8 @@ func TestSearchContentNoMatches(t *testing.T) {
 	}
 }
 
-func TestSearchContentEmptyPattern(t *testing.T) {
-	_, err := executeSearchContent(context.Background(), SearchContentInput{
+func TestSearchEmptyPattern(t *testing.T) {
+	_, err := executeSearch(context.Background(), SearchInput{
 		Pattern: "",
 	})
 	if err == nil {
@@ -90,7 +90,7 @@ func TestSearchContentEmptyPattern(t *testing.T) {
 	}
 }
 
-func TestSearchContentFileTypeFilter(t *testing.T) {
+func TestSearchFileTypeFilter(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -105,7 +105,7 @@ func TestSearchContentFileTypeFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := executeSearchContent(context.Background(), SearchContentInput{
+	result, err := executeSearch(context.Background(), SearchInput{
 		Pattern:  "func",
 		Path:     tmpDir,
 		FileType: "go",
@@ -119,7 +119,7 @@ func TestSearchContentFileTypeFilter(t *testing.T) {
 	}
 }
 
-func TestSearchContentIgnoreCase(t *testing.T) {
+func TestSearchIgnoreCase(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -129,7 +129,7 @@ func TestSearchContentIgnoreCase(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := executeSearchContent(context.Background(), SearchContentInput{
+	result, err := executeSearch(context.Background(), SearchInput{
 		Pattern: "hello",
 		Path:    tmpDir,
 	})
@@ -141,7 +141,7 @@ func TestSearchContentIgnoreCase(t *testing.T) {
 		t.Errorf("expected the case-sensitive search to report no matches, got %q", text)
 	}
 
-	result, err = executeSearchContent(context.Background(), SearchContentInput{
+	result, err = executeSearch(context.Background(), SearchInput{
 		Pattern:    "hello",
 		Path:       tmpDir,
 		IgnoreCase: true,
@@ -155,7 +155,7 @@ func TestSearchContentIgnoreCase(t *testing.T) {
 	}
 }
 
-func TestSearchContentMaxLinesGlobal(t *testing.T) {
+func TestSearchMaxLinesGlobal(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -170,7 +170,7 @@ func TestSearchContentMaxLinesGlobal(t *testing.T) {
 		}
 	}
 
-	result, err := executeSearchContent(context.Background(), SearchContentInput{
+	result, err := executeSearch(context.Background(), SearchInput{
 		Pattern:  "match",
 		Path:     tmpDir,
 		MaxLines: 5,
@@ -276,7 +276,7 @@ func TestFormatSearchResultByteCap(t *testing.T) {
 	}
 }
 
-func TestSearchContentPatternLooksLikeFlag(t *testing.T) {
+func TestSearchPatternLooksLikeFlag(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -286,7 +286,7 @@ func TestSearchContentPatternLooksLikeFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := executeSearchContent(context.Background(), SearchContentInput{
+	result, err := executeSearch(context.Background(), SearchInput{
 		Pattern: "--skill",
 		Path:    tmpDir,
 	})
@@ -302,7 +302,7 @@ func TestSearchContentPatternLooksLikeFlag(t *testing.T) {
 	}
 }
 
-func TestSearchContentStreaming(t *testing.T) {
+func TestSearchStreaming(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -313,7 +313,7 @@ func TestSearchContentStreaming(t *testing.T) {
 	}
 
 	var previews []string
-	result, err := executeSearchContentStreaming(context.Background(), SearchContentInput{
+	result, err := executeSearchStreaming(context.Background(), SearchInput{
 		Pattern: "hello",
 		Path:    tmpDir,
 	}, func(text string) {
@@ -333,7 +333,7 @@ func TestSearchContentStreaming(t *testing.T) {
 	}
 }
 
-func TestSearchContentStreamingNoMatches(t *testing.T) {
+func TestSearchStreamingNoMatches(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -343,7 +343,7 @@ func TestSearchContentStreamingNoMatches(t *testing.T) {
 	}
 
 	previewCount := 0
-	result, err := executeSearchContentStreaming(context.Background(), SearchContentInput{
+	result, err := executeSearchStreaming(context.Background(), SearchInput{
 		Pattern: "nonexistent_pattern_xyz",
 		Path:    tmpDir,
 	}, func(string) {
@@ -362,8 +362,8 @@ func TestSearchContentStreamingNoMatches(t *testing.T) {
 	}
 }
 
-func TestSearchContentStreamingEmptyPattern(t *testing.T) {
-	_, err := executeSearchContentStreaming(context.Background(), SearchContentInput{
+func TestSearchStreamingEmptyPattern(t *testing.T) {
+	_, err := executeSearchStreaming(context.Background(), SearchInput{
 		Pattern: "",
 	}, func(string) {})
 	if err == nil {
@@ -374,7 +374,7 @@ func TestSearchContentStreamingEmptyPattern(t *testing.T) {
 	}
 }
 
-func TestSearchContentStreamingMaxLines(t *testing.T) {
+func TestSearchStreamingMaxLines(t *testing.T) {
 	requireRipgrep(t)
 
 	tmpDir := t.TempDir()
@@ -389,7 +389,7 @@ func TestSearchContentStreamingMaxLines(t *testing.T) {
 		}
 	}
 
-	result, err := executeSearchContentStreaming(context.Background(), SearchContentInput{
+	result, err := executeSearchStreaming(context.Background(), SearchInput{
 		Pattern:  "match",
 		Path:     tmpDir,
 		MaxLines: 5,
@@ -410,10 +410,10 @@ func TestSearchContentStreamingMaxLines(t *testing.T) {
 // hand the model `exec: "rg": executable file not found in $PATH` — an error
 // that names neither the fix nor an alternative. Hiding PATH (rather than
 // requiring rg to be absent) makes this test independent of the host.
-func TestSearchContentMissingRipgrepIsActionable(t *testing.T) {
+func TestSearchMissingRipgrepIsActionable(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()) // an empty directory: nothing is on PATH
 
-	_, err := executeSearchContent(context.Background(), SearchContentInput{
+	_, err := executeSearch(context.Background(), SearchInput{
 		Pattern: "anything",
 		Path:    t.TempDir(),
 	})
@@ -424,7 +424,7 @@ func TestSearchContentMissingRipgrepIsActionable(t *testing.T) {
 	if !strings.Contains(msg, "ripgrep") || !strings.Contains(msg, "PATH") {
 		t.Errorf("error should name the missing dependency, got %q", msg)
 	}
-	if !strings.Contains(msg, "execute-command") {
+	if !strings.Contains(msg, "shell") {
 		t.Errorf("error should point at a workable alternative, got %q", msg)
 	}
 	// The underlying exec failure must remain inspectable.
@@ -437,7 +437,7 @@ func TestSearchContentMissingRipgrepIsActionable(t *testing.T) {
 // previous counter assumed the stream might lack a trailing newline and added
 // 1 unconditionally, so every ripgrep result (which always ends with "\n") was
 // over-reported by one line: 7 matches announced themselves as 8.
-func TestSearchContentReportsExactLineCount(t *testing.T) {
+func TestSearchReportsExactLineCount(t *testing.T) {
 	requireRipgrep(t)
 	dir := t.TempDir()
 
@@ -449,7 +449,7 @@ func TestSearchContentReportsExactLineCount(t *testing.T) {
 
 	// Force the "save to file" path with max-lines below the match count,
 	// since that is the message that carries the number.
-	parts, err := executeSearchContent(context.Background(), SearchContentInput{
+	parts, err := executeSearch(context.Background(), SearchInput{
 		Pattern:  "needle",
 		Path:     dir,
 		MaxLines: 3,
@@ -472,13 +472,13 @@ func TestSearchContentReportsExactLineCount(t *testing.T) {
 // no content. That is not a detail of this tool — it is the rule the agent
 // layer applies to every tool (a result with no content is its error text, see
 // llm.Agent.newToolOutput), and it is what carries the classification to the
-// model instead of leaving it to Go callers. execute-command cannot use it —
+// model instead of leaving it to Go callers. shell cannot use it —
 // it always produces output — which is why that tool states the reason inside
 // its own text (commandHeader).
 //
 // The context arrives already expired, so the test needs no slow search and no
 // ripgrep: the deadline is checked before the exec error is inspected.
-func TestSearchContentTimeoutIsReportedAsErrTimeout(t *testing.T) {
+func TestSearchTimeoutIsReportedAsErrTimeout(t *testing.T) {
 	orig := shell.DefaultCommandTimeout
 	defer func() { shell.DefaultCommandTimeout = orig }()
 	shell.DefaultCommandTimeout = 5 * time.Second
@@ -487,7 +487,7 @@ func TestSearchContentTimeoutIsReportedAsErrTimeout(t *testing.T) {
 	defer cancel()
 	<-ctx.Done()
 
-	content, err := executeSearchContent(ctx, SearchContentInput{Pattern: "package"})
+	content, err := executeSearch(ctx, SearchInput{Pattern: "package"})
 	if err == nil {
 		t.Fatal("expected an error for a search that cannot finish")
 	}
@@ -517,7 +517,7 @@ func TestSearchContentTimeoutIsReportedAsErrTimeout(t *testing.T) {
 // unless the answer says what it left out. Both halves are pinned here: the
 // directory search misses the hidden file, and the same file matches when it is
 // named as the path.
-func TestSearchContentNoMatchesNamesTheSkippedFiles(t *testing.T) {
+func TestSearchNoMatchesNamesTheSkippedFiles(t *testing.T) {
 	requireRipgrep(t)
 
 	dir := t.TempDir()
@@ -526,7 +526,7 @@ func TestSearchContentNoMatchesNamesTheSkippedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	parts, err := executeSearchContent(context.Background(), SearchContentInput{
+	parts, err := executeSearch(context.Background(), SearchInput{
 		Pattern: "needle",
 		Path:    dir,
 	})
@@ -545,7 +545,7 @@ func TestSearchContentNoMatchesNamesTheSkippedFiles(t *testing.T) {
 
 	// The content was there all along: the miss is the default scope, which is
 	// exactly what the message has to distinguish.
-	parts, err = executeSearchContent(context.Background(), SearchContentInput{
+	parts, err = executeSearch(context.Background(), SearchInput{
 		Pattern: "needle",
 		Path:    hidden,
 	})
@@ -569,7 +569,7 @@ func TestSearchContentNoMatchesNamesTheSkippedFiles(t *testing.T) {
 // result is not a contract. Twelve runs of the same search over three files
 // produced three different orders — a test comparing whole outputs verbatim is
 // a coin flip, and it flaked in CI exactly that way.
-func TestSearchContentDefaultPathMatchesExplicitDot(t *testing.T) {
+func TestSearchDefaultPathMatchesExplicitDot(t *testing.T) {
 	requireRipgrep(t)
 
 	dir := t.TempDir()
@@ -583,11 +583,11 @@ func TestSearchContentDefaultPathMatchesExplicitDot(t *testing.T) {
 		}
 	}
 
-	omitted, err := executeSearchContent(context.Background(), SearchContentInput{Pattern: "needle"})
+	omitted, err := executeSearch(context.Background(), SearchInput{Pattern: "needle"})
 	if err != nil {
 		t.Fatalf("unexpected error without a path: %v", err)
 	}
-	explicit, err := executeSearchContent(context.Background(), SearchContentInput{Pattern: "needle", Path: "."})
+	explicit, err := executeSearch(context.Background(), SearchInput{Pattern: "needle", Path: "."})
 	if err != nil {
 		t.Fatalf("unexpected error with path %q: %v", ".", err)
 	}
@@ -616,13 +616,13 @@ func sortedLines(s string) []string {
 // location argument ripgrep exits 2 and advises --debug, which this tool cannot
 // pass; naming "." exits 1. The default now takes the second branch, so an empty
 // or fully-filtered directory is reported as the no-match it is.
-func TestSearchContentDefaultPathInEmptyTreeIsNoMatch(t *testing.T) {
+func TestSearchDefaultPathInEmptyTreeIsNoMatch(t *testing.T) {
 	requireRipgrep(t)
 
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	parts, err := executeSearchContent(context.Background(), SearchContentInput{Pattern: "needle"})
+	parts, err := executeSearch(context.Background(), SearchInput{Pattern: "needle"})
 	if err != nil {
 		t.Fatalf("a directory with nothing to search must answer no-match, not fail: %v", err)
 	}
@@ -636,8 +636,8 @@ func TestSearchContentDefaultPathInEmptyTreeIsNoMatch(t *testing.T) {
 // statement is true only while this argv stays free of the flags that would
 // widen the scope. This is the coupling: a flag added without the note changes a
 // helpful answer into a misleading one, silently, on every empty result.
-func TestSearchContentArgsDoNotWidenTheDefaultScope(t *testing.T) {
-	args := buildSearchContentArgs(SearchContentInput{Pattern: "p", Path: "."})
+func TestSearchArgsDoNotWidenTheDefaultScope(t *testing.T) {
+	args := buildSearchArgs(SearchInput{Pattern: "p", Path: "."})
 
 	// Each of these makes ripgrep search files the note says it skips.
 	for _, widening := range []string{"--hidden", "--no-ignore", "--no-ignore-vcs", "--follow", "--binary", "-u", "-uu", "-uuu"} {
@@ -664,9 +664,9 @@ func TestSearchContentArgsDoNotWidenTheDefaultScope(t *testing.T) {
 // included, and returned matches from a scope this tool's no-match note promises
 // to skip. Exit status 0, no warning — the model got a wrong answer it had no way
 // to recognize, about files it never named.
-func TestSearchContentPathCannotBeReadAsAFlag(t *testing.T) {
+func TestSearchPathCannotBeReadAsAFlag(t *testing.T) {
 	for _, path := range []string{"--hidden", "-u", "--no-ignore", "--", "-dash.txt", "."} {
-		args := buildSearchContentArgs(SearchContentInput{Pattern: "p", Path: path})
+		args := buildSearchArgs(SearchInput{Pattern: "p", Path: path})
 		if n := len(args); n < 2 || args[n-2] != "--" || args[n-1] != path {
 			t.Errorf("path %q: argv = %v, want it last and preceded by \"--\"", path, args)
 		}
@@ -676,7 +676,7 @@ func TestSearchContentPathCannotBeReadAsAFlag(t *testing.T) {
 // The same property end to end, because the argv shape is only worth anything if
 // ripgrep honors it. The decoy file is the assertion that matters: it is what
 // the misread call returned instead of the named directory.
-func TestSearchContentSearchesADirectoryNamedLikeAFlag(t *testing.T) {
+func TestSearchSearchesADirectoryNamedLikeAFlag(t *testing.T) {
 	requireRipgrep(t)
 
 	root := t.TempDir()
@@ -692,7 +692,7 @@ func TestSearchContentSearchesADirectoryNamedLikeAFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	parts, err := executeSearchContent(context.Background(), SearchContentInput{Pattern: "needle", Path: dir})
+	parts, err := executeSearch(context.Background(), SearchInput{Pattern: "needle", Path: dir})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -711,7 +711,7 @@ func TestSearchContentSearchesADirectoryNamedLikeAFlag(t *testing.T) {
 // Same condition, same words. Left to ripgrep, this arrives as "No such file or
 // directory (os error 2)" about a link the model can see, which reads as if the
 // path were not there; the tool names the link instead.
-func TestSearchContentNamesADanglingSymlink(t *testing.T) {
+func TestSearchNamesADanglingSymlink(t *testing.T) {
 	requireRipgrep(t)
 
 	dir := t.TempDir()
@@ -721,9 +721,9 @@ func TestSearchContentNamesADanglingSymlink(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err := executeSearchContent(context.Background(), SearchContentInput{Pattern: "x", Path: link})
+	_, err := executeSearch(context.Background(), SearchInput{Pattern: "x", Path: link})
 	if err == nil {
-		t.Fatal("search-content searched a link whose target does not exist")
+		t.Fatal("search searched a link whose target does not exist")
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, target) {

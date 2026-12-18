@@ -288,7 +288,7 @@ func TestGuideCompleteWireValuesMatchTheSamples(t *testing.T) {
 // The guide ships one .txt per frame it documents, and nothing kept them in
 // step with the code. Two had already drifted by the time this was written:
 // SM-model-list.txt had lost a field (the file above), and
-// UF-read-file-success.txt carried raw 0x0A bytes inside a JSON string — no
+// UF-read-success.txt carried raw 0x0A bytes inside a JSON string — no
 // parser accepts it, yet it was published as the reference for what a UF frame
 // looks like.
 //

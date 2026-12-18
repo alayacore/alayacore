@@ -139,7 +139,7 @@ func TestToolDeltaCoalescing(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
-	writeAFStart(out, "1", "call_123", "execute-command")
+	writeAFStart(out, "1", "call_123", "shell")
 	writeAf(out, "1", "call_123", `{"location":`)
 	writeAf(out, "1", "call_123", `"San Francisco`)
 	writeAf(out, "1", "call_123", `"}`)
@@ -173,7 +173,7 @@ func TestToolDeltaWithNameResolution(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
-	writeAFStart(out, "1", "call_456", "read-file")
+	writeAFStart(out, "1", "call_456", "read")
 
 	writeAf(out, "1", "call_456", `{"path":"/tmp/`)
 	writeAf(out, "1", "call_456", `foo.txt"}`)
@@ -191,8 +191,8 @@ func TestToolDeltaWithNameResolution(t *testing.T) {
 	if ti == nil {
 		t.Fatal("expected ToolInfo, got nil")
 	}
-	if ti.Name != "read-file" {
-		t.Errorf("expected tool name 'read-file', got %q", ti.Name)
+	if ti.Name != "read" {
+		t.Errorf("expected tool name 'read', got %q", ti.Name)
 	}
 	got := wb.WindowAt(0).RawDelta()
 	if got != `{"path":"/tmp/foo.txt"}` {
@@ -262,7 +262,7 @@ func TestToolDeltaCoalescingPreservesOrder(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
-	writeAFStart(out, "1", "call_999", "execute-command")
+	writeAFStart(out, "1", "call_999", "shell")
 	writeAf(out, "1", "call_999", `{"a":1,`)
 	writeAf(out, "1", "call_999", `"b":2}`)
 
@@ -289,7 +289,7 @@ func TestTextAndToolDeltaInterleaving(t *testing.T) {
 	out.SetScreenWidth(80)
 
 	writeAt(out, "5", "Hello")
-	writeAFStart(out, "5", "call_111", "execute-command")
+	writeAFStart(out, "5", "call_111", "shell")
 	writeAf(out, "5", "call_111", `{"x":`)
 	writeAt(out, "5", " World")
 	writeAf(out, "5", "call_111", `1}`)
@@ -423,7 +423,7 @@ func TestDrainDirtyIsPureQuery(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
-	writeAFStart(out, "1", "call_1", "execute-command")
+	writeAFStart(out, "1", "call_1", "shell")
 
 	// DrainDirty should return true (dirty was set by the non-delta frame)...
 	// but NOT flush any pending deltas (there are none, so this is just
@@ -509,7 +509,7 @@ func TestDeltaFlushViaNonDeltaTag(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
-	fd, _ := json.Marshal(protocol.ToolInputData{CallID: "call_1", Name: "execute-command"})
+	fd, _ := json.Marshal(protocol.ToolInputData{CallID: "call_1", Name: "shell"})
 	var buf strings.Builder
 	buf.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "some text")))
 	buf.Write(frameBytes(wire.TagAssistantF, wiretest.ToolInputLegacy("1", string(fd))))
@@ -581,7 +581,7 @@ func TestToolOutputDeltaPreview(t *testing.T) {
 	out.SetScreenWidth(80)
 
 	// Tool call starts (AF), then preview snapshots arrive (Uf).
-	writeAFStart(out, "1", "call_1", "execute-command")
+	writeAFStart(out, "1", "call_1", "shell")
 	writeUf(out, "1", "call_1", " 42%")
 	writeUf(out, "1", "call_1", " 99%")
 

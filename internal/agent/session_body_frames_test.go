@@ -121,7 +121,7 @@ func TestLoadSession_RejectsANonContentFrame(t *testing.T) {
 func TestLoadSession_RejectsAToolCallWithNoResult(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"read it"}`,
-		`AF{"call-id":"call-1","name":"read-file","input":{}}`,
+		`AF{"call-id":"call-1","name":"read","input":{}}`,
 	)
 
 	_, err := loadSession(path)
@@ -154,7 +154,7 @@ func TestLoadSession_RejectsAToolResultBeforeItsCall(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"read it"}`,
 		`UF{"call-id":"call-1","output":[{"type":"text","text":"ok"}]}`,
-		`AF{"call-id":"call-1","name":"read-file","input":{}}`,
+		`AF{"call-id":"call-1","name":"read","input":{}}`,
 	)
 
 	_, err := loadSession(path)
@@ -171,7 +171,7 @@ func TestLoadSession_RejectsAToolResultBeforeItsCall(t *testing.T) {
 func TestLoadSession_AcceptsAPairedToolCallAndResult(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"read it"}`,
-		`AF{"call-id":"call-1","name":"read-file","input":{}}`,
+		`AF{"call-id":"call-1","name":"read","input":{}}`,
 		`UF{"call-id":"call-1","output":[{"type":"text","text":"ok"}]}`,
 	)
 

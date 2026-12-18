@@ -146,15 +146,15 @@ func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
 	styles := DefaultStyles()
 	// The tool label is "TOOL CALL ⠋" padded to the label column, then the
 	// name.
-	label := padLabel(toolLabelWithIndicator("✓")) + "execute-command"
+	label := padLabel(toolLabelWithIndicator("✓")) + "shell"
 	fits := foldedPrefixWidth + cellwidth.Width(label) + 1 + timeStampWidth
 
 	open := func(width int) string {
 		wb := NewWindowBuffer(width, styles)
 		wb.HandleToolInputEvent(protocol.ToolInputData{
 			CallID: "t1",
-			Name:   "execute-command",
-			Input:  []byte("execute-command: lscpu"),
+			Name:   "shell",
+			Input:  []byte("shell: lscpu"),
 		}, 0)
 		pinCreatedAt(wb)
 		wb.ToggleFold(0) // tool windows start folded; open it
@@ -165,7 +165,7 @@ func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
 	if !strings.HasPrefix(plain, unfoldArrow+" TOOL CALL") {
 		t.Errorf("the label must survive: %q", firstRow(plain))
 	}
-	if !strings.Contains(firstRow(plain), "execute-command") {
+	if !strings.Contains(firstRow(plain), "shell") {
 		t.Errorf("the tool name must survive even with no room for the timestamp: %q", firstRow(plain))
 	}
 	if strings.Contains(firstRow(plain), pinnedTime.Format(timeStampLayout)) {
@@ -236,8 +236,8 @@ func TestWindowLineToolHeaderIsTheFoldedHeader(t *testing.T) {
 	wb := NewWindowBuffer(80, styles)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute-command",
-		Input:  []byte("execute-command: lscpu"),
+		Name:   "shell",
+		Input:  []byte("shell: lscpu"),
 	}, 0)
 	wb.HandleToolOutput("t1", "x86_64", false, 0)
 	wb.ToggleFold(0)
@@ -246,7 +246,7 @@ func TestWindowLineToolHeaderIsTheFoldedHeader(t *testing.T) {
 	if !strings.HasPrefix(plain, unfoldArrow+" TOOL CALL ✓") {
 		t.Errorf("unfolded tool line should carry 'TOOL CALL ✓', got %q", firstRow(plain))
 	}
-	if !strings.Contains(wb.GetAll(-1, false), styles.ToolContent.Bold(true).Render("execute-command")) {
+	if !strings.Contains(wb.GetAll(-1, false), styles.ToolContent.Bold(true).Render("shell")) {
 		t.Error("the tool name should be bold + muted, as in the folded line")
 	}
 }

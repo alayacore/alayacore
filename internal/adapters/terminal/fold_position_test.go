@@ -19,7 +19,7 @@ func TestHMLPositioningWithFoldedWindows(t *testing.T) {
 	wb := NewWindowBuffer(80, styles)
 
 	// Window 0: folded tool (default) — 1 line.
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t0", Name: "read-file", Input: json.RawMessage("read-file: /a.txt")}, 0)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t0", Name: "read", Input: json.RawMessage("read: /a.txt")}, 0)
 	wb.HandleToolOutput("t0", "ok", false, 0)
 
 	// Window 1: unfolded assistant (default unfolded) — 3 content lines →
@@ -43,7 +43,7 @@ func TestHMLPositioningWithFoldedWindows(t *testing.T) {
 	// Row layout while a1 is unfolded (7 total rows: a window's own line and
 	// its content, nothing else — the fixture is asserted below so this
 	// comment cannot rot again):
-	//   0:   + TOOL CALL ✓   read-file ⋯     (folded)
+	//   0:   + TOOL CALL ✓   read ⋯     (folded)
 	//   1:   - ASSISTANT                       (unfolded: its own line)
 	//   2-4: its three content lines
 	//   5:   + TOOL CALL ✓   grep ⋯          (folded)
@@ -99,11 +99,11 @@ func TestHMLLineRangeConsistency(t *testing.T) {
 	wb := NewWindowBuffer(80, styles)
 
 	// Mixed session: folded tools + unfolded assistant + folded reasoning.
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t0", Name: "edit-file", Input: json.RawMessage("edit-file: /x.css")}, 0)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t0", Name: "edit", Input: json.RawMessage("edit: /x.css")}, 0)
 	wb.HandleToolOutput("t0", "done", false, 0)
 	wb.AppendOrUpdate(tagAssistantText, "a1", "multi\nline\nassistant\nreply")
 	wb.AppendOrUpdate(tagAssistantReasoning, "r2", "reasoning text that should be folded")
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t3", Name: "execute-command", Input: json.RawMessage("execute-command: ls")}, 3)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t3", Name: "shell", Input: json.RawMessage("shell: ls")}, 3)
 	wb.HandleToolOutput("t3", "ok", false, 3)
 
 	_ = wb.GetTotalLines()

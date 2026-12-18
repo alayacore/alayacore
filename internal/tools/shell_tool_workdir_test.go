@@ -15,10 +15,10 @@ import (
 // cd — and the failure when it did not was a shell error about a missing file,
 // not a missing capability.
 
-func TestExecuteCommandWorkDirRunsThere(t *testing.T) {
+func TestShellWorkDirRunsThere(t *testing.T) {
 	dir := t.TempDir()
 
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{
+	content, err := executeShell(context.Background(), ShellInput{
 		Command: "pwd",
 		WorkDir: dir,
 	})
@@ -32,7 +32,7 @@ func TestExecuteCommandWorkDirRunsThere(t *testing.T) {
 
 // A relative workdir means the same thing as a relative path in any other tool:
 // relative to the current working directory.
-func TestExecuteCommandWorkDirIsRelativeToTheProcessDir(t *testing.T) {
+func TestShellWorkDirIsRelativeToTheProcessDir(t *testing.T) {
 	root := t.TempDir()
 	sub := filepath.Join(root, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
@@ -40,7 +40,7 @@ func TestExecuteCommandWorkDirIsRelativeToTheProcessDir(t *testing.T) {
 	}
 	t.Chdir(root)
 
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{
+	content, err := executeShell(context.Background(), ShellInput{
 		Command: "pwd",
 		WorkDir: "sub",
 	})
@@ -55,11 +55,11 @@ func TestExecuteCommandWorkDirIsRelativeToTheProcessDir(t *testing.T) {
 // No workdir keeps the old behavior exactly: the process's own directory. The
 // process directory is changed rather than the argument, so this is the same
 // command with the argument absent.
-func TestExecuteCommandWithoutWorkDirUsesProcessDir(t *testing.T) {
+func TestShellWithoutWorkDirUsesProcessDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{Command: "pwd"})
+	content, err := executeShell(context.Background(), ShellInput{Command: "pwd"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestExecuteCommandWithoutWorkDirUsesProcessDir(t *testing.T) {
 // The process directory is what it was before and after: a workdir on one call
 // does not move the next one. This is the assumption the parameter description
 // sells, and the one a model is most likely to get wrong the other way.
-func TestExecuteCommandWorkDirDoesNotPersist(t *testing.T) {
+func TestShellWorkDirDoesNotPersist(t *testing.T) {
 	root := t.TempDir()
 	other := filepath.Join(root, "other")
 	if err := os.Mkdir(other, 0o755); err != nil {
@@ -79,11 +79,11 @@ func TestExecuteCommandWorkDirDoesNotPersist(t *testing.T) {
 	}
 	t.Chdir(root)
 
-	if _, err := executeCommand(context.Background(), ExecuteCommandInput{Command: "pwd", WorkDir: other}); err != nil {
+	if _, err := executeShell(context.Background(), ShellInput{Command: "pwd", WorkDir: other}); err != nil {
 		t.Fatal(err)
 	}
 
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{Command: "pwd"})
+	content, err := executeShell(context.Background(), ShellInput{Command: "pwd"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestExecuteCommandWorkDirDoesNotPersist(t *testing.T) {
 // A directory that cannot be used is said so, and the command never starts: a
 // chdir failure carried in a shell's own error text reads as a broken command,
 // and the model answers that by rewriting a command that was fine.
-func TestExecuteCommandWorkDirMistakes(t *testing.T) {
+func TestShellWorkDirMistakes(t *testing.T) {
 	root := t.TempDir()
 	file := filepath.Join(root, "afile")
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
@@ -114,7 +114,7 @@ func TestExecuteCommandWorkDirMistakes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(root)
 
-			_, err := executeCommand(context.Background(), ExecuteCommandInput{
+			_, err := executeShell(context.Background(), ShellInput{
 				// The command has a side effect: if it ran at all, the marker
 				// proves it.
 				Command: "touch marker-" + strings.ReplaceAll(tc.name, " ", ""),
@@ -138,7 +138,7 @@ func TestExecuteCommandWorkDirMistakes(t *testing.T) {
 
 // A linked directory is a directory: the usual way a skill folder is arranged is
 // a symlink, and refusing to run inside one would send the agent back to cd.
-func TestExecuteCommandWorkDirThroughSymlink(t *testing.T) {
+func TestShellWorkDirThroughSymlink(t *testing.T) {
 	root := t.TempDir()
 	real := filepath.Join(root, "real")
 	if err := os.Mkdir(real, 0o755); err != nil {
@@ -149,7 +149,7 @@ func TestExecuteCommandWorkDirThroughSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{Command: "pwd", WorkDir: link})
+	content, err := executeShell(context.Background(), ShellInput{Command: "pwd", WorkDir: link})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -163,11 +163,11 @@ func TestExecuteCommandWorkDirThroughSymlink(t *testing.T) {
 // The streaming variant is the path a real call takes (the TUI shows live
 // output); it has to honor the argument as well, or the same call would run in
 // two different places depending on whether the preview was wanted.
-func TestExecuteCommandStreamingHonorsWorkDir(t *testing.T) {
+func TestShellStreamingHonorsWorkDir(t *testing.T) {
 	dir := t.TempDir()
 
 	var previews []string
-	content, err := executeCommandStreaming(context.Background(), ExecuteCommandInput{
+	content, err := executeShellStreaming(context.Background(), ShellInput{
 		Command: "pwd",
 		WorkDir: dir,
 	}, func(text string) { previews = append(previews, text) })
@@ -182,8 +182,8 @@ func TestExecuteCommandStreamingHonorsWorkDir(t *testing.T) {
 // Through the tool surface the model actually calls: workdir is optional, so a
 // call carrying only a command stays valid, and the bad-directory answer has to
 // reach the model as a tool error.
-func TestExecuteCommandWorkDirThroughToolSurface(t *testing.T) {
-	tool := NewExecuteCommandTool()
+func TestShellWorkDirThroughToolSurface(t *testing.T) {
+	tool := NewShellTool()
 
 	var schema struct {
 		Required   []string       `json:"required"`

@@ -8,14 +8,14 @@ import (
 	"testing"
 )
 
-func TestEditFile(t *testing.T) {
+func TestEdit(t *testing.T) {
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.txt")
 
 	tests := []struct {
 		name        string
 		setup       func() error
-		input       EditFileInput
+		input       EditInput
 		expectError bool
 		errorMsg    string
 		expected    string // expected file content after edit
@@ -25,7 +25,7 @@ func TestEditFile(t *testing.T) {
 			setup: func() error {
 				return os.WriteFile(testFile, []byte("hello world"), 0644)
 			},
-			input: EditFileInput{
+			input: EditInput{
 				Path:      testFile,
 				OldString: "hello",
 				NewString: "goodbye",
@@ -37,7 +37,7 @@ func TestEditFile(t *testing.T) {
 			setup: func() error {
 				return os.WriteFile(testFile, []byte("hello world"), 0644)
 			},
-			input: EditFileInput{
+			input: EditInput{
 				Path:      testFile,
 				OldString: "hello",
 				NewString: "hello",
@@ -47,7 +47,7 @@ func TestEditFile(t *testing.T) {
 		},
 		{
 			name: "file not found",
-			input: EditFileInput{
+			input: EditInput{
 				Path:      "/nonexistent/file.txt",
 				OldString: "hello",
 				NewString: "world",
@@ -60,7 +60,7 @@ func TestEditFile(t *testing.T) {
 			setup: func() error {
 				return os.WriteFile(testFile, []byte("hello world"), 0644)
 			},
-			input: EditFileInput{
+			input: EditInput{
 				Path:      testFile,
 				OldString: "goodbye",
 				NewString: "world",
@@ -70,7 +70,7 @@ func TestEditFile(t *testing.T) {
 		},
 		{
 			name: "path required",
-			input: EditFileInput{
+			input: EditInput{
 				Path:      "",
 				OldString: "hello",
 				NewString: "world",
@@ -80,7 +80,7 @@ func TestEditFile(t *testing.T) {
 		},
 		{
 			name: "old-string required",
-			input: EditFileInput{
+			input: EditInput{
 				Path:      testFile,
 				OldString: "",
 				NewString: "world",
@@ -100,7 +100,7 @@ func TestEditFile(t *testing.T) {
 				}
 			}
 
-			content, err := executeEditFile(context.Background(), tt.input)
+			content, err := executeEdit(context.Background(), tt.input)
 
 			if tt.expectError {
 				if err == nil {
@@ -146,7 +146,7 @@ func TestStreamEditorBufferCapacity(t *testing.T) {
 	}
 }
 
-func TestEditFileEdgeCases(t *testing.T) {
+func TestEditEdgeCases(t *testing.T) {
 	tests := []struct {
 		name        string
 		content     string
@@ -195,7 +195,7 @@ func TestEditFileEdgeCases(t *testing.T) {
 				t.Fatalf("Failed to create test file: %v", err)
 			}
 
-			_, err := executeEditFile(context.Background(), EditFileInput{
+			_, err := executeEdit(context.Background(), EditInput{
 				Path:      testFile,
 				OldString: tt.oldString,
 				NewString: tt.newString,
@@ -230,13 +230,13 @@ func TestEditFileEdgeCases(t *testing.T) {
 	}
 }
 
-// TestEditFilePreservesFileMode pins that an edit keeps the target's exact
+// TestEditPreservesFileMode pins that an edit keeps the target's exact
 // mode. CreateTemp makes the temp file 0600, so commit has to apply the
 // source's mode to it before the rename — a step the previous ordering ran
 // after the rename, where its failure landed the edit and still reported an
 // error. The modes are the source's own (not the temp's 0600), so a missing
 // chmod shows up here rather than looking like success.
-func TestEditFilePreservesFileMode(t *testing.T) {
+func TestEditPreservesFileMode(t *testing.T) {
 	for _, mode := range []os.FileMode{0644, 0604, 0755} {
 		t.Run(mode.String(), func(t *testing.T) {
 			f := filepath.Join(t.TempDir(), "f")
@@ -247,7 +247,7 @@ func TestEditFilePreservesFileMode(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err := executeEditFile(context.Background(), EditFileInput{
+			if _, err := executeEdit(context.Background(), EditInput{
 				Path:      f,
 				OldString: "hello",
 				NewString: "goodbye",

@@ -481,7 +481,7 @@ func (s *Session) initToolConfirmSet(tools []string) {
 //
 // Confirmation is the one gate that fails silently when it is off:
 // needsToolConfirm only asks whether a name is in the set, so a typo
-// ("--tool-confirm execute_comand") leaves every tool unguarded and produces no
+// ("--tool-confirm serch") leaves every tool unguarded and produces no
 // symptom at all — not at startup, not during the task that writes the file the
 // gate existed to protect. Validation cannot catch it either, because an MCP
 // tool's name does not exist until its server has answered.

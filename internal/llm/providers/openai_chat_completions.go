@@ -40,7 +40,7 @@ package providers
 // 6. MEDIA PROMOTION: A `tool` message can only carry a string, so media
 //    returned by a tool cannot ride on its own result. It is instead promoted
 //    to one follow-up `user` message that does accept a content array — that
-//    is what lets a model actually see the image it asked read-file to load.
+//    is what lets a model actually see the image it asked read to load.
 //    All tool messages are emitted before the promoted one, because every
 //    tool_call of the preceding assistant message must be answered before any
 //    other role appears. See `openAIConvertToolOutputs()`.
@@ -794,7 +794,7 @@ func openAIConvertContents(contents []llm.ContentPart, reasoningKey string) []op
 //     success is the tool's text byte for byte. See the marker's comment
 //     inside for why not a JSON envelope and not a line of its own.
 //  2. A `tool` message carries only a string, so media inside a tool result
-//     (read-file on an image, an MCP screenshot) cannot ride on its own
+//     (read on an image, an MCP screenshot) cannot ride on its own
 //     result. It is promoted to a single follow-up `user` message, which does
 //     accept a content array. Without promotion the model sees a label like
 //     "[Image (image/png)]" and can never actually look at a file it chose to
@@ -1099,7 +1099,7 @@ func openAIMediaBlock(part llm.ContentPart) (map[string]any, bool) {
 		// Document (PDF) is not natively supported by OpenAI Chat Completions
 		// API. The placeholder names the media type, never the URI: a document
 		// usually arrives as a data URI carrying the whole file (that is what an
-		// attachment and read-file produce), and echoing that would put the
+		// attachment and read produce), and echoing that would put the
 		// largest thing in the conversation into a text block that no model can
 		// use — the mistake anthropicUnsupportedMediaBlock documents.
 		return openAITextBlock(openAINotDeliveredNote(v, "this API has no document block")), false

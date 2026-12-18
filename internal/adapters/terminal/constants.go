@@ -22,7 +22,7 @@ import (
 // token everywhere else in this product — the session frontmatter, the
 // model.conf and mcp.conf block delimiters, the SKILL.md frontmatter, a
 // markdown horizontal rule, and the file header of a unified diff
-// (`--- a/file`), which the edit-file window shows right above this very
+// (`--- a/file`), which the edit window shows right above this very
 // divider. A chrome line must not be spellable as content.
 //
 // The width cost is nil in the policy's terms: box drawing is waived as a

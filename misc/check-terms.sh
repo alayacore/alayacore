@@ -143,7 +143,7 @@ report "$hits" 'a wire value spelled as a literal outside an adapter — use the
 # noticed, because a comment is not a link. check-docs.sh cannot see these
 # (`internal/adapters/terminal`'s own comments are not prose), so the names are
 # retired here, and the next rename adds its old name to this list.
-retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go|cursor_probe_test\.go)\b'
+retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go|cursor_probe_test\.go|read_file[a-z_]*\.go|write_file[a-z_]*\.go|edit_file[a-z_]*\.go|execute_command[a-z_]*\.go|search_content[a-z_]*\.go)\b'
 hits=$(grep -rnE "$retired_files" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'a file name that no longer exists — say what it is called now'
 
@@ -205,7 +205,19 @@ hits=$(grep -rnE "$retired_v22" --include=*.go . 2>/dev/null |
 	grep -v '^\./misc/' | grep -v '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
 report "$hits" 'a v22-retired snake_case spelling in a Go literal — the kebab-case name is the one this build reads'
 
-# ── 7d. The video-config SM type ───────────────────────────────────────────
+# ── 7d. v24 retirements: the five built-in tools renamed ───────────────────
+# v24 shortened the five built-in tools to read, edit, write, shell and search
+# (docs/architecture.md, "Wire version history"). A Go literal spelling an old
+# name is a --builtin-tools or --tool-confirm value that answers to nothing, or
+# a prompt naming a tool the list does not hold; a doc spelling one is a reader
+# acting on a name this build does not answer. docs/architecture.md is exempt —
+# its version history is where a retired name belongs — and misc/ is this list.
+retired_v24='(read-file|write-file|edit-file|execute-command|search-content)'
+hits=$(grep -rnE "$retired_v24" --include=*.go --include=*.md --include=*.txt . 2>/dev/null |
+	grep -v '^\./misc/' | grep -v '^\./docs/architecture\.md:')
+report "$hits" 'a built-in tool name retired by protocol v24 — say read, write, edit, shell or search'
+
+# ── 7e. The video-config SM type ───────────────────────────────────────────
 # The session's video default has one writer (:video-config-set, sent by the
 # adapter that would have received the frame) and no reader in any adapter: a
 # video carries its own fps/res, and the command's CO result reports the value

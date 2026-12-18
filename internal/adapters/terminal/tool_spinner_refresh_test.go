@@ -53,12 +53,12 @@ func TestInvalidateRunningToolSpinnersInvalidatesPendingOnly(t *testing.T) {
 	wb := NewWindowBuffer(60, DefaultStyles())
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "running",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("sleep 60"),
 	}, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "done",
-		Name:   "read-file",
+		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutput("done", "content", false, 0)
@@ -104,12 +104,12 @@ func TestInvalidateRunningToolSpinnersMultiplePending(t *testing.T) {
 	wb := NewWindowBuffer(60, DefaultStyles())
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "a",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("sleep 1"),
 	}, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "b",
-		Name:   "search-content",
+		Name:   "search",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.GetAll(-1, false)
@@ -140,13 +140,13 @@ func TestInvalidateRunningToolSpinnersIdleNoop(t *testing.T) {
 	wb := NewWindowBuffer(60, DefaultStyles())
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "done",
-		Name:   "read-file",
+		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutput("done", "content", false, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "failed",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("boom"),
 	}, 0)
 	wb.HandleToolOutput("failed", "err", true, 0)
@@ -168,7 +168,7 @@ func TestDisplayRefreshAdvancesSpinnerWithoutDeltas(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	out.WindowBuffer().HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("sleep 60"),
 	}, 0)
 	m := newTerminalForUpdateStatusTest(out)
@@ -217,7 +217,7 @@ func TestDisplayRefreshIdleSkipsRenderWithFinishedTool(t *testing.T) {
 	wb := out.WindowBuffer()
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("echo hi"),
 	}, 0)
 	wb.HandleToolOutput("t1", "hi", false, 0)
@@ -278,7 +278,7 @@ func BenchmarkInvalidateRunningToolSpinnersPending(b *testing.B) {
 	}
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "tool",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage("sleep 60"),
 	}, 0)
 	wb.GetAll(-1, false)

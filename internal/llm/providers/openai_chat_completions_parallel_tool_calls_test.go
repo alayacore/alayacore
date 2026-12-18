@@ -21,7 +21,7 @@ import (
 
 // oneTool is enough to make the request a tool request.
 func oneTool() []llm.ToolDefinition {
-	return []llm.ToolDefinition{{Name: "read-file", Schema: json.RawMessage(`{"type":"object"}`)}}
+	return []llm.ToolDefinition{{Name: "read", Schema: json.RawMessage(`{"type":"object"}`)}}
 }
 
 // The mode is stated, not left to the endpoint. Unconfigured means parallel,

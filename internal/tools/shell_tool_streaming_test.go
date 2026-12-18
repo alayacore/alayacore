@@ -250,9 +250,9 @@ func TestStreamingWriterStderrCRLF(t *testing.T) {
 	}
 }
 
-func TestExecuteCommandStreamingEndToEnd(t *testing.T) {
+func TestShellStreamingEndToEnd(t *testing.T) {
 	var previews []string
-	contents, err := executeCommandStreaming(context.Background(), ExecuteCommandInput{
+	contents, err := executeShellStreaming(context.Background(), ShellInput{
 		Command: "echo hello && echo world",
 	}, func(s string) { previews = append(previews, s) })
 	if err != nil {
@@ -277,9 +277,9 @@ func TestExecuteCommandStreamingEndToEnd(t *testing.T) {
 	}
 }
 
-func TestExecuteCommandStreamingStderrEndToEnd(t *testing.T) {
+func TestShellStreamingStderrEndToEnd(t *testing.T) {
 	var previews []string
-	contents, err := executeCommandStreaming(context.Background(), ExecuteCommandInput{
+	contents, err := executeShellStreaming(context.Background(), ShellInput{
 		Command: "echo out-line && echo err-line >&2",
 	}, func(s string) { previews = append(previews, s) })
 	if err != nil {

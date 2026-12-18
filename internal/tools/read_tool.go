@@ -19,20 +19,20 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// ReadFileInput represents the input for the read-file tool
-type ReadFileInput struct {
+// ReadInput represents the input for the read tool
+type ReadInput struct {
 	Path      string `json:"path" jsonschema:"required" jsonschema_desc:"File path to read"`
 	StartLine int    `json:"start-line" jsonschema_desc:"Starting line number (1-indexed)"`
 	NumLines  int    `json:"num-lines" jsonschema_desc:"Number of lines to read from start-line"`
 }
 
-func NewReadFileTool() llm.Tool {
+func NewReadTool() llm.Tool {
 	return llm.NewTool(
-		"read-file",
+		"read",
 		`Read file contents. For media files (image, video, audio, document/PDF), returns the content directly for you to see. For text files, supports optional line range using start-line and num-lines parameters (1-indexed). A text read returns at most 64KB; when a range is cut at that budget the reply names the start-line that continues it.`,
 	).
-		WithSchema(llm.MustGenerateSchema(ReadFileInput{})).
-		WithExecute(llm.TypedExecute(executeReadFile)).
+		WithSchema(llm.MustGenerateSchema(ReadInput{})).
+		WithExecute(llm.TypedExecute(executeRead)).
 		Build()
 }
 
@@ -127,10 +127,10 @@ func openFileForRead(path string) (*os.File, error) {
 	return file, nil
 }
 
-func executeReadFile(ctx context.Context, args ReadFileInput) ([]llm.ContentPart, error) {
+func executeRead(ctx context.Context, args ReadInput) ([]llm.ContentPart, error) {
 	// Serialize against in-process file mutations for the whole read.
-	// edit-file's commit is a rename, so a reader could skip the lock and
-	// still see a whole file — the old one or the new one. write-file's
+	// edit's commit is a rename, so a reader could skip the lock and
+	// still see a whole file — the old one or the new one. write's
 	// in-place fallback is not like that: when the directory cannot hold a temp
 	// file, WriteBestEffort truncates the target and writes the new content into
 	// it, so a read overlapping that window returns a prefix of the new content
@@ -248,7 +248,7 @@ func (r lineRange) cutHeader(startLine int) string {
 	last := startLine + len(r.lines) - 1
 	if r.cutMidLine {
 		return fmt.Sprintf(
-			"[Line %d is longer than the 64KB text budget, so only its beginning is shown | the rest of that line is reachable only with execute-command (e.g. cut -c); the lines after it start at start-line=%d]",
+			"[Line %d is longer than the 64KB text budget, so only its beginning is shown | the rest of that line is reachable only with shell (e.g. cut -c); the lines after it start at start-line=%d]",
 			last, last+1)
 	}
 	return fmt.Sprintf(
@@ -278,7 +278,7 @@ func rangeDiagnostic(lines []string, startLine, totalSeen int) (string, bool) {
 // the request is a range or the file is text, so the caller goes on to the text
 // paths; an error means the sniff could not rewind the handle, and the read
 // fails instead of continuing from the middle of the file.
-func readMediaIfFullRead(file *os.File, path string, info os.FileInfo, args ReadFileInput) (parts []llm.ContentPart, handled bool, err error) {
+func readMediaIfFullRead(file *os.File, path string, info os.FileInfo, args ReadInput) (parts []llm.ContentPart, handled bool, err error) {
 	if args.StartLine != 0 || args.NumLines != 0 {
 		return nil, false, nil
 	}
@@ -316,7 +316,7 @@ func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string
 	if info.Size() > MaxMediaBytes {
 		mb := float64(info.Size()) / (1024 * 1024)
 		return []llm.ContentPart{&llm.TextPart{Text: fmt.Sprintf(
-			"File %s is %.1fMB — larger than the %dMB media read limit. Media is embedded as base64 and cannot be truncated; use a smaller file or process it with execute-command instead.",
+			"File %s is %.1fMB — larger than the %dMB media read limit. Media is embedded as base64 and cannot be truncated; use a smaller file or process it with shell instead.",
 			path, mb, MaxMediaBytes/(1024*1024),
 		)}}, nil
 	}

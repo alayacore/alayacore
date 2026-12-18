@@ -4,7 +4,7 @@ package mcp
 //
 // The text is chosen by the remote server and resent on every later turn, so an
 // unbounded result is a server deciding how much context the session spends. The
-// budget is the one read-file applies to a file; media is bounded separately,
+// budget is the one read applies to a file; media is bounded separately,
 // because it cannot be truncated meaningfully.
 
 import (

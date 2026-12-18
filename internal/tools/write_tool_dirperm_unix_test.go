@@ -20,10 +20,10 @@ import (
 // The umask is read once and cached by internal/atomicfile, so it is pinned before
 // the windows open (see docs/development-principles.md → "Test order is not a
 // contract"): the warm-up write latches the inherited value.
-func TestWriteFileCreatesDirsNarrowedByUmask(t *testing.T) {
+func TestWriteCreatesDirsNarrowedByUmask(t *testing.T) {
 	root := t.TempDir()
 
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{
+	if _, err := executeWrite(context.Background(), WriteInput{
 		Path:    filepath.Join(root, "warm-up.txt"),
 		Content: "x",
 	}); err != nil {
@@ -45,11 +45,11 @@ func TestWriteFileCreatesDirsNarrowedByUmask(t *testing.T) {
 		syscall.Umask(c.umask)
 
 		leaf := filepath.Join(root, c.name, "a", "b")
-		if _, err := executeWriteFile(context.Background(), WriteFileInput{
+		if _, err := executeWrite(context.Background(), WriteInput{
 			Path:    filepath.Join(leaf, "file.txt"),
 			Content: "x",
 		}); err != nil {
-			t.Fatalf("%s: executeWriteFile: %v", c.name, err)
+			t.Fatalf("%s: executeWrite: %v", c.name, err)
 		}
 
 		// Only the two components this call made are asserted on; the root and the

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestEditFileLargeFileMemoryBounded(t *testing.T) {
+func TestEditLargeFileMemoryBounded(t *testing.T) {
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "large_test.txt")
 
@@ -66,7 +66,7 @@ func TestEditFileLargeFileMemoryBounded(t *testing.T) {
 	runtime.GC()
 	runtime.ReadMemStats(&m1)
 
-	_, err = executeEditFile(context.Background(), EditFileInput{
+	_, err = executeEdit(context.Background(), EditInput{
 		Path:      testFile,
 		OldString: string(pattern),
 		NewString: "REPLACED_SUCCESSFULLY",
@@ -76,7 +76,7 @@ func TestEditFileLargeFileMemoryBounded(t *testing.T) {
 	runtime.ReadMemStats(&m2)
 
 	if err != nil {
-		t.Fatalf("executeEditFile failed: %v", err)
+		t.Fatalf("executeEdit failed: %v", err)
 	}
 
 	content, err := os.ReadFile(testFile)

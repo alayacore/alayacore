@@ -66,7 +66,7 @@ it — spinner frame and all — on every tick (idle keeps the cache).
   for the presentation layer to mutate under the buffer lock — this
   coupling is deliberate.
 - **Why not a session-side heartbeat (periodic `Uf`)?** It would only
-  cover the streaming tools (`execute-command`, `search-content`) that own
+  cover the streaming tools (`shell`, `search`) that own
   a `streamingWriter`; MCP calls and any future non-streaming tool would
   still freeze. It also needs a per-command ticker goroutine and a
   `lastSent`-dedup bypass. The TUI-side fix covers **every** tool with a

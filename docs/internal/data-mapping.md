@@ -63,7 +63,7 @@ Compare the three representations for the same assistant message:
 []ContentPart{
 	&ReasoningPart{Text:"Let me think...", ContentPartMeta: {Role: "assistant"}},
 	&TextPart{Text:"The answer is 42", ContentPartMeta: {Role: "assistant"}},
-	&ToolInputPart{ID:"call_abc", Name:"read-file", Input: json.RawMessage(`{"path":"/tmp/foo"}`), ContentPartMeta: {Role: "assistant"}},
+	&ToolInputPart{ID:"call_abc", Name:"read", Input: json.RawMessage(`{"path":"/tmp/foo"}`), ContentPartMeta: {Role: "assistant"}},
 }
 ```
 
@@ -74,7 +74,7 @@ anthropicMessage{
 	Content: []anthropicContentBlock{
 		{Type:"thinking", Thinking: &"Let me think..."},
 		{Type:"text", Text: "The answer is 42"},
-		{Type:"tool_use", ID:"call_abc", Name:"read-file", Input: {"path":"/tmp/foo"}},
+		{Type:"tool_use", ID:"call_abc", Name:"read", Input: {"path":"/tmp/foo"}},
 	},
 }
 ```
@@ -86,7 +86,7 @@ openAIMessage{
 	ReasoningContent: &"Let me think...",
 	Content:          "The answer is 42",
 	ToolCalls: []openAIToolCall{
-		{ID:"call_abc", Function: {Name:"read-file", Arguments:"{\"path\":\"/tmp/foo\"}"}},
+		{ID:"call_abc", Function: {Name:"read", Arguments:"{\"path\":\"/tmp/foo\"}"}},
 	},
 }
 ```
@@ -266,7 +266,7 @@ ReasoningDeltaEvent{Delta: " about this"}
 **OpenAI wire** (args arrive as chunks linked by `index`):
 ```
 Chunk 1: {"choices":[{"delta":{"tool_calls":[
-  {"index":0,"id":"call_abc","function":{"name":"read-file"}}
+  {"index":0,"id":"call_abc","function":{"name":"read"}}
 ]}}]}
 
 Chunk 2: {"choices":[{"delta":{"tool_calls":[
@@ -284,7 +284,7 @@ Chunk 4: {"choices":[{"delta":{"tool_calls":[
 
 **Anthropic wire** (tool call is a block lifecycle):
 ```
-event: content_block_start / {"type":"tool_use","id":"toolu_abc","name":"read-file"}
+event: content_block_start / {"type":"tool_use","id":"toolu_abc","name":"read"}
 event: content_block_delta / {"delta":{"type":"input_json_delta","partial_json":"{\"path\":"}}
 event: content_block_delta / {"delta":{"type":"input_json_delta","partial_json":"\"/tmp/foo\""}}
 event: content_block_delta / {"delta":{"type":"input_json_delta","partial_json":"}"}}
@@ -294,12 +294,12 @@ event: content_block_stop
 **Domain output (same for both):**
 ```go
 // Stream event at name arrival:
-ToolInputStartEvent{ID: "call_abc", Name: "read-file"}
+ToolInputStartEvent{ID: "call_abc", Name: "read"}
 
 // Stream event at completion (after all args received):
 ToolInputPart{
 	ID:    "call_abc",
-	Name:  "read-file",
+	Name:  "read",
 	Input: json.RawMessage(`{"path":"/tmp/foo"}`),
 }
 
@@ -307,7 +307,7 @@ ToolInputPart{
 []ContentPart{
 	&ToolInputPart{
 		ID:    "call_abc",
-		Name:  "read-file",
+		Name:  "read",
 		Input: json.RawMessage(`{"path":"/tmp/foo"}`),
 	},
 }
@@ -319,7 +319,7 @@ ToolInputPart{
 ```
 Chunk 1: {"choices":[{"delta":{"reasoning_content":"Read file"}}]}
 Chunk 2: {"choices":[{"delta":{"tool_calls":[
-  {"index":0,"id":"call_abc","function":{"name":"read-file"}}
+  {"index":0,"id":"call_abc","function":{"name":"read"}}
 ]}}]}
 Chunk 3: {"choices":[{"delta":{"reasoning_content":" to check"}}]}
 Chunk 4: {"choices":[{"delta":{"tool_calls":[
@@ -337,20 +337,20 @@ Chunk 6: {"choices":[{"delta":{"tool_calls":[
 ```go
 // Interleaved stream events:
 ReasoningDeltaEvent{Delta: "Read file"}
-ToolInputStartEvent{ID: "call_abc", Name: "read-file"}
+ToolInputStartEvent{ID: "call_abc", Name: "read"}
 ReasoningDeltaEvent{Delta: " to check"}
 // (no more ReasoningDelta or ToolInputStart — just args accumulating)
 
 ToolInputPart{
 	ID:    "call_abc",
-	Name:  "read-file",
+	Name:  "read",
 	Input: json.RawMessage(`{"path":"/tmp/foo"}`),
 }
 
 // Final content — both parts in flat []ContentPart:
 []ContentPart{
 	&ReasoningPart{Text: "Read file to check"},
-	&ToolInputPart{ID: "call_abc", Name: "read-file",
+	&ToolInputPart{ID: "call_abc", Name: "read",
 		Input: json.RawMessage(`{"path":"/tmp/foo"}`)
 	},
 }
@@ -369,7 +369,7 @@ ToolInputPart{
 	&ReasoningPart{Text: "Let me read the file"},
 	&ToolInputPart{
 		ID:    "call_abc",
-		Name:  "read-file",
+		Name:  "read",
 		Input: json.RawMessage(`{"path":"/tmp/foo"}`),
 	},
 }
@@ -384,7 +384,7 @@ ToolInputPart{
         "id": "call_abc",
         "type": "function",
         "function": {
-            "name": "read-file",
+            "name": "read",
             "arguments": "{\"path\":\"/tmp/foo\"}"
         }
     }]
@@ -397,7 +397,7 @@ ToolInputPart{
     "role": "assistant",
     "content": [
         {"type": "thinking", "thinking": "Let me read the file"},
-        {"type": "tool_use", "id": "call_abc", "name": "read-file",
+        {"type": "tool_use", "id": "call_abc", "name": "read",
          "input": {"path": "/tmp/foo"}}
     ]
 }
@@ -437,15 +437,15 @@ ToolInputPart{
     "content": [
         {"type": "text", "text": "Describe this multimedia"},
         {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "/9j/4AAQ..."}},
-        {"type": "text", "text": "[Unreadable audio (audio/wav): this API has no audio input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, transcribe it to text (e.g. an available CLI via execute-command).]"},
-        {"type": "text", "text": "[Unreadable video (video/mp4): this API has no video input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, extract a frame as an image (e.g. ffmpeg via execute-command).]"}
+        {"type": "text", "text": "[Unreadable audio (audio/wav): this API has no audio input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, transcribe it to text (e.g. an available CLI via shell).]"},
+        {"type": "text", "text": "[Unreadable video (video/mp4): this API has no video input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, extract a frame as an image (e.g. ffmpeg via shell).]"}
     ]
 }
 ```
 
 > **Why degrading beats a native block:** an unrecognized block type makes the
 > API reject the *whole* request, and the realistic trigger is a model calling
-> `read-file` on a video or audio file (the tool description advertises both),
+> `read` on a video or audio file (the tool description advertises both),
 > not a user attaching media. See docs/providers.md → "Multimodal support
 > comparison" for the placeholder wording rationale.
 

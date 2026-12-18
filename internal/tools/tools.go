@@ -27,11 +27,11 @@ type ToolRegistration struct {
 // BuiltinTools is the registry of all built-in tools.
 // To add a new built-in tool, append an entry here.
 var BuiltinTools = []ToolRegistration{
-	{New: NewReadFileTool, Name: "read-file"},
-	{New: NewEditFileTool, Name: "edit-file"},
-	{New: NewWriteFileTool, Name: "write-file"},
-	{New: NewExecuteCommandTool, Name: "execute-command"},
-	{New: NewSearchContentTool, Name: "search-content"},
+	{New: NewReadTool, Name: "read"},
+	{New: NewEditTool, Name: "edit"},
+	{New: NewWriteTool, Name: "write"},
+	{New: NewShellTool, Name: "shell"},
+	{New: NewSearchTool, Name: "search"},
 }
 
 // ToolFilter specifies which built-in tools to enable.

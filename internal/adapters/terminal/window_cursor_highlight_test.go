@@ -222,7 +222,7 @@ func columnLabel(st Style, label string) string {
 }
 
 // styleRun returns the escape-delimited run a plain token is painted with
-// inside a rendered row — "\x1b[1;38;2;108;112;134mexecute_command\x1b[m" —
+// inside a rendered row — "\x1b[1;38;2;108;112;134mread\x1b[m" —
 // or "" when the token is not there. Comparing runs is how the tests below
 // ask "same style?" without naming the style: two rows that paint a token
 // the same way have the same run.
@@ -261,7 +261,7 @@ func styleRun(row, token string) string {
 // equal" — by requiring that the name does not carry the cursor's color and
 // that the label beside it does.
 func TestToolNameIsIdenticalFoldedAndUnfolded(t *testing.T) {
-	const width, name = 80, "execute-command"
+	const width, name = 80, "shell"
 	styles := DefaultStyles()
 	wb := NewWindowBuffer(width, styles)
 	wb.AppendOrUpdate(tagAssistantText, "at-1", "x") // the tool row is not row 0

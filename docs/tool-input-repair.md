@@ -94,14 +94,14 @@ empty object placeholders (`{}`) inside an array.
 ```json
 // Schema: "tools" is "array" of objects with required field "name"
 // Model sends (bare object):
-{"tools": {"name": "read-file", "arguments": {"path": "/foo"}}}
+{"tools": {"name": "read", "arguments": {"path": "/foo"}}}
 // Repaired:
-{"tools": [{"name": "read-file", "arguments": {"path": "/foo"}}]}
+{"tools": [{"name": "read", "arguments": {"path": "/foo"}}]}
 
 // Model sends (empty placeholder in array):
-{"tools": [{"name": "read-file", ...}, {}]}
+{"tools": [{"name": "read", ...}, {}]}
 // Repaired (empty object removed when item schema has required fields):
-{"tools": [{"name": "read-file", ...}]}
+{"tools": [{"name": "read", ...}]}
 ```
 
 ### 4. Bare string where array expected

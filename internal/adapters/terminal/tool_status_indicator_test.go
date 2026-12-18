@@ -62,8 +62,8 @@ func TestToolStatusIndicatorStaysOutOfTheCursorRegister(t *testing.T) {
 			wb := NewWindowBuffer(80, styles)
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "t1",
-				Name:   "execute-command",
-				Input:  json.RawMessage("execute-command: lscpu"),
+				Name:   "shell",
+				Input:  json.RawMessage("shell: lscpu"),
 			}, 0)
 			wb.HandleToolOutput("t1", "x86_64", tc.isError, 0)
 			idx, _ := wb.LookupID("t1")
@@ -122,8 +122,8 @@ func TestToolStatusIndicatorHeaderStates(t *testing.T) {
 	wb := NewWindowBuffer(60, DefaultStyles())
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute-command",
-		Input:  json.RawMessage("execute-command: lscpu"),
+		Name:   "shell",
+		Input:  json.RawMessage("shell: lscpu"),
 	}, 0)
 
 	// Pending (executing): line is "+ TOOL CALL ⠋ …" — a separator space
@@ -169,7 +169,7 @@ func TestToolStatusIndicatorHeaderStates(t *testing.T) {
 func TestFoldedToolDeltaPreviewTailEllipsis(t *testing.T) {
 	wb := NewWindowBuffer(50, DefaultStyles())
 	longDelta := `{"path":"/home/user/very/long/path/that/exceeds/the/preview/width","content":"hello"}`
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write-file"}, 0)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write"}, 0)
 	wb.HandleToolInputDelta("t1", longDelta, 0)
 
 	rendered := wb.GetAll(-1, false)
@@ -200,7 +200,7 @@ func TestUnfoldedToolDeltaPreviewTailEllipsis(t *testing.T) {
 	styles := DefaultStyles()
 	longDelta := `{"path":"/home/user/very/long/path/that/exceeds/the/preview/width","content":"hello"}`
 	tr := &toolRenderer{
-		name:        "write-file",
+		name:        "write",
 		deltaBuffer: longDelta,
 		status:      ToolStatusPending,
 	}
@@ -369,7 +369,7 @@ func TestUserPromptLabel(t *testing.T) {
 func TestUfPreviewTailEllipsis(t *testing.T) {
 	long := strings.Repeat("progress line ", 10) // > 80 columns
 	tr := &toolRenderer{
-		name:      "execute-command",
+		name:      "shell",
 		toolInput: "ls",
 		output:    long,
 		status:    ToolStatusPending,

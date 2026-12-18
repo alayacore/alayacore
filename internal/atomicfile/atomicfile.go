@@ -19,7 +19,7 @@
 // cannot hold a temp file: Write (atomic or an error) and WriteBestEffort (which
 // falls back to the in-place write described above). See their docs for which
 // callers get which, and why. Both end in Commit, which is also how
-// internal/tools/edit-file.go lands its edit.
+// internal/tools/edit.go lands its edit.
 package atomicfile
 
 import (
@@ -54,7 +54,7 @@ import (
 // commits a temp file of its own, and last writer wins on the target. It does not
 // create the parent directory — callers that own a fresh config directory create
 // it first, and a write that failed for a missing directory would otherwise look
-// like it had somewhere to go. internal/tools/write-file.go creates the parent
+// like it had somewhere to go. internal/tools/write.go creates the parent
 // itself before calling WriteBestEffort, for the reason its comment gives — the
 // decision is that tool's, and this package's default stays the strict one.
 //
@@ -75,7 +75,7 @@ func Write(path string, data []byte, perm os.FileMode) error {
 // and two writers can interleave their bytes in the same range. inPlace exists so
 // the caller can say so: a weaker guarantee is acceptable only when it is stated,
 // not when the caller believes it got the atomic one. It is for callers whose
-// promise is "write the file the user named" — internal/tools/write-file.go, where
+// promise is "write the file the user named" — internal/tools/write.go, where
 // the alternative is refusing to touch a writable file that sits in a read-only
 // directory (a real layout: a vendored tree, or a service config owned by root
 // with a group-writable file), and where refusal would only push the write into a
@@ -170,8 +170,8 @@ func write(path string, data []byte, perm os.FileMode, inPlaceFallback bool) (bo
 // leaves the file present and empty. It is best effort, because some filesystems
 // reject fsync and the data is already written.
 //
-// The content is written by the caller, not here: write-file has it in memory and
-// edit-file streams into f, and the step the two share is the commit, not the bytes.
+// The content is written by the caller, not here: write has it in memory and
+// edit streams into f, and the step the two share is the commit, not the bytes.
 func Commit(f *os.File, target string, perm os.FileMode) error {
 	tmpPath := f.Name()
 

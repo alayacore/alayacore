@@ -10,7 +10,7 @@ conversation**.
 
 ## Why it exists
 
-Reading an image with `read-file` puts it in the conversation history, and that
+Reading an image with `read` puts it in the conversation history, and that
 history is re-sent on every request. A loop that looks at an image each round —
 render, look, fix, render — accumulates every image it ever looked at, in the
 context and in the session file.
@@ -26,7 +26,7 @@ text.
 ./scripts/inspect-image.sh "<prompt naming the image path(s)>"
 ```
 
-Run it with the `execute-command` tool and **`workdir` set to this skill's
+Run it with the `shell` tool and **`workdir` set to this skill's
 directory** — the folder holding this file. That is the convention the system
 prompt names for a skill's own scripts, and it is what makes the relative script
 path above resolve.

@@ -245,7 +245,7 @@ func TestToolCallResetsStreamPrefix(t *testing.T) {
 	// Stream some text
 	msg1 := frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "hello"))
 	// Then a tool call (resets prefix)
-	msg2 := frameBytes(wire.TagAssistantF, `{"id":"1","type":"call","name":"read-file","input":"{}"}`)
+	msg2 := frameBytes(wire.TagAssistantF, `{"id":"1","type":"call","name":"read","input":"{}"}`)
 	// Then more text with different prefix — should NOT get extra newline since tool call reset it
 	msg3 := frameBytes(wire.TagAssistantX, wiretest.AssistantText("2", "result"))
 

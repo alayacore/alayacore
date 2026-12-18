@@ -22,7 +22,7 @@ func TestAnthropicMessagesMessageStopReportsAStoppedConsumer(t *testing.T) {
 	// Block 0 is opened and never closed, so block 1's closure cannot be
 	// delivered as it happens: it waits for message_stop to flush what is left.
 	blocker := state.createBlock(0, anthropicBlockTypeText, "", "")
-	call := state.createBlock(1, anthropicBlockTypeToolCall, "t1", "read-file")
+	call := state.createBlock(1, anthropicBlockTypeToolCall, "t1", "read")
 	if blocker.blockType != anthropicBlockTypeText || call.id != "t1" {
 		t.Fatalf("fixture: blocks are %q and %q, want a text block and tool call t1",
 			blocker.blockType, call.id)

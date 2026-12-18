@@ -155,7 +155,7 @@ main.go → config.Parse() → Settings
                 ↓
         ├── skills.NewManager(skillPaths)   → metadata + load errors + notices
         ├── tools.DefaultTools(cfg.BuiltinTools)  → filtered built-in tools
-        │   (all tools: read-file, write-file, edit-file, execute-command, search-content)
+        │   (all tools: read, edit, write, shell, search)
         │   (controlled by --builtin-tools flag; empty = no builtin tools)
         └── Build system prompt
                 ↓

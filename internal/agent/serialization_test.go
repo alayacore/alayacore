@@ -22,7 +22,7 @@ import (
 
 func TestMarshalToolInputDataValidJSON(t *testing.T) {
 	input := json.RawMessage(`{"path":"/tmp/x","content":"hello"}`)
-	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write-file", input)
+	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write", input)
 	if err != nil {
 		t.Fatalf("marshal failed: %v", err)
 	}
@@ -30,8 +30,8 @@ func TestMarshalToolInputDataValidJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(data), &td); err != nil {
 		t.Fatalf("unmarshal failed: %v", err)
 	}
-	if td.CallID != "call_1" || td.Name != "write-file" {
-		t.Errorf("id/name = %q/%q, want call_1/write-file", td.CallID, td.Name)
+	if td.CallID != "call_1" || td.Name != "write" {
+		t.Errorf("id/name = %q/%q, want call_1/write", td.CallID, td.Name)
 	}
 	if string(td.Input) != string(input) {
 		t.Errorf("valid input must pass through unchanged: got %q want %q", td.Input, input)
@@ -41,7 +41,7 @@ func TestMarshalToolInputDataValidJSON(t *testing.T) {
 func TestMarshalToolInputDataMalformedFallback(t *testing.T) {
 	// Truncated JSON — the exact class that used to abort the step.
 	input := json.RawMessage(`{"path":"/tmp/x","content":"hel`)
-	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write-file", input)
+	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write", input)
 	if err != nil {
 		t.Fatalf("marshal must not fail on malformed input: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestMarshalToolInputDataMalformedFallback(t *testing.T) {
 
 func TestMarshalToolInputDataNilAndEmpty(t *testing.T) {
 	// Start frames pass nil input — must stay JSON null.
-	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write-file", nil)
+	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write", nil)
 	if err != nil {
 		t.Fatalf("marshal failed: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestMarshalToolInputDataNilAndEmpty(t *testing.T) {
 		t.Errorf("nil input must stay null, got %q", td.Input)
 	}
 	// Empty (len 0) input behaves like nil.
-	data, err = marshalToolInputBody(protocol.ContentMeta{}, "call_2", "read-file", json.RawMessage{})
+	data, err = marshalToolInputBody(protocol.ContentMeta{}, "call_2", "read", json.RawMessage{})
 	if err != nil {
 		t.Fatalf("marshal failed: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestMarshalToolInputDataValidPrimitives(t *testing.T) {
 		json.RawMessage(`"malformed tool input: just a string"`),
 	}
 	for _, input := range cases {
-		data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write-file", input)
+		data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write", input)
 		if err != nil {
 			t.Fatalf("marshal failed for %s: %v", input, err)
 		}
@@ -119,7 +119,7 @@ func TestMarshalToolInputDataInvalidUTF8Fallback(t *testing.T) {
 	// invalid UTF-8 with U+FFFD inside the string (standard Go behavior),
 	// so the fallback is always a valid JSON string.
 	input := json.RawMessage("{\"path\":\"/tmp/x\",\"bad\":\xff\xfe}")
-	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write-file", input)
+	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write", input)
 	if err != nil {
 		t.Fatalf("marshal must not fail on invalid UTF-8: %v", err)
 	}

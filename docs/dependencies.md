@@ -38,7 +38,7 @@ dependency:
   wrapping in one synchronized update: [Line Wrapping](tui.md#line-wrapping))
 - **`text/` (the text package)** — the wrap that keeps ANSI styles across a
   line break (`wrap.go`), tab expansion, markdown tables (`markdown.go`) and
-  the edit-file line diff (`diff.go`); everything it measures and cuts comes
+  the edit line diff (`diff.go`); everything it measures and cuts comes
   from `internal/cellwidth`
 - **`style.go` / `wrap.go`** — the styling layer (below); what `wrap.go` keeps
   here is the half that renders with a `Style`

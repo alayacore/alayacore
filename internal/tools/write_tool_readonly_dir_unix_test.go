@@ -18,7 +18,7 @@ import (
 // root with a group-writable file), so the tool keeps the capability — and says
 // that the write it made was not atomic, so neither the model nor the user
 // mistakes it for one.
-func TestWriteFileWritableFileInReadOnlyDir(t *testing.T) {
+func TestWriteWritableFileInReadOnlyDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "ro")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -32,7 +32,7 @@ func TestWriteFileWritableFileInReadOnlyDir(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	parts, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "updated"})
+	parts, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "updated"})
 	if err != nil {
 		t.Fatalf("write failed in a read-only directory: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestWriteFileWritableFileInReadOnlyDir(t *testing.T) {
 
 // The fallback must not swallow real errors: with the directory read-only AND
 // the file read-only, the write still fails, and no temp file is stranded.
-func TestWriteFileReadOnlyDirAndReadOnlyFileStillFails(t *testing.T) {
+func TestWriteReadOnlyDirAndReadOnlyFileStillFails(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "ro2")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestWriteFileReadOnlyDirAndReadOnlyFileStillFails(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "nope"}); err == nil {
+	if _, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "nope"}); err == nil {
 		t.Fatal("expected failure writing a read-only file in a read-only dir")
 	}
 

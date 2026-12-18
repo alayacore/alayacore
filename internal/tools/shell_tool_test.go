@@ -13,8 +13,8 @@ import (
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
-func TestExecuteCommandNormalCompletion(t *testing.T) {
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{
+func TestShellNormalCompletion(t *testing.T) {
+	content, err := executeShell(context.Background(), ShellInput{
 		Command: "echo hello",
 	})
 	if err != nil {
@@ -33,14 +33,14 @@ func TestExecuteCommandNormalCompletion(t *testing.T) {
 // re-write of that prefix. The description is the shell's syntax fragment and
 // nothing else, whatever the limit is; the limit itself is stated in the result
 // of a command it stops (see timeoutSuffix).
-func TestExecuteCommandDescriptionCarriesNoRuntimeConfig(t *testing.T) {
+func TestShellDescriptionCarriesNoRuntimeConfig(t *testing.T) {
 	orig := shell.DefaultCommandTimeout
 	defer func() { shell.DefaultCommandTimeout = orig }()
 
 	shell.DefaultCommandTimeout = 0
-	unlimited := NewExecuteCommandTool().Definition.Description
+	unlimited := NewShellTool().Definition.Description
 	shell.DefaultCommandTimeout = 30 * time.Second
-	described := NewExecuteCommandTool().Definition.Description
+	described := NewShellTool().Definition.Description
 
 	if described != unlimited {
 		t.Errorf("the tool description changed with --command-timeout:\n  limit 0: %q\n  limit 30s: %q", unlimited, described)
@@ -55,20 +55,20 @@ func TestExecuteCommandDescriptionCarriesNoRuntimeConfig(t *testing.T) {
 	}
 }
 
-// TestExecuteCommandEmptyCommandIsAnError pins the failure mode a wrong argument
+// TestShellEmptyCommandIsAnError pins the failure mode a wrong argument
 // name produces: a model that sends "cmd" instead of the required "command"
 // leaves Command empty, and an empty command used to run `bash -c ""` — exit 0,
 // no output, reported as "Command completed successfully (no output)". The model
 // then believes its command ran while nothing happened. It is a caller error now,
 // and the message names the argument so the next attempt uses it.
-func TestExecuteCommandEmptyCommandIsAnError(t *testing.T) {
-	cases := []ExecuteCommandInput{
+func TestShellEmptyCommandIsAnError(t *testing.T) {
+	cases := []ShellInput{
 		{},
 		{Command: "   "},
 		{WorkDir: "."},
 	}
 	for _, args := range cases {
-		content, err := executeCommand(context.Background(), args)
+		content, err := executeShell(context.Background(), args)
 		if err == nil {
 			t.Errorf("%+v ran; content = %q", args, extractText(content))
 			continue
@@ -79,13 +79,13 @@ func TestExecuteCommandEmptyCommandIsAnError(t *testing.T) {
 	}
 
 	// Same guard on the streaming path: it shares runCommand.
-	if _, err := executeCommandStreaming(context.Background(), ExecuteCommandInput{}, func(string) {}); err == nil {
-		t.Error("streaming executeCommandStreaming ran an empty command")
+	if _, err := executeShellStreaming(context.Background(), ShellInput{}, func(string) {}); err == nil {
+		t.Error("streaming executeShellStreaming ran an empty command")
 	}
 }
 
-func TestExecuteCommandExitError(t *testing.T) {
-	_, err := executeCommand(context.Background(), ExecuteCommandInput{
+func TestShellExitError(t *testing.T) {
+	_, err := executeShell(context.Background(), ShellInput{
 		Command: "exit 42",
 	})
 	if err == nil {
@@ -96,7 +96,7 @@ func TestExecuteCommandExitError(t *testing.T) {
 	}
 }
 
-func TestExecuteCommandCancellation(t *testing.T) {
+func TestShellCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	done := make(chan struct {
@@ -104,7 +104,7 @@ func TestExecuteCommandCancellation(t *testing.T) {
 		err     error
 	}, 1)
 	go func() {
-		content, err := executeCommand(ctx, ExecuteCommandInput{
+		content, err := executeShell(ctx, ShellInput{
 			Command: "sleep 60",
 		})
 		done <- struct {
@@ -134,13 +134,13 @@ func TestExecuteCommandCancellation(t *testing.T) {
 	}
 }
 
-func TestExecuteCommandTimeout(t *testing.T) {
+func TestShellTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := executeCommand(ctx, ExecuteCommandInput{
+		_, err := executeShell(ctx, ShellInput{
 			Command: "sleep 60",
 		})
 		done <- err
@@ -160,7 +160,7 @@ func TestExecuteCommandTimeout(t *testing.T) {
 	}
 }
 
-func TestExecuteCommandConfiguredTimeoutIsErrTimeout(t *testing.T) {
+func TestShellConfiguredTimeoutIsErrTimeout(t *testing.T) {
 	// The timeout a user actually configures is --command-timeout, which lands
 	// on the per-command context inside runCommand — not on the caller's ctx.
 	// It must still be classified as ErrTimeout: the exec error alone is a
@@ -169,7 +169,7 @@ func TestExecuteCommandConfiguredTimeoutIsErrTimeout(t *testing.T) {
 	defer func() { shell.DefaultCommandTimeout = orig }()
 	shell.DefaultCommandTimeout = 300 * time.Millisecond
 
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{
+	content, err := executeShell(context.Background(), ShellInput{
 		Command: "sleep 60",
 	})
 	if err == nil {
@@ -203,14 +203,14 @@ func TestExecuteCommandConfiguredTimeoutIsErrTimeout(t *testing.T) {
 	}
 }
 
-func TestExecuteCommandNoTimeoutByDefault(t *testing.T) {
+func TestShellNoTimeoutByDefault(t *testing.T) {
 	// DefaultCommandTimeout = 0 (no limit) must not impose a zero-duration
 	// deadline; a 1s command should complete normally.
 	orig := shell.DefaultCommandTimeout
 	defer func() { shell.DefaultCommandTimeout = orig }()
 	shell.DefaultCommandTimeout = 0
 
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{
+	content, err := executeShell(context.Background(), ShellInput{
 		Command: "sleep 1 && echo done",
 	})
 	if err != nil {
@@ -222,7 +222,7 @@ func TestExecuteCommandNoTimeoutByDefault(t *testing.T) {
 	}
 }
 
-func TestExecuteCommandWorkingDir(t *testing.T) {
+func TestShellWorkingDir(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// t.Chdir restores the working directory even when the test fails, which
@@ -231,7 +231,7 @@ func TestExecuteCommandWorkingDir(t *testing.T) {
 	// t.TempDir() that was then deleted.
 	t.Chdir(tmpDir)
 
-	content, err := executeCommand(context.Background(), ExecuteCommandInput{
+	content, err := executeShell(context.Background(), ShellInput{
 		Command: "pwd",
 	})
 	if err != nil {
@@ -564,7 +564,7 @@ func TestFormatCommandOutput(t *testing.T) {
 }
 
 // Output too large to return inline is read back by the model through
-// read-file, so the saved file has to open with the same reason the message
+// read, so the saved file has to open with the same reason the message
 // gives — otherwise the explanation exists only for commands small enough not
 // to need the file, which is the wrong way round.
 func TestLargeCommandOutputFileCarriesTheStopReason(t *testing.T) {

@@ -357,7 +357,7 @@ func (p *partialToolCutProvider) StreamMessages(_ context.Context, _ []llm.Conte
 	cut := p.calls == 1
 	return func(yield func(llm.StreamEvent, error) bool) {
 		if cut {
-			if !yield(llm.ToolInputStartEvent{ID: "call_1", Name: "edit-file", Key: "block:0", Position: 1}, nil) {
+			if !yield(llm.ToolInputStartEvent{ID: "call_1", Name: "edit", Key: "block:0", Position: 1}, nil) {
 				return
 			}
 			if !yield(llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/x","old`, Key: "block:0"}, nil) {

@@ -1,6 +1,6 @@
 package terminal
 
-// ExecuteCommandHandler shows a call's workdir as a "[dir=…]" line of its own,
+// ShellHandler shows a call's workdir as a "[dir=…]" line of its own,
 // under the command, drawn bold — the layout docs/tui.md → "Tool Result
 // Separator" describes. These tests pin that layout and its weight, and
 // the lines a rule that matched "[dir=…]" in the text would get wrong.
@@ -18,20 +18,20 @@ const (
 	testCommand = "./scripts/fetch.sh"
 )
 
-// testCallText is what ExecuteCommandHandler formats for a call naming
+// testCallText is what ShellHandler formats for a call naming
 // testWorkDir: the command line, then the annotation on its own line.
 func testCallText() string {
-	return "execute-command: " + testCommand + "\n" + dirMarker(testWorkDir) + "\n"
+	return "shell: " + testCommand + "\n" + dirMarker(testWorkDir) + "\n"
 }
 
-// newDirWindow builds an execute-command window from formatted call text,
+// newDirWindow builds a shell window from formatted call text,
 // through the same entry point output.go uses.
 func newDirWindow(t *testing.T, styles *Styles, text string) (*WindowBuffer, int) {
 	t.Helper()
 	wb := NewWindowBuffer(120, styles)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "t1",
-		Name:   "execute-command",
+		Name:   "shell",
 		Input:  json.RawMessage(text),
 	}, 0)
 	wb.HandleToolOutput("t1", "ok", false, 0)
@@ -52,9 +52,9 @@ func rowFor(rendered, want string) (string, bool) {
 	return "", false
 }
 
-// TestExecuteCommandDirMarkerOnItsOwnLine: the annotation is a row of its own,
+// TestShellDirMarkerOnItsOwnLine: the annotation is a row of its own,
 // bold, and the command's row is plain and does not carry it.
-func TestExecuteCommandDirMarkerOnItsOwnLine(t *testing.T) {
+func TestShellDirMarkerOnItsOwnLine(t *testing.T) {
 	styles := DefaultStyles()
 	wb, idx := newDirWindow(t, styles, testCallText())
 	wb.ToggleFold(idx)
@@ -77,10 +77,10 @@ func TestExecuteCommandDirMarkerOnItsOwnLine(t *testing.T) {
 	}
 }
 
-// TestExecuteCommandDirMarkerDimsUnderOverlay: with Dimmed styles both rows
+// TestShellDirMarkerDimsUnderOverlay: with Dimmed styles both rows
 // carry the dim color (the annotation's row dim + bold) rather than the
 // annotation's escapes leaving its row bright.
-func TestExecuteCommandDirMarkerDimsUnderOverlay(t *testing.T) {
+func TestShellDirMarkerDimsUnderOverlay(t *testing.T) {
 	styles := DefaultStyles().Dimmed()
 	wb, idx := newDirWindow(t, styles, testCallText())
 	wb.ToggleFold(idx)
@@ -96,10 +96,10 @@ func TestExecuteCommandDirMarkerDimsUnderOverlay(t *testing.T) {
 	}
 }
 
-// TestExecuteCommandNoWorkdirStaysPlain: the common case is untouched — a call
+// TestShellNoWorkdirStaysPlain: the common case is untouched — a call
 // with no workdir has one argument line and it carries no SGR at all.
-func TestExecuteCommandNoWorkdirStaysPlain(t *testing.T) {
-	wb, idx := newDirWindow(t, DefaultStyles(), "execute-command: ls -la\n")
+func TestShellNoWorkdirStaysPlain(t *testing.T) {
+	wb, idx := newDirWindow(t, DefaultStyles(), "shell: ls -la\n")
 	wb.ToggleFold(idx)
 
 	for _, line := range strings.Split(wb.GetAll(-1, false), "\n") {
@@ -109,12 +109,12 @@ func TestExecuteCommandNoWorkdirStaysPlain(t *testing.T) {
 	}
 }
 
-// TestExecuteCommandDirMarkerNotInFoldedRow: the folded row summarizes the
+// TestShellDirMarkerNotInFoldedRow: the folded row summarizes the
 // call's first line and nothing below it, so the annotation appears when the
 // window is unfolded — the placement docs/tui.md → "Tool Result Separator"
 // records, pinned so it is not taken
 // for a bug and "fixed".
-func TestExecuteCommandDirMarkerNotInFoldedRow(t *testing.T) {
+func TestShellDirMarkerNotInFoldedRow(t *testing.T) {
 	wb, _ := newDirWindow(t, DefaultStyles(), testCallText())
 
 	folded := wb.GetAll(-1, false)
@@ -126,17 +126,17 @@ func TestExecuteCommandDirMarkerNotInFoldedRow(t *testing.T) {
 	}
 }
 
-// TestDirMarkerOnlyBoldedForExecuteCommand: another tool's content that
-// contains a "[dir=…]" line of its own (write-file writing a document, say) is
-// not execute-command, so the renderer does not bold it. This is the same guard
-// that keeps write-file's "- "/"+ " lines from being colored as a diff
-// (TestWindow_WriteFileContentStaysPlain).
-func TestDirMarkerOnlyBoldedForExecuteCommand(t *testing.T) {
+// TestDirMarkerOnlyBoldedForShell: another tool's content that
+// contains a "[dir=…]" line of its own (write writing a document, say) is
+// not shell, so the renderer does not bold it. This is the same guard
+// that keeps write's "- "/"+ " lines from being colored as a diff
+// (TestWindow_WriteContentStaysPlain).
+func TestDirMarkerOnlyBoldedForShell(t *testing.T) {
 	styles := DefaultStyles()
-	tr := &toolRenderer{name: "write-file", toolInput: "write-file: /tmp/x.md\nsee the note\n" + dirMarker("/tmp")}
+	tr := &toolRenderer{name: "write", toolInput: "write: /tmp/x.md\nsee the note\n" + dirMarker("/tmp")}
 	for _, l := range mustLines(t, tr, styles) {
 		if strings.Contains(l.Text, "\x1b[") {
-			t.Fatalf("write-file content must stay plain, got %q", l.Text)
+			t.Fatalf("write content must stay plain, got %q", l.Text)
 		}
 	}
 }
@@ -146,7 +146,7 @@ func TestDirMarkerOnlyBoldedForExecuteCommand(t *testing.T) {
 // never the annotation, and with no workdir there is no annotation at all.
 func TestDirMarkerLayoutIsExact(t *testing.T) {
 	styles := DefaultStyles()
-	handler := &ExecuteCommandHandler{}
+	handler := &ShellHandler{}
 
 	// A command that both contains " [dir=" and ends in "]": a bracket-matching
 	// rule cannot tell it from the annotation, and would bold part of the
@@ -183,7 +183,7 @@ func TestDirMarkerLayoutIsExact(t *testing.T) {
 func TestDirMarkerBoldWhenCommandIsEmpty(t *testing.T) {
 	styles := DefaultStyles()
 	for _, command := range []string{"", "   "} {
-		text := (&ExecuteCommandHandler{}).FormatCall([]byte(`{"command":"` + command + `","workdir":"` + testWorkDir + `"}`))
+		text := (&ShellHandler{}).FormatCall([]byte(`{"command":"` + command + `","workdir":"` + testWorkDir + `"}`))
 		wb, idx := newDirWindow(t, styles, text)
 		wb.ToggleFold(idx)
 		if rendered := wb.GetAll(-1, false); !strings.Contains(rendered, styles.Body.Bold(true).Render(dirMarker(testWorkDir))) {

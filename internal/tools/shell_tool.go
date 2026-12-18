@@ -18,25 +18,25 @@ import (
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
-// ExecuteCommandInput is the input of the execute-command tool. It is exported
+// ShellInput is the input of the shell tool. It is exported
 // because the terminal adapter formats a tool call from it.
-type ExecuteCommandInput struct {
+type ShellInput struct {
 	Command string `json:"command" jsonschema:"required" jsonschema_desc:"Command to execute"`
 	WorkDir string `json:"workdir" jsonschema_desc:"Directory to run the command in: absolute, or relative to the current working directory. Omit it to run in the current directory. Each call starts in the current directory again - this does not persist between calls."`
 }
 
-func NewExecuteCommandTool() llm.Tool {
+func NewShellTool() llm.Tool {
 	return llm.NewTool(
-		"execute-command",
+		"shell",
 		// The description is the shell's syntax fragment and nothing else on
 		// purpose: it is prompt prefix, so anything that varies with a startup
 		// flag here would invalidate the provider's cache. The command timeout
 		// is stated in the result of the command it stops — see timeoutSuffix.
 		shell.Detect().PromptFragment,
 	).
-		WithSchema(llm.MustGenerateSchema(ExecuteCommandInput{})).
-		WithExecute(llm.TypedExecute(executeCommand)).
-		WithExecuteStreaming(llm.TypedExecuteStreaming(executeCommandStreaming)).
+		WithSchema(llm.MustGenerateSchema(ShellInput{})).
+		WithExecute(llm.TypedExecute(executeShell)).
+		WithExecuteStreaming(llm.TypedExecuteStreaming(executeShellStreaming)).
 		Build()
 }
 
@@ -85,13 +85,13 @@ func resolveWorkDir(workDir string) (string, error) {
 // to the provided writers. dir is the working directory returned by
 // resolveWorkDir. It returns the exit code and the error from cmd.Wait (nil on
 // clean exit).
-func runCommand(ctx context.Context, args ExecuteCommandInput, dir string, stdout, stderr io.Writer) (int, error) {
+func runCommand(ctx context.Context, args ShellInput, dir string, stdout, stderr io.Writer) (int, error) {
 	// An empty command is a caller error, not a shell no-op. A model that sends
 	// the wrong argument name — "cmd" for the required "command", say — would
 	// otherwise run `bash -c ""`, get a cheerful "Command completed successfully
 	// (no output)", and believe its command ran while nothing happened.
 	if strings.TrimSpace(args.Command) == "" {
-		return 0, fmt.Errorf("execute-command: the `command` argument is required (it was empty; an empty command is not run)")
+		return 0, fmt.Errorf("shell: the `command` argument is required (it was empty; an empty command is not run)")
 	}
 
 	detectedShell := shell.Detect()
@@ -124,7 +124,7 @@ func runCommand(ctx context.Context, args ExecuteCommandInput, dir string, stdou
 
 	// job is this command's own process-tree handle (Windows only; nil on
 	// Unix), captured by Cancel instead of looked up from a package global:
-	// tool calls run concurrently, so a second execute-command starting while
+	// tool calls run concurrently, so a second shell starting while
 	// this one is in flight must not become the job a cancel of this call
 	// terminates. An atomic because exec's context watcher may call Cancel at
 	// any moment after Start, including before the handle is stored.
@@ -173,7 +173,7 @@ func runCommand(ctx context.Context, args ExecuteCommandInput, dir string, stdou
 	return exitCode, execErr
 }
 
-func executeCommand(ctx context.Context, args ExecuteCommandInput) ([]llm.ContentPart, error) {
+func executeShell(ctx context.Context, args ShellInput) ([]llm.ContentPart, error) {
 	dir, err := resolveWorkDir(args.WorkDir)
 	if err != nil {
 		return nil, err
@@ -289,7 +289,7 @@ func (ls *lineSnapshot) text() string {
 
 // streamingWriter captures tool output for the authoritative result
 // (UF) while emitting ephemeral preview snapshots via onDelta (Uf).
-// Shared by execute-command and search-content.
+// Shared by shell and search.
 // The preview is a single line: the current line of the most recently
 // written stream (stdout or stderr), falling back to the other stream.
 // Write/WriteErr are called concurrently from exec's stdout/stderr copy
@@ -412,7 +412,7 @@ func (w *streamingWriter) combinedPreview() string {
 	return w.err.text()
 }
 
-func executeCommandStreaming(ctx context.Context, args ExecuteCommandInput, onDelta func(string)) ([]llm.ContentPart, error) {
+func executeShellStreaming(ctx context.Context, args ShellInput, onDelta func(string)) ([]llm.ContentPart, error) {
 	dir, err := resolveWorkDir(args.WorkDir)
 	if err != nil {
 		return nil, err
@@ -485,7 +485,7 @@ func commandHeader(exitCode int, execErr error) string {
 // the provider's cached prefix a full re-write whenever it changed, and bought
 // the model a limit it could not yet apply. Stated at the stop, it is exactly
 // what the model needs to decide its next move — retry smaller, or accept the
-// limit. search-content reports the same suffix through its error text, so the
+// limit. search reports the same suffix through its error text, so the
 // limit reads the same whichever tool it stopped.
 func timeoutSuffix() string {
 	if shell.DefaultCommandTimeout <= 0 {
@@ -535,7 +535,7 @@ func inlineCommandOutput(output string, execErr error) ([]llm.ContentPart, error
 // The message is built from the same header the file opens with, so a model
 // that reads the file instead of the message is told why the command stopped
 // in the same words — which is the case that matters, since it is the large
-// output the model has to read back through read-file.
+// output the model has to read back through read.
 func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr error) ([]llm.ContentPart, error) {
 	filePath, err := saveCommandOutput(stdout, stderr, header)
 	if err != nil {
@@ -550,7 +550,7 @@ func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr er
 
 	msg := header
 	msg += fmt.Sprintf(
-		"Output (%d lines, %s) saved to: %s\nUse read-file to access specific sections.",
+		"Output (%d lines, %s) saved to: %s\nUse read to access specific sections.",
 		totalLines, describeSize(stdout.size()+stderr.size()), filePath,
 	)
 	if stdout.truncated() || stderr.truncated() {

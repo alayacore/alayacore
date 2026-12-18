@@ -14,7 +14,7 @@ package tools
 // These two tests are the trim from outside, and they are deliberately free of
 // timing — the command writes the bytes and exits, so the split is where the
 // code says it is rather than where a sleep hopes it is. The split itself is
-// taken apart in execute_command_streaming_test.go, which hands the writer the
+// taken apart in shell_tool_streaming_test.go, which hands the writer the
 // two halves as two writes; what is here is the end: that the result still
 // carries the child's bytes unrepaired, which is what says the trim was put on
 // the view and not on the capture.
@@ -25,11 +25,11 @@ import (
 	"unicode/utf8"
 )
 
-// TestExecuteCommandStreamingPreviewNeverCarriesHalfACharacter writes one byte of
+// TestShellStreamingPreviewNeverCarriesHalfACharacter writes one byte of
 // a 3-byte character and stops.
-func TestExecuteCommandStreamingPreviewNeverCarriesHalfACharacter(t *testing.T) {
+func TestShellStreamingPreviewNeverCarriesHalfACharacter(t *testing.T) {
 	var previews []string
-	contents, err := executeCommandStreaming(context.Background(), ExecuteCommandInput{
+	contents, err := executeShellStreaming(context.Background(), ShellInput{
 		Command: `printf 'progress \342'`, // █ is E2 96 88; this is its first byte and nothing more
 	}, func(s string) { previews = append(previews, s) })
 	if err != nil {
@@ -54,13 +54,13 @@ func TestExecuteCommandStreamingPreviewNeverCarriesHalfACharacter(t *testing.T) 
 	}
 }
 
-// TestExecuteCommandStreamingPreviewKeepsAWholeCharacter is the other side: a
+// TestShellStreamingPreviewKeepsAWholeCharacter is the other side: a
 // character the child did send whole is shown whole. The trim is not a filter
 // that removes anything unfamiliar — it holds exactly the bytes a character
 // could still arrive to complete.
-func TestExecuteCommandStreamingPreviewKeepsAWholeCharacter(t *testing.T) {
+func TestShellStreamingPreviewKeepsAWholeCharacter(t *testing.T) {
 	var previews []string
-	contents, err := executeCommandStreaming(context.Background(), ExecuteCommandInput{
+	contents, err := executeShellStreaming(context.Background(), ShellInput{
 		Command: `printf 'progress \342\226\210 42%%\n'`,
 	}, func(s string) { previews = append(previews, s) })
 	if err != nil {

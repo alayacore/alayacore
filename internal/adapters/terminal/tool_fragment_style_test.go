@@ -19,7 +19,7 @@ import (
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
-// makeDiffWindow builds a WindowBuffer with one unfolded edit-file window
+// makeDiffWindow builds a WindowBuffer with one unfolded edit window
 // carrying diff input (colored - / + lines) and a tool output with a long
 // line that wraps across visual rows.
 func makeDiffWindow(t *testing.T, width int) *WindowBuffer {
@@ -28,8 +28,8 @@ func makeDiffWindow(t *testing.T, width int) *WindowBuffer {
 
 	// Input is raw tool-call text with REAL newlines (as produced by the
 	// agent) — the diff prefixes drive RenderDiffContent's coloring.
-	input := "edit-file: /tmp/x\n- old line one\n+ new line one\n  context line\n- another old line"
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "edit-file", Input: json.RawMessage(input)}, 1)
+	input := "edit: /tmp/x\n- old line one\n+ new line one\n  context line\n- another old line"
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "edit", Input: json.RawMessage(input)}, 1)
 	// Output: a separator + a long line that wraps across visual rows.
 	wb.HandleToolOutput("t1", "long output line that definitely wraps across several visual rows at this width", false, 2)
 	wb.ToggleFold(0) // unfold
@@ -112,8 +112,8 @@ func TestToolFragmentMidColorWrap(t *testing.T) {
 
 	// A single long diff line (- prefix) far wider than the window: its
 	// wrapped continuations keep the DiffRemove color.
-	input := "edit-file: /tmp/x\n- " + strings.Repeat("X", 120)
-	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "edit-file", Input: json.RawMessage(input)}, 1)
+	input := "edit: /tmp/x\n- " + strings.Repeat("X", 120)
+	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "edit", Input: json.RawMessage(input)}, 1)
 	wb.ToggleFold(0)
 
 	// Inside the wrapped diff input: the window's own line is cut off, so it

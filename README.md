@@ -68,8 +68,8 @@ echo "what is 2+2?" | alayacore --terseio
 ### Core (all adapters)
 
 - 🤖 **Autonomous tool-calling loop** — The LLM plans, calls tools, and iterates until the task is done (no step limit by default; optionally bounded with `--max-steps`).
-- 🛠️ **Five built-in tools** — `read-file`, `edit-file`, `write-file`, `execute-command`, `search-content`. Controlled via `--builtin-tools` (default: all enabled).
-- 🌐 **Cross-platform** — Runs on Linux, macOS, and Windows. The `execute-command` tool auto-detects the shell (bash/zsh/sh on Unix, PowerShell/cmd on Windows). The TUI writes ANSI escape sequences; on Windows the app asks the console to process them, so both Windows Terminal and `cmd`/PowerShell on Windows 10+ work, with [documented differences](docs/tui.md#windows-consoles).
+- 🛠️ **Five built-in tools** — `read`, `edit`, `write`, `shell`, `search`. Controlled via `--builtin-tools` (default: all enabled).
+- 🌐 **Cross-platform** — Runs on Linux, macOS, and Windows. The `shell` tool auto-detects the shell (bash/zsh/sh on Unix, PowerShell/cmd on Windows). The TUI writes ANSI escape sequences; on Windows the app asks the console to process them, so both Windows Terminal and `cmd`/PowerShell on Windows 10+ work, with [documented differences](docs/tui.md#windows-consoles).
 - 🧠 **Any LLM provider** — through the four wire protocols: Chat Completions, Responses, Anthropic and Gemini. Multiple models in one config, switch at runtime.
 - 🔗 **MCP support** — Connect to external [Model Context Protocol](https://modelcontextprotocol.io) servers for database queries, API access, code analysis, and more via `mcp.conf`.
 - 💾 **Session persistence** — Save and resume conversations automatically when `--session` is specified; `:save` at any time — even mid-task — snapshots all completed steps.
@@ -82,7 +82,7 @@ echo "what is 2+2?" | alayacore --terseio
 - 🖥️ **Streaming output** — Real-time display with virtual scrolling, foldable windows, and predictable cursor keys (`j`/`k`, `H`/`M`/`L`, `G` with a count for the N-th window — as in vi, whose counts they take), while the arrow keys, `Ctrl+E`/`Ctrl+Y` and the mouse wheel move the view — and scrolling back down to the bottom re-attaches auto-follow, so the tail is one gesture away in either direction.
 - ⚡ **Provider speed tracking** — Live end-to-end tok/s and time-to-first-token (TTFT) for the latest step in the status bar (see [speed-tracking.md](docs/speed-tracking.md)).
 - 📊 **Markdown rendering** — Assistant markdown output (currently tables) renders by default; press `r` on an unfolded window to toggle raw/rendered (`--no-markdown` disables the default).
-- 📷 **Multi-modal input** — Attach images, audio, video, or documents alongside text via `Ctrl+A`; a model can also read media itself via `read-file`. Which types actually reach it is protocol- and model-dependent — image works on all four protocols, audio needs Chat Completions, Responses or Gemini, video needs Chat Completions or Gemini, documents need Responses, Anthropic or Gemini — and a model that declares less in `input-modalities` takes less than its protocol can carry (see [providers.md](docs/providers.md), [configuration.md](docs/configuration.md#input-modalities-input-modalities)).
+- 📷 **Multi-modal input** — Attach images, audio, video, or documents alongside text via `Ctrl+A`; a model can also read media itself via `read`. Which types actually reach it is protocol- and model-dependent — image works on all four protocols, audio needs Chat Completions, Responses or Gemini, video needs Chat Completions or Gemini, documents need Responses, Anthropic or Gemini — and a model that declares less in `input-modalities` takes less than its protocol can carry (see [providers.md](docs/providers.md), [configuration.md](docs/configuration.md#input-modalities-input-modalities)).
 - 🎨 **Theme system** — Customizable color schemes with live switching.
 - ⌨️ **Model selector, theme selector, help overlay** — Overlay-based UI components for runtime configuration.
 
@@ -102,7 +102,7 @@ echo "what is 2+2?" | alayacore --terseio
 
 - **OS**: Linux, macOS, or Windows
 - **Terminal**: the TUI writes ANSI escape sequences. On Windows, Windows Terminal (the default on 11) is fully supported; the legacy console host works too — the app enables sequence processing itself — but implements less: see [Windows Consoles](docs/tui.md#windows-consoles). Any environment where that is unavailable can run the plain-text adapters instead (`--plainio`, `--terseio`, `--rawio`).
-- **Note**: The `search-content` tool requires [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) to be installed on the system.
+- **Note**: The `search` tool requires [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) to be installed on the system.
 
 ## Building from Source
 

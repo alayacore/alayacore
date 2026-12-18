@@ -16,7 +16,7 @@ import (
 // ToolDisplayHandler handles display formatting for a specific tool.
 type ToolDisplayHandler interface {
 	// FormatCall formats the tool call for display.
-	// Returns the formatted string (may contain diff markers for edit-file).
+	// Returns the formatted string (may contain diff markers for edit).
 	FormatCall(input json.RawMessage) string
 }
 
@@ -41,8 +41,8 @@ func (h *GenericHandler) FormatCall(input json.RawMessage) string {
 	return fmt.Sprintf("%s: %s\n", h.name, string(input))
 }
 
-// ExecuteCommandHandler handles execute-command calls.
-type ExecuteCommandHandler struct{}
+// ShellHandler handles shell calls.
+type ShellHandler struct{}
 
 // dirMarker renders the workdir annotation: "[dir=<workdir>]". workdir is the
 // already-escaped directory (escapeNewlines).
@@ -65,25 +65,25 @@ func dirMarker(workdir string) string {
 // ("ls /tmp/[dir=*]"), or one that happens to end in "]" as well
 // ("echo [dir=/x]"). How the two lines are drawn is docs/tui.md → "Tool Result
 // Separator".
-func (h *ExecuteCommandHandler) FormatCall(input json.RawMessage) string {
-	var args tools.ExecuteCommandInput
+func (h *ShellHandler) FormatCall(input json.RawMessage) string {
+	var args tools.ShellInput
 	if err := json.Unmarshal(input, &args); err != nil {
-		return "execute-command: <parse error>"
+		return "shell: <parse error>"
 	}
 	text := escapeNewlines(args.Command)
 	if args.WorkDir != "" {
 		text += "\n" + dirMarker(escapeNewlines(args.WorkDir))
 	}
-	return fmt.Sprintf("execute-command: %s\n", text)
+	return fmt.Sprintf("shell: %s\n", text)
 }
 
-// ReadFileHandler handles read-file calls.
-type ReadFileHandler struct{}
+// ReadHandler handles read calls.
+type ReadHandler struct{}
 
-func (h *ReadFileHandler) FormatCall(input json.RawMessage) string {
-	var args tools.ReadFileInput
+func (h *ReadHandler) FormatCall(input json.RawMessage) string {
+	var args tools.ReadInput
 	if err := json.Unmarshal(input, &args); err != nil {
-		return "read-file: <parse error>"
+		return "read: <parse error>"
 	}
 
 	parts := []string{args.Path}
@@ -93,43 +93,43 @@ func (h *ReadFileHandler) FormatCall(input json.RawMessage) string {
 	if args.NumLines > 0 {
 		parts = append(parts, fmt.Sprintf("count=%d", args.NumLines))
 	}
-	return fmt.Sprintf("read-file: %s\n", strings.Join(parts, ", "))
+	return fmt.Sprintf("read: %s\n", strings.Join(parts, ", "))
 }
 
-// WriteFileHandler handles write-file calls.
-type WriteFileHandler struct{}
+// WriteHandler handles write calls.
+type WriteHandler struct{}
 
-func (h *WriteFileHandler) FormatCall(input json.RawMessage) string {
-	var args tools.WriteFileInput
+func (h *WriteHandler) FormatCall(input json.RawMessage) string {
+	var args tools.WriteInput
 	if err := json.Unmarshal(input, &args); err != nil {
-		return "write-file: <parse error>"
+		return "write: <parse error>"
 	}
 
 	if args.Content == "" {
 		// Empty content — just show the path
-		return fmt.Sprintf("write-file: %s\n", args.Path)
+		return fmt.Sprintf("write: %s\n", args.Path)
 	}
-	return fmt.Sprintf("write-file: %s\n%s", args.Path, args.Content)
+	return fmt.Sprintf("write: %s\n%s", args.Path, args.Content)
 }
 
-// EditFileHandler handles edit-file calls with diff display.
-type EditFileHandler struct{}
+// EditHandler handles edit calls with diff display.
+type EditHandler struct{}
 
-func (h *EditFileHandler) FormatCall(input json.RawMessage) string {
-	var args tools.EditFileInput
+func (h *EditHandler) FormatCall(input json.RawMessage) string {
+	var args tools.EditInput
 	if err := json.Unmarshal(input, &args); err != nil {
-		return "edit-file: <parse error>"
+		return "edit: <parse error>"
 	}
 
 	if args.OldString == "" && args.NewString == "" {
 		// Empty content — just show the path
-		return fmt.Sprintf("edit-file: %s\n", args.Path)
+		return fmt.Sprintf("edit: %s\n", args.Path)
 	}
 
 	rows := text.ComputeDiff(strings.Split(args.OldString, "\n"), strings.Split(args.NewString, "\n"))
 
 	lines := make([]string, 0, len(rows)+1)
-	lines = append(lines, fmt.Sprintf("edit-file: %s", args.Path))
+	lines = append(lines, fmt.Sprintf("edit: %s", args.Path))
 	for _, row := range rows {
 		lines = append(lines, row.Spell())
 	}
@@ -137,13 +137,13 @@ func (h *EditFileHandler) FormatCall(input json.RawMessage) string {
 	return strings.Join(lines, "\n")
 }
 
-// SearchContentHandler handles search-content calls.
-type SearchContentHandler struct{}
+// SearchHandler handles search calls.
+type SearchHandler struct{}
 
-func (h *SearchContentHandler) FormatCall(input json.RawMessage) string {
-	var args tools.SearchContentInput
+func (h *SearchHandler) FormatCall(input json.RawMessage) string {
+	var args tools.SearchInput
 	if err := json.Unmarshal(input, &args); err != nil {
-		return "search-content: <parse error>"
+		return "search: <parse error>"
 	}
 
 	var parts []string
@@ -173,7 +173,7 @@ func (h *SearchContentHandler) FormatCall(input json.RawMessage) string {
 		parts = append(parts, fmt.Sprintf("limit %d", args.MaxLines))
 	}
 
-	return fmt.Sprintf("search-content: %s\n", strings.Join(parts, ", "))
+	return fmt.Sprintf("search: %s\n", strings.Join(parts, ", "))
 }
 
 // ============================================================================
@@ -182,11 +182,11 @@ func (h *SearchContentHandler) FormatCall(input json.RawMessage) string {
 
 // ToolHandlers maps tool names to their display handlers.
 var ToolHandlers = map[string]ToolDisplayHandler{
-	"execute-command": &ExecuteCommandHandler{},
-	"read-file":       &ReadFileHandler{},
-	"write-file":      &WriteFileHandler{},
-	"edit-file":       &EditFileHandler{},
-	"search-content":  &SearchContentHandler{},
+	"shell":  &ShellHandler{},
+	"read":   &ReadHandler{},
+	"write":  &WriteHandler{},
+	"edit":   &EditHandler{},
+	"search": &SearchHandler{},
 }
 
 // GetHandler returns the handler for a tool, or a generic fallback.

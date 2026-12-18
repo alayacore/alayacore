@@ -5,7 +5,8 @@ package terminal
 // slicing moves every piece after the cut (cellwidth.RuneBoundary is the fix, and its doc
 // is the account). This file sweeps the widths and names where that happens — a
 // folded tool window on a 32-column pane, which is an ordinary tmux split,
-// holding "execute-command", used to emit E2 80, an SGR sequence, then A6.
+// holding a name long enough for the cut to land inside it (an MCP server's
+// can be), used to emit E2 80, an SGR sequence, then A6.
 //
 // The invariant is stated about bytes rather than appearance because appearance
 // is what hid it: the styled line looks plausible in a diff, and only
@@ -26,8 +27,8 @@ import (
 // renderer returns must be whole UTF-8 and must fit the budget it was given.
 func TestFoldedToolLineKeepsRunesWhole(t *testing.T) {
 	names := []string{
-		"ls", "edit-file", "read-file", "execute-command",
-		"search-content", "a_really_quite_absurdly_long_tool_name",
+		"ls", "edit", "read", "shell",
+		"search", "a_really_quite_absurdly_long_tool_name",
 	}
 	inputs := []string{
 		"",
@@ -103,7 +104,7 @@ func TestNarrowPaneFrameIsWholeUTF8(t *testing.T) {
 		t.Run(fmt.Sprintf("%d columns", width), func(t *testing.T) {
 			h := newFrameHarness(t, width, 24)
 			h.step("empty")
-			for i, name := range []string{"ls", "execute-command", "search-content", "edit-file"} {
+			for i, name := range []string{"ls", "shell", "search", "edit"} {
 				h.m.out.Write(toolCallFrames(fmt.Sprintf("t%d", i), name,
 					"cd /home/wallace/playground/alayacore && go test ./internal/adapters/terminal/ -run Test -v",
 					"ok  \tgithub.com/alayacore/alayacore/internal/adapters/terminal\t0.02s"))

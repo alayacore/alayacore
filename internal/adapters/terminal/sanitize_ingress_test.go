@@ -65,32 +65,32 @@ func TestEveryContentIngressDrawsWellFormedUTF8(t *testing.T) {
 		{"HandleToolInputDelta, name and delta (Af)", func(wb *WindowBuffer) {
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "afd",
-				Name:   "execute-command",
-				Input:  json.RawMessage("execute-command: ls"),
+				Name:   "shell",
+				Input:  json.RawMessage("shell: ls"),
 			}, 1)
 			wb.HandleToolInputDelta("afd", ingressIllFormed, 1)
 		}},
 		{"HandleToolOutputDelta, preview (Uf)", func(wb *WindowBuffer) {
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "ufd",
-				Name:   "execute-command",
-				Input:  json.RawMessage("execute-command: ls"),
+				Name:   "shell",
+				Input:  json.RawMessage("shell: ls"),
 			}, 1)
 			wb.HandleToolOutputDelta("ufd", ingressIllFormed, 1)
 		}},
 		{"HandleToolOutput, result (UF)", func(wb *WindowBuffer) {
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "uf",
-				Name:   "execute-command",
-				Input:  json.RawMessage("execute-command: ls"),
+				Name:   "shell",
+				Input:  json.RawMessage("shell: ls"),
 			}, 1)
 			wb.HandleToolOutput("uf", ingressIllFormed, false, 1)
 		}},
 		{"HandleToolOutput, error result", func(wb *WindowBuffer) {
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "ufe",
-				Name:   "execute-command",
-				Input:  json.RawMessage("execute-command: ls"),
+				Name:   "shell",
+				Input:  json.RawMessage("shell: ls"),
 			}, 1)
 			wb.HandleToolOutput("ufe", ingressIllFormed, true, 1)
 		}},

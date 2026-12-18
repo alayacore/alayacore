@@ -96,14 +96,14 @@ func TestAssemblerCannotBeToldContentItNeverReceived(t *testing.T) {
 // run with one input and be stored with another.
 func TestAssemblerJoinsToolArgsAndFreezesOnePart(t *testing.T) {
 	a := newStreamAssembler(counter(1), nil)
-	a.toolStart(0, "tool:0", "c1", "read-file")
+	a.toolStart(0, "tool:0", "c1", "read")
 	a.toolArgs(0, "tool:0", `{"path":`)
 	a.toolArgs(0, "tool:0", `"README.md"}`)
 	a.close(0, "tool:0")
 
 	id, name, args := a.toolCall("tool:0")
-	if id != "c1" || name != "read-file" {
-		t.Errorf("identity = (%q,%q), want (c1,read-file)", id, name)
+	if id != "c1" || name != "read" {
+		t.Errorf("identity = (%q,%q), want (c1,read)", id, name)
 	}
 	if args != `{"path":"README.md"}` {
 		t.Errorf("args = %q", args)
@@ -137,7 +137,7 @@ func TestAssemblerJoinsToolArgsAndFreezesOnePart(t *testing.T) {
 // assistant tool_use without its tool_result is an unloadable conversation.
 func TestAssemblerDropsToolWithoutPart(t *testing.T) {
 	a := newStreamAssembler(nil, nil)
-	a.toolStart(0, "tool:0", "c1", "read-file")
+	a.toolStart(0, "tool:0", "c1", "read")
 	a.toolArgs(0, "tool:0", `{"path":`) // cut before the arguments finished
 	if got := len(a.parts()); got != 0 {
 		t.Errorf("record holds %d parts, want 0: %#v", got, a.parts())
@@ -292,7 +292,7 @@ func TestDeclaredPositionOutranksClosureOrder(t *testing.T) {
 // failed when its result could not be paired with the call.
 func TestAssemblerMintsAnIDTheProviderOmitted(t *testing.T) {
 	a := newStreamAssembler(counter(1), nil)
-	id := a.toolStart(1, "tool:0", "", "read-file")
+	id := a.toolStart(1, "tool:0", "", "read")
 	if id == "" {
 		t.Fatal("a call the provider left unnamed got no id")
 	}
@@ -300,8 +300,8 @@ func TestAssemblerMintsAnIDTheProviderOmitted(t *testing.T) {
 	a.close(1, "tool:0")
 
 	gotID, name, args := a.toolCall("tool:0")
-	if gotID != id || name != "read-file" {
-		t.Errorf("identity = (%q,%q), want (%q,read-file)", gotID, name, id)
+	if gotID != id || name != "read" {
+		t.Errorf("identity = (%q,%q), want (%q,read)", gotID, name, id)
 	}
 	part, _ := a.beginToolCall("tool:0", json.RawMessage(args))
 	if part.ID != id {

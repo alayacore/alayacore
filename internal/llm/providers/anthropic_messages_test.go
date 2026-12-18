@@ -147,7 +147,7 @@ func TestToolInputStartEventAnthropicMessages(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		flusher, _ := w.(http.Flusher)
 
-		fmt.Fprint(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_abc\",\"name\":\"write-file\"}}\n\n")
+		fmt.Fprint(w, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_abc\",\"name\":\"write\"}}\n\n")
 		flusher.Flush()
 		fmt.Fprint(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"path\\\":\\\"/tmp/f.txt\\\",\"}}\n\n")
 		flusher.Flush()
@@ -189,11 +189,11 @@ func TestToolInputStartEventAnthropicMessages(t *testing.T) {
 	if len(order) < 2 {
 		t.Fatalf("Expected at least 2 events (start + complete), got %d: %v", len(order), order)
 	}
-	if order[0] != "start(write-file)" {
-		t.Errorf("Expected first event to be start(write-file), got %s", order[0])
+	if order[0] != "start(write)" {
+		t.Errorf("Expected first event to be start(write), got %s", order[0])
 	}
-	if order[len(order)-1] != "complete(write-file)" {
-		t.Errorf("Expected last event to be complete(write-file), got %s", order[len(order)-1])
+	if order[len(order)-1] != "complete(write)" {
+		t.Errorf("Expected last event to be complete(write), got %s", order[len(order)-1])
 	}
 }
 

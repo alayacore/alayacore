@@ -68,8 +68,8 @@ echo "what is 2+2?" | alayacore --terseio
 ### 核心（所有适配器通用）
 
 - 🤖 **自主工具调用循环** — LLM 规划、调用工具并迭代，直到任务完成（默认无步骤限制，可通过 `--max-steps` 可选设限）。
-- 🛠️ **五种内置工具** — `read-file`、`edit-file`、`write-file`、`execute-command`、`search-content`。通过 `--builtin-tools` 控制（默认全部启用）。
-- 🌐 **跨平台** — 支持 Linux、macOS 和 Windows。`execute-command` 工具可自动检测 shell（Unix 上为 bash/zsh/sh，Windows 上为 PowerShell/cmd）。TUI 通过 ANSI 转义序列渲染；在 Windows 上程序会主动向控制台申请启用该能力，因此 Windows Terminal 与 Windows 10+ 的 `cmd`/PowerShell 均可运行，行为差异见[文档](docs/tui.md#windows-consoles)。
+- 🛠️ **五种内置工具** — `read`、`edit`、`write`、`shell`、`search`。通过 `--builtin-tools` 控制（默认全部启用）。
+- 🌐 **跨平台** — 支持 Linux、macOS 和 Windows。`shell` 工具可自动检测 shell（Unix 上为 bash/zsh/sh，Windows 上为 PowerShell/cmd）。TUI 通过 ANSI 转义序列渲染；在 Windows 上程序会主动向控制台申请启用该能力，因此 Windows Terminal 与 Windows 10+ 的 `cmd`/PowerShell 均可运行，行为差异见[文档](docs/tui.md#windows-consoles)。
 - 🧠 **支持任何 LLM 提供商** — 通过四种线路协议接入：Chat Completions、Responses、Anthropic、Gemini。一个配置文件支持多个模型，运行时可切换。
 - 🔗 **MCP 支持** — 通过 `mcp.conf` 连接外部 [Model Context Protocol](https://modelcontextprotocol.io) 服务器，扩展数据库查询、API 访问、代码分析等能力。
 - 💾 **会话持久化** — 使用 `--session` 时自动保存和恢复对话；随时 `:save`（任务进行中也行）都会快照所有已完成的步骤。
@@ -82,7 +82,7 @@ echo "what is 2+2?" | alayacore --terseio
 - 🖥️ **流式输出** — 实时显示，支持虚拟滚动、可折叠窗口；光标用 vi 的 `j`/`k`、`H`/`M`/`L` 以及 `G`（带计数即第 N 条窗口）移动，并支持 vi 的计数前缀（`12j`）；方向键、`Ctrl+E`/`Ctrl+Y` 与滚轮移动画面，滚回底部即重新接上自动跟随。
 - ⚡ **提供商速度跟踪** — 状态栏实时显示最近一步的端到端 tok/s 与首令牌时间（TTFT）（见 [速度跟踪](docs/speed-tracking.md)）。
 - 📊 **Markdown 渲染** — 助手输出的 Markdown（当前为表格）默认渲染；在展开窗口上按 `r` 切换原始/渲染视图（`--no-markdown` 可关闭默认渲染）。
-- 📷 **多模态输入** — 通过 `Ctrl+A` 附加图片、音频、视频或文档；模型也能自己用 `read-file` 读取媒体。实际可达的类型取决于协议**和模型**——图片四个协议都行，音频需要 Chat Completions、Responses 或 Gemini，视频需要 Chat Completions 或 Gemini，文档需要 Responses、Anthropic 或 Gemini——而模型在 `input-modalities` 里声明得更少时，收到的也会少于协议所能承载的（详见 [providers.md](docs/providers.md)、[configuration.md](docs/configuration.md#input-modalities-input-modalities)）。
+- 📷 **多模态输入** — 通过 `Ctrl+A` 附加图片、音频、视频或文档；模型也能自己用 `read` 读取媒体。实际可达的类型取决于协议**和模型**——图片四个协议都行，音频需要 Chat Completions、Responses 或 Gemini，视频需要 Chat Completions 或 Gemini，文档需要 Responses、Anthropic 或 Gemini——而模型在 `input-modalities` 里声明得更少时，收到的也会少于协议所能承载的（详见 [providers.md](docs/providers.md)、[configuration.md](docs/configuration.md#input-modalities-input-modalities)）。
 - 🎨 **主题系统** — 可自定义配色方案，支持实时切换。
 - ⌨️ **模型选择器、主题选择器、帮助窗口** — 基于覆盖层的 UI 组件，运行时配置。
 
@@ -102,7 +102,7 @@ echo "what is 2+2?" | alayacore --terseio
 
 - **操作系统**：Linux、macOS 或 Windows
 - **终端**：TUI 依赖 ANSI 转义序列。Windows 上，Windows Terminal（Windows 11 的默认终端）为完整支持；传统控制台宿主同样可用——程序会自行启用序列处理——但它实现的能力更少，见 [Windows 控制台](docs/tui.md#windows-consoles)。完全无法使用该能力时，可改用纯文本适配器（`--plainio`、`--terseio`、`--rawio`）。
-- **注意**：`search-content` 工具需要系统中安装 [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`)。
+- **注意**：`search` 工具需要系统中安装 [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`)。
 
 ## 从源码构建
 

@@ -11,10 +11,10 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// readText is a test helper: run read-file and flatten its text parts.
-func readText(t *testing.T, in ReadFileInput) (string, error) {
+// readText is a test helper: run read and flatten its text parts.
+func readText(t *testing.T, in ReadInput) (string, error) {
 	t.Helper()
-	parts, err := executeReadFile(context.Background(), in)
+	parts, err := executeRead(context.Background(), in)
 	if err != nil {
 		return "", err
 	}
@@ -37,7 +37,7 @@ func writeTemp(t *testing.T, name string, content []byte) string {
 	return path
 }
 
-// The regression this guards: read-file used a bufio.Scanner with a 1MB buffer,
+// The regression this guards: read used a bufio.Scanner with a 1MB buffer,
 // so any file containing a longer single line failed with
 // "bufio.Scanner: token too long" — and because the scanner had to tokenize
 // those lines just to count past them, start-line/num-lines failed too. Files
@@ -51,10 +51,10 @@ func writeTemp(t *testing.T, name string, content []byte) string {
 // lands on a 3MB line is cut at the budget and the header says where the
 // remainder is reachable. The properties this test keeps are the ones that broke:
 // the read must succeed, must say it is truncated, and must stay bounded.
-func TestReadFileLineLongerThanScannerLimit(t *testing.T) {
+func TestReadLineLongerThanScannerLimit(t *testing.T) {
 	path := writeTemp(t, "huge.txt", []byte(strings.Repeat("x", 3*1024*1024)+"\nsecond\n"))
 
-	full, err := readText(t, ReadFileInput{Path: path})
+	full, err := readText(t, ReadInput{Path: path})
 	if err != nil {
 		t.Fatalf("full read failed: %v", err)
 	}
@@ -64,7 +64,7 @@ func TestReadFileLineLongerThanScannerLimit(t *testing.T) {
 
 	// A range that skips the long line must work, and one that includes it
 	// must return a truncated line instead of failing.
-	second, err := readText(t, ReadFileInput{Path: path, StartLine: 2, NumLines: 1})
+	second, err := readText(t, ReadInput{Path: path, StartLine: 2, NumLines: 1})
 	if err != nil {
 		t.Fatalf("range past the long line failed: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestReadFileLineLongerThanScannerLimit(t *testing.T) {
 		t.Errorf("range start-line=2 = %q, want %q", second, "second")
 	}
 
-	first, err := readText(t, ReadFileInput{Path: path, StartLine: 1, NumLines: 1})
+	first, err := readText(t, ReadInput{Path: path, StartLine: 1, NumLines: 1})
 	if err != nil {
 		t.Fatalf("range on the long line failed: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestReadFileLineLongerThanScannerLimit(t *testing.T) {
 // uses: keep the first maxLineBytes of the line, drop the rest without
 // buffering it, and still count what was dropped as the same one line.
 //
-// It is pinned here rather than through read-file because no reply can carry
+// It is pinned here rather than through read because no reply can carry
 // this marker any more: the text budget (64KB) is the smaller bound on both the
 // full and the range path, so it decides where the reply stops and says so in
 // its own words. The cap still has to hold — it is what keeps a file made of one
@@ -127,10 +127,10 @@ func TestLineReaderMarksALineOverTheCap(t *testing.T) {
 // maxToolTextBytes is documented to the model as the read limit. A single line
 // larger than it used to be emitted whole (a 700KB line was returned against a
 // 64KB limit) because "always keep at least one line" outran the cap.
-func TestReadFileRespectsTheStatedSizeLimit(t *testing.T) {
+func TestReadRespectsTheStatedSizeLimit(t *testing.T) {
 	path := writeTemp(t, "bigline.txt", []byte(strings.Repeat("y", 700*1024)+"\ntail\n"))
 
-	out, err := readText(t, ReadFileInput{Path: path})
+	out, err := readText(t, ReadInput{Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,10 +146,10 @@ func TestReadFileRespectsTheStatedSizeLimit(t *testing.T) {
 // A range past the end of the file used to return "", identical to what an
 // empty file returns. A model that cannot tell the two apart may conclude the
 // file has no content and overwrite it.
-func TestReadFileOutOfRangeRangeIsExplicit(t *testing.T) {
+func TestReadOutOfRangeRangeIsExplicit(t *testing.T) {
 	path := writeTemp(t, "three.txt", []byte("a\nb\nc\n"))
 
-	out, err := readText(t, ReadFileInput{Path: path, StartLine: 99, NumLines: 10})
+	out, err := readText(t, ReadInput{Path: path, StartLine: 99, NumLines: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestReadFileOutOfRangeRangeIsExplicit(t *testing.T) {
 	}
 
 	empty := writeTemp(t, "empty.txt", nil)
-	out, err = readText(t, ReadFileInput{Path: empty, StartLine: 5})
+	out, err = readText(t, ReadInput{Path: empty, StartLine: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,10 +169,10 @@ func TestReadFileOutOfRangeRangeIsExplicit(t *testing.T) {
 
 // Truncation must never split a multi-byte rune: the marker would arrive behind
 // half a character and the model would see mojibake.
-func TestReadFileTruncationKeepsUTF8Valid(t *testing.T) {
+func TestReadTruncationKeepsUTF8Valid(t *testing.T) {
 	path := writeTemp(t, "mb.txt", []byte(strings.Repeat("é", 900*1024)))
 
-	out, err := readText(t, ReadFileInput{Path: path})
+	out, err := readText(t, ReadInput{Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestReadFileTruncationKeepsUTF8Valid(t *testing.T) {
 		t.Error("truncated content is not valid UTF-8")
 	}
 
-	ranged, err := readText(t, ReadFileInput{Path: path, StartLine: 1, NumLines: 1})
+	ranged, err := readText(t, ReadInput{Path: path, StartLine: 1, NumLines: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestReadFileTruncationKeepsUTF8Valid(t *testing.T) {
 
 // lineReader must match the old ScanLines behavior of dropping a carriage
 // return before the newline, and of yielding a final line that has no newline.
-func TestReadFileLineReaderParity(t *testing.T) {
+func TestReadLineReaderParity(t *testing.T) {
 	tests := []struct {
 		name  string
 		input string
@@ -208,12 +208,12 @@ func TestReadFileLineReaderParity(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			path := writeTemp(t, "in.txt", []byte(tt.input))
-			got, err := readText(t, ReadFileInput{Path: path, StartLine: tt.start, NumLines: tt.count})
+			got, err := readText(t, ReadInput{Path: path, StartLine: tt.start, NumLines: tt.count})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got != tt.want {
-				t.Errorf("read-file(%d,%d) of %q = %q, want %q", tt.start, tt.count, tt.input, got, tt.want)
+				t.Errorf("read(%d,%d) of %q = %q, want %q", tt.start, tt.count, tt.input, got, tt.want)
 			}
 		})
 	}
@@ -221,11 +221,11 @@ func TestReadFileLineReaderParity(t *testing.T) {
 
 // Files under the limit must be returned byte-for-byte, exactly as before: the
 // small-file path is io.ReadAll and does not normalize line endings.
-func TestReadFileSmallFileUnchanged(t *testing.T) {
+func TestReadSmallFileUnchanged(t *testing.T) {
 	const content = "line1\r\nline2\r\ntrailing spaces   \r\n"
 	path := writeTemp(t, "small.txt", []byte(content))
 
-	got, err := readText(t, ReadFileInput{Path: path})
+	got, err := readText(t, ReadInput{Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}

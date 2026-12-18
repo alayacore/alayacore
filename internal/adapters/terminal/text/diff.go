@@ -2,7 +2,7 @@ package text
 
 import "fmt"
 
-// Line-level diff for the edit-file window: the model's old-string and
+// Line-level diff for the edit window: the model's old-string and
 // new-string are split into lines, matched with an LCS, and drawn as rows — the
 // change, its context, and one chrome row for every stretch the block does not
 // draw.
@@ -90,7 +90,7 @@ func (r DiffRow) Spell() string { return r.marker() + r.text() }
 // window.
 const diffContext = 3
 
-// MaxDiffLines caps the LCS table for edit-file diffs. The old/new strings come
+// MaxDiffLines caps the LCS table for edit diffs. The old/new strings come
 // from the model's tool-call arguments and can be arbitrarily large — an
 // unbounded m×n table would exhaust memory on huge inputs (10k × 10k lines =
 // 800MB of cells, which OOM'd a session once). Above this cap computeDiff
@@ -102,7 +102,7 @@ const diffContext = 3
 // so a large block that changed in one place is still diffed.
 const MaxDiffLines = 2000
 
-// computeDiff returns the rows the edit-file block draws for the two arguments:
+// computeDiff returns the rows the edit block draws for the two arguments:
 // the change with its context, and a chrome row for every stretch it does not
 // draw. What the block shows is a decision, not a transcript of the inputs, and
 // these are the three terms of it:

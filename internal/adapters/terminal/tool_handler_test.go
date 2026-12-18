@@ -42,21 +42,21 @@ func TestGenericHandlerCompactsPrettyJSON(t *testing.T) {
 	}
 }
 
-// TestEditFileHandlerBlankLineChangeKeepsItsMarker pins the shape of a diff
+// TestEditHandlerBlankLineChangeKeepsItsMarker pins the shape of a diff
 // whose whole change is a blank line. The call is one that actually happened,
 // as recorded: old-string ends with a newline and new-string does not, so the
 // two lines above it are identical and the entire edit is the removal of one
 // empty line. That row carries "- " like any other removal — the text after the
 // marker is empty, which is why the marker, not the text, has to say what
 // happened to the line.
-func TestEditFileHandlerBlankLineChangeKeepsItsMarker(t *testing.T) {
-	h := &EditFileHandler{}
+func TestEditHandlerBlankLineChangeKeepsItsMarker(t *testing.T) {
+	h := &EditHandler{}
 	input := `{"path":"internal/mcp/client.go",` +
 		`"old-string":"// loadTransport returns the current transport, or nil.\nfunc (c *Client) loadTransport() Transport {\n",` +
 		`"new-string":"// loadTransport returns the current transport, or nil.\nfunc (c *Client) loadTransport() Transport {"}`
 
 	got := h.FormatCall([]byte(input))
-	want := "edit-file: internal/mcp/client.go\n" +
+	want := "edit: internal/mcp/client.go\n" +
 		"  // loadTransport returns the current transport, or nil.\n" +
 		"  func (c *Client) loadTransport() Transport {\n" +
 		"- "
@@ -65,13 +65,13 @@ func TestEditFileHandlerBlankLineChangeKeepsItsMarker(t *testing.T) {
 	}
 }
 
-// TestEditFileHandlerFormatCallHugeInput pins the size cap. A pair of huge
+// TestEditHandlerFormatCallHugeInput pins the size cap. A pair of huge
 // arguments — the shape that once allocated an 800MB table and took the session
 // down with it — is not diffed at all, and the block says so in one row. It
 // must not draw every line as removed and added instead: that is a claim about
 // the change nobody made, and the longest way to say nothing.
-func TestEditFileHandlerFormatCallHugeInput(t *testing.T) {
-	h := &EditFileHandler{}
+func TestEditHandlerFormatCallHugeInput(t *testing.T) {
+	h := &EditHandler{}
 	// JSON-escaped already: the block is one line per entry, joined.
 	makeBlock := func(prefix string, n int) string {
 		lines := make([]string, n)
@@ -86,37 +86,37 @@ func TestEditFileHandlerFormatCallHugeInput(t *testing.T) {
 	input := `{"path":"f","old-string":"` + makeBlock("old", n) + `","new-string":"` + makeBlock("new", n) + `"}`
 
 	result := h.FormatCall([]byte(input))
-	want := fmt.Sprintf("edit-file: f\n… %d lines hidden, too large to diff", 2*n)
+	want := fmt.Sprintf("edit: f\n… %d lines hidden, too large to diff", 2*n)
 	if result != want {
 		t.Errorf("FormatCall:\n  got:  %q\n  want: %q", result, want)
 	}
 }
 
-// execute-command names a directory now, and where a command ran is part of
+// shell names a directory now, and where a command ran is part of
 // what it was: "./scripts/fetch.sh" in the skill's folder and in the project are
 // different calls that would otherwise print identically.
-func TestExecuteCommandHandlerFormatCallShowsWorkDir(t *testing.T) {
-	h := &ExecuteCommandHandler{}
+func TestShellHandlerFormatCallShowsWorkDir(t *testing.T) {
+	h := &ShellHandler{}
 
 	plain := h.FormatCall([]byte(`{"command":"ls -la"}`))
-	if want := "execute-command: ls -la\n"; plain != want {
+	if want := "shell: ls -la\n"; plain != want {
 		t.Errorf("without workdir = %q, want %q", plain, want)
 	}
 
 	// The workdir goes on a line of its own, after the command, so it cannot be
 	// read as one of the command's own arguments (see dirMarker).
 	withDir := h.FormatCall([]byte(`{"command":"./scripts/fetch.sh","workdir":"/home/me/skills/weather"}`))
-	want := "execute-command: ./scripts/fetch.sh\n[dir=/home/me/skills/weather]\n"
+	want := "shell: ./scripts/fetch.sh\n[dir=/home/me/skills/weather]\n"
 	if withDir != want {
 		t.Errorf("with workdir = %q, want %q", withDir, want)
 	}
 
 	// An empty workdir is the same call as no workdir; it must not print "[]".
-	if got := h.FormatCall([]byte(`{"command":"ls","workdir":""}`)); got != "execute-command: ls\n" {
+	if got := h.FormatCall([]byte(`{"command":"ls","workdir":""}`)); got != "shell: ls\n" {
 		t.Errorf("empty workdir = %q", got)
 	}
 
-	if got := h.FormatCall([]byte(`{broken`)); got != "execute-command: <parse error>" {
+	if got := h.FormatCall([]byte(`{broken`)); got != "shell: <parse error>" {
 		t.Errorf("unparsable input = %q", got)
 	}
 }

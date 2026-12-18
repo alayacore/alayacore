@@ -6,8 +6,8 @@ how LLMs discover and invoke tools from external services — databases,
 APIs, web scraping, code analysis, and more.
 
 When MCP servers are configured, their tools and resources are automatically
-discovered and merged with AlayaCore's built-in tools (`read-file`,
-`write-file`, `execute-command`, etc.). The agent can use all of them
+discovered and merged with AlayaCore's built-in tools (`read`,
+`write`, `shell`, etc.). The agent can use all of them
 transparently in the same tool-calling loop.
 
 ## Configuration
@@ -183,7 +183,8 @@ A server that ships its own tool called `list-resources` therefore gets
 `db--list-resources` while the catalog lister is `db-list-resources`. Both
 work, neither shadows the other, and the model can tell them apart from the
 name alone. Built-in tools are out of reach for the same reason: a server
-named `read` with a tool called `file` is `read--file`, not `read-file`.
+named `read` with a tool called `file` is `read--file`, and no built-in name
+holds a `--` to spell.
 
 The remaining collision source is two configured server names that sanitize to
 the same prefix (`a/b` and `a-b`). Both servers are kept — they are distinct
@@ -258,7 +259,7 @@ description has room for and no call can carry.
 A read is bounded the way a `tools/call` result is, because the text is the
 remote server's to choose and is re-sent on every later turn: the text a
 `{server}-read-resource` or `{server}-get-prompt` result adds to the
-conversation is capped at 64KB (`maxToolResultText`, the same budget `read-file`
+conversation is capped at 64KB (`maxToolResultText`, the same budget `read`
 applies), the part that crosses it is cut on a rune boundary and ends
 `[MCP tool output truncated: 64KB of 200KB shown]`, and the parts after it are
 dropped. Media is not truncated but described: an embedded blob above the 16MB
@@ -273,7 +274,7 @@ the other tools'.
 ```
 Agent Loop
   │
-  ├── Built-in tools (read-file, write-file, ...)
+  ├── Built-in tools (read, write, ...)
   │
   └── MCP tools (db--query, git--status, db-read-resource, db-get-prompt, ...)
         │

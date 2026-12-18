@@ -381,7 +381,7 @@ therefore compares two coin flips — it passes a few runs locally and reddens a
 
 So an assertion may name only what is a contract. ripgrep documents no inter-file
 ordering, so a test compares result lines **as a set** (`sortedLines` in
-`internal/tools/search_content_test.go`), never the streams. The same holds for
+`internal/tools/search_tool_test.go`), never the streams. The same holds for
 whatever else the tree shells out to: ordering that comes from the tool's own
 concurrency is a detail, and pinning it makes a test that fails without a change
 having landed. Repetition is what surfaces this class — `-count=N` — because one

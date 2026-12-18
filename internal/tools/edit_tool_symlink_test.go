@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-// edit-file replaces its target with a renamed temp file. Renaming onto a
+// edit replaces its target with a renamed temp file. Renaming onto a
 // symlink would destroy the link, so the write must resolve through it — the
 // dotfiles-in-a-repo layout (~/.bashrc -> repo/bashrc) is extremely common and
 // silently losing the link is data loss the user cannot undo by reading the
 // file back.
-func TestEditFileFollowsSymlink(t *testing.T) {
+func TestEditFollowsSymlink(t *testing.T) {
 	dir := t.TempDir()
 	real := filepath.Join(dir, "real.txt")
 	link := filepath.Join(dir, "link.txt")
@@ -25,7 +25,7 @@ func TestEditFileFollowsSymlink(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	if _, err := executeEditFile(context.Background(), EditFileInput{
+	if _, err := executeEdit(context.Background(), EditInput{
 		Path: link, OldString: "beta", NewString: "gamma",
 	}); err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestEditFileFollowsSymlink(t *testing.T) {
 
 // Editing through a symlink must preserve the target's mode, not the link's
 // (links report 0777 on Linux, which would make every dotfile executable).
-func TestEditFileSymlinkPreservesTargetMode(t *testing.T) {
+func TestEditSymlinkPreservesTargetMode(t *testing.T) {
 	dir := t.TempDir()
 	real := filepath.Join(dir, "script.sh")
 	link := filepath.Join(dir, "script-link.sh")
@@ -62,7 +62,7 @@ func TestEditFileSymlinkPreservesTargetMode(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	if _, err := executeEditFile(context.Background(), EditFileInput{
+	if _, err := executeEdit(context.Background(), EditInput{
 		Path: link, OldString: "hi", NewString: "there",
 	}); err != nil {
 		t.Fatal(err)
@@ -78,13 +78,13 @@ func TestEditFileSymlinkPreservesTargetMode(t *testing.T) {
 }
 
 // A dangling symlink (target not yet created) is not a missing path: the link
-// exists, and edit-file cannot create the target it points at. The message has
+// exists, and edit cannot create the target it points at. The message has
 // to say that, because "file not found" about a path the model can see sends it
 // back to the same path. `atomicfile.Resolve` produces the wording for both tools:
-// write-file refuses the same link for its own reason (writing through it would
+// write refuses the same link for its own reason (writing through it would
 // put the bytes where the model never named, and renaming over it would destroy
 // the link), so the two tools now agree instead of one succeeding.
-func TestEditFileDanglingSymlinkNamesTheTarget(t *testing.T) {
+func TestEditDanglingSymlinkNamesTheTarget(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(dir, "dangling.txt")
 	target := filepath.Join(dir, "never-created.txt")
@@ -92,7 +92,7 @@ func TestEditFileDanglingSymlinkNamesTheTarget(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err := executeEditFile(context.Background(), EditFileInput{
+	_, err := executeEdit(context.Background(), EditInput{
 		Path: link, OldString: "x", NewString: "y",
 	})
 	if err == nil {
@@ -111,7 +111,7 @@ func TestEditFileDanglingSymlinkNamesTheTarget(t *testing.T) {
 // raw names a path that resolves from nowhere: "../missing.md" in a message is
 // not the file the tool looked for. Like every other path the tool *found*
 // rather than was given, it is reported absolute.
-func TestEditFileDanglingSymlinkResolvesARelativeTarget(t *testing.T) {
+func TestEditDanglingSymlinkResolvesARelativeTarget(t *testing.T) {
 	dir := t.TempDir()
 	sub := filepath.Join(dir, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
@@ -130,7 +130,7 @@ func TestEditFileDanglingSymlinkResolvesARelativeTarget(t *testing.T) {
 			if arg != link {
 				t.Chdir(dir)
 			}
-			_, err := executeEditFile(context.Background(), EditFileInput{
+			_, err := executeEdit(context.Background(), EditInput{
 				Path: arg, OldString: "x", NewString: "y",
 			})
 			if err == nil {

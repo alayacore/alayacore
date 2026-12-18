@@ -144,7 +144,7 @@ type Settings struct {
 	ReasoningLevelSet bool // true when --reasoning-level was explicitly provided (CLI wins over session file)
 
 	// Command execution
-	CommandTimeout int // max duration for execute-command in seconds (0 = no limit)
+	CommandTimeout int // max duration for shell in seconds (0 = no limit)
 
 	// Delta streaming
 	NoDelta bool // If true, suppress the delta frames (Ax, Af, Uf); use complete frames only
@@ -200,7 +200,7 @@ func registerFlags(fs *flag.FlagSet) *flagValues {
 	fs.Var(f.systemPrompt, "system", "Extra `system-prompt` (can be specified multiple times, will be appended to default)")
 	f.maxSteps = fs.Int("max-steps", defaultMaxSteps, "Maximum agent loop steps (0 = no limit)")
 	f.autoSummarize = fs.Int("auto-summarize", 0, "Enable auto-summarization at given threshold percentage (e.g. --auto-summarize=65, 0 = disabled)")
-	f.toolConfirm = fs.String("tool-confirm", "", "Comma-separated tool `names` requiring user confirmation (e.g. execute-command,search-content)")
+	f.toolConfirm = fs.String("tool-confirm", "", "Comma-separated tool `names` requiring user confirmation (e.g. shell,search)")
 	f.noDelta = fs.Bool("no-delta", false, "Disable the streaming delta frames (Ax, Af, Uf); use complete frames only")
 	f.noMarkdown = fs.Bool("no-markdown", false, "Disable markdown rendering by default (new assistant text windows start raw; 'r' still toggles per window)")
 	fs.String("builtin-tools", "", "Comma-separated built-in tool `names` to enable (empty = no builtin tools, unspecified = all tools)")

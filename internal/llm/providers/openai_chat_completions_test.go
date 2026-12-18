@@ -184,7 +184,7 @@ func TestToolCallStreamingRawJSONArguments(t *testing.T) {
 	// the fragment — otherwise every tool call from such providers would
 	// complete with an empty input.
 	server := newMockSSEServer(t, func(w io.Writer) {
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-raw\",\"type\":\"function\",\"function\":{\"name\":\"read-file\",\"arguments\":\"\"}}]}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-raw\",\"type\":\"function\",\"function\":{\"name\":\"read\",\"arguments\":\"\"}}]}}]}\n\n")
 		// Raw JSON object chunk (no surrounding quotes).
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"arguments\":{\"path\":\"/tmp/f.txt\"}}}]}}]}\n\n")
 		fmt.Fprint(w, "data: [DONE]\n\n")
@@ -227,7 +227,7 @@ func TestToolCallStreamingChunked(t *testing.T) {
 	// Important: subsequent chunks have empty "id" but correct "index"
 	server := newMockSSEServer(t, func(w io.Writer) {
 		// First chunk: name + id + index (arguments empty)
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-456\",\"type\":\"function\",\"function\":{\"name\":\"execute-command\",\"arguments\":\"\"}}]}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-456\",\"type\":\"function\",\"function\":{\"name\":\"shell\",\"arguments\":\"\"}}]}}]}\n\n")
 		// Subsequent chunks: arguments are raw JSON fragments (not quoted strings)
 		// The API sends the JSON object being built up piece by piece
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"arguments\":\"{\\\"command\\\": \\\"uname -a\\\"}\"}}]}}]}\n\n")
@@ -255,8 +255,8 @@ func TestToolCallStreamingChunked(t *testing.T) {
 		t.Fatalf("Expected 1 tool call, got %d", len(toolCalls))
 	}
 
-	if toolCalls[0].Name != "execute-command" {
-		t.Errorf("Expected tool name 'execute-command', got '%s'", toolCalls[0].Name)
+	if toolCalls[0].Name != "shell" {
+		t.Errorf("Expected tool name 'shell', got '%s'", toolCalls[0].Name)
 	}
 
 	// Verify arguments were accumulated and can be unmarshaled
@@ -281,7 +281,7 @@ func TestToolCallStreamingWithNullArguments(t *testing.T) {
 		flusher, _ := w.(http.Flusher)
 
 		// First chunk: name + id + index
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-789\",\"type\":\"function\",\"function\":{\"name\":\"read-file\",\"arguments\":\"\"}}]}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-789\",\"type\":\"function\",\"function\":{\"name\":\"read\",\"arguments\":\"\"}}]}}]}\n\n")
 		// Second chunk: valid arguments
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"\",\"function\":{\"arguments\":\"{\\\"path\\\": \\\"README.md\\\"}\"}}]}}]}\n\n")
 		// Third chunk: provider sends null as a no-op
@@ -335,7 +335,7 @@ func TestToolInputStartEventOpenAIChatCompletions(t *testing.T) {
 		flusher, _ := w.(http.Flusher)
 
 		// Chunk 1: tool name + id (empty arguments)
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-999\",\"type\":\"function\",\"function\":{\"name\":\"write-file\",\"arguments\":\"\"}}]}}]}\n\n")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-999\",\"type\":\"function\",\"function\":{\"name\":\"write\",\"arguments\":\"\"}}]}}]}\n\n")
 		flusher.Flush()
 		// Chunk 2: arguments part 1
 		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"path\\\":\\\"/tmp/f.txt\\\",\"}}]}}]}\n\n")
@@ -376,11 +376,11 @@ func TestToolInputStartEventOpenAIChatCompletions(t *testing.T) {
 	if len(order) < 2 {
 		t.Fatalf("Expected at least 2 events (start + complete), got %d: %v", len(order), order)
 	}
-	if order[0] != "start(write-file)" {
-		t.Errorf("Expected first event to be start(write-file), got %s", order[0])
+	if order[0] != "start(write)" {
+		t.Errorf("Expected first event to be start(write), got %s", order[0])
 	}
-	if order[len(order)-1] != "complete(write-file)" {
-		t.Errorf("Expected last event to be complete(write-file), got %s", order[len(order)-1])
+	if order[len(order)-1] != "complete(write)" {
+		t.Errorf("Expected last event to be complete(write), got %s", order[len(order)-1])
 	}
 }
 
@@ -951,7 +951,7 @@ func TestOpenAIChatCompletionsReasoningKeyCarriesOnlyReasoningTheRecordHas(t *te
 			append(
 				testMsg(llm.RoleAssistant, &llm.ToolInputPart{
 					ID:    "call_1",
-					Name:  "read-file",
+					Name:  "read",
 					Input: json.RawMessage(`{"path":"go.mod"}`),
 				}),
 				testMsg(llm.RoleTool, &llm.ToolOutputPart{

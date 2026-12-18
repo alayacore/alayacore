@@ -77,7 +77,7 @@ release-all:
 	CGO_ENABLED=0 GOOS=linux GOARCH=s390x $(GOBUILD) $(BUILDTAGS) $(RELEASE_LDFLAGS) -o $(MAIN_BINARY)-linux-s390x .
 
 ## The external tools the suite tests against: tmux is the terminal replay test's
-## reference terminal, ripgrep is search-content's reference implementation. This
+## reference terminal, ripgrep is search's reference implementation. This
 ## list is the requirement — `make test` refuses to run without them, because
 ## `go test` shows a skip only with -v and a run that was meant to be complete
 ## must not quietly lose a file's worth of tests. `go test ./...` on its own still

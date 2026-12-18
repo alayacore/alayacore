@@ -71,10 +71,10 @@ func TestConfirmDialogAnnouncesEKey(t *testing.T) {
 
 	// With tool input: the dialog must show the hint row telling the
 	// user 'e' opens the full input, and the title stays clean.
-	withInput := openToolDialog(t, "edit-file", `{"path": "/tmp/a.go", "old-string": "x"}`)
+	withInput := openToolDialog(t, "edit", `{"path": "/tmp/a.go", "old-string": "x"}`)
 	rows := confirmDialogRows(t, withInput)
 	got := strings.Join(rows, "\n")
-	if !strings.Contains(got, `Allow "edit-file" to run?`) {
+	if !strings.Contains(got, `Allow "edit" to run?`) {
 		t.Errorf("tool-confirm title should be the plain question, got:\n%s", got)
 	}
 	if strings.Contains(got, "e: full input") {
@@ -85,7 +85,7 @@ func TestConfirmDialogAnnouncesEKey(t *testing.T) {
 	}
 
 	// Without tool input: 'e' does nothing, so no hint.
-	emptyInput := openToolDialog(t, "edit-file", "")
+	emptyInput := openToolDialog(t, "edit", "")
 	got = strings.Join(confirmDialogRows(t, emptyInput), "\n")
 	if strings.Contains(got, "Press Ctrl+O to view the full input.") {
 		t.Errorf("empty-input tool confirm must not advertise 'e', got:\n%s", got)
@@ -106,7 +106,7 @@ func TestConfirmToolPreviewWrapAndEllipsis(t *testing.T) {
 	// wrap boundaries are exact character positions.
 	input := `{"file_path": "/home/user/project/main.go", "old-string": "` +
 		strings.Repeat("x", 300) + `"}`
-	cd := openToolDialog(t, "edit-file", input)
+	cd := openToolDialog(t, "edit", input)
 	rows := confirmDialogRows(t, cd)
 
 	// No row may exceed the box width — the preview rows run exactly to
@@ -157,7 +157,7 @@ func TestConfirmToolPreviewWrapAndEllipsis(t *testing.T) {
 // width. A tab left raw would paint nothing and leave the cells it crossed holding
 // the previous frame's text, so the preview has to carry cells (text.ExpandTabs).
 func TestConfirmToolPreviewSpendsItsTabs(t *testing.T) {
-	cd := openToolDialog(t, "execute-command", "execute-command: printf 'a\tb'")
+	cd := openToolDialog(t, "shell", "shell: printf 'a\tb'")
 	rows := confirmDialogRows(t, cd)
 	for _, row := range rows {
 		if strings.ContainsRune(row, '\t') {
@@ -170,7 +170,7 @@ func TestConfirmToolPreviewSpendsItsTabs(t *testing.T) {
 }
 
 func TestConfirmToolPreviewNoEllipsisWhenFits(t *testing.T) {
-	cd := openToolDialog(t, "read-file", `{"path": "/tmp/a.go", "start-line": 1}`)
+	cd := openToolDialog(t, "read", `{"path": "/tmp/a.go", "start-line": 1}`)
 	got := strings.Join(confirmDialogRows(t, cd), "\n")
 	if strings.Contains(got, "…") {
 		t.Errorf("short tool input fully visible in the preview must not show '…':\n%s", got)
@@ -181,7 +181,7 @@ func TestConfirmToolPreviewEllipsisForMultilineInput(t *testing.T) {
 	// Three short lines do not fit in a 2-row preview: the cut must be
 	// marked even though no single line overflows the width.
 	input := "first argument line\nsecond argument line\nthird argument line"
-	cd := openToolDialog(t, "edit-file", input)
+	cd := openToolDialog(t, "edit", input)
 	got := strings.Join(confirmDialogRows(t, cd), "\n")
 	if !strings.Contains(got, "second argument line…") {
 		t.Errorf("multiline preview cut should end with '…' on its last visible row:\n%s", got)
@@ -240,7 +240,7 @@ func TestConfirmDialogPreviewEmittedAsSoftRun(t *testing.T) {
 	const screenW = 60
 	input := `{"file_path":"/home/user/project/main.go","old-string":"` + strings.Repeat("x", 300) + `"}`
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(screenW, 24).OpenTool(
-		"1", "edit-file", "edit-file: "+input+"\n")
+		"1", "edit", "edit: "+input+"\n")
 	base := strings.Repeat("BASE\n", 23) + "BASE"
 	out := cd.RenderOverlay(base, screenW, 24)
 
@@ -266,7 +266,7 @@ func TestConfirmDialogPreviewHardRowsWhenNarrow(t *testing.T) {
 	const screenW = 80
 	input := `{"file_path":"/home/user/project/main.go","old-string":"` + strings.Repeat("x", 300) + `"}`
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(40, 24).OpenTool(
-		"1", "edit-file", "edit-file: "+input+"\n")
+		"1", "edit", "edit: "+input+"\n")
 	base := strings.Repeat("BASE\n", 23) + "BASE"
 	out := cd.RenderOverlay(base, screenW, 24)
 
@@ -285,7 +285,7 @@ func TestConfirmDialogPreviewKeepsOriginalLineBreaks(t *testing.T) {
 	desc := "abc\n" + `{"file_path":"/home/user/project/main.go","old-string":"` +
 		strings.Repeat("x", 300) + `"}`
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(screenW, 24).OpenTool(
-		"1", "edit-file", "edit-file: "+desc+"\n")
+		"1", "edit", "edit: "+desc+"\n")
 	base := strings.Repeat("BASE\n", 23) + "BASE"
 	out := cd.RenderOverlay(base, screenW, 24)
 
@@ -327,7 +327,7 @@ func TestConfirmDialogCloseClearsBothPreviewRows(t *testing.T) {
 
 	input := `{"file_path":"/home/user/project/main.go","old-string":"` + strings.Repeat("x", 300) + `"}`
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(W, H).OpenTool(
-		"1", "edit-file", "edit-file: "+input+"\n")
+		"1", "edit", "edit: "+input+"\n")
 
 	var buf bytes.Buffer
 	s := screen.New(&buf)
@@ -340,7 +340,7 @@ func TestConfirmDialogCloseClearsBothPreviewRows(t *testing.T) {
 	for r := 3; r <= 12; r++ {
 		joined += lineAt(grid, r) + "\n"
 	}
-	if !strings.Contains(joined, `Allow "edit-file" to run?`) ||
+	if !strings.Contains(joined, `Allow "edit" to run?`) ||
 		!strings.Contains(joined, "Press Ctrl+O to view the full input.") ||
 		!strings.Contains(joined, "…") || !strings.Contains(joined, "y / n") {
 		t.Fatalf("dialog not fully drawn in frame 1:\n%s", joined)
@@ -496,7 +496,7 @@ func TestConfirmQuitWaitingWithoutStep(t *testing.T) {
 // it was handed changes and this fails.
 func TestConfirmDialogViewIsPure(t *testing.T) {
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(40, 24)
-	cd = cd.OpenTool("1", "execute-command", `{"command":"ls -la /tmp/one/two/three"}`)
+	cd = cd.OpenTool("1", "shell", `{"command":"ls -la /tmp/one/two/three"}`)
 
 	before := cd
 	first := cd.View()

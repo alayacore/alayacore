@@ -28,7 +28,7 @@ func TestSessionFileKeepsProtocolStateByteForByte(t *testing.T) {
 	path := writeSessionFile(t,
 		`UX{"type":"text","text":"explain this function"}`,
 		`AX{"type":"reasoning","text":"checking the file first",`+thinking+`}`,
-		`AF{"call-id":"toolu_01","name":"read-file","input":{"path":"main.go"},`+call+`}`,
+		`AF{"call-id":"toolu_01","name":"read","input":{"path":"main.go"},`+call+`}`,
 		`UF{"call-id":"toolu_01","output":[{"type":"text","text":"package main"}]}`,
 	)
 

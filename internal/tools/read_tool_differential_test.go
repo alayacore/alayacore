@@ -16,7 +16,7 @@ import (
 // original bufio.Scanner implementation for every input the scanner could
 // handle at all. Where the old code errored (lines over 1MB), the new code is
 // expected to differ — that is the bug fix — so those inputs are excluded here
-// and covered by read_file_longline_test.go.
+// and covered by read_tool_longline_test.go.
 
 // oldReadLinesRange is the pre-fix implementation, verbatim in logic.
 func oldReadLinesRange(file *os.File, startLine, numLines int) ([]string, error) {

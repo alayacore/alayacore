@@ -59,7 +59,7 @@ be read as a complete one.
 The first `SM` frame of a session is the version frame:
 
 ```
-SM{"type":"version","data":{"message-version":23,"core-version":"<build-time version>"}}
+SM{"type":"version","data":{"message-version":24,"core-version":"<build-time version>"}}
 ```
 
 `message-version` identifies the wire format described in this document — the
@@ -263,8 +263,8 @@ Adapter writes → stdin:       UX{"type":"image","uri":"data:image/jpeg;base64,
                                UE
 Session writes → stdout:      UX{"id":"1","time":"...","type":"image","uri":"data:image/jpeg;base64,..."}
                                UX{"id":"2","time":"...","type":"image","uri":"data:image/png;base64,..."}  ← different id
-                               UX{"id":"3","time":"...","type":"text","text":"What's in these images?"}   ← different id
-                               AX{"id":"4","time":"...","type":"text","text":"These images show..."}     ← starts assistant message
+                               UX{"id":"3","time":"...","type":"text","text":"What's in these images?"}    ← different id
+                               AX{"id":"4","time":"...","type":"text","text":"These images show..."}       ← starts assistant message
 ```
 
 ## Function Lifecycle (AF, UF)
@@ -274,7 +274,7 @@ history id, which is present only to place the frame in the transcript. They can
 run in parallel, interleave, stream half-way, and be reordered by id.
 
 **AF** — function lifecycle (two or three frames live, one frame on replay):
-- `{"id":"2","time":"...","call-id":"t1","name":"read-file"}` — tool name announced (start frame, no input yet)
+- `{"id":"2","time":"...","call-id":"t1","name":"read"}` — tool name announced (start frame, no input yet)
 - `{"id":"2","call-id":"t1","delta":"{\"path\":"}` — partial JSON argument (an `Af` frame, zero or more during streaming)
 - `{"id":"2","time":"...","call-id":"t1","input":{...}}` — full tool arguments (input frame, name already known, same history id as start)
 
@@ -290,8 +290,8 @@ During session replay the tool call is a single AF frame with both `name` and `i
 - `{"id":"2","call-id":"t1","text":" 42%"}` — live snapshot of the tool result while it runs
 - `text` is a single line: the current line of the most recently written
   stream (stdout or stderr), with the other stream as fallback
-- Sent only when the tool supports streaming (e.g. `execute-command`,
-  `search-content`); zero or more frames, coalesced at ~100ms. **Never
+- Sent only when the tool supports streaming (e.g. `shell`,
+  `search`); zero or more frames, coalesced at ~100ms. **Never
   authoritative**: adapters may drop or ignore it, and the final `UF` frame
   always overwrites any preview content.
 
@@ -310,14 +310,14 @@ missing. Each `.txt` sample below shows one frame in this lifecycle.
 Adapter writes → stdin:       UX{"type":"text","text":"Read the file main.go"}
                                UE
 Session writes → stdout:      UX{"id":"1","time":"...","type":"text","text":"Read the file main.go"}  ← echo
-                               AF{"id":"2","time":"...","call-id":"t1","name":"read-file"}          ← non-UX tag flushes user msg
-                               Af{"id":"2","call-id":"t1","delta":"{\"path\":"}                    ← partial arg delta
-                               Af{"id":"2","call-id":"t1","delta":"\"main.go\"}"}                  ← more args
-                               AF{"id":"2","time":"...","call-id":"t1","input":{"path":"main.go"}} ← complete args
-                               Uf{"id":"2","call-id":"t1","text":"reading main.go..."}             ← ephemeral result preview (optional)
+                               AF{"id":"2","time":"...","call-id":"t1","name":"read"}                 ← non-UX tag flushes user msg
+                               Af{"id":"2","call-id":"t1","delta":"{\"path\":"}                       ← partial arg delta
+                               Af{"id":"2","call-id":"t1","delta":"\"main.go\"}"}                     ← more args
+                               AF{"id":"2","time":"...","call-id":"t1","input":{"path":"main.go"}}    ← complete args
+                               Uf{"id":"2","call-id":"t1","text":"reading main.go..."}                ← ephemeral result preview (optional)
                                UF{"id":"3","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
-                               Ax{"id":"4","type":"text","text":"Here's what main.go does..."}     ← streaming text delta
-                               AX{"id":"4","time":"...","type":"text"}                             ← authoritative complete (empty terminator)
+                               Ax{"id":"4","type":"text","text":"Here's what main.go does..."}        ← streaming text delta
+                               AX{"id":"4","time":"...","type":"text"}                                ← authoritative complete (empty terminator)
                                SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}
 ```
 
@@ -325,7 +325,7 @@ Session writes → stdout:      UX{"id":"1","time":"...","type":"text","text":"R
 
 ```
 Session writes → stdout:      UX{"id":"1","time":"...","type":"text","text":"Read the file main.go"}
-                               AF{"id":"2","time":"...","call-id":"t1","name":"read-file","input":{"path":"main.go"}}
+                               AF{"id":"2","time":"...","call-id":"t1","name":"read","input":{"path":"main.go"}}
                                UF{"id":"3","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
                                AX{"id":"4","time":"...","type":"text","text":"Here's what main.go does..."}
                                SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}
@@ -386,11 +386,11 @@ broadcast first, then the replayed content, and finally —
 once initialization completes — the session-ready frame:
 
 ```
-Session writes → stdout:      SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}  ← startup broadcast (before replay)
-                               UX{"id":"1","time":"...","type":"text","text":"Hello"}       ← user
+Session writes → stdout:      SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}   ← startup broadcast (before replay)
+                               UX{"id":"1","time":"...","type":"text","text":"Hello"}                ← user
                                AX{"id":"2","time":"...","type":"text","text":"Hi! How can I help?"}  ← assistant
-                               UX{"id":"3","time":"...","type":"text","text":"Read main.go"} ← user
-                               AF{"id":"4","time":"...","call-id":"t1","name":"read-file","input":{"path":"main.go"}}
+                               UX{"id":"3","time":"...","type":"text","text":"Read main.go"}         ← user
+                               AF{"id":"4","time":"...","call-id":"t1","name":"read","input":{"path":"main.go"}}
                                UF{"id":"5","time":"...","call-id":"t1","output":[...]}
 ```
 
@@ -608,68 +608,68 @@ the stdout frames (agent → adapter). The first stdout frame carries the
 user's prompt echo with its assigned history id. A sample's filename names the
 tag it carries and the frame is the JSON body in the file.
 
-### read-file
+### read
 
 ```
-stdin:  UX-read-file.txt               UX{"type":"text","text":"Read the file main.go"}
-                                       UE
-stdout: UX-echo-read-file.txt          UX{"id":"5","time":"...","type":"text","text":"Read the file main.go"}
-        AF-read-file-start.txt         AF{"id":"6","time":"...","call-id":"t1","name":"read-file"}
-        AF-read-file-input.txt         AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go"}}   ← or AF-read-file-input-range.txt
-        UF-read-file-success.txt       UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
-        UF-read-file-failed.txt        UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"file not found"}],"is-error":true}
+stdin:  UX-read.txt            UX{"type":"text","text":"Read the file main.go"}
+                               UE
+stdout: UX-echo-read.txt       UX{"id":"5","time":"...","type":"text","text":"Read the file main.go"}
+        AF-read-start.txt      AF{"id":"6","time":"...","call-id":"t1","name":"read"}
+        AF-read-input.txt      AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go"}}   ← or AF-read-input-range.txt
+        UF-read-success.txt    UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
+        UF-read-failed.txt     UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"file not found"}],"is-error":true}
 ```
 
-The `AF-read-file-input-range.txt` sample is an **alternative** to `AF-read-file-input.txt` — it demonstrates the `start-line` and `num-lines` optional parameters. Only one input frame is sent per tool invocation.
+The `AF-read-input-range.txt` sample is an **alternative** to `AF-read-input.txt` — it demonstrates the `start-line` and `num-lines` optional parameters. Only one input frame is sent per tool invocation.
 
-### write-file
-
-```
-stdin:  UX-write-file.txt              UX{"type":"text","text":"Write a hello world Go program to hello.go"}
-                                       UE
-stdout: (echo)                         UX{"id":"9","time":"...","type":"text","text":"Write a hello world Go program to hello.go"}
-        AF-write-file-start.txt        AF{"id":"10","time":"...","call-id":"t3","name":"write-file"}
-        AF-write-file-input.txt        AF{"id":"10","time":"...","call-id":"t3","input":{"content":"package main","path":"main.go"}}
-        UF-write-file-success.txt      UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"File written successfully"}]}
-        UF-write-file-failed.txt       UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"permission denied"}],"is-error":true}
-```
-
-### edit-file
+### write
 
 ```
-stdin:  UX-edit-file.txt               UX{"type":"text","text":"Edit main.go to fix the greeting"}
-                                       UE
-stdout: (echo)                         UX{"id":"7","time":"...","type":"text","text":"Edit main.go to fix the greeting"}
-        AF-edit-file-start.txt         AF{"id":"8","time":"...","call-id":"t2","name":"edit-file"}
-        AF-edit-file-input.txt         AF{"id":"8","time":"...","call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"}}
-        UF-edit-file-success.txt       UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
-        UF-edit-file-failed.txt        UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
+stdin:  UX-write.txt           UX{"type":"text","text":"Write a hello world Go program to hello.go"}
+                               UE
+stdout: (echo)                 UX{"id":"9","time":"...","type":"text","text":"Write a hello world Go program to hello.go"}
+        AF-write-start.txt     AF{"id":"10","time":"...","call-id":"t3","name":"write"}
+        AF-write-input.txt     AF{"id":"10","time":"...","call-id":"t3","input":{"content":"package main","path":"main.go"}}
+        UF-write-success.txt   UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"File written successfully"}]}
+        UF-write-failed.txt    UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"permission denied"}],"is-error":true}
 ```
 
-### search-content
+### edit
 
 ```
-stdin:  UX-search-content.txt          UX{"type":"text","text":"Search for TODO in Go files"}
-                                       UE
-stdout: (echo)                         UX{"id":"11","time":"...","type":"text","text":"Search for TODO in Go files"}
-        AF-search-content-start.txt    AF{"id":"12","time":"...","call-id":"t4","name":"search-content"}
-        AF-search-content-input.txt    AF{"id":"12","time":"...","call-id":"t4","input":{"pattern":"TODO"}}
-        Uf-search-content-preview.txt  Uf{"id":"12","call-id":"t4","text":"main.go:3:// TODO: fix"}   ← ephemeral preview (optional)
-        UF-search-content-success.txt  UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
-        UF-search-content-failed.txt   UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"invalid regex"}],"is-error":true}
+stdin:  UX-edit.txt            UX{"type":"text","text":"Edit main.go to fix the greeting"}
+                               UE
+stdout: (echo)                 UX{"id":"7","time":"...","type":"text","text":"Edit main.go to fix the greeting"}
+        AF-edit-start.txt      AF{"id":"8","time":"...","call-id":"t2","name":"edit"}
+        AF-edit-input.txt      AF{"id":"8","time":"...","call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"}}
+        UF-edit-success.txt    UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
+        UF-edit-failed.txt     UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
 ```
 
-### execute-command
+### search
 
 ```
-stdin:  UX-execute-command.txt         UX{"type":"text","text":"Run: ls -la"}
-                                       UE
-stdout: (echo)                         UX{"id":"13","time":"...","type":"text","text":"Run: ls -la"}
-        AF-execute-command-start.txt   AF{"id":"14","time":"...","call-id":"t5","name":"execute-command"}
-        AF-execute-command-input.txt   AF{"id":"14","time":"...","call-id":"t5","input":{"command":"ls -la"}}
-        Uf-execute-command-preview.txt Uf{"id":"14","call-id":"t5","text":"total 42..."}   ← ephemeral preview (optional)
-        UF-execute-command-success.txt UF{"id":"15","time":"...","call-id":"t5","output":[{"type":"text","text":"total 42..."}]}
-        UF-execute-command-failed.txt  UF{"id":"15","time":"...","call-id":"t5","output":[{"type":"text","text":"command not found"}],"is-error":true}
+stdin:  UX-search.txt          UX{"type":"text","text":"Search for TODO in Go files"}
+                               UE
+stdout: (echo)                 UX{"id":"11","time":"...","type":"text","text":"Search for TODO in Go files"}
+        AF-search-start.txt    AF{"id":"12","time":"...","call-id":"t4","name":"search"}
+        AF-search-input.txt    AF{"id":"12","time":"...","call-id":"t4","input":{"pattern":"TODO"}}
+        Uf-search-preview.txt  Uf{"id":"12","call-id":"t4","text":"main.go:3:// TODO: fix"}   ← ephemeral preview (optional)
+        UF-search-success.txt  UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
+        UF-search-failed.txt   UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"invalid regex"}],"is-error":true}
+```
+
+### shell
+
+```
+stdin:  UX-shell.txt           UX{"type":"text","text":"Run: ls -la"}
+                               UE
+stdout: (echo)                 UX{"id":"13","time":"...","type":"text","text":"Run: ls -la"}
+        AF-shell-start.txt     AF{"id":"14","time":"...","call-id":"t5","name":"shell"}
+        AF-shell-input.txt     AF{"id":"14","time":"...","call-id":"t5","input":{"command":"ls -la"}}
+        Uf-shell-preview.txt   Uf{"id":"14","call-id":"t5","text":"total 42..."}   ← ephemeral preview (optional)
+        UF-shell-success.txt   UF{"id":"15","time":"...","call-id":"t5","output":[{"type":"text","text":"total 42..."}]}
+        UF-shell-failed.txt    UF{"id":"15","time":"...","call-id":"t5","output":[{"type":"text","text":"command not found"}],"is-error":true}
 ```
 
 ### Text / Reasoning / System / Tool samples
@@ -700,7 +700,7 @@ CI-save.txt                    CI{"command-id":"2","name":"save","args":"/tmp/x.
 
 ```
 UX-echo-hello.txt              UX{"id":"1","time":"...","type":"text","text":"Hello"}
-UX-echo-read-file.txt          UX{"id":"5","time":"...","type":"text","text":"Read the file main.go"}
+UX-echo-read.txt               UX{"id":"5","time":"...","type":"text","text":"Read the file main.go"}
 UX-echo-image.txt              UX{"id":"2","time":"...","type":"image","uri":"data:image/jpeg;..."}
 UX-echo-audio-url.txt          UX{"id":"3","time":"...","type":"audio","uri":"https://..."}
 UX-echo-video-url.txt          UX{"id":"4","time":"...","type":"video","uri":"https://..."}
@@ -715,26 +715,26 @@ AX-reasoning.txt               AX{"id":"3","time":"...","type":"reasoning","text
 **stdout — tool frames (history id in `"id"`; matching by `"call-id"`):**
 
 ```
-AF-read-file-start.txt         AF{"id":"6","time":"...","call-id":"t1","name":"read-file"}
-AF-read-file-input.txt         AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go"}}
-AF-read-file-input-range.txt   AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go","start-line":10,"num-lines":20}}
-UF-read-file-success.txt       UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
-UF-read-file-failed.txt        UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"file not found"}],"is-error":true}
-AF-edit-file-start.txt         AF{"id":"8","time":"...","call-id":"t2","name":"edit-file"}
-AF-edit-file-input.txt         AF{"id":"8","time":"...","call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"}}
-UF-edit-file-success.txt       UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
-UF-edit-file-failed.txt        UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
-AF-write-file-start.txt        AF{"id":"10","time":"...","call-id":"t3","name":"write-file"}
-AF-write-file-input.txt        AF{"id":"10","time":"...","call-id":"t3","input":{"content":"package main","path":"main.go"}}
-UF-write-file-success.txt      UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"File written successfully"}]}
-UF-write-file-failed.txt       UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"permission denied"}],"is-error":true}
-AF-search-content-start.txt    AF{"id":"12","time":"...","call-id":"t4","name":"search-content"}
-AF-search-content-input.txt    AF{"id":"12","time":"...","call-id":"t4","input":{"pattern":"TODO"}}
-Uf-search-content-preview.txt  Uf{"id":"12","call-id":"t4","text":"main.go:3:// TODO: fix"}
-UF-search-content-success.txt  UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
-UF-search-content-failed.txt   UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"invalid regex"}],"is-error":true}
+AF-read-start.txt              AF{"id":"6","time":"...","call-id":"t1","name":"read"}
+AF-read-input.txt              AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go"}}
+AF-read-input-range.txt        AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go","start-line":10,"num-lines":20}}
+UF-read-success.txt            UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
+UF-read-failed.txt             UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"file not found"}],"is-error":true}
+AF-edit-start.txt              AF{"id":"8","time":"...","call-id":"t2","name":"edit"}
+AF-edit-input.txt              AF{"id":"8","time":"...","call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"}}
+UF-edit-success.txt            UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
+UF-edit-failed.txt             UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
+AF-write-start.txt             AF{"id":"10","time":"...","call-id":"t3","name":"write"}
+AF-write-input.txt             AF{"id":"10","time":"...","call-id":"t3","input":{"content":"package main","path":"main.go"}}
+UF-write-success.txt           UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"File written successfully"}]}
+UF-write-failed.txt            UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"permission denied"}],"is-error":true}
+AF-search-start.txt            AF{"id":"12","time":"...","call-id":"t4","name":"search"}
+AF-search-input.txt            AF{"id":"12","time":"...","call-id":"t4","input":{"pattern":"TODO"}}
+Uf-search-preview.txt          Uf{"id":"12","call-id":"t4","text":"main.go:3:// TODO: fix"}
+UF-search-success.txt          UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
+UF-search-failed.txt           UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"invalid regex"}],"is-error":true}
 Af-tool-delta.txt              Af{"id":"6","call-id":"t1","delta":"{\"path\":\""}
-Uf-execute-command-preview.txt Uf{"id":"14","call-id":"t5","text":"total 42..."}
+Uf-shell-preview.txt           Uf{"id":"14","call-id":"t5","text":"total 42..."}
 ```
 
 **stdout — commands and system messages (no history id):**
@@ -768,7 +768,7 @@ The system-message samples follow with their schema.
 Complete wire values:
 
 ```
-SM-message-version.txt         {"type":"version","data":{"message-version":23,"core-version":"(set at build time)"}}
+SM-message-version.txt         {"type":"version","data":{"message-version":24,"core-version":"(set at build time)"}}
 SM-model.txt                   {"type":"model","data":{"active-id":4,"active-name":"DeepSeek / DeepSeek-V4 Flash","context-limit":1000000}}
 SM-model-list.txt              {"type":"model-list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol-type":"anthropic-messages","base-url":"https://api.anthropic.com","api-key":"sk-ant-...","model-id":"claude-haiku-4-20260515","context-limit":200000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol-type":"openai-chat-completions","base-url":"https://api.deepseek.com/v1","api-key":"sk-ds-...","model-id":"deepseek-v4-flash","context-limit":1000000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null}]}}
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}
@@ -781,7 +781,7 @@ SM-error.txt                   {"type":"error","data":{"text":"something broke"}
 SM-notice.txt                  {"type":"notice","data":{"text":"all good"}}
 SM-tool-confirm-request.txt    {"type":"tool-confirm-request","data":{"call-id":"t1"}}
 SM-mcp-connecting.txt          {"type":"mcp","data":{"status":"connecting","server":"github"}}
-SM-mcp-auth-required.txt        {"type":"mcp","data":{"status":"auth-required","server":"github","url":"https://github.com/login/oauth/authorize?...redirect_uri={{redirect_uri}}&state={{state}}"}}
+SM-mcp-auth-required.txt       {"type":"mcp","data":{"status":"auth-required","server":"github","url":"https://github.com/login/oauth/authorize?...redirect_uri={{redirect_uri}}&state={{state}}"}}
 SM-mcp-auth-running.txt        {"type":"mcp","data":{"status":"auth-running","server":"github"}}
 SM-mcp-connected.txt           {"type":"mcp","data":{"status":"connected","server":"github"}}
 SM-mcp-failed.txt              {"type":"mcp","data":{"status":"failed","server":"github","text":"connection timeout"}}
@@ -823,7 +823,7 @@ Every CI frame the agent can read receives exactly one **CO** (Command Output)
 frame, echoing the same `command-id`:
 
 ```
-CO{"command-id":"<command-id>","result":<command result>}                  ← success
+CO{"command-id":"<command-id>","result":<command result>}                             ← success
 CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..."}}  ← failure
 ```
 
@@ -860,9 +860,9 @@ via an SM `task` message carrying the same `command-id`:
 
 ```
 CI{"command-id":"9","name":"continue"}
-SM{"type":"task","data":{"in-progress":true,"command-id":"9"}}      ← running
-CO{"command-id":"9","result":{"status":"started"}}                        ← accepted
-SM{"type":"task","data":{"in-progress":false,"command-id":"9"}}     ← done
+SM{"type":"task","data":{"in-progress":true,"command-id":"9"}}   ← running
+CO{"command-id":"9","result":{"status":"started"}}               ← accepted
+SM{"type":"task","data":{"in-progress":false,"command-id":"9"}}  ← done
 ```
 
 CI/CO (the control plane) and SM (the state plane) are independent channels
@@ -980,14 +980,14 @@ plane of the vocabulary, or `cut -c3-` to drop a tag and hand the value to `jq`.
 
 ```sh
 # Pipe a user prompt to the agent
-cat wire-samples/UX-read-file.txt | alayacore --rawio
+cat wire-samples/UX-read.txt | alayacore --rawio
 
 # Pipe a user prompt and watch the system messages that come back
-cat wire-samples/UX-read-file.txt | alayacore --rawio | grep '^SM'
+cat wire-samples/UX-read.txt | alayacore --rawio | grep '^SM'
 
 # A frame's value as JSON — cut -c3- drops the two-letter tag, since the value
 # begins at byte 2
-cat wire-samples/AF-read-file-start.txt | cut -c3- | jq -c .
+cat wire-samples/AF-read-start.txt | cut -c3- | jq -c .
 
 # A user echo frame as it arrives (agent → adapter, with a history ID)
 cat wire-samples/UX-echo-hello.txt

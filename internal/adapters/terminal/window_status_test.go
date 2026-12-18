@@ -21,8 +21,8 @@ func TestHandleToolInputEvent(t *testing.T) {
 	// Send a "call" type event (creates the window with Name set = start frame)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "tool123",
-		Name:   "execute-command",
-		Input:  json.RawMessage("execute-command: git status"),
+		Name:   "shell",
+		Input:  json.RawMessage("shell: git status"),
 	}, 0)
 
 	// Verify window was created
@@ -91,8 +91,8 @@ func TestRenderWindowContentWithStatus(t *testing.T) {
 	// Create a tool window (Name set = start frame)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "tool123",
-		Name:   "execute-command",
-		Input:  json.RawMessage("execute-command: git status"),
+		Name:   "shell",
+		Input:  json.RawMessage("shell: git status"),
 	}, 0)
 
 	// Test rendering with pending status (default on creation)
@@ -172,7 +172,7 @@ func TestOutputWriterToolCallStartThenFull(t *testing.T) {
 	}
 
 	// 1. Simulate ToolCallStart: Name set, no input yet
-	_, err := out.Write(makeStartFD("call-abc", "write-file"))
+	_, err := out.Write(makeStartFD("call-abc", "write"))
 	if err != nil {
 		t.Fatalf("Write failed: %v", err)
 	}
@@ -182,8 +182,8 @@ func TestOutputWriterToolCallStartThenFull(t *testing.T) {
 		t.Fatalf("Expected 1 window after start event, got %d", wb.WindowCount())
 	}
 	w := wb.WindowAt(0)
-	if w.RawToolName() != "write-file" {
-		t.Errorf("Expected tool name 'write-file', got %q", w.RawToolName())
+	if w.RawToolName() != "write" {
+		t.Errorf("Expected tool name 'write', got %q", w.RawToolName())
 	}
 
 	// 2. Simulate ToolCallComplete: Name nil with full JSON input
@@ -196,7 +196,7 @@ func TestOutputWriterToolCallStartThenFull(t *testing.T) {
 		t.Fatalf("Expected still 1 window, got %d", wb.WindowCount())
 	}
 	w = wb.WindowAt(0)
-	if ti := w.ToolInfo(); ti == nil || ti.Input != "write-file: /tmp/f.txt\nhello world" {
+	if ti := w.ToolInfo(); ti == nil || ti.Input != "write: /tmp/f.txt\nhello world" {
 		t.Errorf("Expected full input, got %v", w.ToolInfo())
 	}
 }
@@ -215,7 +215,7 @@ func TestToolRendererDeltaTruncation(t *testing.T) {
 		{
 			name:      "short delta fits",
 			innerW:    80,
-			toolName:  "write-file",
+			toolName:  "write",
 			delta:     `{"path":"/tmp/foo"}`,
 			wantLines: 2, // opening line + content
 			wantTrim:  false,
@@ -223,7 +223,7 @@ func TestToolRendererDeltaTruncation(t *testing.T) {
 		{
 			name:      "long delta truncated",
 			innerW:    30,
-			toolName:  "write-file",
+			toolName:  "write",
 			delta:     `{"path":"/home/user/very/long/path/that/exceeds/width/for/preview"}`,
 			wantLines: 2, // still single content line
 			wantTrim:  true,
@@ -279,7 +279,7 @@ func TestToolRendererUfPreviewTruncated(t *testing.T) {
 	// Pending + over-long output (Uf preview) → truncated to a single line.
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "execute-command",
+		name:      "shell",
 		toolInput: "command: ls -la",
 		output:    strings.Repeat("x", 200),
 		status:    ToolStatusPending,
@@ -302,7 +302,7 @@ func TestToolRendererUfPreviewShort(t *testing.T) {
 	// Pending + short output (Uf preview) → single line, no truncation.
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "execute-command",
+		name:      "shell",
 		toolInput: "command: ls -la",
 		output:    " 42%",
 		status:    ToolStatusPending,
@@ -327,7 +327,7 @@ func TestToolRendererUfPreviewAuthoritative(t *testing.T) {
 	styles := NewStyles(theme.DefaultTheme())
 	long := strings.Repeat("line content that wraps\n", 3)
 	tr := &toolRenderer{
-		name:      "execute-command",
+		name:      "shell",
 		toolInput: "command: ls -la",
 		output:    long,
 		status:    ToolStatusSuccess,
@@ -350,7 +350,7 @@ func TestToolRendererUfPreviewTabs(t *testing.T) {
 	// terminal (invisible to lineCount, which only counts '\n').
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "execute-command",
+		name:      "shell",
 		toolInput: "command: ls -la",
 		output:    "\t" + strings.Repeat("x", 100),
 		status:    ToolStatusPending,
@@ -382,7 +382,7 @@ func TestToolRendererUfPreviewFlattensNewlines(t *testing.T) {
 	// current single-line producer) is still flattened to one line.
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "execute-command",
+		name:      "shell",
 		toolInput: "command: ls -la",
 		output:    "line one\nline two",
 		status:    ToolStatusPending,
@@ -404,7 +404,7 @@ func TestToolRendererUfPreviewFillsRemainingWidth(t *testing.T) {
 	// line — like Af's "fill the window" behavior.
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "execute-command",
+		name:      "shell",
 		toolInput: "ls",
 		output:    strings.Repeat("y", 60),
 		status:    ToolStatusPending,
@@ -429,7 +429,7 @@ func TestToolRendererUfPreviewBlockGlyphs(t *testing.T) {
 	styles := NewStyles(theme.DefaultTheme())
 	bar := " 42% [████████░░░░░░░░] 3.2MB/s"
 	tr := &toolRenderer{
-		name:      "execute-command",
+		name:      "shell",
 		toolInput: "wget",
 		output:    bar,
 		status:    ToolStatusPending,

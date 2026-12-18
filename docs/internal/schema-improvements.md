@@ -7,22 +7,22 @@ How AlayaCore defines tools using type-safe Go patterns with auto-generated JSON
 Instead of writing raw JSON schemas and manual unmarshaling, each tool defines a Go struct with `jsonschema` tags. A generic `TypedExecute` wrapper handles unmarshaling automatically:
 
 ```go
-type WriteFileInput struct {
+type WriteInput struct {
 	Path    string `json:"path" jsonschema:"required" jsonschema_desc:"File path to write"`
 	Content string `json:"content" jsonschema:"required" jsonschema_desc:"Content to write to the file"`
 }
 
-func NewWriteFileTool() llm.Tool {
-	return llm.NewTool("write-file", "Create a new file or replace the entire content of an existing file. …").
-		WithSchema(llm.MustGenerateSchema(WriteFileInput{})).
-		WithExecute(llm.TypedExecute(executeWriteFile)).
+func NewWriteTool() llm.Tool {
+	return llm.NewTool("write", "Create a new file or replace the entire content of an existing file. …").
+		WithSchema(llm.MustGenerateSchema(WriteInput{})).
+		WithExecute(llm.TypedExecute(executeWrite)).
 		Build()
 }
 ```
 
-> `executeWriteFile` is not shown: how a file is actually written — the temp
+> `executeWrite` is not shown: how a file is actually written — the temp
 > file, the rename, the mode rules, creating the parent directory — is
-> `internal/tools/write_file.go`'s and `internal/atomicfile`'s subject. This page
+> `internal/tools/write_tool.go`'s and `internal/atomicfile`'s subject. This page
 > is about the schema + `TypedExecute` pattern, and a copy of the write strategy
 > here would go stale behind the code it copies.
 
@@ -119,10 +119,10 @@ All five built-in tools use this pattern:
 
 | Tool | File |
 |------|------|
-| `read-file` | `internal/tools/read_file.go` |
-| `edit-file` | `internal/tools/edit_file.go` |
-| `write-file` | `internal/tools/write_file.go` |
-| `execute-command` | `internal/tools/execute_command.go` |
-| `search-content` | `internal/tools/search_content.go` |
+| `read` | `internal/tools/read_tool.go` |
+| `edit` | `internal/tools/edit_tool.go` |
+| `write` | `internal/tools/write_tool.go` |
+| `shell` | `internal/tools/shell_tool.go` |
+| `search` | `internal/tools/search_tool.go` |
 
-The `execute-command` tool delegates platform-specific logic to the `internal/tools/shell/` package, which handles shell detection and command execution across Unix and Windows. See [architecture.md](../architecture.md) for details.
+The `shell` tool delegates platform-specific logic to the `internal/tools/shell/` package, which handles shell detection and command execution across Unix and Windows. See [architecture.md](../architecture.md) for details.

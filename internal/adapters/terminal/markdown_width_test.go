@@ -107,8 +107,8 @@ func TestMarkdownTablesNeverTruncate(t *testing.T) {
 		},
 		{
 			name:    "no break chars",
-			content: "| tool | path |\n|---|---|\n| read-file | /home/wallace/playground/alayacore/internal/adapters/terminal/folded_summary.go |",
-			cells:   []string{"read-file", "/home/wallace/playground/alayacore/internal/adapters/terminal/folded_summary.go"},
+			content: "| tool | path |\n|---|---|\n| read | /home/wallace/playground/alayacore/internal/adapters/terminal/folded_summary.go |",
+			cells:   []string{"read", "/home/wallace/playground/alayacore/internal/adapters/terminal/folded_summary.go"},
 		},
 		{
 			// Long header labels: at an 18-20 column window the label column

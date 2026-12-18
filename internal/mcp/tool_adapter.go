@@ -362,7 +362,7 @@ func sanitizeName(name string) string {
 // Error wrapping is done by client.CallTool (which adds server + tool name),
 // so this function passes through errors as-is.
 // maxToolResultText is how much text one MCP tool call may put in the
-// conversation. It is the same context budget read-file applies to a file
+// conversation. It is the same context budget read applies to a file
 // (internal/tools' maxToolTextBytes, unexported): 64KB, roughly 16K tokens.
 //
 // The cap has to exist here rather than only in the built-in tools because the

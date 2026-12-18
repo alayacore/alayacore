@@ -93,7 +93,7 @@ func TestFitInputModalitiesDeclaredSubset(t *testing.T) {
 }
 
 // TestFitInputModalitiesNestedToolOutput covers the path media actually takes
-// after read-file or an MCP server returns it: inside a tool result, which the
+// after read or an MCP server returns it: inside a tool result, which the
 // provider serializes recursively.
 func TestFitInputModalitiesNestedToolOutput(t *testing.T) {
 	img, audio, _, text := mediaFixture()

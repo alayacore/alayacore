@@ -23,7 +23,7 @@ Ingest shrinks and does nothing else, because the session stores what it is hand
 
 An image this client cannot decode — webp or heic, which the standard library has no decoder for — becomes a text block:
 
-> `[Unreadable image (image/webp): this client cannot read its dimensions (unsupported image format), so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, convert it to JPEG or PNG at 4096 px or less (e.g. with an image tool via execute-command), then read or attach it again.]`
+> `[Unreadable image (image/webp): this client cannot read its dimensions (unsupported image format), so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, convert it to JPEG or PNG at 4096 px or less (e.g. with an image tool via shell), then read or attach it again.]`
 
 The wording is the substance. A terse `[image too large]` reads to a model as "a result came back", and it will describe media it never received.
 
@@ -41,7 +41,7 @@ The wording is the substance. A terse `[image too large]` reads to a model as "a
 
 Two limits are left to the endpoints, and both fail the same way: the request is **refused**, and because the image is in the persisted history that every later request re-sends, the refusal repeats — the session cannot recover.
 
-- **The count, not the image.** The tightening above is measured across the whole request, and every request re-sends the history, so an image from an earlier task counts again — and so does one nested in a `tool_result`, which is where a `read-file` of a screenshot lands. Anthropic refuses a request whose images are over its many-image cap with an `invalid_request_error` naming "many-image requests"; 4096 is over the 2000 that applies past 20 images. The cap moves with the request, one constant cannot express it, and the fit does not try.
+- **The count, not the image.** The tightening above is measured across the whole request, and every request re-sends the history, so an image from an earlier task counts again — and so does one nested in a `tool_result`, which is where a `read` of a screenshot lands. Anthropic refuses a request whose images are over its many-image cap with an `invalid_request_error` naming "many-image requests"; 4096 is over the 2000 that applies past 20 images. The cap moves with the request, one constant cannot express it, and the fit does not try.
 - **Bytes, not pixels.** The fit measures dimensions only. Endpoints also cap the encoded size of one image and of the whole body: Anthropic at 10 MB per image (base64; 5 MB on Bedrock and Google Cloud) and 32 MB per request, DeepSeek at 32 MiB per image and 48 MiB per request. An image can be under every dimension limit and still be over these, and nothing in the fit measures bytes.
 
 ## OpenAI multimodal content format
@@ -90,7 +90,7 @@ That declaration only narrows what follows; it cannot add a block the API does n
 > either OpenAI path, `anthropicUnretrievableMediaBlock` on Anthropic. Forwarding
 > one is not a partial failure: the server rejects the *whole* request, and since
 > the part is persisted history, every later task in the session fails the same
-> way. Built-in sources never produce such a URI (attachments and `read-file`
+> way. Built-in sources never produce such a URI (attachments and `read`
 > embed a data URI, an attached URL stays an `http(s)` URL); the gate is what
 > keeps a malformed frame from a `--rawio` adapter, or a hand-edited session,
 > from poisoning the conversation.
@@ -98,7 +98,7 @@ That declaration only narrows what follows; it cannot add a block the API does n
 > **Why audio/video degrade instead of failing loudly:** sending an
 > `{type:"audio"}` or `{type:"video"}` block is not a partial failure — the API
 > rejects the *whole* request. The realistic trigger is not a user attaching a
-> clip but a model calling `read-file` on one, because the tool description
+> clip but a model calling `read` on one, because the tool description
 > advertises video and audio support; before this degradation, that model broke
 > its own next task. The placeholder text is deliberately explicit that nothing
 > was delivered: a bare "[video unsupported]" reads to a model as an ordinary
@@ -586,7 +586,7 @@ When **no `reasoning-*` block is configured for the current level**, the request
 			"tool_calls": [{
 				"function": {
 					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"num-lines\":5}",
-					"name": "read-file"
+					"name": "read"
 				},
 				"id": "call_ca6eef24512147a6a9dae7bd",
 				"index": 0,
@@ -617,7 +617,7 @@ When the user configures `reasoning-2: {"thinking":{"type":"enabled"},"reasoning
 			"tool_calls": [{
 				"function": {
 					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"num-lines\":5}",
-					"name": "read-file"
+					"name": "read"
 				},
 				"id": "call_ca6eef24512147a6a9dae7bd",
 				"index": 0,
@@ -660,7 +660,7 @@ With `reasoning-2: {"thinking":{"type":"enabled"},"output_config":{"effort":"max
 						"num-lines": 5,
 						"path": "/home/wallace/playground/alayacore/go.mod"
 					},
-					"name": "read-file",
+					"name": "read",
 					"type": "tool_use"
 				}
 			]

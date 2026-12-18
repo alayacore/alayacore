@@ -10,7 +10,7 @@ import (
 )
 
 // TestToolResultVideoTakesSessionDefaultAtReadTime pins what a video read by a
-// tool (read-file on an .mp4) does with :video-config-set.
+// tool (read on an .mp4) does with :video-config-set.
 //
 // The tool builds a bare VideoPart (llm.MediaContentPart leaves FPS/Res unset),
 // and the session fills the session default as the tool result is produced —

@@ -13,21 +13,21 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// EditFileInput represents the input for the edit-file tool
-type EditFileInput struct {
+// EditInput represents the input for the edit tool
+type EditInput struct {
 	Path      string `json:"path" jsonschema:"required" jsonschema_desc:"File path to edit"`
 	OldString string `json:"old-string" jsonschema:"required" jsonschema_desc:"Text to find and replace. Matched exactly, byte for byte, including all whitespace and indentation."`
 	NewString string `json:"new-string" jsonschema:"required" jsonschema_desc:"Replacement text"`
 }
 
-// NewEditFileTool creates a tool for editing files using search/replace
-func NewEditFileTool() llm.Tool {
+// NewEditTool creates a tool for editing files using search/replace
+func NewEditTool() llm.Tool {
 	return llm.NewTool(
-		"edit-file",
+		"edit",
 		`Apply a string replacement to a file (not regex). old-string is matched exactly, byte for byte, including all whitespace and indentation. If old-string appears multiple times, the edit fails.`,
 	).
-		WithSchema(llm.MustGenerateSchema(EditFileInput{})).
-		WithExecute(llm.TypedExecute(executeEditFile)).
+		WithSchema(llm.MustGenerateSchema(EditInput{})).
+		WithExecute(llm.TypedExecute(executeEdit)).
 		Build()
 }
 
@@ -73,8 +73,8 @@ func newEditSession(path string) (*editSession, error) {
 	target, err := atomicfile.Resolve(path)
 	if err != nil {
 		// A link that cannot be followed arrives here as that condition, not as a
-		// missing path: the link is there, and edit-file has nothing to fall back
-		// to — it can only edit what exists, where write-file would create the
+		// missing path: the link is there, and edit has nothing to fall back
+		// to — it can only edit what exists, where write would create the
 		// target. Saying "not found" about a path the model can see would send it
 		// back to the same path.
 		return nil, fmt.Errorf("cannot edit %s: %w", path, err)
@@ -147,7 +147,7 @@ func (s *editSession) Write(p []byte) (int, error) {
 // (it no longer exists at its original path).
 //
 // The commit itself — the source's mode, the flush, the close, the rename, and
-// the order they must keep — is atomicfile.Commit's, which write-file goes
+// the order they must keep — is atomicfile.Commit's, which write goes
 // through as well. Only the source's own handle is this tool's business: on
 // Windows the rename fails if the target still has one open, and everything that
 // had to be read has been read by now.
@@ -265,10 +265,10 @@ func (se *streamEditor) hasOccurrences() bool {
 }
 
 // ============================================================================
-// executeEditFile — tool entry point
+// executeEdit — tool entry point
 // ============================================================================
 
-func validateEditFileInput(args EditFileInput) (string, error) {
+func validateEditInput(args EditInput) (string, error) {
 	if args.Path == "" {
 		return "", fmt.Errorf("path is required")
 	}
@@ -281,8 +281,8 @@ func validateEditFileInput(args EditFileInput) (string, error) {
 	return args.Path, nil
 }
 
-func executeEditFile(ctx context.Context, args EditFileInput) ([]llm.ContentPart, error) {
-	path, err := validateEditFileInput(args)
+func executeEdit(ctx context.Context, args EditInput) ([]llm.ContentPart, error) {
+	path, err := validateEditInput(args)
 	if err != nil {
 		return nil, err
 	}

@@ -11,15 +11,15 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-func TestWriteFileValidation(t *testing.T) {
+func TestWriteValidation(t *testing.T) {
 	// Missing path.
-	_, err := executeWriteFile(context.Background(), WriteFileInput{Path: "", Content: "x"})
+	_, err := executeWrite(context.Background(), WriteInput{Path: "", Content: "x"})
 	if err == nil || !strings.Contains(err.Error(), "path is required") {
 		t.Fatalf("expected 'path is required' error, got: %v", err)
 	}
 
 	// A directory is rejected with a clear message instead of a rename error.
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: t.TempDir(), Content: "x"}); err == nil ||
+	if _, err := executeWrite(context.Background(), WriteInput{Path: t.TempDir(), Content: "x"}); err == nil ||
 		!strings.Contains(err.Error(), "it is a directory") {
 		t.Fatalf("expected 'it is a directory' error, got: %v", err)
 	}
@@ -28,13 +28,13 @@ func TestWriteFileValidation(t *testing.T) {
 // Empty content used to be rejected with "content is required", which left the
 // model no way to truncate a file to zero length — a legitimate request it
 // could only satisfy by running a shell command.
-func TestWriteFileEmptyContentTruncates(t *testing.T) {
+func TestWriteEmptyContentTruncates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.txt")
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "prior content"}); err != nil {
+	if _, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "prior content"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: ""}); err != nil {
+	if _, err := executeWrite(context.Background(), WriteInput{Path: path, Content: ""}); err != nil {
 		t.Fatalf("empty content should truncate the file, got error: %v", err)
 	}
 
@@ -48,10 +48,10 @@ func TestWriteFileEmptyContentTruncates(t *testing.T) {
 }
 
 // Creating a file with empty content must work too, not just truncating.
-func TestWriteFileCreatesEmptyFile(t *testing.T) {
+func TestWriteCreatesEmptyFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "blank.txt")
 
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: ""}); err != nil {
+	if _, err := executeWrite(context.Background(), WriteInput{Path: path, Content: ""}); err != nil {
 		t.Fatalf("creating an empty file failed: %v", err)
 	}
 	info, err := os.Stat(path)
@@ -65,10 +65,10 @@ func TestWriteFileCreatesEmptyFile(t *testing.T) {
 
 // The write is atomic: the target is replaced by a rename, so an interrupted
 // write can never leave a truncated file where a complete one was.
-func TestWriteFileLeavesNoTempFiles(t *testing.T) {
+func TestWriteLeavesNoTempFiles(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "out.txt")
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "a"}); err != nil {
+	if _, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "a"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,7 +87,7 @@ func TestWriteFileLeavesNoTempFiles(t *testing.T) {
 
 // A symlinked target (the dotfiles-in-a-repo layout) must keep working as a
 // link: renaming a temp file over the link would silently destroy it.
-func TestWriteFileFollowsSymlink(t *testing.T) {
+func TestWriteFollowsSymlink(t *testing.T) {
 	dir := t.TempDir()
 	real := filepath.Join(dir, "real.txt")
 	link := filepath.Join(dir, "link.txt")
@@ -99,7 +99,7 @@ func TestWriteFileFollowsSymlink(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: link, Content: "updated"}); err != nil {
+	if _, err := executeWrite(context.Background(), WriteInput{Path: link, Content: "updated"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -119,23 +119,23 @@ func TestWriteFileFollowsSymlink(t *testing.T) {
 	}
 }
 
-// TestWriteFileCreatesNewFile verifies that a brand-new file is created
+// TestWriteCreatesNewFile verifies that a brand-new file is created
 // and its content is readable back. The exact permission bits are
 // asserted against the cached umask in internal/atomicfile/perm_unix_test.go —
 // they differ on Windows.
-func TestWriteFileCreatesNewFile(t *testing.T) {
+func TestWriteCreatesNewFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new.txt")
 
-	parts, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "hello"})
+	parts, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "hello"})
 	if err != nil {
-		t.Fatalf("executeWriteFile: %v", err)
+		t.Fatalf("executeWrite: %v", err)
 	}
 	if len(parts) == 0 {
 		t.Fatal("expected a result part")
 	}
 	// A normal write must not carry the "not atomic" note: a warning that is
 	// always there says nothing, and the note is how the read-only-directory
-	// fallback stays honest (see TestWriteFileWritableFileInReadOnlyDir).
+	// fallback stays honest (see TestWriteWritableFileInReadOnlyDir).
 	if text, ok := parts[0].(*llm.TextPart); ok && strings.Contains(text.Text, "not atomic") {
 		t.Errorf("result = %q, want no atomicity warning for a rename commit", text.Text)
 	}
@@ -156,12 +156,12 @@ func TestWriteFileCreatesNewFile(t *testing.T) {
 // The strict behavior stays with AlayaCore's own writers — internal/agent's tests
 // pin that a save into a missing directory fails
 // (TestSaveSessionErrorNamesTheOperationOnce).
-func TestWriteFileCreatesMissingParentDirs(t *testing.T) {
+func TestWriteCreatesMissingParentDirs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pkg", "sub", "file.go")
 
-	parts, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "package sub\n"})
+	parts, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "package sub\n"})
 	if err != nil {
-		t.Fatalf("executeWriteFile into a missing directory: %v", err)
+		t.Fatalf("executeWrite into a missing directory: %v", err)
 	}
 	text, ok := parts[0].(*llm.TextPart)
 	if !ok {
@@ -184,14 +184,14 @@ func TestWriteFileCreatesMissingParentDirs(t *testing.T) {
 // the model asked for. mkdir(2) names the path it tried and the reason, so the
 // one thing this layer adds is what the write was for; a temp path would be noise
 // the model never chose and cannot act on.
-func TestWriteFileNamesTheFileItCouldNotCreateADirectoryFor(t *testing.T) {
+func TestWriteNamesTheFileItCouldNotCreateADirectoryFor(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	path := filepath.Join(blocker, "file.txt")
-	_, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "y"})
+	_, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "y"})
 	if err == nil {
 		t.Fatal("writing through a regular file succeeded")
 	}
@@ -214,7 +214,7 @@ func TestWriteFileNamesTheFileItCouldNotCreateADirectoryFor(t *testing.T) {
 // the target would put the bytes at a path the model never named while the result
 // reported the path it asked for. The message names both, which is what makes the
 // model's next move — naming the target, or removing the link — explicit.
-func TestWriteFileRefusesADanglingSymlink(t *testing.T) {
+func TestWriteRefusesADanglingSymlink(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(dir, "config.conf")
 	missing := filepath.Join(dir, "gone", "config.conf")
@@ -222,9 +222,9 @@ func TestWriteFileRefusesADanglingSymlink(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err := executeWriteFile(context.Background(), WriteFileInput{Path: link, Content: "x"})
+	_, err := executeWrite(context.Background(), WriteInput{Path: link, Content: "x"})
 	if err == nil {
-		t.Fatal("write-file followed a link whose target does not exist")
+		t.Fatal("write followed a link whose target does not exist")
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, missing) {
@@ -247,7 +247,7 @@ func TestWriteFileRefusesADanglingSymlink(t *testing.T) {
 // diagnosis. Without it the error comes from MkdirAll as "file exists" — a
 // collision that is not happening, because the link does exist and the directory
 // it names does not.
-func TestWriteFileNamesADanglingDirectoryLink(t *testing.T) {
+func TestWriteNamesADanglingDirectoryLink(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(dir, "pkg")
 	missing := filepath.Join(dir, "no-such-dir")
@@ -255,12 +255,12 @@ func TestWriteFileNamesADanglingDirectoryLink(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err := executeWriteFile(context.Background(), WriteFileInput{
+	_, err := executeWrite(context.Background(), WriteInput{
 		Path:    filepath.Join(link, "sub", "file.go"),
 		Content: "x",
 	})
 	if err == nil {
-		t.Fatal("write-file accepted a path below a link that points nowhere")
+		t.Fatal("write accepted a path below a link that points nowhere")
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, missing) {
@@ -271,17 +271,17 @@ func TestWriteFileNamesADanglingDirectoryLink(t *testing.T) {
 	}
 }
 
-// TestWriteFileOverwritePreservesMode locks in the overwrite semantics:
+// TestWriteOverwritePreservesMode locks in the overwrite semantics:
 // replacing an existing file must NOT reset its permissions (a 0755
-// script stays executable). This matches edit-file's mode preservation.
-func TestWriteFileOverwritePreservesMode(t *testing.T) {
+// script stays executable). This matches edit's mode preservation.
+func TestWriteOverwritePreservesMode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "script.sh")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nold\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "#!/bin/sh\nnew\n"}); err != nil {
-		t.Fatalf("executeWriteFile: %v", err)
+	if _, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "#!/bin/sh\nnew\n"}); err != nil {
+		t.Fatalf("executeWrite: %v", err)
 	}
 
 	data, err := os.ReadFile(path)

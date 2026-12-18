@@ -64,7 +64,7 @@ func mediaRound(id string) []llm.ContentPart {
 	}}
 	out.SetRole(llm.RoleTool)
 	contents := testMsg(llm.RoleAssistant,
-		&llm.ToolInputPart{ID: id, Name: "read-file", Input: json.RawMessage(`{"path":"x"}`)})
+		&llm.ToolInputPart{ID: id, Name: "read", Input: json.RawMessage(`{"path":"x"}`)})
 	return append(contents, out)
 }
 

@@ -637,7 +637,7 @@ func randomSession(h *frameHarness, rng *rand.Rand) {
 				strings.Repeat("q", 1+rng.Intn(20)))
 		case 5:
 			h.m.out.Write(toolCallFrames(fmt.Sprintf("t%d", rng.Intn(6)),
-				"execute-command", sessionContent(rng, h.width), sessionContent(rng, h.width)))
+				"shell", sessionContent(rng, h.width), sessionContent(rng, h.width)))
 			h.m.out.FlushPendingDeltas()
 		case 6, 7, 8:
 			h.key(nav[rng.Intn(len(nav))], 0)

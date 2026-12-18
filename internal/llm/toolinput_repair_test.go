@@ -173,23 +173,23 @@ func TestRepairToolInput_BareObjectAsArray(t *testing.T) {
 	}{
 		{
 			name:  "bare object wrapped in array",
-			input: json.RawMessage(`{"tools":{"name":"read-file","arguments":{"path":"/foo"}}}`),
-			want:  json.RawMessage(`{"tools":[{"name":"read-file","arguments":{"path":"/foo"}}]}`),
+			input: json.RawMessage(`{"tools":{"name":"read","arguments":{"path":"/foo"}}}`),
+			want:  json.RawMessage(`{"tools":[{"name":"read","arguments":{"path":"/foo"}}]}`),
 		},
 		{
 			name:  "already valid array unchanged",
-			input: json.RawMessage(`{"tools":[{"name":"read-file","arguments":{"path":"/foo"}}]}`),
-			want:  json.RawMessage(`{"tools":[{"name":"read-file","arguments":{"path":"/foo"}}]}`),
+			input: json.RawMessage(`{"tools":[{"name":"read","arguments":{"path":"/foo"}}]}`),
+			want:  json.RawMessage(`{"tools":[{"name":"read","arguments":{"path":"/foo"}}]}`),
 		},
 		{
 			name:  "empty object placeholder removed from array",
-			input: json.RawMessage(`{"tools":[{"name":"read-file","arguments":{"path":"/foo"}},{}]}`),
-			want:  json.RawMessage(`{"tools":[{"name":"read-file","arguments":{"path":"/foo"}}]}`),
+			input: json.RawMessage(`{"tools":[{"name":"read","arguments":{"path":"/foo"}},{}]}`),
+			want:  json.RawMessage(`{"tools":[{"name":"read","arguments":{"path":"/foo"}}]}`),
 		},
 		{
 			name:  "null element removed from array",
-			input: json.RawMessage(`{"tools":[{"name":"read-file","arguments":{"path":"/foo"}},null]}`),
-			want:  json.RawMessage(`{"tools":[{"name":"read-file","arguments":{"path":"/foo"}}]}`),
+			input: json.RawMessage(`{"tools":[{"name":"read","arguments":{"path":"/foo"}},null]}`),
+			want:  json.RawMessage(`{"tools":[{"name":"read","arguments":{"path":"/foo"}}]}`),
 		},
 		{
 			name:  "all empty placeholders become empty array",

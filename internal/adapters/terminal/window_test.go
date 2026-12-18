@@ -137,14 +137,14 @@ func TestWindowBufferViewport(t *testing.T) {
 func TestWindowBufferDiff(t *testing.T) {
 	t.Run("append diff content", func(t *testing.T) {
 		wb := NewWindowBuffer(80, DefaultStyles())
-		content := "edit-file: test.txt\n- old line\n+ new line\n"
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit-file", Input: json.RawMessage(content)}, 0)
+		content := "edit: test.txt\n- old line\n+ new line\n"
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit", Input: json.RawMessage(content)}, 0)
 
 		if wb.WindowCount() != 1 {
 			t.Fatalf("len(Windows) = %d, want 1", wb.WindowCount())
 		}
-		if wb.WindowAt(0).RawToolName() != "edit-file" {
-			t.Errorf("ToolName = %s, want edit-file", wb.WindowAt(0).RawToolName())
+		if wb.WindowAt(0).RawToolName() != "edit" {
+			t.Errorf("ToolName = %s, want edit", wb.WindowAt(0).RawToolName())
 		}
 	})
 
@@ -153,7 +153,7 @@ func TestWindowBufferDiff(t *testing.T) {
 
 		// Create a diff with many lines
 		var content strings.Builder
-		content.WriteString("edit-file: test.txt\n")
+		content.WriteString("edit: test.txt\n")
 		for i := 0; i < 20; i++ {
 			content.WriteString("- ")
 			content.WriteString(string(rune('a' + i%26)))
@@ -162,7 +162,7 @@ func TestWindowBufferDiff(t *testing.T) {
 			content.WriteString("\n")
 		}
 
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit-file", Input: json.RawMessage(content.String())}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit", Input: json.RawMessage(content.String())}, 0)
 
 		// Verify window is folded by default
 		if !wb.WindowAt(0).Folded {
@@ -174,7 +174,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		renderedLines := strings.Split(rendered, "\n")
 
 		// New folded design: folded windows are a single header line
-		// (fold marker + "TOOL CALL indicator edit-file …") with no border
+		// (fold marker + "TOOL CALL indicator edit …") with no border
 		// and no fold-indicator row.
 		if len(renderedLines) != 1 {
 			t.Errorf("Rendered diff has %d lines, should fold to 1", len(renderedLines))
@@ -182,7 +182,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		if strings.Contains(rendered, "⁝") {
 			t.Error("Folded window should not contain the old fold indicator")
 		}
-		if !strings.Contains(stripANSI(rendered), "TOOL CALL") || !strings.Contains(stripANSI(rendered), "edit-file") {
+		if !strings.Contains(stripANSI(rendered), "TOOL CALL") || !strings.Contains(stripANSI(rendered), "edit") {
 			t.Errorf("Folded diff should show TOOL CALL + tool name, got %q", stripANSI(rendered))
 		}
 	})
@@ -192,7 +192,7 @@ func TestWindowBufferDiff(t *testing.T) {
 
 		// Create a diff with many lines
 		var content strings.Builder
-		content.WriteString("edit-file: test.txt\n")
+		content.WriteString("edit: test.txt\n")
 		for i := 0; i < 10; i++ {
 			content.WriteString("- ")
 			content.WriteString(string(rune('a' + i%26)))
@@ -201,7 +201,7 @@ func TestWindowBufferDiff(t *testing.T) {
 			content.WriteString("\n")
 		}
 
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit-file", Input: json.RawMessage(content.String())}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit", Input: json.RawMessage(content.String())}, 0)
 
 		// Unfold the window
 		wb.ToggleFold(0)
@@ -219,7 +219,7 @@ func TestWindowBufferDiff(t *testing.T) {
 	t.Run("diff window shows minimal prefixes", func(t *testing.T) {
 		wb := NewWindowBuffer(80, DefaultStyles())
 
-		content := "edit-file: test.txt\n" +
+		content := "edit: test.txt\n" +
 			"  unchanged line 1\n" +
 			"- old content\n" +
 			"+ new content\n" +
@@ -227,7 +227,7 @@ func TestWindowBufferDiff(t *testing.T) {
 			"- removed line\n" +
 			"+ added line\n"
 
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit-file", Input: json.RawMessage(content)}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit", Input: json.RawMessage(content)}, 0)
 
 		// Unfold to see all lines
 		wb.ToggleFold(0)
@@ -262,7 +262,7 @@ func TestWindowBufferDiff(t *testing.T) {
 
 		// Create a diff with many lines
 		var content strings.Builder
-		content.WriteString("edit-file: test.txt\n")
+		content.WriteString("edit: test.txt\n")
 		for i := 0; i < 20; i++ {
 			content.WriteString("- ")
 			content.WriteString(string(rune('a' + i%26)))
@@ -271,7 +271,7 @@ func TestWindowBufferDiff(t *testing.T) {
 			content.WriteString("\n")
 		}
 
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit-file", Input: json.RawMessage(content.String())}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "diff-1", Name: "edit", Input: json.RawMessage(content.String())}, 0)
 
 		// First render - should be folded (Folded=true)
 		rendered1 := wb.GetAll(-1, false)
@@ -307,8 +307,8 @@ func TestWindowBufferDiff(t *testing.T) {
 		// the removal of one empty line. The window has to say so — a blank row
 		// drawn as context says nothing happened, which is what a reader who saw
 		// this call concluded.
-		formatted := GetHandler("edit-file").FormatCall([]byte(`{"path":"f.go","old-string":"a\nb\n","new-string":"a\nb"}`))
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "blank-1", Name: "edit-file", Input: json.RawMessage(formatted)}, 0)
+		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"f.go","old-string":"a\nb\n","new-string":"a\nb"}`))
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "blank-1", Name: "edit", Input: json.RawMessage(formatted)}, 0)
 		wb.HandleToolOutput("blank-1", "File edited successfully", false, 0)
 		wb.ToggleFold(0)
 
@@ -326,8 +326,8 @@ func TestWindowBufferDiff(t *testing.T) {
 		// A Windows path contains a colon, and the block's first line is the
 		// bare path: reading that colon as the "name: " framing would print
 		// "\src\a.go".
-		formatted := GetHandler("edit-file").FormatCall([]byte(`{"path":"C:\\src\\a.go","old-string":"x","new-string":"y"}`))
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "colon-1", Name: "edit-file", Input: json.RawMessage(formatted)}, 0)
+		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"C:\\src\\a.go","old-string":"x","new-string":"y"}`))
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "colon-1", Name: "edit", Input: json.RawMessage(formatted)}, 0)
 		wb.ToggleFold(0)
 
 		if plain := stripANSI(wb.GetAll(-1, false)); !strings.Contains(plain, `C:\src\a.go`) {
@@ -345,9 +345,9 @@ func TestWindowBufferDiff(t *testing.T) {
 		newLines := append([]string(nil), oldLines...)
 		newLines[10] = "new"
 
-		formatted := GetHandler("edit-file").FormatCall([]byte(
+		formatted := GetHandler("edit").FormatCall([]byte(
 			`{"path":"f.go","old-string":"` + strings.Join(oldLines, `\n`) + `","new-string":"` + strings.Join(newLines, `\n`) + `"}`))
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "fold-1", Name: "edit-file", Input: json.RawMessage(formatted)}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "fold-1", Name: "edit", Input: json.RawMessage(formatted)}, 0)
 		wb.HandleToolOutput("fold-1", "File edited successfully", false, 0)
 		wb.ToggleFold(0)
 
@@ -369,9 +369,9 @@ func TestWindowBufferDiff(t *testing.T) {
 			oldLines = append(oldLines, fmt.Sprintf("old-%d", i))
 			newLines = append(newLines, fmt.Sprintf("new-%d", i))
 		}
-		formatted := GetHandler("edit-file").FormatCall([]byte(
+		formatted := GetHandler("edit").FormatCall([]byte(
 			`{"path":"f.go","old-string":"` + strings.Join(oldLines, `\n`) + `","new-string":"` + strings.Join(newLines, `\n`) + `"}`))
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "big-1", Name: "edit-file", Input: json.RawMessage(formatted)}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "big-1", Name: "edit", Input: json.RawMessage(formatted)}, 0)
 		wb.HandleToolOutput("big-1", "File edited successfully", false, 0)
 		wb.ToggleFold(0)
 
@@ -429,7 +429,7 @@ func visibleWindows(wb *WindowBuffer) int {
 func TestWindowBufferVisibility(t *testing.T) {
 	t.Run("tool windows are always visible", func(t *testing.T) {
 		wb := NewWindowBuffer(80, DefaultStyles())
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "tool-1", Name: "execute-command", Input: json.RawMessage("")}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "tool-1", Name: "shell", Input: json.RawMessage("")}, 0)
 
 		if wb.WindowCount() != 1 {
 			t.Fatalf("len(Windows) = %d, want 1", wb.WindowCount())

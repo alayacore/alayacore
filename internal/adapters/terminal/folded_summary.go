@@ -297,8 +297,8 @@ func cutMeasured(m cellwidth.Measured, budget int, fromTail bool) string {
 
 // padLabel left-justifies a folded-window label to the fixed label
 // column (FoldedLabelWidth, display columns) so content lines align
-// across window types. Longer labels (e.g. "TOOL CALL execute-command") are
-// returned unchanged. Width is measured in display columns (not bytes) —
+// across window types. A label wider than the column is returned
+// unchanged. Width is measured in display columns (not bytes) —
 // labels may contain multi-byte glyphs such as the tool indicator.
 func padLabel(label string) string {
 	if label == "" {

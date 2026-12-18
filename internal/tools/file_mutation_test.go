@@ -15,7 +15,7 @@ import (
 
 // TestConcurrentEditsToSameFileDoNotLoseUpdates is the regression test for the
 // lost update fileMutationMu prevents. The concurrent tool runner starts one
-// goroutine per call, so a model that emits several edit-file calls for one file
+// goroutine per call, so a model that emits several edit calls for one file
 // in a single step runs them at once; without the lock each reads the same
 // original bytes and every rename after the first silently discards the rest.
 //
@@ -50,7 +50,7 @@ func TestConcurrentEditsToSameFileDoNotLoseUpdates(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			_, errs[i] = executeEditFile(context.Background(), EditFileInput{
+			_, errs[i] = executeEdit(context.Background(), EditInput{
 				Path:      path,
 				OldString: marker(i),
 				NewString: strings.ToUpper(marker(i)),
@@ -78,9 +78,9 @@ func TestConcurrentEditsToSameFileDoNotLoseUpdates(t *testing.T) {
 	}
 }
 
-// TestReadFileWaitsForTheFileMutationLock guards the read side of the lock.
-// edit-file's commit is a rename, which no reader can catch half-done, but
-// write-file's in-place fallback (inside atomicfile.WriteBestEffort) truncates the
+// TestReadWaitsForTheFileMutationLock guards the read side of the lock.
+// edit's commit is a rename, which no reader can catch half-done, but
+// write's in-place fallback (inside atomicfile.WriteBestEffort) truncates the
 // target and then writes into it, all of it inside fileMutationMu. A read that ignored
 // the lock could therefore return the new prefix as a complete, merely shorter
 // file — and nothing in the result would say so.
@@ -89,7 +89,7 @@ func TestConcurrentEditsToSameFileDoNotLoseUpdates(t *testing.T) {
 // read, and require the read to still be waiting. Waiting 50ms can only be
 // wrong in the direction of passing (a read that has not started is blocked
 // too), so this is deterministic where the edit test above is probabilistic.
-func TestReadFileWaitsForTheFileMutationLock(t *testing.T) {
+func TestReadWaitsForTheFileMutationLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "note.txt")
 	const content = "complete content\n"
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
@@ -104,14 +104,14 @@ func TestReadFileWaitsForTheFileMutationLock(t *testing.T) {
 
 	fileMutationMu.Lock()
 	go func() {
-		parts, err := executeReadFile(context.Background(), ReadFileInput{Path: path})
+		parts, err := executeRead(context.Background(), ReadInput{Path: path})
 		done <- result{parts, err}
 	}()
 
 	select {
 	case got := <-done:
 		fileMutationMu.Unlock()
-		t.Fatalf("read-file finished while the mutation lock was held (err=%v) — it can land inside write-file's in-place truncate window and return a truncated file as if it were whole", got.err)
+		t.Fatalf("read finished while the mutation lock was held (err=%v) — it can land inside write's in-place truncate window and return a truncated file as if it were whole", got.err)
 	case <-time.After(50 * time.Millisecond):
 	}
 	fileMutationMu.Unlock()
@@ -119,20 +119,20 @@ func TestReadFileWaitsForTheFileMutationLock(t *testing.T) {
 	select {
 	case got := <-done:
 		if got.err != nil {
-			t.Fatalf("read-file failed after the lock was released: %v", got.err)
+			t.Fatalf("read failed after the lock was released: %v", got.err)
 		}
 		if len(got.parts) != 1 {
 			t.Fatalf("got %d parts, want 1: %#v", len(got.parts), got.parts)
 		}
 		if text, ok := got.parts[0].(*llm.TextPart); !ok || text.Text != content {
-			t.Errorf("read-file returned %#v, want the file's content", got.parts[0])
+			t.Errorf("read returned %#v, want the file's content", got.parts[0])
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("read-file did not resume after the mutation lock was released — it is not taking the lock, or it deadlocked")
+		t.Fatal("read did not resume after the mutation lock was released — it is not taking the lock, or it deadlocked")
 	}
 }
 
-// TestReadFileDoesNotWaitForOtherReaders is the other half of the lock's
+// TestReadDoesNotWaitForOtherReaders is the other half of the lock's
 // contract: readers exclude mutations, not each other. A model that reads eight
 // files in one step is the normal case, and with a plain Mutex those eight reads
 // became one queue — measured at ~2.2x on 8x8MB, and pure loss everywhere,
@@ -140,7 +140,7 @@ func TestReadFileWaitsForTheFileMutationLock(t *testing.T) {
 //
 // Holding the read lock and requiring the read to finish pins the mode: a read
 // that took the write lock would block here forever.
-func TestReadFileDoesNotWaitForOtherReaders(t *testing.T) {
+func TestReadDoesNotWaitForOtherReaders(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "note.txt")
 	if err := os.WriteFile(path, []byte("other reader's content\n"), 0644); err != nil {
 		t.Fatal(err)
@@ -151,16 +151,16 @@ func TestReadFileDoesNotWaitForOtherReaders(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := executeReadFile(context.Background(), ReadFileInput{Path: path})
+		_, err := executeRead(context.Background(), ReadInput{Path: path})
 		done <- err
 	}()
 
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("read-file failed: %v", err)
+			t.Fatalf("read failed: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("read-file waited for another reader — a step that reads several files would run them one at a time; take the read lock, not the write lock")
+		t.Fatal("read waited for another reader — a step that reads several files would run them one at a time; take the read lock, not the write lock")
 	}
 }

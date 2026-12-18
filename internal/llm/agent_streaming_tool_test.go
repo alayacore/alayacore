@@ -101,7 +101,7 @@ func TestExecuteToolFallsBackToExecute(t *testing.T) {
 //
 // The rule cannot cover a tool that produces output of its own: this fallback
 // only fires on an empty result, and nothing here can tell which part of a
-// non-empty one is output and which is the reason. execute-command therefore
+// non-empty one is output and which is the reason. shell therefore
 // states its own reason inside its output (see its commandHeader).
 func TestExecuteToolErrorOnlyBecomesTheModelVisibleText(t *testing.T) {
 	a := NewAgent(AgentConfig{Tools: []Tool{{

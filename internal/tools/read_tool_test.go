@@ -12,7 +12,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-func TestReadFileFull(t *testing.T) {
+func TestReadFull(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := filepath.Join(tmpDir, "test.txt")
 	content := "line1\nline2\nline3\n"
@@ -20,8 +20,8 @@ func TestReadFileFull(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := NewReadFileTool()
-	input := ReadFileInput{Path: tmpFile}
+	tool := NewReadTool()
+	input := ReadInput{Path: tmpFile}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -37,11 +37,11 @@ func TestReadFileFull(t *testing.T) {
 	}
 }
 
-// TestReadFileFullLargerThanSniffBuffer verifies the full-read path on a
+// TestReadFullLargerThanSniffBuffer verifies the full-read path on a
 // text file larger than the 512-byte media sniff window: sniffMedia reads
 // the first 512 bytes and must rewind the shared handle before the full
 // read — otherwise the output would start at byte 512.
-func TestReadFileFullLargerThanSniffBuffer(t *testing.T) {
+func TestReadFullLargerThanSniffBuffer(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := filepath.Join(tmpDir, "big.txt")
 	var content string
@@ -53,8 +53,8 @@ func TestReadFileFullLargerThanSniffBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := NewReadFileTool()
-	input := ReadFileInput{Path: tmpFile}
+	tool := NewReadTool()
+	input := ReadInput{Path: tmpFile}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestReadFileFullLargerThanSniffBuffer(t *testing.T) {
 	}
 }
 
-func TestReadFileWithLineRange(t *testing.T) {
+func TestReadWithLineRange(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := filepath.Join(tmpDir, "test.txt")
 	var content string
@@ -84,49 +84,49 @@ func TestReadFileWithLineRange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := NewReadFileTool()
+	tool := NewReadTool()
 
 	tests := []struct {
 		name      string
-		input     ReadFileInput
+		input     ReadInput
 		wantLines []string
 		wantError bool
 		errorMsg  string
 	}{
 		{
 			name:      "read 6 lines from line 5",
-			input:     ReadFileInput{Path: tmpFile, StartLine: 5, NumLines: 6},
+			input:     ReadInput{Path: tmpFile, StartLine: 5, NumLines: 6},
 			wantLines: []string{"line5", "line6", "line7", "line8", "line9", "line10"},
 		},
 		{
 			name:      "read first line",
-			input:     ReadFileInput{Path: tmpFile, StartLine: 1, NumLines: 1},
+			input:     ReadInput{Path: tmpFile, StartLine: 1, NumLines: 1},
 			wantLines: []string{"line1"},
 		},
 		{
 			name:      "read last line",
-			input:     ReadFileInput{Path: tmpFile, StartLine: 100, NumLines: 1},
+			input:     ReadInput{Path: tmpFile, StartLine: 100, NumLines: 1},
 			wantLines: []string{"line100"},
 		},
 		{
 			name:      "read from line to end",
-			input:     ReadFileInput{Path: tmpFile, StartLine: 98},
+			input:     ReadInput{Path: tmpFile, StartLine: 98},
 			wantLines: []string{"line98", "line99", "line100"},
 		},
 		{
 			name:      "read first 3 lines",
-			input:     ReadFileInput{Path: tmpFile, NumLines: 3},
+			input:     ReadInput{Path: tmpFile, NumLines: 3},
 			wantLines: []string{"line1", "line2", "line3"},
 		},
 		{
 			name:      "invalid negative start-line",
-			input:     ReadFileInput{Path: tmpFile, StartLine: -1},
+			input:     ReadInput{Path: tmpFile, StartLine: -1},
 			wantError: true,
 			errorMsg:  "start-line must be >= 0",
 		},
 		{
 			name:      "invalid negative num-lines",
-			input:     ReadFileInput{Path: tmpFile, NumLines: -1},
+			input:     ReadInput{Path: tmpFile, NumLines: -1},
 			wantError: true,
 			errorMsg:  "num-lines must be >= 0",
 		},
@@ -164,7 +164,7 @@ func TestReadFileWithLineRange(t *testing.T) {
 	}
 }
 
-func TestReadFileTooLarge(t *testing.T) {
+func TestReadTooLarge(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := filepath.Join(tmpDir, "large.txt")
 	largeContent := make([]byte, maxToolTextBytes+1)
@@ -175,8 +175,8 @@ func TestReadFileTooLarge(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := NewReadFileTool()
-	input := ReadFileInput{Path: tmpFile}
+	tool := NewReadTool()
+	input := ReadInput{Path: tmpFile}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestReadFileTooLarge(t *testing.T) {
 	}
 }
 
-func TestReadFileMediaTooLarge(t *testing.T) {
+func TestReadMediaTooLarge(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := filepath.Join(tmpDir, "big.jpg")
 	// JPEG SOI magic bytes at the start so both extension and content
@@ -209,8 +209,8 @@ func TestReadFileMediaTooLarge(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := NewReadFileTool()
-	input := ReadFileInput{Path: tmpFile}
+	tool := NewReadTool()
+	input := ReadInput{Path: tmpFile}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -237,7 +237,7 @@ func TestReadFileMediaTooLarge(t *testing.T) {
 	}
 }
 
-func TestReadFileMediaSmall(t *testing.T) {
+func TestReadMediaSmall(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := filepath.Join(tmpDir, "small.jpg")
 	// JPEG-ish signature bytes; small enough to embed as a data URI.
@@ -246,8 +246,8 @@ func TestReadFileMediaSmall(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool := NewReadFileTool()
-	input := ReadFileInput{Path: tmpFile}
+	tool := NewReadTool()
+	input := ReadInput{Path: tmpFile}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +273,7 @@ func TestReadFileMediaSmall(t *testing.T) {
 	}
 }
 
-func TestReadFileLargeWithLineRange(t *testing.T) {
+func TestReadLargeWithLineRange(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := filepath.Join(tmpDir, "large.txt")
 
@@ -288,9 +288,9 @@ func TestReadFileLargeWithLineRange(t *testing.T) {
 	_, _ = f.WriteString("\nthird line\n")
 	f.Close()
 
-	tool := NewReadFileTool()
+	tool := NewReadTool()
 
-	input := ReadFileInput{Path: tmpFile, StartLine: 1, NumLines: 1}
+	input := ReadInput{Path: tmpFile, StartLine: 1, NumLines: 1}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -305,7 +305,7 @@ func TestReadFileLargeWithLineRange(t *testing.T) {
 		t.Errorf("expected 'first line', got %q", text)
 	}
 
-	input = ReadFileInput{Path: tmpFile, StartLine: 3, NumLines: 1}
+	input = ReadInput{Path: tmpFile, StartLine: 3, NumLines: 1}
 	inputJSON, err = json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -330,7 +330,7 @@ func TestReadFileLargeWithLineRange(t *testing.T) {
 // start-line, and reading from it continues exactly where the previous reply
 // stopped — no gap and no second copy of a line. A header that named the wrong
 // number would be the same bug in a quieter shape.
-func TestReadFileRangePagesAtTheTextBudget(t *testing.T) {
+func TestReadRangePagesAtTheTextBudget(t *testing.T) {
 	const lineCount = 6000 // 11 bytes each: over the budget, and two pages
 
 	line := func(i int) string {
@@ -351,7 +351,7 @@ func TestReadFileRangePagesAtTheTextBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := readText(t, ReadFileInput{Path: tmpFile, StartLine: 1})
+	first, err := readText(t, ReadInput{Path: tmpFile, StartLine: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestReadFileRangePagesAtTheTextBudget(t *testing.T) {
 		t.Errorf("page 1 does not end on %s, the line before the cut: %.60q…", want, first[max(0, len(first)-60):])
 	}
 
-	second, err := readText(t, ReadFileInput{Path: tmpFile, StartLine: next})
+	second, err := readText(t, ReadInput{Path: tmpFile, StartLine: next})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,9 +389,9 @@ func TestReadFileRangePagesAtTheTextBudget(t *testing.T) {
 	}
 }
 
-func TestReadFileNotFound(t *testing.T) {
-	tool := NewReadFileTool()
-	input := ReadFileInput{Path: "/nonexistent/file.txt"}
+func TestReadNotFound(t *testing.T) {
+	tool := NewReadTool()
+	input := ReadInput{Path: "/nonexistent/file.txt"}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -402,7 +402,7 @@ func TestReadFileNotFound(t *testing.T) {
 	}
 }
 
-func TestReadFileBinary(t *testing.T) {
+func TestReadBinary(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	tests := []struct {
@@ -435,7 +435,7 @@ func TestReadFileBinary(t *testing.T) {
 		},
 	}
 
-	tool := NewReadFileTool()
+	tool := NewReadTool()
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -444,7 +444,7 @@ func TestReadFileBinary(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			input := ReadFileInput{Path: tmpFile}
+			input := ReadInput{Path: tmpFile}
 			inputJSON, err := json.Marshal(input)
 			if err != nil {
 				t.Fatal(err)
@@ -494,8 +494,8 @@ func extractFirstText(parts []llm.ContentPart) string {
 // A dangling symlink is not a missing path: the link is there, and what is missing
 // is the file it names. The OS's own "no such file or directory" about a path the
 // model can see sends it back to the same path, so the condition is named — in the
-// words write-file and edit-file use, since it is one condition.
-func TestReadFileNamesADanglingSymlink(t *testing.T) {
+// words write and edit use, since it is one condition.
+func TestReadNamesADanglingSymlink(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(dir, "dangling.txt")
 	target := filepath.Join(dir, "gone", "real.txt")
@@ -503,9 +503,9 @@ func TestReadFileNamesADanglingSymlink(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err := executeReadFile(context.Background(), ReadFileInput{Path: link})
+	_, err := executeRead(context.Background(), ReadInput{Path: link})
 	if err == nil {
-		t.Fatal("read-file accepted a link whose target does not exist")
+		t.Fatal("read accepted a link whose target does not exist")
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, "symlink") || !strings.Contains(msg, target) {
@@ -515,10 +515,10 @@ func TestReadFileNamesADanglingSymlink(t *testing.T) {
 
 // The diagnosis is for links only. An ordinary missing file keeps the OS's own
 // words, which is what a model recovering from a wrong path needs to see.
-func TestReadFileLeavesAPlainMissingFileToTheOS(t *testing.T) {
-	_, err := executeReadFile(context.Background(), ReadFileInput{Path: filepath.Join(t.TempDir(), "gone.txt")})
+func TestReadLeavesAPlainMissingFileToTheOS(t *testing.T) {
+	_, err := executeRead(context.Background(), ReadInput{Path: filepath.Join(t.TempDir(), "gone.txt")})
 	if err == nil {
-		t.Fatal("read-file read a file that is not there")
+		t.Fatal("read read a file that is not there")
 	}
 	if strings.Contains(err.Error(), "symlink") {
 		t.Errorf("error = %q, want the OS's own words for a missing file", err)

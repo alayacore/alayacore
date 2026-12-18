@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/alayacore/alayacore/internal/config"
 	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 // newSaveSession returns a bare Session usable for save/load, mirroring the
@@ -32,7 +34,7 @@ func TestSessionFileOmitsHistoryIDAndRoundTripsTime(t *testing.T) {
 		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 8, Time: stamp}},
 		// A call for the result below: the loader accepts a tool record only in
 		// its pair (invalidToolPair), and this test is about ids and times.
-		&llm.ToolInputPart{ID: "call_1", Name: "read-file", Input: []byte("{}"),
+		&llm.ToolInputPart{ID: "call_1", Name: "read", Input: []byte("{}"),
 			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 9, Time: stamp}},
 		&llm.ToolOutputPart{ID: "call_1", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
 			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, HistoryID: 10, Time: stamp}},
@@ -149,7 +151,7 @@ func TestVideoSettingsLiveOnThePartNotTheFrontmatter(t *testing.T) {
 // an orphan ("tool result … answers no tool call"), hiding both the real defect
 // and the frame it was on.
 func TestSessionFileRefusesAToolCallFrameWithoutAName(t *testing.T) {
-	raw := "---\ncreated-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: 23\nreasoning-level: 1\n---\n" +
+	raw := "---\ncreated-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: " + strconv.Itoa(protocol.MessageVersion) + "\nreasoning-level: 1\n---\n" +
 		`AF{"call-id":"c1","input":{}}` + "\n" +
 		`UF{"call-id":"c1","output":[{"type":"text","text":"ok"}]}` + "\n"
 
@@ -199,7 +201,7 @@ func TestSessionFileRoundTripsAToolCallWithNoArguments(t *testing.T) {
 // repeated), so no live path writes such a file; loading refuses it, by name,
 // rather than at the provider's 400 on the first prompt.
 func TestSessionFileRefusesAToolRecordWithoutOneIdentityPerCall(t *testing.T) {
-	front := "---\ncreated-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: 23\nreasoning-level: 1\n---\n"
+	front := "---\ncreated-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: " + strconv.Itoa(protocol.MessageVersion) + "\nreasoning-level: 1\n---\n"
 	call := func(id, name string) string {
 		return fmt.Sprintf(`AF{"call-id":%q,"name":%q,"input":{}}`, id, name) + "\n"
 	}
@@ -212,10 +214,10 @@ func TestSessionFileRefusesAToolRecordWithoutOneIdentityPerCall(t *testing.T) {
 		body string
 		want string
 	}{
-		{"call without an id", call("", "read-file") + result("c1"), "has no id"},
-		{"call id used twice", call("c1", "read-file") + call("c1", "noop") + result("c1"), "appears more than once"},
-		{"result without an id", call("c1", "read-file") + result(""), "a tool result has no id"},
-		{"result id used twice", call("c1", "read-file") + result("c1") + result("c1"), "appears more than once"},
+		{"call without an id", call("", "read") + result("c1"), "has no id"},
+		{"call id used twice", call("c1", "read") + call("c1", "noop") + result("c1"), "appears more than once"},
+		{"result without an id", call("c1", "read") + result(""), "a tool result has no id"},
+		{"result id used twice", call("c1", "read") + result("c1") + result("c1"), "appears more than once"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -237,7 +239,7 @@ func TestSessionFileRefusesAToolRecordWithoutOneIdentityPerCall(t *testing.T) {
 // its own — off — so either spelling loaded the file with reasoning switched
 // off.
 func TestSessionFileDefaultsAReasoningLevelTheFileDidNotGive(t *testing.T) {
-	base := "created-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: 23\n"
+	base := "created-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: " + strconv.Itoa(protocol.MessageVersion) + "\n"
 	cases := []struct {
 		name string
 		line string

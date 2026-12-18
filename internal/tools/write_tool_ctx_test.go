@@ -8,17 +8,17 @@ import (
 	"testing"
 )
 
-// A canceled call writes nothing. write-file takes its context and used to
+// A canceled call writes nothing. write takes its context and used to
 // ignore it: every other built-in tool stops when its context is done, and this
 // one went on to create the directory and write the file the caller had
 // already given up on.
-func TestWriteFileWritesNothingWhenCanceled(t *testing.T) {
+func TestWriteWritesNothingWhenCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sub", "out.txt")
-	_, err := executeWriteFile(ctx, WriteFileInput{Path: path, Content: "x"})
+	_, err := executeWrite(ctx, WriteInput{Path: path, Content: "x"})
 	if !errors.Is(err, ErrCanceled) {
 		t.Fatalf("err = %v, want ErrCanceled", err)
 	}
@@ -32,9 +32,9 @@ func TestWriteFileWritesNothingWhenCanceled(t *testing.T) {
 
 // A live context still writes, so the check is the context's and not a refusal
 // of the tool.
-func TestWriteFileStillWritesWithALiveContext(t *testing.T) {
+func TestWriteStillWritesWithALiveContext(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out.txt")
-	if _, err := executeWriteFile(context.Background(), WriteFileInput{Path: path, Content: "hello"}); err != nil {
+	if _, err := executeWrite(context.Background(), WriteInput{Path: path, Content: "hello"}); err != nil {
 		t.Fatalf("write failed: %v", err)
 	}
 	got, err := os.ReadFile(path)
