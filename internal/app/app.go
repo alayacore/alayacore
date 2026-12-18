@@ -16,25 +16,38 @@ import (
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
-// This package provides shared initialization for all adapters.
-// It builds the system prompt, initializes tools, and creates the app config.
+// systemPromptBase is the part of the prompt that holds on every machine and
+// for every tool set: the rules. It names no specific tool and no execution
+// mode — the tests pin both — and nothing that depends on the machine or on
+// --builtin-tools belongs here: the rg sentence is baseSystemPrompt's to add,
+// the skills section's workdir clause is systemPromptSkills's.
+const systemPromptBase = `Verify with tools before you claim: read the file, run the command, check the result; if you did not, say so.
 
-const systemPromptBase = `You are a helpful AI assistant with access to a set of tools that you can use to accomplish tasks.
-
-Never assume - verify with tools.
-
-Use search tools to locate code and patterns before using file read tools for detailed inspection.
+Search before reading: locate code and patterns with whatever tools or commands you have, then read files for detailed inspection.
 
 Tool calls you make together may run concurrently and in any order. Batch independent calls; put a call that needs another call's result in a later step.`
 
-const systemPromptSkills = `Check <available_skills> below; read the <location> file to load relevant skill instructions. Skill instructions may use relative paths (scripts/, references/) - run them with the shell tool's workdir set to the skill's own directory, which is the folder containing <location>.`
+// systemPromptSkills is the skills section: what the <available_skills> block
+// below is, and how to act on it. The workdir clause names the shell tool's
+// argument, so it is said only when that tool is enabled — the same rule the
+// rg sentence follows. The folder is still named without the tool: it is what
+// a relative path in a skill resolves against, however the command is run.
+func systemPromptSkills(shellTool bool) string {
+	const head = `Check <available_skills> below; read the <location> file to load relevant skill instructions. Skill instructions may use relative paths (scripts/, references/)`
+	if shellTool {
+		return head + ` - run them with the shell tool's workdir set to the skill's own directory, which is the folder containing <location>.`
+	}
+	return head + ` - run them with the working directory set to the folder containing <location>.`
+}
 
 // systemPromptRgHint is added to the base prompt only when ripgrep is on PATH
 // and the shell tool is enabled: the model already knows rg, and what it
 // cannot see is whether this machine has it. Naming a binary that is not
 // installed would buy a failed command and a wasted step; with no rg, saying
-// nothing is the statement.
-const systemPromptRgHint = `rg (ripgrep) is on PATH: use the shell tool with rg to locate code and patterns before reading files.`
+// nothing is the statement. It carries the machine's fact and how to reach
+// it, and nothing else — the rule it serves is stated once, in
+// systemPromptBase.
+const systemPromptRgHint = `rg (ripgrep) is on PATH: use the shell tool with rg to search.`
 
 // baseSystemPrompt is systemPromptBase plus the one piece of it that depends
 // on the machine and the enabled tools rather than on the source: the rg
@@ -54,7 +67,8 @@ func ripgrepOnPath() bool {
 }
 
 // hasShellTool reports whether the shell tool is among the enabled built-ins
-// — the rg sentence names it, so it would be wrong without it.
+// — the rg sentence and the skills section's workdir clause both name it, so
+// both would be wrong without it.
 func hasShellTool(list []llm.Tool) bool {
 	for _, t := range list {
 		if t.Definition.Name == "shell" {
@@ -125,12 +139,13 @@ func Setup(cfg *config.Settings) (*Config, error) {
 	// System Prompt Construction (base — without MCP sections)
 	// ========================================================================
 
-	systemPrompt := baseSystemPrompt(ripgrepOnPath(), hasShellTool(agentTools))
+	shellTool := hasShellTool(agentTools)
+	systemPrompt := baseSystemPrompt(ripgrepOnPath(), shellTool)
 
 	// Only include SKILLS section when skills are actually available
 	skillsFragment := skillsManager.GenerateSystemPromptFragment()
 	if skillsFragment != "" {
-		systemPrompt = systemPrompt + "\n\n" + systemPromptSkills + "\n\n" + skillsFragment
+		systemPrompt = systemPrompt + "\n\n" + systemPromptSkills(shellTool) + "\n\n" + skillsFragment
 	}
 
 	// Append CWD at the end so the LLM constructs correct absolute paths

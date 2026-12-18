@@ -149,6 +149,8 @@ it: `<location>` is published as an absolute path, and `shell` takes an
 optional `workdir`, which the system prompt tells the agent to set to the skill
 directory when a skill's instructions name a relative path. Without `workdir` the
 only way to obey such a skill was to remember to prepend a `cd` to every command.
+With the `shell` tool disabled, the prompt names that folder as the working
+directory and names no tool the request does not carry.
 
 ## Skill Directory Structure
 

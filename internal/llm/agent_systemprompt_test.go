@@ -29,7 +29,7 @@ func (m *mockProvider) StreamMessages(
 
 func (m *mockProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-// TestAgentSystemPromptSeparation: the identity prompt and the user's extra
+// TestAgentSystemPromptSeparation: the base prompt and the user's extra
 // system prompts stay two values on the way to a provider, never one string.
 // A provider may send them as two array items (Anthropic's "system": [{"type":
 // "text"...}, …]; OpenAI's two {"role":"system"} messages), which is what keeps

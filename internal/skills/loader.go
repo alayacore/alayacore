@@ -241,14 +241,18 @@ func (m *Manager) loadSkillMetadata(skillFile, dirName string) (Skill, []string,
 	}, problems, nil
 }
 
-// GenerateSystemPromptFragment generates the XML fragment for system prompt
+// GenerateSystemPromptFragment generates the XML fragment for system prompt.
+//
+// The fragment carries no framing of its own — no leading or trailing newline:
+// the caller joins it to what surrounds it, and a fragment that also pads
+// itself leaves a blank line at the seam.
 func (m *Manager) GenerateSystemPromptFragment() string {
 	if len(m.skills) == 0 {
 		return ""
 	}
 
 	var sb strings.Builder
-	sb.WriteString("\n<available_skills>\n")
+	sb.WriteString("<available_skills>\n")
 
 	for _, skill := range m.skills {
 		sb.WriteString("  <skill>\n")
@@ -258,7 +262,7 @@ func (m *Manager) GenerateSystemPromptFragment() string {
 		sb.WriteString("  </skill>\n")
 	}
 
-	sb.WriteString("</available_skills>\n")
+	sb.WriteString("</available_skills>")
 
 	return sb.String()
 }

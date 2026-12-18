@@ -279,7 +279,7 @@ Built-in tools are controlled via the `--builtin-tools` flag:
 - **Empty** (`--builtin-tools=`): no built-in tools are available (the agent relies solely on MCP tools).
 - **List** (`--builtin-tools=read,write`): only the specified tools are available.
 
-The system prompt always includes guidance to use search tools before reading files, as this applies regardless of whether the search is done with `rg` through the `shell` tool or by an MCP-provided search tool.
+The system prompt always states the search-before-read rule — locate code and patterns before reading files in detail — without naming a tool: the means is whatever the model has, whether that is `rg` or `grep` through the `shell` tool, an MCP-provided search tool, or anything else. The rule is about order, not about a tool called `search`, so it holds for every tool set.
 
 #### Shell Detection (`internal/tools/shell/`)
 
@@ -335,14 +335,23 @@ All other packages (LLM providers, session management, frame protocol, skills, s
 The system prompt is built in **two parts** rather than as a single template:
 
 ```
-System Message 1: Default Prompt (identity + rules + search preferences
-                  + tool-call ordering contract)
+System Message 1: Default Prompt (rules: verify with tools before claiming,
+                  and say so if you did not; search before reading; the
+                  tool-call ordering contract)
                   + Skills section (only when skills configured)
                   + Current working directory
                   + MCP section (only when MCP servers connected)
 
 System Message 2: Extra System Prompt (from --system flag, repeatable)
 ```
+
+The verify rule is stated for every model and every tool set: read the file,
+run the command, check the result — and say so if you did not. Its actions are
+verbs rather than tool names, so no `--builtin-tools` list can make it false;
+its last clause says what to do when verification did not happen, which is the
+half a reader can hold the reply to (the summarize prompt's `assumed` marker is
+the same rule at compaction time). It sits in `systemPromptBase` like the rest.
+Pinned by `TestSystemPromptStatesTheVerifyRule`.
 
 The default prompt states one rule about tool calls: calls made together may run
 concurrently and in any order, so a call that needs another call's result belongs
@@ -352,18 +361,21 @@ models — a promise written for `serial-tool-calls: true` would be false the
 moment the session moved to a model that does not set it. See
 [tool-execution.md](tool-execution.md#writes-exclude-all-access-and-order-nothing).
 
-The search-before-read instruction is unconditional: it sits in
-`systemPromptBase`, so it is sent whether or not `rg` is installed and whether or
-not the `shell` tool is enabled (`--builtin-tools`) — deliberately, since the
-guidance is written for any search tool, an MCP-provided one included. The one
-sentence that names `rg` is the part that depends on the machine:
-`app.baseSystemPrompt` adds it only when an `rg` binary is on PATH and the
-`shell` tool is among the enabled built-ins — a model cannot see the machine,
-and a binary that is not installed answers every command with a failure. With
-no `rg` the prompt says nothing about it, and the model searches with whatever
-else it has (an MCP search tool, or `grep`/`find` through the shell).
+The search-before-read instruction is unconditional and names no tool: it sits
+in `systemPromptBase` and says to search before reading, leaving the means to
+whatever the model has — there is no built-in tool called `search` (v25 removed
+it), and the same words have to serve a model with `rg` or `grep` in the shell,
+a model with an MCP-provided search tool, and a model with neither. It is sent
+whether or not `rg` is installed and whether or not the `shell` tool is enabled
+(`--builtin-tools`). The one sentence that names `rg` is the part that depends
+on the machine: `app.baseSystemPrompt` adds it only when an `rg` binary is on
+PATH and the `shell` tool is among the enabled built-ins — a model cannot see
+the machine, and a binary that is not installed answers every command with a
+failure. With no `rg` the prompt says nothing about it, and the model searches
+with whatever else it has (an MCP search tool, or `grep`/`find` through the
+shell).
 
-When skill container paths are provided via `--skill` and skills are discovered, the prompt includes instructions for reading skill `SKILL.md` files from their `<location>` — and for running a skill's own relative paths with `shell`'s `workdir` set to the folder holding that file — followed by an `<available_skills>` XML fragment listing each skill's name, description, and location. Both are omitted entirely when no skills are configured. The three values come from files that may have come from anywhere, so each is folded to a single line and XML-escaped as it is written: the fragment stays well-formed no matter what a manifest contains.
+When skill container paths are provided via `--skill` and skills are discovered, the prompt includes instructions for reading skill `SKILL.md` files from their `<location>` — and for running a skill's own relative paths from the folder holding that file: with `shell`'s `workdir` when the `shell` tool is enabled, and by naming that folder as the working directory when it is not — followed by an `<available_skills>` XML fragment listing each skill's name, description, and location. Both are omitted entirely when no skills are configured. The three values come from files that may have come from anywhere, so each is folded to a single line and XML-escaped as it is written: the fragment stays well-formed no matter what a manifest contains.
 
 `anthropic-messages` and `google-generate-content` send these as separate parts
 (`system` blocks and `systemInstruction.parts` — the extra one only when
@@ -383,7 +395,7 @@ placement has two benefits:
    use absolute paths but occasionally construct them with the wrong base
    directory, wasting steps.
 
-2. **Cache reuse** — The stable portion of the system prompt (identity, rules,
+2. **Cache reuse** — The stable portion of the system prompt (the rules,
    skills) remains identical across sessions and can be served from the API
    cache. Only the CWD suffix changes between projects, minimizing cache misses.
 
