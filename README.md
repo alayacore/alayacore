@@ -68,7 +68,7 @@ echo "what is 2+2?" | alayacore --terseio
 ### Core (all adapters)
 
 - 🤖 **Autonomous tool-calling loop** — The LLM plans, calls tools, and iterates until the task is done (no step limit by default; optionally bounded with `--max-steps`).
-- 🛠️ **Five built-in tools** — `read`, `edit`, `write`, `shell`, `search`. Controlled via `--builtin-tools` (default: all enabled).
+- 🛠️ **Four built-in tools** — `read`, `edit`, `write`, `shell`. Controlled via `--builtin-tools` (default: all enabled).
 - 🌐 **Cross-platform** — Runs on Linux, macOS, and Windows. The `shell` tool auto-detects the shell (bash/zsh/sh on Unix, PowerShell/cmd on Windows). The TUI writes ANSI escape sequences; on Windows the app asks the console to process them, so both Windows Terminal and `cmd`/PowerShell on Windows 10+ work, with [documented differences](docs/tui.md#windows-consoles).
 - 🧠 **Any LLM provider** — through the four wire protocols: Chat Completions, Responses, Anthropic and Gemini. Multiple models in one config, switch at runtime.
 - 🔗 **MCP support** — Connect to external [Model Context Protocol](https://modelcontextprotocol.io) servers for database queries, API access, code analysis, and more via `mcp.conf`.
@@ -102,7 +102,7 @@ echo "what is 2+2?" | alayacore --terseio
 
 - **OS**: Linux, macOS, or Windows
 - **Terminal**: the TUI writes ANSI escape sequences. On Windows, Windows Terminal (the default on 11) is fully supported; the legacy console host works too — the app enables sequence processing itself — but implements less: see [Windows Consoles](docs/tui.md#windows-consoles). Any environment where that is unavailable can run the plain-text adapters instead (`--plainio`, `--terseio`, `--rawio`).
-- **Note**: The `search` tool requires [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) to be installed on the system.
+- **Note**: code search is `rg` from [ripgrep](https://github.com/BurntSushi/ripgrep) run through the `shell` tool. When an `rg` binary is on PATH, the system prompt tells the model so.
 
 ## Building from Source
 
@@ -120,9 +120,9 @@ go build -o alayacore .
 make test
 ```
 
-`make test` refuses to start without `tmux` and `ripgrep` — the suite needs both — and
-runs it shuffled, the order CI uses. Plain `go test ./...` skips the tests that need
-them instead (see [Development Principles](docs/development-principles.md#a-skipped-test-is-not-a-passing-test)).
+`make test` refuses to start without `tmux` — the suite needs it — and runs it
+shuffled, the order CI uses. Plain `go test ./...` skips the tests that need it
+instead (see [Development Principles](docs/development-principles.md#a-skipped-test-is-not-a-passing-test)).
 
 ## Anthropic API Note
 

@@ -28,7 +28,7 @@ import (
 func TestFoldedToolLineKeepsRunesWhole(t *testing.T) {
 	names := []string{
 		"ls", "edit", "read", "shell",
-		"search", "a_really_quite_absurdly_long_tool_name",
+		"write", "a_really_quite_absurdly_long_tool_name",
 	}
 	inputs := []string{
 		"",
@@ -104,7 +104,7 @@ func TestNarrowPaneFrameIsWholeUTF8(t *testing.T) {
 		t.Run(fmt.Sprintf("%d columns", width), func(t *testing.T) {
 			h := newFrameHarness(t, width, 24)
 			h.step("empty")
-			for i, name := range []string{"ls", "shell", "search", "edit"} {
+			for i, name := range []string{"ls", "shell", "write", "edit"} {
 				h.m.out.Write(toolCallFrames(fmt.Sprintf("t%d", i), name,
 					"cd /home/wallace/playground/alayacore && go test ./internal/adapters/terminal/ -run Test -v",
 					"ok  \tgithub.com/alayacore/alayacore/internal/adapters/terminal\t0.02s"))

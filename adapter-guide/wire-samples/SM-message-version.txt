@@ -1,1 +1,1 @@
-SM{"type":"version","data":{"message-version":24,"core-version":"(set at build time)"}}
+SM{"type":"version","data":{"message-version":25,"core-version":"(set at build time)"}}

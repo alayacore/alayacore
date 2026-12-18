@@ -115,7 +115,7 @@ func NewMyTool(dep *Dependency) llm.Tool {
 | `internal/llm/typed.go` | `TypedExecute[T]()` — generic unmarshaling + execution wrapper |
 | `internal/llm/schema_test.go` | Tests for schema generator |
 
-All five built-in tools use this pattern:
+All four built-in tools use this pattern:
 
 | Tool | File |
 |------|------|
@@ -123,6 +123,5 @@ All five built-in tools use this pattern:
 | `edit` | `internal/tools/edit_tool.go` |
 | `write` | `internal/tools/write_tool.go` |
 | `shell` | `internal/tools/shell_tool.go` |
-| `search` | `internal/tools/search_tool.go` |
 
 The `shell` tool delegates platform-specific logic to the `internal/tools/shell/` package, which handles shell detection and command execution across Unix and Windows. See [architecture.md](../architecture.md) for details.

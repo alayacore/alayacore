@@ -7,9 +7,9 @@ import (
 )
 
 // maxToolTextBytes is how much text one tool may put in the conversation: what it
-// reads (read) or what it keeps of what it ran (shell,
-// search). One cap for all three, because it is a context budget rather
-// than a per-tool one — 64KB is roughly 16K tokens.
+// reads (read) or what it keeps of what it ran (shell). One cap for both,
+// because it is a context budget rather than a per-tool one — 64KB is roughly
+// 16K tokens.
 //
 // Above the cap the answer differs by tool, which is why the cap is not the whole
 // story: a text file is truncated with a header (read), command output is
@@ -135,16 +135,6 @@ func (c *capture) truncated() bool { return c.spillErr != nil }
 // String returns the in-memory prefix. It is the complete content only when
 // spilled() is false; callers branch on that first.
 func (c *capture) String() string { return c.mem.String() }
-
-// prefix returns the in-memory part of the stream, marked when it is only a
-// part. Use it where a truncated excerpt is acceptable (an error message) and
-// writeOut where the whole stream must be preserved.
-func (c *capture) prefix() string {
-	if !c.spilled() {
-		return c.mem.String()
-	}
-	return c.mem.String() + "\n[…output continued…]"
-}
 
 // emit copies the stream to w — the whole thing when includeSpill, otherwise
 // only the in-memory part. The narrow form exists because the inline rendering

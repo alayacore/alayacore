@@ -200,7 +200,7 @@ func registerFlags(fs *flag.FlagSet) *flagValues {
 	fs.Var(f.systemPrompt, "system", "Extra `system-prompt` (can be specified multiple times, will be appended to default)")
 	f.maxSteps = fs.Int("max-steps", defaultMaxSteps, "Maximum agent loop steps (0 = no limit)")
 	f.autoSummarize = fs.Int("auto-summarize", 0, "Enable auto-summarization at given threshold percentage (e.g. --auto-summarize=65, 0 = disabled)")
-	f.toolConfirm = fs.String("tool-confirm", "", "Comma-separated tool `names` requiring user confirmation (e.g. shell,search)")
+	f.toolConfirm = fs.String("tool-confirm", "", "Comma-separated tool `names` requiring user confirmation (e.g. shell,write)")
 	f.noDelta = fs.Bool("no-delta", false, "Disable the streaming delta frames (Ax, Af, Uf); use complete frames only")
 	f.noMarkdown = fs.Bool("no-markdown", false, "Disable markdown rendering by default (new assistant text windows start raw; 'r' still toggles per window)")
 	fs.String("builtin-tools", "", "Comma-separated built-in tool `names` to enable (empty = no builtin tools, unspecified = all tools)")

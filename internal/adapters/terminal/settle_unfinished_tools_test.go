@@ -53,7 +53,7 @@ func TestSettleUnfinishedTools(t *testing.T) {
 	// Executing tool with partial output — output must be preserved.
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "partial",
-		Name:   "search",
+		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.HandleToolOutputDelta("partial", "50%", 0)

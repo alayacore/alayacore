@@ -380,7 +380,7 @@ func (a *Agent) executeTool(ctx context.Context, tc *ToolInputPart, callbacks St
 // content is output and which is the reason. So a tool that produces output of
 // its own must state why it stopped inside that output; shell does,
 // through commandHeader. Tools that report a stop as (nil, err) —
-// search, edit — rely on this rule and get it for free.
+// edit and write among them — rely on this rule and get it for free.
 func newToolOutput(callbacks StreamCallbacks, id string, contents []ContentPart, err error, historyID uint64) *ToolOutputPart {
 	if contents == nil {
 		contents = []ContentPart{}

@@ -149,7 +149,6 @@ func TestNamesWeChooseAreKebabCase(t *testing.T) {
 		{"edit argument", tools.EditInput{}},
 		{"write argument", tools.WriteInput{}},
 		{"shell argument", tools.ShellInput{}},
-		{"search argument", tools.SearchInput{}},
 	} {
 		check(tc.kind, tagNames(reflect.TypeOf(tc.val), "json"))
 	}

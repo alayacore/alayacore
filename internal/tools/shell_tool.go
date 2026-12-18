@@ -289,7 +289,6 @@ func (ls *lineSnapshot) text() string {
 
 // streamingWriter captures tool output for the authoritative result
 // (UF) while emitting ephemeral preview snapshots via onDelta (Uf).
-// Shared by shell and search.
 // The preview is a single line: the current line of the most recently
 // written stream (stdout or stderr), falling back to the other stream.
 // Write/WriteErr are called concurrently from exec's stdout/stderr copy
@@ -485,8 +484,7 @@ func commandHeader(exitCode int, execErr error) string {
 // the provider's cached prefix a full re-write whenever it changed, and bought
 // the model a limit it could not yet apply. Stated at the stop, it is exactly
 // what the model needs to decide its next move — retry smaller, or accept the
-// limit. search reports the same suffix through its error text, so the
-// limit reads the same whichever tool it stopped.
+// limit.
 func timeoutSuffix() string {
 	if shell.DefaultCommandTimeout <= 0 {
 		return ""

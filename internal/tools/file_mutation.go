@@ -56,7 +56,7 @@ import "sync"
 // media and line ranges from the one handle it already holds.
 //
 // Scope: this serializes access within this process only. Writers (and readers)
-// outside it — another instance, an editor, git, a sync client, ripgrep under
-// search, or a command the shell tool runs — are not detected;
+// outside it — another instance, an editor, git, a sync client, or a command
+// the shell tool runs (an `rg` search included) — are not detected;
 // a competing write still wins last. See docs/tool-execution.md.
 var fileMutationMu sync.RWMutex

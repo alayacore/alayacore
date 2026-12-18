@@ -53,18 +53,18 @@ reader's patience.
 
 ### A built-in tool is named for what the model says
 
-The five are `read`, `edit`, `write`, `shell` and `search`. The bare verb when
-the verb alone names the operation — `read`, `edit`, `write`, `search` — and
-the medium when it does not: `shell` is where a command runs, and `run` alone
-would be the task's word (above) with no object. There is no `-file` and no
-`-content`: the argument schema already carries the object (`path`, `pattern`),
-it is the schema the model reads, and a name that repeats it goes wrong the
-moment the tool holds a second one (`read` reads media too).
+The four are `read`, `edit`, `write` and `shell`. The bare verb when the verb
+alone names the operation — `read`, `edit`, `write` — and the medium when it
+does not: `shell` is where a command runs, and `run` alone would be the task's
+word (above) with no object. There is no `-file` and no `-content`: the argument
+schema already carries the object (`path`), it is the schema the model reads, and
+a name that repeats it goes wrong the moment the tool holds a second one (`read`
+reads media too).
 
 No name is borrowed from the program behind a tool. `rg`, `bash` and `grep` are
-other people's names: the documentation already writes `rg` for the binary the
-search tool shells out to, and a machine may not have that binary at all. The
-tool is `search`.
+other people's names: code search is `rg` run through `shell`, and which binary
+a machine has is that machine's to say — the prompt names `rg` only when it is on
+PATH and the `shell` tool is enabled.
 
 ### A short form belongs to an adapter
 

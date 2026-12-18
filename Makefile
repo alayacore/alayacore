@@ -76,21 +76,21 @@ release-all:
 	CGO_ENABLED=0 GOOS=linux GOARCH=ppc64le $(GOBUILD) $(BUILDTAGS) $(RELEASE_LDFLAGS) -o $(MAIN_BINARY)-linux-ppc64le .
 	CGO_ENABLED=0 GOOS=linux GOARCH=s390x $(GOBUILD) $(BUILDTAGS) $(RELEASE_LDFLAGS) -o $(MAIN_BINARY)-linux-s390x .
 
-## The external tools the suite tests against: tmux is the terminal replay test's
-## reference terminal, ripgrep is search's reference implementation. This
-## list is the requirement — `make test` refuses to run without them, because
-## `go test` shows a skip only with -v and a run that was meant to be complete
-## must not quietly lose a file's worth of tests. `go test ./...` on its own still
-## skips them, which is what a box without either should do.
+## The external tool the suite tests against: tmux is the terminal replay test's
+## reference terminal. This list is the requirement — `make test` refuses to run
+## without it, because `go test` shows a skip only with -v and a run that was
+## meant to be complete must not quietly lose a file's worth of tests. `go test
+## ./...` on its own still skips those tests, which is what a box without it
+## should do.
 ##
-## .github/actions/test-deps/action.yml installs them, from the same list.
-TEST_TOOLS=tmux rg
+## .github/actions/test-deps/action.yml installs it, from the same list.
+TEST_TOOLS=tmux
 
 ## check-test-tools: Refuse to run the suite when a tool it tests against is absent
 check-test-tools:
 	@for t in $(TEST_TOOLS); do \
 		command -v $$t >/dev/null 2>&1 || { \
-			echo "make test needs $$t: install it, or run 'go test ./...' to skip the tests that need it (CI installs both via .github/actions/test-deps)" >&2; \
+			echo "make test needs $$t: install it, or run 'go test ./...' to skip the tests that need it (CI installs it via .github/actions/test-deps)" >&2; \
 			exit 1; \
 		}; \
 	done

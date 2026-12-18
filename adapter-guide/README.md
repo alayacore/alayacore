@@ -59,7 +59,7 @@ be read as a complete one.
 The first `SM` frame of a session is the version frame:
 
 ```
-SM{"type":"version","data":{"message-version":24,"core-version":"<build-time version>"}}
+SM{"type":"version","data":{"message-version":25,"core-version":"<build-time version>"}}
 ```
 
 `message-version` identifies the wire format described in this document — the
@@ -290,8 +290,8 @@ During session replay the tool call is a single AF frame with both `name` and `i
 - `{"id":"2","call-id":"t1","text":" 42%"}` — live snapshot of the tool result while it runs
 - `text` is a single line: the current line of the most recently written
   stream (stdout or stderr), with the other stream as fallback
-- Sent only when the tool supports streaming (e.g. `shell`,
-  `search`); zero or more frames, coalesced at ~100ms. **Never
+- Sent only when the tool supports streaming (e.g. `shell`);
+  zero or more frames, coalesced at ~100ms. **Never
   authoritative**: adapters may drop or ignore it, and the final `UF` frame
   always overwrites any preview content.
 
@@ -646,19 +646,6 @@ stdout: (echo)                 UX{"id":"7","time":"...","type":"text","text":"Ed
         UF-edit-failed.txt     UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
 ```
 
-### search
-
-```
-stdin:  UX-search.txt          UX{"type":"text","text":"Search for TODO in Go files"}
-                               UE
-stdout: (echo)                 UX{"id":"11","time":"...","type":"text","text":"Search for TODO in Go files"}
-        AF-search-start.txt    AF{"id":"12","time":"...","call-id":"t4","name":"search"}
-        AF-search-input.txt    AF{"id":"12","time":"...","call-id":"t4","input":{"pattern":"TODO"}}
-        Uf-search-preview.txt  Uf{"id":"12","call-id":"t4","text":"main.go:3:// TODO: fix"}   ← ephemeral preview (optional)
-        UF-search-success.txt  UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
-        UF-search-failed.txt   UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"invalid regex"}],"is-error":true}
-```
-
 ### shell
 
 ```
@@ -728,11 +715,6 @@ AF-write-start.txt             AF{"id":"10","time":"...","call-id":"t3","name":"
 AF-write-input.txt             AF{"id":"10","time":"...","call-id":"t3","input":{"content":"package main","path":"main.go"}}
 UF-write-success.txt           UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"File written successfully"}]}
 UF-write-failed.txt            UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"permission denied"}],"is-error":true}
-AF-search-start.txt            AF{"id":"12","time":"...","call-id":"t4","name":"search"}
-AF-search-input.txt            AF{"id":"12","time":"...","call-id":"t4","input":{"pattern":"TODO"}}
-Uf-search-preview.txt          Uf{"id":"12","call-id":"t4","text":"main.go:3:// TODO: fix"}
-UF-search-success.txt          UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"./main.go:1:package main"}]}
-UF-search-failed.txt           UF{"id":"13","time":"...","call-id":"t4","output":[{"type":"text","text":"invalid regex"}],"is-error":true}
 Af-tool-delta.txt              Af{"id":"6","call-id":"t1","delta":"{\"path\":\""}
 Uf-shell-preview.txt           Uf{"id":"14","call-id":"t5","text":"total 42..."}
 ```
@@ -768,7 +750,7 @@ The system-message samples follow with their schema.
 Complete wire values:
 
 ```
-SM-message-version.txt         {"type":"version","data":{"message-version":24,"core-version":"(set at build time)"}}
+SM-message-version.txt         {"type":"version","data":{"message-version":25,"core-version":"(set at build time)"}}
 SM-model.txt                   {"type":"model","data":{"active-id":4,"active-name":"DeepSeek / DeepSeek-V4 Flash","context-limit":1000000}}
 SM-model-list.txt              {"type":"model-list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol-type":"anthropic-messages","base-url":"https://api.anthropic.com","api-key":"sk-ant-...","model-id":"claude-haiku-4-20260515","context-limit":200000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol-type":"openai-chat-completions","base-url":"https://api.deepseek.com/v1","api-key":"sk-ds-...","model-id":"deepseek-v4-flash","context-limit":1000000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null}]}}
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}

@@ -8,7 +8,6 @@ How AlayaCore handles large outputs from tools to stay within context budgets.
 |------|----------|--------------|
 | `read` | Truncates at 64KB with metadata header; lines above 1MB are truncated and marked; media files above 16MB (`tools.MaxMediaBytes`) are reported instead of read | N/A (in-memory) |
 | `shell` | Saves to file | `cmd-*.txt` |
-| `search` | Saves to file when over 64KB or `max-lines` (`0` = no line limit) | `search-*.txt` |
 | MCP tools (`tools/call`, `{server}-read-resource`, `{server}-get-prompt`) | Text capped at 64KB with a truncation note; parts after it dropped; a blob above 16MB (`tools.MaxMediaBytes`) is described instead of attached | N/A (in-memory) |
 
 Output size is bounded in **memory** as well as in what the model sees. A tool
@@ -83,29 +82,8 @@ Use read to access specific sections.
 - Same behavior for canceled/timed out commands
 - The reason line is part of the output layout, so the saved file opens with the same header the result did — the model reads the same explanation whether it sees the message or reads the file back
 - The exit status alone cannot say *why* a command was stopped (a timeout looks like any signal kill: 128+signal on Unix, 1 on Windows), which is what the reason line is for; `Exit Code: 1` above is a command that failed on its own and gets no reason line. See [tool-execution.md](tool-execution.md#what-the-model-sees-when-a-tool-fails)
-- A timeout also names the limit it hit — `(30s)` is `--command-timeout` as configured, rendered by `shell.FormatDuration` (`30s`, `5m`, `300ms`). That number is stated here, at the stop, and **not** in the tool description: the description is prompt prefix, so a value a startup flag sets would invalidate the provider's cached prefix every time the flag changed. The same spelling appears in `search`'s error text (`timed out (30s): context deadline exceeded`), so the limit reads the same whichever tool it stopped
+- A timeout also names the limit it hit — `(30s)` is `--command-timeout` as configured, rendered by `shell.FormatDuration` (`30s`, `5m`, `300ms`). That number is stated here, at the stop, and **not** in the tool description: the description is prompt prefix, so a value a startup flag sets would invalidate the provider's cached prefix every time the flag changed.
 - Exit code semantics differ by platform: on Windows, canceled/timed-out commands report exit code `1` (set by `TerminateJobObject`/`taskkill`); on Unix, a `SIGKILL`-terminated command reports `137` (128+9). See [architecture.md](architecture.md) for details.
-
-## search
-
-Search results exceeding `max-lines` **or 64KB** (whichever comes first) are saved to a temp file. `max-lines` follows the same "0 = no limit" convention as `--command-timeout` / `--max-steps`: omitted or `0` means no line cap (only the 64KB byte cap remains); a positive value caps how many matching lines are returned inline.
-
-```
-Search found 500 matching lines (194.2KB). Results saved to: /tmp/alayacore-1234567890/search-12345.txt
-Use read to access specific matches.
-```
-
-- Agent uses `read` to access the full results from the saved file
-- A run that hit an error and kept going is still a result: ripgrep exits 2 for an unreadable subdirectory beside readable ones and writes everything it could read to stdout, so the matches are delivered and the warning is added beside them rather than replacing them. Only a run with nothing on stdout is an error.
-
-  ```
-  Search found 500 matching lines (194.2KB). Results saved to: /tmp/alayacore-1234567890/search-12345.txt
-  Use read to access specific matches.
-  [Warning: the search was incomplete — ripgrep reported rg: /project/locked: Permission denied (os error 13)]
-  ```
-
-  The same line is appended to the saved file, for the reason the command section above gives: the file is what a model reads back through `read`, and a list of matches that does not say the tree was only partly read is a false negative at the point it is consulted.
-- Searches run under the same global timeout as `shell` (`shell.DefaultCommandTimeout`, default: no limit); timed-out and canceled searches are distinguished, and a timed-out search names the limit in its error text (`timed out (30s): context deadline exceeded`) — the same fact `shell` puts in its header, since the tool description carries no timeout
 
 ## MCP tools
 
@@ -133,7 +111,6 @@ Each process gets its own directory under the system temp directory, created ato
 
 ```
 /tmp/alayacore-1234567890/cmd-*.txt
-/tmp/alayacore-1234567890/search-*.txt
 ```
 
 The random suffix guarantees no collisions between concurrently running `alayacore` instances. The returned path is absolute, so `read` can access it regardless of the current working directory.
@@ -141,7 +118,7 @@ The random suffix guarantees no collisions between concurrently running `alayaco
 Oversized streams also use a scratch file in the same directory while they are
 being read (`tool-output-*.tmp`). It holds the part of the stream beyond the
 64KB in-memory budget and is **deleted when the tool call finishes** — only the
-`cmd-*.txt` / `search-*.txt` result file, which the agent was pointed at, is
+`cmd-*.txt` result file, which the agent was pointed at, is
 left behind.
 
 **Cleanup:**

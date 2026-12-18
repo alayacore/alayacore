@@ -107,12 +107,12 @@ jobs:
           # the linter gained since — its own change.
           install-mode: goinstall
 
-      # The suite's external tools — tmux and ripgrep — are declared in one
-      # place and installed by one action: .github/actions/test-deps/action.yml,
-      # which says which two they are, why each is a dependency rather than an
-      # optional convenience, and why a missing one fails this job instead of
-      # skipping. The release workflow runs the same action, because a tag build
-      # runs this same suite.
+      # The suite's external tool — tmux — is declared in one place and
+      # installed by one action: .github/actions/test-deps/action.yml, which
+      # says which it is, why it is a dependency rather than an optional
+      # convenience, and why a missing one fails this job instead of skipping.
+      # The release workflow runs the same action, because a tag build runs this
+      # same suite.
       - name: Install the suite's external tools
         uses: ./.github/actions/test-deps
 

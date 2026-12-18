@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -27,6 +28,41 @@ Use search tools to locate code and patterns before using file read tools for de
 Tool calls you make together may run concurrently and in any order. Batch independent calls; put a call that needs another call's result in a later step.`
 
 const systemPromptSkills = `Check <available_skills> below; read the <location> file to load relevant skill instructions. Skill instructions may use relative paths (scripts/, references/) - run them with the shell tool's workdir set to the skill's own directory, which is the folder containing <location>.`
+
+// systemPromptRgHint is added to the base prompt only when ripgrep is on PATH
+// and the shell tool is enabled: the model already knows rg, and what it
+// cannot see is whether this machine has it. Naming a binary that is not
+// installed would buy a failed command and a wasted step; with no rg, saying
+// nothing is the statement.
+const systemPromptRgHint = `rg (ripgrep) is on PATH: use the shell tool with rg to locate code and patterns before reading files.`
+
+// baseSystemPrompt is systemPromptBase plus the one piece of it that depends
+// on the machine and the enabled tools rather than on the source: the rg
+// sentence, which only makes sense when rg is installed and the shell tool
+// can run it.
+func baseSystemPrompt(rgOnPath, shellTool bool) string {
+	if rgOnPath && shellTool {
+		return systemPromptBase + "\n\n" + systemPromptRgHint
+	}
+	return systemPromptBase
+}
+
+// ripgrepOnPath reports whether rg is executable from PATH.
+func ripgrepOnPath() bool {
+	_, err := exec.LookPath("rg")
+	return err == nil
+}
+
+// hasShellTool reports whether the shell tool is among the enabled built-ins
+// — the rg sentence names it, so it would be wrong without it.
+func hasShellTool(list []llm.Tool) bool {
+	for _, t := range list {
+		if t.Definition.Name == "shell" {
+			return true
+		}
+	}
+	return false
+}
 
 // Config holds the common app configuration
 type Config struct {
@@ -89,7 +125,7 @@ func Setup(cfg *config.Settings) (*Config, error) {
 	// System Prompt Construction (base — without MCP sections)
 	// ========================================================================
 
-	systemPrompt := systemPromptBase
+	systemPrompt := baseSystemPrompt(ripgrepOnPath(), hasShellTool(agentTools))
 
 	// Only include SKILLS section when skills are actually available
 	skillsFragment := skillsManager.GenerateSystemPromptFragment()

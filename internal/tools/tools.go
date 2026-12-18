@@ -1,5 +1,5 @@
-// Package tools provides agent-accessible tools for file operations,
-// command execution, and content search. Each tool is a self-contained
+// Package tools provides agent-accessible tools for file operations and
+// command execution. Each tool is a self-contained
 // module with its own input type, schema, and execution function.
 //
 // Tool registration: new built-in tools should be added to the
@@ -31,7 +31,6 @@ var BuiltinTools = []ToolRegistration{
 	{New: NewEditTool, Name: "edit"},
 	{New: NewWriteTool, Name: "write"},
 	{New: NewShellTool, Name: "shell"},
-	{New: NewSearchTool, Name: "search"},
 }
 
 // ToolFilter specifies which built-in tools to enable.

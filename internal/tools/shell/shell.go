@@ -10,9 +10,9 @@
 //   - an invocation builder (how to run "<shell> <flags> <command>")
 //
 // [DefaultCommandTimeout] defines a global limit on tool execution time
-// (0 = no limit); it is referenced by the shell and search
-// implementations, and by [FormatDuration], which renders it for the result
-// text a limit-ending command produces.
+// (0 = no limit); it is referenced by the shell implementation and by
+// [FormatDuration], which renders it for the result text a limit-ending
+// command produces.
 //
 // The value is deliberately absent from the tool description. A description is
 // part of the prompt prefix the provider caches, and a startup flag spelled
@@ -39,8 +39,8 @@ import (
 
 // DefaultCommandTimeout is the maximum duration a shell command may run
 // before being killed. A value of 0 (the default) means no limit — commands
-// run until they finish or are canceled. shell, search and
-// [FormatDuration] all reference this value.
+// run until they finish or are canceled. The shell implementation and
+// [FormatDuration] both reference this value.
 //
 // This is a package-level var so that app.Setup can override it from the
 // --command-timeout CLI flag. Tools created before that assignment would carry

@@ -143,7 +143,7 @@ report "$hits" 'a wire value spelled as a literal outside an adapter — use the
 # noticed, because a comment is not a link. check-docs.sh cannot see these
 # (`internal/adapters/terminal`'s own comments are not prose), so the names are
 # retired here, and the next rename adds its old name to this list.
-retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go|cursor_probe_test\.go|read_file[a-z_]*\.go|write_file[a-z_]*\.go|edit_file[a-z_]*\.go|execute_command[a-z_]*\.go|search_content[a-z_]*\.go)\b'
+retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go|cursor_probe_test\.go|read_file[a-z_]*\.go|write_file[a-z_]*\.go|edit_file[a-z_]*\.go|execute_command[a-z_]*\.go|search_content[a-z_]*\.go|search_tool[a-z_]*\.go)\b'
 hits=$(grep -rnE "$retired_files" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'a file name that no longer exists — say what it is called now'
 
@@ -217,7 +217,22 @@ hits=$(grep -rnE "$retired_v24" --include=*.go --include=*.md --include=*.txt . 
 	grep -v '^\./misc/' | grep -v '^\./docs/architecture\.md:')
 report "$hits" 'a built-in tool name retired by protocol v24 — say read, write, edit, shell or search'
 
-# ── 7e. The video-config SM type ───────────────────────────────────────────
+# ── 7e. v25 retirements: the search tool is gone ───────────────────────────
+# v25 removed the search tool (docs/architecture.md, "Wire version history"):
+# code search is rg through the shell now, and the tool's names, its file and
+# its temp prefix went with it. The word "search" is English and stays
+# everywhere — a help hint says it too — so the name is retired in the shapes
+# it took, not as a word.
+retired_v25='\b(SearchInput|NewSearchTool|executeSearch|executeSearchStreaming|SearchHandler|searchScopeNote|buildSearchArgs|runSearch|formatSearchResult|searchResult|searchDir|searchPath)\b'
+hits=$(grep -rnE "$retired_v25" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
+report "$hits" 'a name retired by protocol v25 — the search tool is gone: code search is rg through the shell'
+
+retired_v25_tmp='search-\*\.txt'
+hits=$(grep -rnE "$retired_v25_tmp" --include=*.go --include=*.md --include=*.txt . 2>/dev/null |
+	grep -v '^\./misc/' | grep -v '^\./docs/architecture\.md:')
+report "$hits" 'the search tool is gone — a large search is the shell cap and cmd-*.txt now'
+
+# ── 7f. The video-config SM type ───────────────────────────────────────────
 # The session's video default has one writer (:video-config-set, sent by the
 # adapter that would have received the frame) and no reader in any adapter: a
 # video carries its own fps/res, and the command's CO result reports the value

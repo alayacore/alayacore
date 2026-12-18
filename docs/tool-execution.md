@@ -173,11 +173,10 @@ is why it says "batch independent calls" rather than leaving the model to infer
 that one call per step is what "may run in any order" wants.
 
 Scope: this serializes access **within this process** only. A competing write
-from outside it — another instance, an editor, `git`, a sync client, ripgrep
-under `search` — is not detected and still wins last, exactly as it
-would for any editor. Neither is a command the `shell` tool runs that
-writes the same file, which the lock cannot cover. Detecting those would need a
-compare-and-swap at commit time.
+from outside it — another instance, an editor, `git`, a sync client, or a
+command the `shell` tool runs (a search with `rg` included) — is not detected and
+still wins last, exactly as it would for any editor. Detecting those would need
+a compare-and-swap at commit time.
 
 ## Execution Strategy
 
@@ -222,7 +221,7 @@ Tool goroutines run under a **per-stream context** and are tracked with a
 failure, reorder failure), `streamEvents` cancels that context and **waits
 for all in-flight tool goroutines to terminate before returning**:
 
-- A tool that is still executing (e.g. `shell`, `search`)
+- A tool that is still executing (e.g. `shell`)
   is canceled via its context — no tool keeps running and no side effects
   happen after the stream has errored.
 - A tool awaiting user confirmation is unblocked by the cancellation — a
@@ -277,12 +276,12 @@ question decides where a tool puts it: does the tool produce output of its own?
 
 - **A tool that fails with nothing else to say returns `(nil, err)`**, and its
   error string becomes the result text (`newToolOutput` in
-  `internal/llm/agent_execution.go`). `read`, `edit`, `write`,
-  `search` and the MCP tools all take this path, so whatever they report
-  reaches the model as the error's own words — `timed out (30s): context
-  deadline exceeded` for a stop they classify with a sentinel, `context
-  canceled` for `read`'s raw context error, `file not found: x` for
-  `edit` — without any of them writing that text a second time. The
+  `internal/llm/agent_execution.go`). `read`, `edit`, `write`
+  and the MCP tools all take this path, so whatever they report
+  reaches the model as the error's own words — `canceled: context canceled`
+  for a stop `edit` or `write` classify with their sentinel, the raw `context
+  canceled` for `read`, `file not found: x` for `edit` — without any of them
+  writing that text a second time. The
   substitution is a fallback for that case, not a general error channel: it
   fires only when the result is empty, because nothing at that layer can tell
   which part of a non-empty result is output and which is the reason.
@@ -298,11 +297,10 @@ question decides where a tool puts it: does the tool produce output of its own?
   (see [truncation.md](truncation.md#shell)).
 
 Both paths deliver the same fact through the same channel — the text — from
-whichever layer knows it. The wording is deliberately not shared: `search`
-surfaces the error string, `shell` writes a sentence, and neither is
-asked to imitate the other. What they do share is the fact itself, in one
-spelling: `shell.FormatDuration` renders `--command-timeout` as `30s` / `5m`, and
-both the header and the error text say it that way.
+whichever layer knows it. An error surfaces the error string; `shell`, whose
+result is never empty once a command has printed, writes a sentence into its
+header. The limit is spelled the way `shell.FormatDuration` renders
+`--command-timeout` — `30s`, `5m`.
 
 ## Where the Command Timeout Is Stated
 
@@ -311,8 +309,8 @@ provider caches, so a value a startup flag sets (`--command-timeout`) would be
 spelled into the head of every request, and any change to it would cost a full
 re-write of that prefix while buying the model a limit it cannot apply until it
 hits one. It is stated where it is actionable instead: `Command timed out. (30s)`
-in the result of the command it stopped, or `timed out (30s): ...` in the search
-that hit it. That result text is paid for only when a limit is actually reached.
+in the result of the command it stopped. That result text is paid for only when a
+limit is actually reached.
 
 The syntax fragment stays. It varies with the shell the host detected
 (`ALAYACORE_SHELL` overrides the detection), and that variance cannot be
@@ -343,24 +341,20 @@ and nothing else.**
   stands — a temp file's location exists only as the tool made it, and a
   symlink's target is stored relative to the link's own directory, so echoing it
   raw names a path that resolves from nowhere. What must be *stated*, rather than
-  echoed, is the part of a result the caller cannot derive: `search` says
-  which files ripgrep's defaults left out, because "No matches found" over a tree
-  that was not read in full is a false negative the model has no way to detect.
-  The tools that take a path likewise tell a dangling symlink apart from a missing
-  file rather than reporting "not found" for a path that exists: `read`,
-  `edit`, `write` and `search` say it in the same words, because
-  each reads the condition from `internal/atomicfile`'s `Resolve` rather than
-  deciding for itself. Only the verb is the tool's own — "cannot read", "cannot
-  edit", "cannot write", "cannot search".
+  echoed, is the part of a result the caller cannot derive. The tools that take a
+  path tell a dangling symlink apart from a missing file rather than reporting
+  "not found" for a path that exists: `read`, `edit` and `write` say it in the
+  same words, because each reads the condition from `internal/atomicfile`'s
+  `Resolve` rather than deciding for itself. Only the verb is the tool's own —
+  "cannot read", "cannot edit", "cannot write".
 - **A next step is not a diagnosis.** `old-string not found` has several causes —
   a stale read, a mis-transcription, differing whitespace — and every one of them
   has the same remedy, so the message states the remedy (read the file, copy from
   what came back) instead of guessing at a cause. A guess that is wrong sends the
   model to fix something that was never broken.
-- **A partial result is still a result.** ripgrep exits 2 for a run that hit an
-  error and kept going — an unreadable subdirectory beside readable ones — with
-  the permission complaint on stderr and every match it could read on stdout.
-  Reporting that as the whole answer would discard matches the model can check
-  for one it cannot: `search` delivers the output with the warning beside
-  it and reserves the error for a run that has nothing to show. The same rule is
-  why `shell` prints a partial stream and a reason rather than nothing.
+- **A partial result is still a result.** A command that printed matches and then
+  hit an unreadable subdirectory — `rg`, say, exiting 2 with the permission
+  complaint on stderr and every match it could read on stdout — is not answered
+  as a whole with the complaint. The output the model can check is delivered with
+  the failure said beside it: `shell` prints a partial stream and a reason rather
+  than nothing.

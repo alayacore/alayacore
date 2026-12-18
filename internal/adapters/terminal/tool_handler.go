@@ -137,56 +137,16 @@ func (h *EditHandler) FormatCall(input json.RawMessage) string {
 	return strings.Join(lines, "\n")
 }
 
-// SearchHandler handles search calls.
-type SearchHandler struct{}
-
-func (h *SearchHandler) FormatCall(input json.RawMessage) string {
-	var args tools.SearchInput
-	if err := json.Unmarshal(input, &args); err != nil {
-		return "search: <parse error>"
-	}
-
-	var parts []string
-
-	// Pattern and path
-	part := args.Pattern
-	if args.Path != "" {
-		part += " in " + args.Path
-	}
-	parts = append(parts, part)
-
-	// FileType and/or Glob
-	switch {
-	case args.FileType != "" && args.Glob != "":
-		parts = append(parts, fmt.Sprintf("for %s files (%s)", args.FileType, args.Glob))
-	case args.FileType != "":
-		parts = append(parts, fmt.Sprintf("for %s files", args.FileType))
-	case args.Glob != "":
-		parts = append(parts, fmt.Sprintf("matching %s", args.Glob))
-	}
-
-	// Modifiers
-	if args.IgnoreCase {
-		parts = append(parts, "ignoring case")
-	}
-	if args.MaxLines > 0 {
-		parts = append(parts, fmt.Sprintf("limit %d", args.MaxLines))
-	}
-
-	return fmt.Sprintf("search: %s\n", strings.Join(parts, ", "))
-}
-
 // ============================================================================
 // Handler Registry
 // ============================================================================
 
 // ToolHandlers maps tool names to their display handlers.
 var ToolHandlers = map[string]ToolDisplayHandler{
-	"shell":  &ShellHandler{},
-	"read":   &ReadHandler{},
-	"write":  &WriteHandler{},
-	"edit":   &EditHandler{},
-	"search": &SearchHandler{},
+	"shell": &ShellHandler{},
+	"read":  &ReadHandler{},
+	"write": &WriteHandler{},
+	"edit":  &EditHandler{},
 }
 
 // GetHandler returns the handler for a tool, or a generic fallback.

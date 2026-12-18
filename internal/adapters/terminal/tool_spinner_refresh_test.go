@@ -109,7 +109,7 @@ func TestInvalidateRunningToolSpinnersMultiplePending(t *testing.T) {
 	}, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "b",
-		Name:   "search",
+		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
 	wb.GetAll(-1, false)
