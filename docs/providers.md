@@ -563,11 +563,9 @@ not.
 
 ### Common shapes
 
-| Provider family | `reasoning-1` example | `reasoning-2` example |
-|-----------------|-----------------------|-----------------------|
-| Anthropic | `{"thinking":{"type":"enabled"},"output_config":{"effort":"high"}}` | `{"thinking":{"type":"enabled"},"output_config":{"effort":"max"}}` |
-| OpenAI / DeepSeek | `{"thinking":{"type":"enabled"},"reasoning_effort":"high"}` | `{"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}` |
-| Any OpenAI-compatible | the keys documented by that provider | the keys documented by that provider |
+The per-family `reasoning-1` / `reasoning-2` examples are the table in
+[configuration.md](configuration.md#reasoning-configuration-reasoning-0--reasoning-1--reasoning-2) —
+the home of the `reasoning-*` fields — and are not copied here.
 
 > **Note:** The OpenAI-compatible thinking/reasoning parameters (`thinking`, `reasoning_effort`, `reasoning_content`) are not part of the official OpenAI API standard. They originate from [DeepSeek's thinking mode documentation](https://api-docs.deepseek.com/guides/thinking_mode) and are supported by **DeepSeek**, **GLM**, and **MiniMax**. Other providers silently ignore unknown fields — so a custom `reasoning-*` block for one provider is no harm to another. The response side is no more standard than this: the key carrying reasoning text is configurable (`reasoning-field`) — see below.
 

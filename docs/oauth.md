@@ -43,12 +43,9 @@ auth-client-id: Iv1.xxxxxxxxxxxxxxxx
 auth-client-secret: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-| Field | Required | Description |
-|-------|----------|-------------|
-| `auth-type` | Yes for OAuth | `authorization_code` or `static` |
-| `auth-client-id` | Yes for `authorization_code` | Your OAuth app's client ID |
-| `auth-client-secret` | No | OAuth client secret (required by most services) |
-| `auth-scopes` | No | JSON array of OAuth scopes to request (e.g. `["repo", "gist"]`) |
+The `auth-type`, `auth-client-id`, `auth-client-secret`, `auth-scopes` and
+`auth-token` fields are `mcp.conf` fields; the table that defines them is
+[mcp.md → Fields](mcp.md#fields).
 
 For `static` auth, provide a pre-obtained token:
 
