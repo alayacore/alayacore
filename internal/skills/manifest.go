@@ -38,26 +38,10 @@ const maxDescriptionRunes = 1024
 // The loader surfaces both, so no form of input is dropped or altered without
 // saying where and why.
 //
-// The block is read with the same key-value shape as the project's config files,
-// not a general YAML parser. It is a reader of its own because a frontmatter
-// block has structure a config file does not: the delimiters that bound it, the
-// body after it that must never be mistaken for more manifest, and values
-// continued on indented lines. For an ordinary value the two formats agree, and
-// the value is the rest of the line. Two of the places they do not are where a
-// manifest must not be guessed at:
-//
-//   - `description: Use this skill when: the user asks about PDFs` is invalid
-//     YAML ("mapping values are not allowed here"), so the whole skill
-//     disappears; here the value is the rest of the line, as written.
-//   - `description: Count # of items` ends at the " #" for YAML, so the skill
-//     is advertised to the model as "Count" with no error raised; here "#"
-//     only starts a comment at the beginning of a line.
-//
-// Values may still be quoted, folded (`>`), literal (`|`) or continued on
-// indented lines, which is all of YAML the manifest format needs. A block
-// scalar's chomping and indentation indicators are read, and a line indented
-// deeper than its block stays a line of its own, so the value is the one YAML
-// would have read rather than an approximation of it.
+// The block is read with the key-value shape of the project's config files, not
+// a general YAML parser. What that shares with the config files, where it
+// departs from YAML on purpose, and why, are docs/skills.md → "How the
+// frontmatter is read".
 func ParseSkillMarkdown(content string) (Metadata, string, []string, error) {
 	lines := splitLines(content)
 

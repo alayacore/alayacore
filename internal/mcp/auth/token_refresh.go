@@ -74,13 +74,13 @@ type RefreshConfig struct {
 //     returns ErrReauthorizationRequired. Nothing here then offers that
 //     credential again — not the cache, not the disk, and not the inner
 //     provider, which for the authorization-code flow holds the same token.
-//     Discarding is what brings the prompt back: a stored token reads as
-//     "nothing to do", so keeping it is what would keep the question from being
-//     asked at all.
 //  4. A refresh that fails without an answer — a timeout, a 5xx — is not a
 //     decision. The credential stays and the inner provider is tried.
 //  5. After any successful token acquisition (refresh or inner provider),
 //     persist the token to disk.
+//
+// Why the refusal discards the credential, and how discarding is what brings
+// the prompt back, is docs/oauth.md → "Token Refresh".
 type PersistentTokenProvider struct {
 	inner    TokenProvider
 	store    TokenStore

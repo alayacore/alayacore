@@ -118,26 +118,9 @@ var (
 // refused by name rather than by luck: a cut wrapped in a *url.Error would
 // otherwise pass the transport rule below and duplicate what the user watched.
 //
-// A status is decided by its class, and only the exceptions are written down.
-// The class is the server's verdict on the request as a whole (RFC 9110 §15.5),
-// which is the most a status can be trusted to say: 4xx is the request's own
-// fault — an identical request is rejected identically — and 5xx is the server
-// failing to fulfill a valid one, which a retry can change. Within each class the
-// exceptions are the codes that argue the other way: 408, 425 and 429 ask for
-// the request again in so many words, while 501 and 505 are permanent and
-// 525/526 are a TLS misconfiguration no retry turns into a good certificate. An
-// unregistered code is retried as its class's x00, which §15 requires anyway, so
-// a gateway's own 5xx — Cloudflare's 520–524 among them — needs no line here.
-// 529 is Anthropic's non-standard "overloaded".
-//
-// A transport failure carries no decision at all — only the absence of one — so
-// it is decided by the one question that matters: could a second attempt get a
-// different answer? There the default is yes (transportFailed, below). Retrying
-// is not free of ambiguity — the provider may have generated, and billed, the
-// answer before the response was lost — but withholding it does not buy those
-// tokens back: the user's only alternative is `:continue`, which re-sends the
-// identical request, the same tokens plus a human. See docs/error-handling.md,
-// "Automatic Retry of Transient Failures".
+// What the rule is — a status decided by its class, a transport failure by
+// whether a second attempt could get a different answer, and the exceptions to
+// both — is docs/error-handling.md → "Automatic Retry of Transient Failures".
 func IsRetryable(err error) bool {
 	// A cancel is a decision rather than a transport answer, whichever layer made
 	// it: net's own "operation was canceled" satisfies Is(context.Canceled) too.

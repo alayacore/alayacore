@@ -1,35 +1,15 @@
 package llm
 
-// Image fitting: an image an endpoint would reject is shrunk so that it fits.
+// Image fitting: an image an endpoint would reject is shrunk so that it fits,
+// before it is stored or sent.
 //
-// Forwarding an oversized image is not a partial failure — a server that
-// refuses it fails the entire request, and because the image is part of the
-// persisted history every later request fails the same way, leaving the model
-// no way to recover. Telling the model about it instead costs a whole extra
-// round trip (the model must resize it and re-read) and repeats that cost on
-// every task in between. Shrinking removes both: the image goes out, the task
-// proceeds, and nothing is added to the model's context.
+// The design — why a fit rather than a note, what the two entry points
+// (ShrinkImages for ingest, FitImagesForSend for send) do with an image that
+// cannot be decoded, and what is left to the endpoints — is
+// docs/providers.md → "Images too large for an endpoint".
 //
-// There are two entry points, and the difference between them is the part that
-// cannot be shrunk:
-//
-//   - ShrinkImages is the ingest form, used where a part is about to be
-//     numbered, echoed and stored (agent.runTaskNormal for user input,
-//     newToolOutput for tool output). It fits what it can and leaves everything
-//     else exactly as it found it. It must not substitute a note: a stored note
-//     would replace the user's own attachment in their session, and — because
-//     the echo uses the fitted part — come back to the adapter as a wall of
-//     user text instead of the attachment's label. The shrink is paid once
-//     here, which is the whole point of doing it at ingest.
-//   - FitImagesForSend is the send form, used by each provider's StreamMessages
-//     on the way out. It also replaces an image it cannot decode with a note.
-//     This is not redundant, and deleting it is a mistake: it is the only
-//     implementation of the note, and it is the safety net that keeps a source
-//     which forgot to fit from turning into a rejected request — such a source
-//     degrades to paying the shrink on every send, which is slow, not broken.
-//
-// Neither mutates the parts it is handed, so a caller holding its own copy is
-// not surprised.
+// Neither entry point mutates the parts it is handed, so a caller holding its
+// own copy is not surprised.
 
 import (
 	"bytes"
@@ -45,21 +25,12 @@ import (
 )
 
 // maxImageEdge is the longest image side this client will hand to an endpoint.
-// An image whose longest side exceeds it is shrunk to it before it is
-// stored or sent.
+// An image whose longest side exceeds it is shrunk to it before it is stored
+// or sent.
 //
-// It is sized for a request that carries few images: DeepSeek allows 8192 px
-// per side and Anthropic 8000x8000. Both tighten that cap as the request grows
-// — DeepSeek to 4096 at 15 or more images, Anthropic to 2000 past 20 — and that
-// cap counts the request rather than the image, so it is not one this constant
-// can express. Neither the count nor the endpoints' byte caps are enforced
-// here; see docs/providers.md → "What this does not cover".
-//
-// It is a constant, not configuration, on purpose. The gate runs afresh on
-// every send, so a value that could change between runs would let what the
-// model is shown now differ from what an already-answered task was shown — the
-// exact incoherence this design avoids by never writing the decision back. A
-// session is rendered by the constant of the build that opens it.
+// Why this value, why it is a constant rather than configuration, and what the
+// fit leaves to the endpoints are docs/providers.md → "Images too large for an
+// endpoint".
 const maxImageEdge = 4096
 
 // maxDecodePixels bounds how many pixels this client will decode in order to
@@ -73,8 +44,9 @@ const maxImageEdge = 4096
 const maxDecodePixels = 64_000_000
 
 // ShrinkImages is the ingest form: fit what can be fitted, and change nothing
-// else. An image this client cannot decode is left exactly as it is — see the
-// file header for why that substitution must not happen here.
+// else. An image this client cannot decode is left exactly as it is — a note
+// belongs to the send, never to the stored part (docs/providers.md → "Images
+// too large for an endpoint").
 func ShrinkImages(contents []ContentPart) []ContentPart {
 	return fitImages(contents, false)
 }
@@ -436,15 +408,10 @@ func premul8(avg uint64) uint8 {
 }
 
 // unsendableImageNote is the text that stands in for an image this client could
-// not forward at all.
-//
-// The wording is load-bearing, exactly as in the audio/video degradation: a
-// terse "[image too large]" reads to a model as "a result came back", and it
-// will describe media it never received. The note therefore states flatly that
-// nothing was delivered and names the workaround that does work. The base64
-// payload is deliberately absent — it is usually the largest thing in the
-// conversation, and echoing it would bill every following task for bytes no
-// model can use.
+// not forward at all. The wording is load-bearing — docs/providers.md →
+// "Images too large for an endpoint" says why — and the base64 payload is
+// deliberately absent: it is usually the largest thing in the conversation, and
+// echoing it would bill every following task for bytes no model can use.
 func unsendableImageNote(uri string) string {
 	mediaType, data, _ := ParseDataURI(uri)
 	_, _, measured := imageDimensions(data)
