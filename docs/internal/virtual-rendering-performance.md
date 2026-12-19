@@ -244,7 +244,8 @@ A folded window is one marker line — `LABEL summary` — instead of a bordered
 of three content rows and two rule rows. Text windows show the escaped head +
 "…" + tail of the content (40/60 split of the columns), each part padded to its
 column so the marker keeps its cell and the row reaches the content edge
-(docs/tui.md → Folded Summary Truncation); tool windows the first input line; only
+(docs/tui.md → Folded Summary Truncation); tool windows the input's summary
+(the block's first line, or a shell command flattened to one line); only
 streaming delta windows use a leading "…", because there the latest chunk is what
 the reader wants. The padding is what a folded row costs beyond its cuts: two width
 walks over the row's own columns to find each part's remainder, and one small
@@ -270,8 +271,9 @@ Why the shape is cheap where it is cheap:
 
 - **Folded windows are O(1) to track**: `UpdateLineCountFast` returns `1`
   immediately — no wrapping, no row render, no renderer access. A tool window's
-  summary shows the first input line, which appends never change, so its row is
-  O(1) too.
+  summary shows the input (the first line, or a shell command flattened),
+  which output appends never change, so its cost does not grow with the
+  output.
 - **No full-content wrap on fold**: `BuildFolded` wraps nothing. A text window
   still *reads* everything to cut head and tail — see
   [the folded summary](#the-folded-summary-is-priced-from-counts).
@@ -613,8 +615,8 @@ the subject of [what is left](#what-is-left-in-the-frame-path).
    31ns scan and no allocations, plus the one window's row in the frame that
    follows, only while a tool executes (see
    [tool-spinner-refresh.md](tool-spinner-refresh.md)). That row is a tool
-   window's, so it reads the first input line — the cheap summary, not the
-   O(content) one.
+   window's, so it reads only the input summary — cheap, and independent of the
+   output's size.
 4. **Incremental append is O(delta)** — no quadratic accumulation for long
    responses.
 

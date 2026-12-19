@@ -279,10 +279,10 @@ func TestToolRendererUfPreviewTruncated(t *testing.T) {
 	// Pending + over-long output (Uf preview) → truncated to a single line.
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "shell",
-		toolInput: "command: ls -la",
-		output:    strings.Repeat("x", 200),
-		status:    ToolStatusPending,
+		name:    "shell",
+		display: ToolCallDisplay{Block: "command: ls -la"},
+		output:  strings.Repeat("x", 200),
+		status:  ToolStatusPending,
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
@@ -302,10 +302,10 @@ func TestToolRendererUfPreviewShort(t *testing.T) {
 	// Pending + short output (Uf preview) → single line, no truncation.
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "shell",
-		toolInput: "command: ls -la",
-		output:    " 42%",
-		status:    ToolStatusPending,
+		name:    "shell",
+		display: ToolCallDisplay{Block: "command: ls -la"},
+		output:  " 42%",
+		status:  ToolStatusPending,
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
@@ -327,10 +327,10 @@ func TestToolRendererUfPreviewAuthoritative(t *testing.T) {
 	styles := NewStyles(theme.DefaultTheme())
 	long := strings.Repeat("line content that wraps\n", 3)
 	tr := &toolRenderer{
-		name:      "shell",
-		toolInput: "command: ls -la",
-		output:    long,
-		status:    ToolStatusSuccess,
+		name:    "shell",
+		display: ToolCallDisplay{Block: "command: ls -la"},
+		output:  long,
+		status:  ToolStatusSuccess,
 	}
 
 	_, lineCount := tr.BuildInner(80, false, styles)
@@ -350,10 +350,10 @@ func TestToolRendererUfPreviewTabs(t *testing.T) {
 	// terminal (invisible to lineCount, which only counts '\n').
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "shell",
-		toolInput: "command: ls -la",
-		output:    "\t" + strings.Repeat("x", 100),
-		status:    ToolStatusPending,
+		name:    "shell",
+		display: ToolCallDisplay{Block: "command: ls -la"},
+		output:  "\t" + strings.Repeat("x", 100),
+		status:  ToolStatusPending,
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
@@ -382,10 +382,10 @@ func TestToolRendererUfPreviewFlattensNewlines(t *testing.T) {
 	// current single-line producer) is still flattened to one line.
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "shell",
-		toolInput: "command: ls -la",
-		output:    "line one\nline two",
-		status:    ToolStatusPending,
+		name:    "shell",
+		display: ToolCallDisplay{Block: "command: ls -la"},
+		output:  "line one\nline two",
+		status:  ToolStatusPending,
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
@@ -404,10 +404,10 @@ func TestToolRendererUfPreviewFillsRemainingWidth(t *testing.T) {
 	// line — like Af's "fill the window" behavior.
 	styles := NewStyles(theme.DefaultTheme())
 	tr := &toolRenderer{
-		name:      "shell",
-		toolInput: "ls",
-		output:    strings.Repeat("y", 60),
-		status:    ToolStatusPending,
+		name:    "shell",
+		display: ToolCallDisplay{Block: "ls"},
+		output:  strings.Repeat("y", 60),
+		status:  ToolStatusPending,
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
@@ -429,10 +429,10 @@ func TestToolRendererUfPreviewBlockGlyphs(t *testing.T) {
 	styles := NewStyles(theme.DefaultTheme())
 	bar := " 42% [████████░░░░░░░░] 3.2MB/s"
 	tr := &toolRenderer{
-		name:      "shell",
-		toolInput: "wget",
-		output:    bar,
-		status:    ToolStatusPending,
+		name:    "shell",
+		display: ToolCallDisplay{Block: "wget"},
+		output:  bar,
+		status:  ToolStatusPending,
 	}
 
 	lines, lineCount := tr.BuildInner(80, false, styles)

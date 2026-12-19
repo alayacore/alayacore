@@ -308,7 +308,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		// drawn as context says nothing happened, which is what a reader who saw
 		// this call concluded.
 		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"f.go","old-string":"a\nb\n","new-string":"a\nb"}`))
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "blank-1", Name: "edit", Input: json.RawMessage(formatted)}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "blank-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
 		wb.HandleToolOutput("blank-1", "File edited successfully", false, 0)
 		wb.ToggleFold(0)
 
@@ -327,7 +327,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		// bare path: reading that colon as the "name: " framing would print
 		// "\src\a.go".
 		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"C:\\src\\a.go","old-string":"x","new-string":"y"}`))
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "colon-1", Name: "edit", Input: json.RawMessage(formatted)}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "colon-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
 		wb.ToggleFold(0)
 
 		if plain := stripANSI(wb.GetAll(-1, false)); !strings.Contains(plain, `C:\src\a.go`) {
@@ -347,7 +347,7 @@ func TestWindowBufferDiff(t *testing.T) {
 
 		formatted := GetHandler("edit").FormatCall([]byte(
 			`{"path":"f.go","old-string":"` + strings.Join(oldLines, `\n`) + `","new-string":"` + strings.Join(newLines, `\n`) + `"}`))
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "fold-1", Name: "edit", Input: json.RawMessage(formatted)}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "fold-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
 		wb.HandleToolOutput("fold-1", "File edited successfully", false, 0)
 		wb.ToggleFold(0)
 
@@ -371,7 +371,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		}
 		formatted := GetHandler("edit").FormatCall([]byte(
 			`{"path":"f.go","old-string":"` + strings.Join(oldLines, `\n`) + `","new-string":"` + strings.Join(newLines, `\n`) + `"}`))
-		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "big-1", Name: "edit", Input: json.RawMessage(formatted)}, 0)
+		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "big-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
 		wb.HandleToolOutput("big-1", "File edited successfully", false, 0)
 		wb.ToggleFold(0)
 

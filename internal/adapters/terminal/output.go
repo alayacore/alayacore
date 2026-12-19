@@ -257,14 +257,15 @@ func (to *outputWriter) writeColored(tag string, value string) {
 			name = info.Name
 		}
 
+		var display ToolCallDisplay
 		if len(fd.Input) == 0 {
-			fd.Input = json.RawMessage(name + ": \n")
+			display = ToolCallDisplay{Block: name + ": \n"}
 		} else {
 			handler := GetHandler(name)
-			fd.Input = json.RawMessage(handler.FormatCall(fd.Input))
+			display = handler.FormatCall(fd.Input)
 		}
 
-		to.windowBuffer.HandleToolInputEvent(fd, parseHistoryID(fd.ID))
+		to.windowBuffer.handleToolCall(fd.CallID, name, display, parseHistoryID(fd.ID))
 		to.applyWireTime(fd.CallID, fd.Time)
 
 	// Tool input delta — partial JSON arguments during streaming.

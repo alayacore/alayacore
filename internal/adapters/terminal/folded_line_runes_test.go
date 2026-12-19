@@ -42,7 +42,7 @@ func TestFoldedToolLineKeepsRunesWhole(t *testing.T) {
 	for _, name := range names {
 		for _, input := range inputs {
 			for width := 4; width <= 80; width++ {
-				tr := &toolRenderer{name: name, toolInput: input, status: ToolStatusSuccess}
+				tr := &toolRenderer{name: name, display: ToolCallDisplay{Block: input}, status: ToolStatusSuccess}
 				line, cells := tr.BuildFolded(width, styles)
 				// The folded form is one row; what it reports is that row's width,
 				// which the frame pads and erases from without measuring it.

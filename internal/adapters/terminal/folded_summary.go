@@ -223,8 +223,9 @@ func cutToCells(m cellwidth.Measured, cells int, fromTail bool) string {
 // newline in it.
 //
 // Not tool_handler.go's escapeNewlines, and the two must not be merged: that
-// one also turns a tab into `\t` for a command line shown inline and keeps
-// '\r', while a summary has already had its tabs unfolded to spaces
+// one also turns a tab into `\t` and keeps '\r', for the values drawn on one
+// line (a folded tool row's summary of a shell command, shell's workdir
+// annotation), while a summary has already had its tabs unfolded to spaces
 // (prepareContent / flattenDelta) and must not carry a carriage return.
 func escapeBreaks(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\n", "\\n"), "\r", "")

@@ -6,11 +6,8 @@ package terminal
 // the lines a rule that matched "[dir=…]" in the text would get wrong.
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 const (
@@ -18,22 +15,18 @@ const (
 	testCommand = "./scripts/fetch.sh"
 )
 
-// testCallText is what ShellHandler formats for a call naming
-// testWorkDir: the command line, then the annotation on its own line.
-func testCallText() string {
-	return "shell: " + testCommand + "\n" + dirMarker(testWorkDir) + "\n"
+// testCallDisplay is what ShellHandler formats for a call naming
+// testWorkDir: the command block and the annotation as its own field.
+func testCallDisplay() ToolCallDisplay {
+	return ToolCallDisplay{Block: "shell: " + testCommand + "\n", Annotation: dirMarker(testWorkDir)}
 }
 
-// newDirWindow builds a shell window from formatted call text,
-// through the same entry point output.go uses.
-func newDirWindow(t *testing.T, styles *Styles, text string) (*WindowBuffer, int) {
+// newDirWindow builds a shell window from a formatted call, through the same
+// entry point output.go uses.
+func newDirWindow(t *testing.T, styles *Styles, display ToolCallDisplay) (*WindowBuffer, int) {
 	t.Helper()
 	wb := NewWindowBuffer(120, styles)
-	wb.HandleToolInputEvent(protocol.ToolInputData{
-		CallID: "t1",
-		Name:   "shell",
-		Input:  json.RawMessage(text),
-	}, 0)
+	wb.handleToolCall("t1", "shell", display, 0)
 	wb.HandleToolOutput("t1", "ok", false, 0)
 	idx, ok := wb.LookupID("t1")
 	if !ok {
@@ -56,7 +49,7 @@ func rowFor(rendered, want string) (string, bool) {
 // bold, and the command's row is plain and does not carry it.
 func TestShellDirMarkerOnItsOwnLine(t *testing.T) {
 	styles := DefaultStyles()
-	wb, idx := newDirWindow(t, styles, testCallText())
+	wb, idx := newDirWindow(t, styles, testCallDisplay())
 	wb.ToggleFold(idx)
 	rendered := wb.GetAll(-1, false)
 
@@ -82,7 +75,7 @@ func TestShellDirMarkerOnItsOwnLine(t *testing.T) {
 // annotation's escapes leaving its row bright.
 func TestShellDirMarkerDimsUnderOverlay(t *testing.T) {
 	styles := DefaultStyles().Dimmed()
-	wb, idx := newDirWindow(t, styles, testCallText())
+	wb, idx := newDirWindow(t, styles, testCallDisplay())
 	wb.ToggleFold(idx)
 	rendered := wb.GetAll(-1, false)
 
@@ -99,7 +92,7 @@ func TestShellDirMarkerDimsUnderOverlay(t *testing.T) {
 // TestShellNoWorkdirStaysPlain: the common case is untouched — a call
 // with no workdir has one argument line and it carries no SGR at all.
 func TestShellNoWorkdirStaysPlain(t *testing.T) {
-	wb, idx := newDirWindow(t, DefaultStyles(), "shell: ls -la\n")
+	wb, idx := newDirWindow(t, DefaultStyles(), ToolCallDisplay{Block: "shell: ls -la\n"})
 	wb.ToggleFold(idx)
 
 	for _, line := range strings.Split(wb.GetAll(-1, false), "\n") {
@@ -109,20 +102,19 @@ func TestShellNoWorkdirStaysPlain(t *testing.T) {
 	}
 }
 
-// TestShellDirMarkerNotInFoldedRow: the folded row summarizes the
-// call's first line and nothing below it, so the annotation appears when the
-// window is unfolded — the placement docs/tui.md → "Tool Result Separator"
-// records, pinned so it is not taken
-// for a bug and "fixed".
+// TestShellDirMarkerNotInFoldedRow: the folded row summarizes the command
+// without the call's annotation, so the annotation appears when the window is
+// unfolded — the placement docs/tui.md → "Tool Result Separator" records,
+// pinned so it is not taken for a bug and "fixed".
 func TestShellDirMarkerNotInFoldedRow(t *testing.T) {
-	wb, _ := newDirWindow(t, DefaultStyles(), testCallText())
+	wb, _ := newDirWindow(t, DefaultStyles(), testCallDisplay())
 
 	folded := wb.GetAll(-1, false)
 	if !strings.Contains(stripANSI(folded), testCommand) {
 		t.Fatalf("the folded row should summarize the command, got %q", stripANSI(folded))
 	}
 	if strings.Contains(folded, "dir=") {
-		t.Errorf("the folded row summarizes the first line only, got %q", stripANSI(folded))
+		t.Errorf("the folded row summarizes the command only, got %q", stripANSI(folded))
 	}
 }
 
@@ -133,7 +125,7 @@ func TestShellDirMarkerNotInFoldedRow(t *testing.T) {
 // (TestWindow_WriteContentStaysPlain).
 func TestDirMarkerOnlyBoldedForShell(t *testing.T) {
 	styles := DefaultStyles()
-	tr := &toolRenderer{name: "write", toolInput: "write: /tmp/x.md\nsee the note\n" + dirMarker("/tmp")}
+	tr := &toolRenderer{name: "write", display: ToolCallDisplay{Block: "write: /tmp/x.md\nsee the note\n" + dirMarker("/tmp")}}
 	for _, l := range mustLines(t, tr, styles) {
 		if strings.Contains(l.Text, "\x1b[") {
 			t.Fatalf("write content must stay plain, got %q", l.Text)
@@ -150,9 +142,9 @@ func TestDirMarkerLayoutIsExact(t *testing.T) {
 
 	// A command that both contains " [dir=" and ends in "]": a bracket-matching
 	// rule cannot tell it from the annotation, and would bold part of the
-	// command. Here there is no second line, so nothing is bold.
-	text := handler.FormatCall([]byte(`{"command":"echo [dir=/x]"}`))
-	wb, idx := newDirWindow(t, styles, text)
+	// command. Here there is no annotation field, so nothing is bold.
+	display := handler.FormatCall([]byte(`{"command":"echo [dir=/x]"}`))
+	wb, idx := newDirWindow(t, styles, display)
 	wb.ToggleFold(idx)
 	if rendered := wb.GetAll(-1, false); strings.Contains(rendered, "\x1b[1m") {
 		t.Errorf("a command that merely looks like a marker must not be bolded: %q", rendered)
@@ -160,8 +152,8 @@ func TestDirMarkerLayoutIsExact(t *testing.T) {
 
 	// The same command WITH a workdir: the command's own bracketed text stays
 	// plain, and only the annotation's line is bold.
-	text = handler.FormatCall([]byte(`{"command":"echo [dir=/x]","workdir":"/tmp"}`))
-	wb, idx = newDirWindow(t, styles, text)
+	display = handler.FormatCall([]byte(`{"command":"echo [dir=/x]","workdir":"/tmp"}`))
+	wb, idx = newDirWindow(t, styles, display)
 	wb.ToggleFold(idx)
 	rendered := wb.GetAll(-1, false)
 	commandRow, ok := rowFor(rendered, "echo [dir=/x]")
@@ -178,16 +170,90 @@ func TestDirMarkerLayoutIsExact(t *testing.T) {
 }
 
 // TestDirMarkerBoldWhenCommandIsEmpty: a degenerate call with no command still
-// puts the annotation on the second line, where it is drawn bold — the layout
-// does not depend on the command being there.
+// draws the annotation on its own bold line — the layout does not depend on
+// the command being there.
 func TestDirMarkerBoldWhenCommandIsEmpty(t *testing.T) {
 	styles := DefaultStyles()
 	for _, command := range []string{"", "   "} {
-		text := (&ShellHandler{}).FormatCall([]byte(`{"command":"` + command + `","workdir":"` + testWorkDir + `"}`))
-		wb, idx := newDirWindow(t, styles, text)
+		display := (&ShellHandler{}).FormatCall([]byte(`{"command":"` + command + `","workdir":"` + testWorkDir + `"}`))
+		wb, idx := newDirWindow(t, styles, display)
 		wb.ToggleFold(idx)
 		if rendered := wb.GetAll(-1, false); !strings.Contains(rendered, styles.Body.Bold(true).Render(dirMarker(testWorkDir))) {
 			t.Errorf("command %q: the annotation should still be bold on its own line:\n  got: %q", command, rendered)
 		}
+	}
+}
+
+// TestShellCommandUnfoldsItsOwnLines: a multi-line command is drawn line for
+// line when the window is unfolded, and the annotation keeps its own bold row
+// under all of them. The folded row keeps the one-line summary a shell row has
+// always shown — the whole command, breaks spelled \n — and no annotation.
+func TestShellCommandUnfoldsItsOwnLines(t *testing.T) {
+	styles := DefaultStyles()
+	display := (&ShellHandler{}).FormatCall([]byte(
+		`{"command":"for i in 1 2; do\necho $i\ndone","workdir":"/tmp"}`,
+	))
+	wb, idx := newDirWindow(t, styles, display)
+
+	folded := wb.GetAll(-1, false)
+	if want := `for i in 1 2; do\necho $i\ndone`; !strings.Contains(stripANSI(folded), want) {
+		t.Errorf("the folded row should summarize the command on one line, want %q in:\n%q", want, stripANSI(folded))
+	}
+	if strings.Contains(folded, "dir=") {
+		t.Errorf("the folded row should not show the Annotation:\n%q", stripANSI(folded))
+	}
+
+	wb.ToggleFold(idx)
+	rendered := wb.GetAll(-1, false)
+	for _, want := range []string{"for i in 1 2; do", "echo $i", "done"} {
+		row, ok := rowFor(rendered, want)
+		if !ok {
+			t.Fatalf("no row holding %q:\n%q", want, stripANSI(rendered))
+		}
+		if strings.Contains(row, "\x1b[") {
+			t.Errorf("the command row %q must be plain body text, got %q", want, row)
+		}
+	}
+	annotationRow, ok := rowFor(rendered, dirMarker("/tmp"))
+	if !ok {
+		t.Fatalf("no row holding the Annotation:\n%q", stripANSI(rendered))
+	}
+	if want := styles.Body.Bold(true).Render(dirMarker("/tmp")); annotationRow != want {
+		t.Errorf("the annotation's row should be bold body text:\n  got:  %q\n  want: %q", annotationRow, want)
+	}
+}
+
+// TestShellCommandKeepsLiteralBackslashN: the two characters the command
+// itself contains — a backslash and an n — stay two characters on one row;
+// nothing turns a command's literal \n into a line break.
+func TestShellCommandKeepsLiteralBackslashN(t *testing.T) {
+	display := (&ShellHandler{}).FormatCall([]byte(`{"command":"printf 'a\\nb'"}`))
+	wb, idx := newDirWindow(t, DefaultStyles(), display)
+	wb.ToggleFold(idx)
+	rendered := wb.GetAll(-1, false)
+	if _, ok := rowFor(rendered, `printf 'a\nb'`); !ok {
+		t.Errorf("the command's literal backslash-n should stay on one row:\n%q", stripANSI(rendered))
+	}
+}
+
+// TestShellAnnotationReplacedWithTheInput: an update without a workdir drops
+// the annotation that came with the previous input — the block and the
+// annotation are one value, replaced together.
+func TestShellAnnotationReplacedWithTheInput(t *testing.T) {
+	styles := DefaultStyles()
+	wb, idx := newDirWindow(t, styles, testCallDisplay())
+	wb.ToggleFold(idx)
+
+	wb.handleToolCall("t1", "shell", ToolCallDisplay{Block: "shell: ls\n"}, 0)
+	rendered := wb.GetAll(-1, false)
+	if strings.Contains(stripANSI(rendered), "dir=") {
+		t.Errorf("the annotation outlived the input it came with:\n%q", stripANSI(rendered))
+	}
+	row, ok := rowFor(rendered, "ls")
+	if !ok {
+		t.Fatalf("no row holding the replacement command:\n%q", stripANSI(rendered))
+	}
+	if strings.Contains(row, "\x1b[") {
+		t.Errorf("the replacement command must stay plain body text, got %q", row)
 	}
 }

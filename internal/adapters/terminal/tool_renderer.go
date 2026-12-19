@@ -67,10 +67,10 @@ func flattenDelta(delta string) string {
 
 // toolRenderer handles tool call windows that show input and optional output.
 type toolRenderer struct {
-	name      string // tool name (e.g. "read")
-	toolInput string // the call's arguments, formatted (complete, from AF)
-	output    string // tool execution output
-	status    ToolStatus
+	name    string          // tool name (e.g. "read")
+	display ToolCallDisplay // the call's formatted argument block and annotation, complete from AF
+	output  string          // tool execution output
+	status  ToolStatus
 
 	// deltaBuffer accumulates partial JSON from Af frames during streaming.
 	// Not appended to window content — rendered as a one-line preview
@@ -83,27 +83,34 @@ func (r *toolRenderer) Tag() string { return wire.TagAssistantF }
 func (r *toolRenderer) ToolInfo() *ToolInfo {
 	return &ToolInfo{
 		Name:  r.name,
-		Input: r.toolInput,
+		Input: r.display.full(),
 	}
 }
 
-// setName, setToolInput, setOutput and the delta writer below are the only things that
-// assign a tool renderer's drawn fields, and each one repairs what it is given.
-// That is what makes "a Window's content is well-formed UTF-8" hold structurally
-// rather than by every caller remembering: the fields are written in four places
-// and all four sanitize, so a path added later either goes through one of them or
-// fails TestEveryContentIngressDrawsWellFormedUTF8.
+// setName, setDisplay, setOutput and the delta writer below are the only
+// things that assign a tool renderer's drawn fields, and each one repairs what
+// it is given. That is what makes "a Window's content is well-formed UTF-8"
+// hold structurally rather than by every caller remembering: the fields are
+// written in four places and all four sanitize, so a path added later either
+// goes through one of them or fails TestEveryContentIngressDrawsWellFormedUTF8.
+// setDisplay takes the block and the annotation together, so replacing an
+// input replaces the annotation that goes with it.
 func (r *toolRenderer) setName(s string) { r.name = text.SanitizeUTF8(s) }
 
-func (r *toolRenderer) setToolInput(s string) { r.toolInput = text.SanitizeUTF8(s) }
+func (r *toolRenderer) setDisplay(d ToolCallDisplay) {
+	r.display = ToolCallDisplay{
+		Block:      text.SanitizeUTF8(d.Block),
+		Annotation: text.SanitizeUTF8(d.Annotation),
+	}
+}
 
 func (r *toolRenderer) setOutput(s string) { r.output = text.SanitizeUTF8(s) }
 
 func (r *toolRenderer) AppendFromFrame(_ string, value string) {
 	// Tool data normally arrives via the structured setters above; this
 	// interface method exists for a Window built outside them, and its value
-	// is the call's arguments.
-	r.setToolInput(value)
+	// is the call's argument block.
+	r.setDisplay(ToolCallDisplay{Block: value})
 }
 
 func (r *toolRenderer) Invalidate() {}
@@ -124,10 +131,12 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 	// Input: streaming delta preview (truncated JSON) or the full input.
 	// Neither carries the status indicator nor the "name: " prefix — the
 	// indicator lives in the header line (TOOL CALL ⠋) and the tool name is
-	// shown there too. Content is plain (no color, no bold); only the
-	// "───" separator and any leading "…" truncation marker keep their
-	// styled colors (muted / dim). The plain rows gain the dim Body color
-	// under an overlay, via styleBodyLines on the wrapped result below.
+	// shown there too. Content is plain (no color, no bold), except the
+	// shell's workdir annotation, which is a bold row of its own under the
+	// block; only the "───" separator and any leading "…" truncation marker
+	// keep their styled colors (muted / dim). The plain rows gain the dim
+	// Body color under an overlay, via styleBodyLines on the wrapped result
+	// below.
 	var call string
 	if r.deltaBuffer != "" {
 		// Arguments still streaming in — one-line preview showing the
@@ -147,13 +156,23 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 		case "edit":
 			// edit's input is a real diff (the model emits -/+
 			// prefixed rows) — colored per row by RenderDiffContent.
-			call = RenderDiffContent(r.toolInput, r.name, styles)
+			call = RenderDiffContent(r.display.Block, r.name, styles)
 		default:
 			// Everything else — including write, whose input is the
 			// RAW file content being written (not a diff; - / + prefixed
 			// lines there are literal content and must stay plain in
 			// normal mode; dimmed under overlays by styleBodyLines).
-			call = renderToolArgLine(r.name, defaultToolRender(r.toolInput, r.name), styles)
+			call = defaultToolRender(r.display.Block, r.name)
+		}
+		// shell's workdir annotation is its own row under the argument block,
+		// bold — carried on the display, so it is never searched for in the
+		// command text and a multi-line command cannot displace it.
+		if r.display.Annotation != "" {
+			annotation := prepareContent(r.display.Annotation)
+			if styles != nil {
+				annotation = styles.Body.Bold(true).Render(annotation)
+			}
+			call += "\n" + annotation
 		}
 	}
 
@@ -179,10 +198,10 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 // "TOOL CALL ⠋  shell lscpu…" — bold TOOL CALL + status
 // indicator (rotating spinner while streaming/executing, ✓/✗ when done,
 // the label in the label color and the indicator in the chrome register)
-// in the fixed label column, then the tool name (bold + muted) +
-// first input line (or the streaming delta preview tail, ellipsis at the
+// in the fixed label column, then the tool name (bold + muted) + the input's
+// one-line summary (or the streaming delta preview tail, ellipsis at the
 // line start in dim), truncated to fit width minus arrow. No wrapping is
-// performed — only the first input line is read.
+// performed — the summary is one line by construction.
 func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	if styles == nil {
 		return "", 0
@@ -210,13 +229,13 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 }
 
 // toolFoldedInput returns the input portion that follows the tool
-// name in the folded view (either the streaming delta preview tail
-// or the FIRST LINE of the completed input — a tool's argument block can be
-// long, so its first line is the whole of what a one-row summary can promise,
-// and that is the rule for every tool). A line a handler put below the first —
-// a shell annotation — is therefore drawn in the unfolded body only.
-// The second return value is true when the input was truncated and has a
-// leading "…" marker.
+// name in the folded view: the streaming delta preview tail, or a one-line
+// summary of the completed input — the argument block's first line for most
+// tools, and for shell the whole command flattened (its breaks spelled \n,
+// its tabs \t), the one-line summary a shell row has always shown. The
+// annotation (shell's workdir) is not part of the block and is drawn in the
+// unfolded body only. The second return value is true when the delta preview
+// was truncated and has a leading "…" marker.
 func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 	if r.deltaBuffer != "" {
 		// Streaming delta preview: keep the LATEST chunk's tail (new JSON
@@ -235,10 +254,20 @@ func (r *toolRenderer) toolFoldedInput(width int, dot string) (string, bool) {
 		}
 		return tail, false
 	}
-	if r.toolInput == "" {
+	if r.display.Block == "" {
 		return "", false
 	}
-	inputFirst := firstLine(prepareContent(r.toolInput))
+	source := r.display.Block
+	if r.name == "shell" {
+		// The folded row is one line, and the shell summary keeps the
+		// one-line form it has always shown: the whole command with its
+		// breaks spelled \n and its tabs \t. The command's own breaks stay
+		// in the block for the unfolded body; only this summary flattens
+		// them, and only the block's own trailing newline (the framing's)
+		// is dropped before escaping.
+		source = escapeNewlines(strings.TrimSuffix(source, "\n"))
+	}
+	inputFirst := firstLine(prepareContent(source))
 	// The input's first line is usually "name: args". The tool name is
 	// shown right after the label column, so strip the repeated prefix
 	// ("TOOL CALL ⠋ shell lscpu", not "shell:
@@ -407,16 +436,15 @@ func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
 	return styles.Status.Render("…") + tail
 }
 
-// defaultToolRender renders a tool call's input as a muted argument block:
-// no status indicator (it lives in the header line's TOOL CALL ⠋) and no
-// "name: " prefix (the tool name lives in the header line too).
+// defaultToolRender renders a tool call's argument block without the header
+// framing: no status indicator (it lives in the header line's TOOL CALL ⠋)
+// and no "name: " prefix (the tool name lives in the header line too).
 //
 // What it strips is exactly the framing FormatCall added — "<name>:", one
 // space, and the trailing newline — and not a byte more. TrimSpace would also
 // eat whitespace the handler meant to keep, and with it the block's line
-// structure: shell's annotations are read positionally (a line after
-// the first, see renderToolArgLine), so a call whose command is empty would lose
-// the line its annotation sits on and stop being drawn as an annotation at all.
+// structure: a write's or diff's own blank rows are content, and trimming
+// them would delete rows the call wrote.
 func defaultToolRender(input, name string) string {
 	content := input
 	if name != "" {
@@ -429,25 +457,4 @@ func defaultToolRender(input, name string) string {
 	// 0 — unfolding first priced a leading tab from behind the `name: ` it was about
 	// to drop, one stop late for the first line and right for every line below it.
 	return prepareContent(content)
-}
-
-// renderToolArgLine renders a tool call's argument block for the unfolded window
-// body. content is the block as defaultToolRender produced it.
-//
-// shell's block is the command and, at most, one annotation the
-// handler appended on a line of its own (see ShellHandler.FormatCall) —
-// that line is drawn bold, the first one stays plain body text.
-//
-// Both go through styles.Body so the block dims as one under an overlay, which
-// is why the plain line is rendered rather than passed through: styleBodyLines
-// leaves a row that already carries SGR alone, and the annotation's row does.
-func renderToolArgLine(name, content string, styles *Styles) string {
-	if name != "shell" {
-		return content
-	}
-	command, annotation, ok := strings.Cut(content, "\n")
-	if !ok {
-		return content
-	}
-	return styles.Body.Render(command) + "\n" + styles.Body.Bold(true).Render(annotation)
 }

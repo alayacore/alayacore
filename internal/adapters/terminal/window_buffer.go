@@ -142,7 +142,7 @@ func (wb *WindowBuffer) WithStyles(styles *Styles) {
 
 // AppendOrUpdate adds content to an existing window or creates a new one.
 // Used for text content (UT, AT, AR, SE, SN).
-// Tool windows use HandleToolInputEvent and HandleToolOutput instead.
+// Tool windows use handleToolCall and HandleToolOutput instead.
 // Returns the index of the window in the buffer.
 func (wb *WindowBuffer) AppendOrUpdate(tag string, id string, content string) int {
 	wb.mu.Lock()
@@ -179,27 +179,33 @@ func (wb *WindowBuffer) AppendOrUpdate(tag string, id string, content string) in
 	return idx
 }
 
-// HandleToolInputEvent processes a TagAssistantF (AF) frame.
-// A frame with Name non-empty and Input empty is a "start" that sets
-// the tool name. All other frames carry actual tool arguments.
-// Status defaults to "pending" when a tool window is created —
-// the final status arrives via HandleToolOutput (UF).
+// HandleToolInputEvent applies one tool call's display block, with no
+// annotation — the direct entry for a call whose input arrives as a formatted
+// block string. The AF path in output.go uses handleToolCall, which carries
+// the handler's annotation too.
 func (wb *WindowBuffer) HandleToolInputEvent(data protocol.ToolInputData, historyID uint64) {
+	wb.handleToolCall(data.CallID, data.Name, ToolCallDisplay{Block: string(data.Input)}, historyID)
+}
+
+// handleToolCall applies one formatted tool call to the buffer: the name, the
+// display (argument block and annotation) and the history id. It is the entry
+// output.go uses for an AF frame.
+func (wb *WindowBuffer) handleToolCall(callID, name string, display ToolCallDisplay, historyID uint64) {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
 
-	if idx, ok := wb.idIndex[data.CallID]; ok {
+	if idx, ok := wb.idIndex[callID]; ok {
 		w := wb.windows[idx]
-		w.HandleToolInput(data, historyID)
+		w.HandleToolInput(name, display, historyID)
 		wb.markDirty(idx)
 		return
 	}
 
-	w := NewWindow(data.CallID, wire.TagAssistantF, wb.styles)
+	w := NewWindow(callID, wire.TagAssistantF, wb.styles)
 	w.HistoryID = historyID
 	w.Folded = true
 	w.Visible = true
-	w.SetRendererForTool(data.Name, string(data.Input))
+	w.SetRendererForTool(name, display)
 	if w.renderer != nil {
 		if tr, ok := w.renderer.(*toolRenderer); ok && tr.status == ToolStatusNone {
 			tr.status = ToolStatusPending
@@ -207,7 +213,7 @@ func (wb *WindowBuffer) HandleToolInputEvent(data protocol.ToolInputData, histor
 	}
 
 	wb.windows = append(wb.windows, w)
-	wb.idIndex[data.CallID] = len(wb.windows) - 1
+	wb.idIndex[callID] = len(wb.windows) - 1
 	wb.markDirty(len(wb.windows) - 1)
 }
 

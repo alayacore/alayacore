@@ -369,10 +369,10 @@ func TestUserPromptLabel(t *testing.T) {
 func TestUfPreviewTailEllipsis(t *testing.T) {
 	long := strings.Repeat("progress line ", 10) // > 80 columns
 	tr := &toolRenderer{
-		name:      "shell",
-		toolInput: "ls",
-		output:    long,
-		status:    ToolStatusPending,
+		name:    "shell",
+		display: ToolCallDisplay{Block: "ls"},
+		output:  long,
+		status:  ToolStatusPending,
 	}
 
 	styles := DefaultStyles()

@@ -27,7 +27,6 @@ import (
 	"time"
 
 	"github.com/alayacore/alayacore/internal/cellwidth"
-	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
@@ -75,10 +74,11 @@ type WindowRendering interface {
 	// cell count no frame has to measure (wrap.go → text.VisualLine.Cells).
 	// Text windows — a notice or an error as well as the assistant's own text,
 	// they share textRenderer — summarize the escaped HEAD + "…" + TAIL of the
-	// content (see foldedSummary / headAndTailParts). A tool window summarizes its
-	// first input line, and the arguments of a tool call still streaming arrive as
-	// that line's TAIL with a leading "…" (see tailParts). Truncation markers are
-	// rendered dim.
+	// content (see foldedSummary / headAndTailParts). A tool window summarizes
+	// its input — the argument block's first line, or a shell command flattened
+	// to one line — and the arguments of a tool call still streaming arrive as
+	// that line's TAIL with a leading "…" (see tailParts). Truncation markers
+	// are rendered dim.
 	BuildFolded(width int, styles *Styles) (inner string, cells int)
 
 	// Invalidate clears any cached rendering state.
@@ -284,35 +284,36 @@ func (w *Window) Invalidate() {
 }
 
 // SetRendererForTool switches the renderer to toolRenderer (for AF/UF frames).
-func (w *Window) SetRendererForTool(name, input string) {
+func (w *Window) SetRendererForTool(name string, display ToolCallDisplay) {
 	tr := &toolRenderer{status: ToolStatusPending}
 	tr.setName(name)
-	tr.setToolInput(input)
+	tr.setDisplay(display)
 	w.renderer = tr
 	w.cache.valid = false
 }
 
 // HandleToolInput updates the tool call data on an existing tool window
-// or creates a tool renderer if none exists.
-func (w *Window) HandleToolInput(data protocol.ToolInputData, historyID uint64) {
+// or creates a tool renderer if none exists. display carries the block and
+// the annotation together, so an update replaces both.
+func (w *Window) HandleToolInput(name string, display ToolCallDisplay, historyID uint64) {
 	if w.renderer == nil || w.renderer.Tag() != wire.TagAssistantF {
 		w.renderer = &toolRenderer{}
 	}
 	if tr, ok := w.renderer.(*toolRenderer); ok {
-		if data.Name != "" && len(data.Input) == 0 {
-			tr.setName(data.Name)
-			if tr.toolInput == "" {
-				tr.setToolInput(string(data.Input))
+		if name != "" && display.Block == "" {
+			tr.setName(name)
+			if tr.display.Block == "" {
+				tr.setDisplay(display)
 			}
 		} else {
-			if data.Name != "" {
-				tr.setName(data.Name)
+			if name != "" {
+				tr.setName(name)
 			} else if tr.name == "" {
 				// AF frame arrived with empty name. Give the row a name token
 				// so it does not read as a bare "TOOL CALL" line.
 				tr.setName("_")
 			}
-			tr.setToolInput(string(data.Input))
+			tr.setDisplay(display)
 			tr.deltaBuffer = ""
 		}
 		if tr.status == ToolStatusNone {
@@ -359,7 +360,7 @@ func (w *Window) RawContent() string {
 	case *userRenderer:
 		return strings.Join(r.textParts, "\n")
 	case *toolRenderer:
-		return r.toolInput
+		return r.display.full()
 	}
 	return ""
 }
@@ -488,7 +489,7 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// for in one place.
 		//
 		// BuildFolded does no wrapping. For a tool window it reads only
-		// the first line of the input, so its cost does not depend on the
+		// the input (never the output), so its cost does not depend on the
 		// output. For a text window the summary is head + "…" + tail of the
 		// whole content, so deriving it costs a pass over that content:
 		// O(content) in time, O(cut) in memory, because the cutters walk

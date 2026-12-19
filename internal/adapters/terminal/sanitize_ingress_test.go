@@ -97,7 +97,7 @@ func TestEveryContentIngressDrawsWellFormedUTF8(t *testing.T) {
 		{"SetRendererForTool, name and input", func(wb *WindowBuffer) {
 			wb.AppendOrUpdate(wire.TagAssistantF, "srt", "")
 			for i := range wb.windows {
-				wb.WindowAt(i).SetRendererForTool(ingressIllFormed, ingressIllFormed)
+				wb.WindowAt(i).SetRendererForTool(ingressIllFormed, ToolCallDisplay{Block: ingressIllFormed, Annotation: ingressIllFormed})
 			}
 		}},
 		{"Window.AppendFromFrame directly", func(wb *WindowBuffer) {

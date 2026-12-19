@@ -48,7 +48,7 @@ func TestWindow_WithANSIContent(t *testing.T) {
 			if tt.tag == wire.TagAssistantF {
 				// Real tool windows carry a name — the renderer needs it to
 				// strip the "name: " prefix from the input.
-				w.SetRendererForTool("shell", "")
+				w.SetRendererForTool("shell", ToolCallDisplay{})
 			}
 			w.AppendContent(tt.content)
 
@@ -144,7 +144,7 @@ func TestWindow_PreservesLipglossColors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			w := NewWindow("test-window", tt.tag, styles)
 			if tt.tag == wire.TagAssistantF {
-				w.SetRendererForTool("shell", "")
+				w.SetRendererForTool("shell", ToolCallDisplay{})
 			}
 			w.AppendContent(tt.content)
 

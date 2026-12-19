@@ -39,7 +39,7 @@ func TestBodyNormalKeepsPlain(t *testing.T) {
 	// toolRenderer (plain input/output rows). The "───" separator keeps
 	// its System color even in normal mode — only the body rows must be
 	// ANSI-free.
-	tool := &toolRenderer{name: "shell", toolInput: "ls -la", output: "tool output"}
+	tool := &toolRenderer{name: "shell", display: ToolCallDisplay{Block: "ls -la"}, output: "tool output"}
 	for _, l := range mustLines(t, tool, styles) {
 		body := stripANSI(l.Text)
 		if body == "ls -la" || body == "tool output" {
@@ -81,7 +81,7 @@ func TestBodyDimmedUnderOverlay(t *testing.T) {
 	}
 
 	// toolRenderer: plain input row + output row, separator stays styled.
-	tool := &toolRenderer{name: "shell", toolInput: "ls -la", output: "tool output"}
+	tool := &toolRenderer{name: "shell", display: ToolCallDisplay{Block: "ls -la"}, output: "tool output"}
 	lines := mustLines(t, tool, styles)
 	joined := text.JoinVisualLines(lines)
 	if got := stripANSI(joined); !strings.Contains(got, "ls -la") || !strings.Contains(got, "tool output") {
@@ -126,7 +126,7 @@ func TestBodyDimmedStyledRowsNotDoubleWrapped(t *testing.T) {
 
 	// edit diff: +/- rows are styled (DiffAdd/DiffRemove → dim);
 	// context rows are plain and must get the Body dim.
-	tr := &toolRenderer{name: "edit", toolInput: "edit: /tmp/x\n- old\n+ new\n  ctx"}
+	tr := &toolRenderer{name: "edit", display: ToolCallDisplay{Block: "edit: /tmp/x\n- old\n+ new\n  ctx"}}
 	lines := mustLines(t, tr, styles)
 	for _, l := range lines {
 		if l.Text == "" {

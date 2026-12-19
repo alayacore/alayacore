@@ -14,8 +14,8 @@ func TestGenericHandler_FormatCall_WithArgs(t *testing.T) {
 	// Normal input with actual arguments should show the args
 	result := h.FormatCall([]byte(`{"key":"value"}`))
 	expected := "my_tool: {\"key\":\"value\"}\n"
-	if result != expected {
-		t.Errorf("FormatCall with args = %q, want %q", result, expected)
+	if result.Block != expected || result.Annotation != "" {
+		t.Errorf("FormatCall with args = %+v, want block %q and no annotation", result, expected)
 	}
 }
 
@@ -29,16 +29,16 @@ func TestGenericHandlerCompactsPrettyJSON(t *testing.T) {
 	pretty := []byte("{\n  \"command\": \"ls\",\n  \"path\": \"/tmp\"\n}")
 	got := h.FormatCall(pretty)
 	want := "custom_tool: {\"command\":\"ls\",\"path\":\"/tmp\"}\n"
-	if got != want {
-		t.Errorf("FormatCall(pretty) = %q, want %q", got, want)
+	if got.Block != want {
+		t.Errorf("FormatCall(pretty) = %q, want %q", got.Block, want)
 	}
-	if strings.Contains(got, "\n") && got != want {
-		t.Errorf("FormatCall output contains unexpected newlines: %q", got)
+	if strings.Contains(got.Block, "\n") && got.Block != want {
+		t.Errorf("FormatCall output contains unexpected newlines: %q", got.Block)
 	}
 
 	// Non-JSON input (defensive fallback) passes through unchanged.
-	if got := h.FormatCall([]byte("plain text")); got != "custom_tool: plain text\n" {
-		t.Errorf("FormatCall(non-JSON) = %q", got)
+	if got := h.FormatCall([]byte("plain text")); got.Block != "custom_tool: plain text\n" {
+		t.Errorf("FormatCall(non-JSON) = %q", got.Block)
 	}
 }
 
@@ -60,8 +60,8 @@ func TestEditHandlerBlankLineChangeKeepsItsMarker(t *testing.T) {
 		"  // loadTransport returns the current transport, or nil.\n" +
 		"  func (c *Client) loadTransport() Transport {\n" +
 		"- "
-	if got != want {
-		t.Errorf("FormatCall:\n  got:  %q\n  want: %q", got, want)
+	if got.Block != want {
+		t.Errorf("FormatCall:\n  got:  %q\n  want: %q", got.Block, want)
 	}
 }
 
@@ -87,8 +87,8 @@ func TestEditHandlerFormatCallHugeInput(t *testing.T) {
 
 	result := h.FormatCall([]byte(input))
 	want := fmt.Sprintf("edit: f\n… %d lines hidden, too large to diff", 2*n)
-	if result != want {
-		t.Errorf("FormatCall:\n  got:  %q\n  want: %q", result, want)
+	if result.Block != want {
+		t.Errorf("FormatCall:\n  got:  %q\n  want: %q", result.Block, want)
 	}
 }
 
@@ -99,24 +99,49 @@ func TestShellHandlerFormatCallShowsWorkDir(t *testing.T) {
 	h := &ShellHandler{}
 
 	plain := h.FormatCall([]byte(`{"command":"ls -la"}`))
-	if want := "shell: ls -la\n"; plain != want {
-		t.Errorf("without workdir = %q, want %q", plain, want)
+	if want := "shell: ls -la\n"; plain.Block != want || plain.Annotation != "" {
+		t.Errorf("without workdir = %+v, want block %q and no annotation", plain, want)
 	}
 
-	// The workdir goes on a line of its own, after the command, so it cannot be
-	// read as one of the command's own arguments (see dirMarker).
+	// The workdir is the call's own annotation, after the command, so it cannot
+	// be read as one of the command's own arguments (see dirMarker).
 	withDir := h.FormatCall([]byte(`{"command":"./scripts/fetch.sh","workdir":"/home/me/skills/weather"}`))
-	want := "shell: ./scripts/fetch.sh\n[dir=/home/me/skills/weather]\n"
-	if withDir != want {
-		t.Errorf("with workdir = %q, want %q", withDir, want)
+	if want := "shell: ./scripts/fetch.sh\n"; withDir.Block != want {
+		t.Errorf("with workdir block = %q, want %q", withDir.Block, want)
+	}
+	if want := "[dir=/home/me/skills/weather]"; withDir.Annotation != want {
+		t.Errorf("with workdir annotation = %q, want %q", withDir.Annotation, want)
+	}
+	if want := "shell: ./scripts/fetch.sh\n[dir=/home/me/skills/weather]\n"; withDir.full() != want {
+		t.Errorf("with workdir full() = %q, want %q", withDir.full(), want)
 	}
 
 	// An empty workdir is the same call as no workdir; it must not print "[]".
-	if got := h.FormatCall([]byte(`{"command":"ls","workdir":""}`)); got != "shell: ls\n" {
-		t.Errorf("empty workdir = %q", got)
+	if got := h.FormatCall([]byte(`{"command":"ls","workdir":""}`)); got.Block != "shell: ls\n" || got.Annotation != "" {
+		t.Errorf("empty workdir = %+v", got)
 	}
 
-	if got := h.FormatCall([]byte(`{broken`)); got != "shell: <parse error>" {
-		t.Errorf("unparsable input = %q", got)
+	if got := h.FormatCall([]byte(`{broken`)); got.Block != "shell: <parse error>" || got.Annotation != "" {
+		t.Errorf("unparsable input = %+v", got)
+	}
+}
+
+// TestShellHandlerFormatCallKeepsCommandText: the command keeps the line
+// breaks and tabs the call wrote — the unfolded window draws them as content —
+// and a literal backslash-n the command contains stays those two characters.
+func TestShellHandlerFormatCallKeepsCommandText(t *testing.T) {
+	h := &ShellHandler{}
+
+	display := h.FormatCall([]byte(`{"command":"for i in 1 2; do\n\techo $i\ndone"}`))
+	if want := "shell: for i in 1 2; do\n\techo $i\ndone\n"; display.Block != want {
+		t.Errorf("multi-line command block = %q, want %q", display.Block, want)
+	}
+	if display.Annotation != "" {
+		t.Errorf("no workdir should carry no annotation, got %q", display.Annotation)
+	}
+
+	lit := h.FormatCall([]byte(`{"command":"printf 'a\\nb'"}`))
+	if want := "shell: printf 'a\\nb'\n"; lit.Block != want {
+		t.Errorf("literal backslash-n block = %q, want %q", lit.Block, want)
 	}
 }
