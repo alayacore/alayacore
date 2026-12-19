@@ -569,6 +569,10 @@ adding them. Why that is not refactorable is recorded in
 
 ### 2026-07-28 ✅
 
+The compliance record for this revision — the MUST-level gaps found and fixed,
+and the deliberate feature-scope decisions — is
+[internal/mcp-2026-07-28-spec-compliance.md](internal/mcp-2026-07-28-spec-compliance.md).
+
 | Feature | Notes |
 |---------|-------|
 | `server/discover` | Version discovery and capability advertisement |

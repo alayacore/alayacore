@@ -85,7 +85,9 @@ Not shared: anything in the list of `Adapter` methods above.
 
 Duplication itself is not the risk — **unverified** duplication is. Four files
 copied from a neighbor and never checked against their own documents is how the
-2026-07-28 compliance review found four MUST-level gaps in the OAuth chapters. Two
+2026-07-28 compliance review found four MUST-level gaps in the OAuth chapters
+([mcp-2026-07-28-spec-compliance.md](mcp-2026-07-28-spec-compliance.md) is the
+record of that review). Two
 guards, both cheap:
 
 - `internal/mcp/adapter_conformance_test.go` — one table, one row per revision,

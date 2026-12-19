@@ -16,7 +16,7 @@ re-litigated from scratch.
 | `program_keys_unix.go` | the Unix input source: the TTY polled with a bounded wait, read as bytes |
 | `program_keys_windows.go` | the Windows input source: the console input buffer read as **events**, and the two console syscalls that fill them |
 | `console_events.go` | the `INPUT_RECORD` layout and the translation of an event into the bytes a terminal would have sent. Built for every GOOS so it can be tested without a console |
-| `exec.go` → `releaseTerminal`/`acquireTerminal` | the handoff around a foreground child: park, release, run, re-acquire (which re-negotiates the mode a child may have reset) |
+| `exec.go` → `releaseTerminal`/`acquireTerminal` | the handoff around a foreground child: park, release, run, re-acquire (which re-negotiates the mode a child may have reset). The size re-check on the way back is [external-editor-windowsize.md](external-editor-windowsize.md)'s subject |
 | `program.go` → `refreshSize` | the size re-read that stands in for the resize signal Windows does not have |
 
 `golang.org/x/term` does the input half of raw mode and, as a detail worth
