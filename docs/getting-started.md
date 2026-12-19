@@ -48,7 +48,7 @@ The value is matched against the known shells by name or binary, and a value tha
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--config-path` | `~/.alayacore/` | Config directory path (contains `model.conf`, `runtime.conf`, `themes/`) |
+| `--config-path` | `~/.alayacore/` | Config directory path (contains `model.conf`, `runtime.conf`, `mcp.conf` (optional, see [mcp.md](mcp.md)), `themes/`) |
 | `--model` | *(none)* | Model name to activate (must exist in `model.conf`). Highest priority — overrides session file frontmatter and runtime config. |
 | `--system` | *(none)* | Extra system prompt text. Repeatable: `--system "rule 1" --system "rule 2"` |
 | `--skill` | *(none)* | Path to a **container** of skills: every immediate subdirectory with a `SKILL.md` is loaded. Repeatable for several containers — not one flag per skill, and the first one listed wins a name collision. Relative and `~` paths are resolved at startup. |

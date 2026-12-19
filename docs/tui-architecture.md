@@ -126,7 +126,7 @@ asynchronous facts from the runtime and the session.
 | `emitCommand` (frame write) | `Cmd` | Always in Update context |
 | `submitCmd` (batch frame writes) | `Cmd` | Multiple writes, one unit |
 | MCP OAuth flow (`internal/mcpauth`) | `Cmd` → `flow.Start` | Callback server, URL substitution, browser, callback wait and the CI frame run off the event loop; progress goes to the output writer's notice/error windows |
-| `displayErrorMsg` / `displayNoticeMsg` | `Cmd` → `Terminal.Update` handler | Routes `WriteError`/`WriteNotice` from the model through the event loop |
+| `elm.DisplayErrorMsg` / `elm.DisplayNoticeMsg` | `Cmd` → `Terminal.Update` handler | Routes `WriteError`/`WriteNotice` from the model through the event loop |
 | `WriteError` (in Init) | `Batch` of `displayErrorMsg` Cmds | Now goes through Update like all other display writes |
 
 Principle: All I/O in Update goes through `Cmd`. Exceptions are operations

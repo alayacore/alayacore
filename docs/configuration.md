@@ -29,6 +29,7 @@ alayacore --config-path ./my-project-config
 # The directory should contain:
 #   model.conf       (required — auto-created if missing)
 #   runtime.conf     (auto-managed)
+#   mcp.conf         (optional — MCP servers; see mcp.md)
 #   themes/          (auto-created with defaults if missing)
 ```
 

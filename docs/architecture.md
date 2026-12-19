@@ -258,7 +258,10 @@ The package uses Go build tags (`//go:build !windows` / `//go:build windows`) fo
 
 ## Cross-Platform Architecture
 
-AlayaCore uses Go build tags for all OS-specific code. The only platform-dependent subsystem is shell execution, isolated in the `internal/tools/shell/` package:
+AlayaCore uses Go build tags for all OS-specific code. Three places carry
+platform files: the shell package, the terminal adapter, and the umask read.
+
+The shell package (`internal/tools/shell/`):
 
 | File | Build tag | Provides |
 |------|-----------|----------|
@@ -270,7 +273,20 @@ AlayaCore uses Go build tags for all OS-specific code. The only platform-depende
 | `terminate_unix.go` | `!windows` | `Job` (no-op), `AssignJob` (no-op), `SignalProcessGroup` (SIGINT; SIGKILL follow-up via `exec.Cmd.WaitDelay`) |
 | `terminate_windows.go` | `windows` | `Job` type, `AssignJob` (one Job per command), `SignalProcessGroup` (`taskkill /F /T` → `Kill`, used when the command has no Job) |
 
-All other packages (LLM providers, session management, frame protocol, skills, schema generation) are pure Go with no OS-specific code.
+The terminal adapter (`internal/adapters/terminal/`) splits the console and
+terminal I/O (`termio`'s `console_windows.go`, `console_unix.go`,
+`term_io_windows.go`, `term_io_unix.go`), the input loop, signals and
+foreground-child handoff (`elm`'s `program_keys_windows.go`,
+`program_keys_unix.go`, `signals_windows.go`, `signals_unix.go`,
+`exec_windows.go`, `exec_unix.go`), and the editor launch (`editor_windows.go`,
+`editor_unix.go`). [windows-console.md](internal/windows-console.md) is that
+code's design record. `internal/atomicfile` splits only the umask read
+(`umask_unix.go` / `umask_windows.go`).
+
+Every other package (LLM providers, session management, frame protocol, skills,
+schema generation) is pure Go with no OS-specific code. `internal/tmuxpane` is
+build-tagged `linux` because it is the tmux-backed terminal helper the e2e tests
+own.
 
 ## System Prompt Architecture
 
