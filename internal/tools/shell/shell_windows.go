@@ -20,21 +20,21 @@ var (
 	shellPwsh = &Shell{
 		Name:           "PowerShell Core",
 		Binary:         "pwsh",
-		PromptFragment: "Execute a command using PowerShell (pwsh). Commands run non-interactively. Programs expecting user input will hang.",
+		PromptFragment: "Execute a command using PowerShell (pwsh). Commands already start in the current working directory; do not prepend cd. Use workdir to run in another directory. Commands run non-interactively. Programs expecting user input will hang.",
 		BuildCmd:       powershellBuildCmd,
 	}
 
 	shellPowerShell = &Shell{
 		Name:           "Windows PowerShell",
 		Binary:         "powershell",
-		PromptFragment: "Execute a command using Windows PowerShell. Commands run non-interactively. Programs expecting user input will hang.",
+		PromptFragment: "Execute a command using Windows PowerShell. Commands already start in the current working directory; do not prepend cd. Use workdir to run in another directory. Commands run non-interactively. Programs expecting user input will hang.",
 		BuildCmd:       powershellBuildCmd,
 	}
 
 	shellCmd = &Shell{
 		Name:           "cmd",
 		Binary:         "cmd",
-		PromptFragment: "Execute a command using cmd.exe. No PowerShell cmdlets. Commands run non-interactively. Programs expecting user input will hang.",
+		PromptFragment: "Execute a command using cmd.exe. Commands already start in the current working directory; do not prepend cd. Use workdir to run in another directory. No PowerShell cmdlets. Commands run non-interactively. Programs expecting user input will hang.",
 		BuildCmd:       cmdBuildCmd,
 	}
 )

@@ -56,8 +56,8 @@ type Shell struct {
 	// name that must be resolvable via PATH.
 	Binary string
 
-	// PromptFragment describes the shell syntax available. This is the
-	// LLM-facing tool description, verbatim.
+	// PromptFragment is the LLM-facing tool description, verbatim: the shell's
+	// syntax plus the working-directory sentence every shell states.
 	PromptFragment string
 
 	// BuildCmd returns an *exec.Cmd that executes the given command string

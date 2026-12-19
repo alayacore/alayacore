@@ -249,3 +249,23 @@ func TestPromptFragmentIgnoresTheTimeout(t *testing.T) {
 		}
 	}
 }
+
+// Every shell's description states the default the model is otherwise left to
+// infer: a command already starts in the current working directory. A directory
+// stated only in the system prompt recedes as a conversation grows, and a model
+// that forgets it hedges with `cd <dir> && ...`; the tool description is read
+// at the moment the call is written, so the fact is stated here too — for every
+// shell, since the description belongs to the shell detection picked.
+func TestPromptFragmentsStateTheCwdDefault(t *testing.T) {
+	for _, s := range knownShells {
+		for _, want := range []string{
+			"already start in the current working directory",
+			"do not prepend cd",
+			"workdir",
+		} {
+			if !strings.Contains(s.PromptFragment, want) {
+				t.Errorf("shell %q: PromptFragment is missing %q: %q", s.Name, want, s.PromptFragment)
+			}
+		}
+	}
+}

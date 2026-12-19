@@ -212,3 +212,29 @@ func TestShellWorkDirThroughToolSurface(t *testing.T) {
 		t.Error("an unusable workdir must fail the call, not run elsewhere")
 	}
 }
+
+// The workdir description used to end "Each call starts in the current
+// directory again - this does not persist between calls". "this" meant the
+// workdir argument, but it reads as easily as the current directory itself not
+// persisting — the opposite of the truth, and a reason for a model to cd again
+// on every call. The argument's own scope is named instead.
+func TestWorkDirDescriptionNamesItsOwnScope(t *testing.T) {
+	var schema struct {
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(NewShellTool().Definition.Schema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	desc := schema.Properties["workdir"].Description
+
+	if strings.Contains(desc, "this does not persist") {
+		t.Errorf("the workdir description still carries the ambiguous \"this does not persist\": %q", desc)
+	}
+	for _, want := range []string{"Omit it to run in the current directory", "applies to this call only"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("the workdir description is missing %q: %q", want, desc)
+		}
+	}
+}

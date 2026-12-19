@@ -30,9 +30,10 @@ func TestShellNormalCompletion(t *testing.T) {
 // caches — so nothing a startup flag sets may be spelled into it. The command
 // timeout used to be: the description ended with "All commands are killed after
 // N", which meant every run with a different --command-timeout paid for a full
-// re-write of that prefix. The description is the shell's syntax fragment and
-// nothing else, whatever the limit is; the limit itself is stated in the result
-// of a command it stops (see timeoutSuffix).
+// re-write of that prefix. The description is the shell's PromptFragment —
+// syntax plus the stable working-directory sentence — whatever the limit is;
+// the limit itself is stated in the result of a command it stops (see
+// timeoutSuffix).
 func TestShellDescriptionCarriesNoRuntimeConfig(t *testing.T) {
 	orig := shell.DefaultCommandTimeout
 	defer func() { shell.DefaultCommandTimeout = orig }()
@@ -46,7 +47,7 @@ func TestShellDescriptionCarriesNoRuntimeConfig(t *testing.T) {
 		t.Errorf("the tool description changed with --command-timeout:\n  limit 0: %q\n  limit 30s: %q", unlimited, described)
 	}
 	if described != shell.Detect().PromptFragment {
-		t.Errorf("the description is not the shell's syntax fragment: %q", described)
+		t.Errorf("the description is not the shell's PromptFragment: %q", described)
 	}
 	for _, leak := range []string{"30s", "killed after", "without a timeout"} {
 		if strings.Contains(described, leak) {

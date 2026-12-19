@@ -301,7 +301,7 @@ The `shell` tool uses a cross-platform shell detection system. On startup, it pr
 | Windows PowerShell | `powershell` | Windows | `powershell -NoLogo -NonInteractive -Command <cmd>` | Ships with Windows |
 | cmd | `cmd` | Windows | `cmd /c <cmd>` | Guaranteed on all Windows machines |
 
-The tool description (shown to the LLM) is the detected shell's syntax fragment, so the LLM uses the correct syntax. It holds nothing else on purpose: a description is prompt prefix, and `--command-timeout` — which a description used to spell out — is stated in the result of a command it stops instead (`Command timed out. (30s)`; see [tool-execution.md](tool-execution.md#where-the-command-timeout-is-stated)). Platform-specific process isolation is handled per-OS:
+The tool description (shown to the LLM) is the detected shell's syntax fragment plus the working-directory sentence — commands already start in the current working directory; do not prepend cd — which is stable text and the one home of that rule (see [Current Working Directory](#current-working-directory)). Nothing a startup flag sets is spelled there: a description is prompt prefix, and `--command-timeout` — which a description used to spell out — is stated in the result of a command it stops instead (`Command timed out. (30s)`; see [tool-execution.md](tool-execution.md#where-the-command-timeout-is-stated)). Platform-specific process isolation is handled per-OS:
 
 - **Unix**: `setsid` creates a new session; cancellation sends `SIGINT` to the
   process group, then `exec.Cmd.WaitDelay` sends `SIGKILL` to the direct child
@@ -402,6 +402,16 @@ placement has two benefits:
 The CWD is **not** persisted in the session file. On session load, it is
 rebuilt from the current runtime environment, ensuring the LLM always sees the
 correct base directory for the current session.
+
+With the shell tool enabled, the line also states that shell commands already
+start there — "(shell commands already start here)". A directory stated on its
+own can be read as the place to move to, and a model that answers it with
+`cd <dir> && ...` pays for a directory its command was already in. The clause
+is gated on the shell tool, like the rg sentence and the skills workdir clause:
+without that tool it would name a tool the request does not carry. The
+forbidding half — do not prepend cd — is stated once, in the shell tool's own
+description, where the call is written; the system prompt states the fact and
+carries no second copy of the rule.
 
 ### MCP Content
 

@@ -16,21 +16,21 @@ var (
 	shellBash = &Shell{
 		Name:           "bash",
 		Binary:         "bash",
-		PromptFragment: "Execute a shell command using bash. Arrays are 0-indexed (${array[0]}). Commands run non-interactively (stdin from /dev/null). Programs expecting user input (e.g. sudo) will hang.",
+		PromptFragment: "Execute a shell command using bash. Commands already start in the current working directory; do not prepend cd. Use workdir to run in another directory. Arrays are 0-indexed (${array[0]}). Commands run non-interactively (stdin from /dev/null). Programs expecting user input (e.g. sudo) will hang.",
 		BuildCmd:       unixBuildCmd,
 	}
 
 	shellZsh = &Shell{
 		Name:           "zsh",
 		Binary:         "zsh",
-		PromptFragment: "Execute a shell command using zsh. Arrays are 1-indexed (${array[1]}). Commands run non-interactively (stdin from /dev/null). Programs expecting user input (e.g. sudo) will hang.",
+		PromptFragment: "Execute a shell command using zsh. Commands already start in the current working directory; do not prepend cd. Use workdir to run in another directory. Arrays are 1-indexed (${array[1]}). Commands run non-interactively (stdin from /dev/null). Programs expecting user input (e.g. sudo) will hang.",
 		BuildCmd:       unixBuildCmd,
 	}
 
 	shellSh = &Shell{
 		Name:           "sh",
 		Binary:         "sh",
-		PromptFragment: "Execute a shell command using POSIX sh. No arrays, no [[ ]], no brace expansion. Commands run non-interactively (stdin from /dev/null). Programs expecting user input (e.g. sudo) will hang.",
+		PromptFragment: "Execute a shell command using POSIX sh. Commands already start in the current working directory; do not prepend cd. Use workdir to run in another directory. No arrays, no [[ ]], no brace expansion. Commands run non-interactively (stdin from /dev/null). Programs expecting user input (e.g. sudo) will hang.",
 		BuildCmd:       unixBuildCmd,
 	}
 )

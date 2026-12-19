@@ -22,16 +22,17 @@ import (
 // because the terminal adapter formats a tool call from it.
 type ShellInput struct {
 	Command string `json:"command" jsonschema:"required" jsonschema_desc:"Command to execute"`
-	WorkDir string `json:"workdir" jsonschema_desc:"Directory to run the command in: absolute, or relative to the current working directory. Omit it to run in the current directory. Each call starts in the current directory again - this does not persist between calls."`
+	WorkDir string `json:"workdir" jsonschema_desc:"Directory to run the command in: absolute, or relative to the current working directory. Omit it to run in the current directory. workdir applies to this call only: a later call without it starts in the current working directory again."`
 }
 
 func NewShellTool() llm.Tool {
 	return llm.NewTool(
 		"shell",
-		// The description is the shell's syntax fragment and nothing else on
-		// purpose: it is prompt prefix, so anything that varies with a startup
-		// flag here would invalidate the provider's cache. The command timeout
-		// is stated in the result of the command it stops — see timeoutSuffix.
+		// The description is the shell's PromptFragment — syntax plus the
+		// stable working-directory sentence — and nothing a startup flag sets:
+		// it is prompt prefix, so anything that varies with a startup flag here
+		// would invalidate the provider's cache. The command timeout is stated
+		// in the result of the command it stops — see timeoutSuffix.
 		shell.Detect().PromptFragment,
 	).
 		WithSchema(llm.MustGenerateSchema(ShellInput{})).

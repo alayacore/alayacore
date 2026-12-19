@@ -49,6 +49,29 @@ func systemPromptSkills(shellTool bool) string {
 // systemPromptBase.
 const systemPromptRgHint = `rg (ripgrep) is on PATH: use the shell tool with rg to search.`
 
+// systemPromptCWD is the working-directory line that ends System Message 1.
+// The directory anchors absolute paths for every path-taking tool (see
+// docs/architecture.md for the placement rationale). When the shell tool is
+// enabled the line also carries the half a directory alone leaves the model to
+// infer: that a command already starts there.
+//
+// The clause is not decoration. Told only the directory, a model can read the
+// line as the place to move to and answer it with a `cd <dir> && ...` — paying
+// tokens and a quoting hazard for a directory it was already in. Smaller local
+// models do this even on a fresh context; "already start here" is what closes
+// that reading. The forbidding half — do not prepend cd — is stated once, in
+// the shell tool's own description, where the call is written; this line
+// states the fact and leaves the rule to that one home. The clause is gated on
+// the shell tool like the rg sentence and the skills workdir clause: with no
+// shell tool it would name a tool that is not in the request.
+func systemPromptCWD(cwd string, shellTool bool) string {
+	line := "Current working directory: " + cwd
+	if shellTool {
+		line += " (shell commands already start here)"
+	}
+	return line
+}
+
 // baseSystemPrompt is systemPromptBase plus the one piece of it that depends
 // on the machine and the enabled tools rather than on the source: the rg
 // sentence, which only makes sense when rg is installed and the shell tool
@@ -149,12 +172,13 @@ func Setup(cfg *config.Settings) (*Config, error) {
 	}
 
 	// Append CWD at the end so the LLM constructs correct absolute paths
-	// from the first tool call. Placed last for API cache reuse — stable
-	// portion stays cached, only the suffix changes per project.
-	// See docs/architecture.md for rationale.
+	// from the first tool call — and, with the shell tool, so it knows the
+	// shell already starts there (systemPromptCWD). Placed last for API
+	// cache reuse — stable portion stays cached, only the suffix changes
+	// per project. See docs/architecture.md for rationale.
 	cwd, err := os.Getwd()
 	if err == nil && cwd != "" {
-		systemPrompt = systemPrompt + "\n\nCurrent working directory: " + cwd
+		systemPrompt = systemPrompt + "\n\n" + systemPromptCWD(cwd, shellTool)
 	}
 
 	// Note: MCP sections (instructions, resources, prompts) are NOT added here.

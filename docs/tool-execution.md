@@ -312,13 +312,16 @@ hits one. It is stated where it is actionable instead: `Command timed out. (30s)
 in the result of the command it stopped. That result text is paid for only when a
 limit is actually reached.
 
-The syntax fragment stays. It varies with the shell the host detected
+The shell-dependent fragment stays. It varies with the shell the host detected
 (`ALAYACORE_SHELL` overrides the detection), and that variance cannot be
 removed: a model cannot write a command without knowing which syntax it is
-writing. The timeout could be, because it bought nothing until it was hit — it
-is gone, `shell.PromptFragment` is the whole description, and
-`shell_tool_test.go` pins that: the description is byte-identical whether
-the limit is 0 or 30s.
+writing. The same fragment carries the stable working-directory sentence —
+commands already start in the current working directory; do not prepend cd —
+which is the one home of that rule (see
+[architecture.md](architecture.md#current-working-directory)). The timeout
+could be, because it bought nothing until it was hit — it is gone,
+`shell.PromptFragment` is the whole description, and `shell_tool_test.go` pins
+that: the description is byte-identical whether the limit is 0 or 30s.
 
 ## What a Tool's Text May Say
 
