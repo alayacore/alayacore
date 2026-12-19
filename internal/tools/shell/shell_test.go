@@ -256,13 +256,52 @@ func TestPromptFragmentIgnoresTheTimeout(t *testing.T) {
 // that forgets it hedges with `cd <dir> && ...`; the tool description is read
 // at the moment the call is written, so the fact is stated here too — for every
 // shell, since the description belongs to the shell detection picked.
+//
+// The workdir clause names its word as the argument ("the workdir argument")
+// rather than dropping a bare `workdir` into prose that otherwise talks about
+// shell syntax: an unmarked word there can be read as a shell command or an
+// environment variable rather than the field of this tool's own schema.
+//
+// The clauses are ordered as the derivation they are: the default (the fact),
+// the argument that names another directory (the mechanism), and the
+// prohibition on a cd prefix that follows from both (the conclusion).
 func TestPromptFragmentsStateTheCwdDefault(t *testing.T) {
 	for _, s := range knownShells {
 		for _, want := range []string{
 			"already start in the current working directory",
 			"do not prepend cd",
-			"workdir",
+			"the workdir argument",
 		} {
+			if !strings.Contains(s.PromptFragment, want) {
+				t.Errorf("shell %q: PromptFragment is missing %q: %q", s.Name, want, s.PromptFragment)
+			}
+		}
+		iFact := strings.Index(s.PromptFragment, "already start in the current working directory")
+		iMech := strings.Index(s.PromptFragment, "the workdir argument")
+		iRule := strings.Index(s.PromptFragment, "do not prepend cd")
+		if !(iFact < iMech && iMech < iRule) {
+			t.Errorf("shell %q: the working-directory clauses are out of derivation order (fact=%d, mechanism=%d, rule=%d): %q",
+				s.Name, iFact, iMech, iRule, s.PromptFragment)
+		}
+	}
+}
+
+// The sentence about input states what the child actually does, because the
+// description used to get it backwards: it said programs expecting user input
+// "will hang". Nothing hangs — a command's stdin is /dev/null (NUL on Windows)
+// and its session has no terminal, so a prompt for input gets EOF or an error
+// at once; there is nobody to wait for. A model told they hang steers around
+// commands it could run, and reads the instant failure as a timeout.
+//
+// Pinned in every shell's fragment, since the description belongs to the shell
+// detection picked; the behavior itself is pinned on Unix by
+// TestShellInputProgramsReturnAtOnce in internal/tools.
+func TestPromptFragmentsSayInputReadsEndAtOnce(t *testing.T) {
+	for _, s := range knownShells {
+		if strings.Contains(s.PromptFragment, "hang") {
+			t.Errorf("shell %q: PromptFragment claims input programs hang: %q", s.Name, s.PromptFragment)
+		}
+		for _, want := range []string{"non-interactively", "EOF", "at once"} {
 			if !strings.Contains(s.PromptFragment, want) {
 				t.Errorf("shell %q: PromptFragment is missing %q: %q", s.Name, want, s.PromptFragment)
 			}

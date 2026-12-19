@@ -315,9 +315,10 @@ limit is actually reached.
 The shell-dependent fragment stays. It varies with the shell the host detected
 (`ALAYACORE_SHELL` overrides the detection), and that variance cannot be
 removed: a model cannot write a command without knowing which syntax it is
-writing. The same fragment carries the stable working-directory sentence —
-commands already start in the current working directory; do not prepend cd —
-which is the one home of that rule (see
+writing. The same fragment carries the stable working-directory sentences —
+"Commands already start in the current working directory. Use the workdir
+argument to run in another directory; do not prepend cd." — which are the one
+home of that rule (see
 [architecture.md](architecture.md#current-working-directory)). The timeout
 could be, because it bought nothing until it was hit — it is gone,
 `shell.PromptFragment` is the whole description, and `shell_tool_test.go` pins
