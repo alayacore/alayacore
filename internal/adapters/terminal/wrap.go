@@ -155,15 +155,7 @@ func sameColor(a, b color.Color) bool {
 // The offsets are the plain row's own, so a caller reports where its cuts landed
 // rather than splitting every column into a run.
 func renderCuts(line string, style Style, styles *Styles, at ...int) string {
-	return renderSpan(line, style, style, 0, 0, styles, at...)
-}
-
-// renderSpan is renderSpans with one span of the row emphasized: bytes [from, to)
-// take emph and the rest base, and the markers keep the dim register. It is how a
-// selected list row marks what it names when what it names is one run — a help
-// row's key stands out from its description this way.
-func renderSpan(line string, base, emph Style, from, to int, styles *Styles, at ...int) string {
-	return renderSpans(line, base, []styledSpan{{from: from, to: to, style: emph}}, styles, at...)
+	return renderSpans(line, style, nil, styles, at...)
 }
 
 // styledSpan is a half-open range of bytes that takes a style of its own.

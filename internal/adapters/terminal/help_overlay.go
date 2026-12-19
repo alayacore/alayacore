@@ -482,21 +482,29 @@ func (hw HelpOverlay) renderItem(item HelpItem, selected bool) string {
 		cuts = append(cuts, len(key)-len(text.CutMarker))
 	}
 	line += strings.Repeat(" ", padding)
+	descFrom := 0
 	if descMaxWidth > 0 {
-		line += " " + desc
+		line += " "
+		descFrom = len(line)
+		line += desc
 		if descCut {
 			cuts = append(cuts, len(line)-len(text.CutMarker))
 		}
 	}
 
-	// Rows are the terminal's own foreground, and the selected one marks its KEY with
-	// weight and an underline; rows are flush left with no indent (model_selector.go
-	// says why a selection marks the name and not the columns beside it).
+	// Rows are the terminal's own foreground, and the selected one underlines each
+	// field it shows — the key in bold as well — while the padding between them
+	// stays plain; rows are flush left with no indent (model_selector.go says why a
+	// selection marks the text and not the blanks).
 	base := hw.Styles.Body
 	if !selected {
 		return renderCuts(line, base, hw.Styles, cuts...)
 	}
-	return renderSpan(line, base, base.Bold(true).Underline(true), 0, len(key), hw.Styles, cuts...)
+	runs := []styledSpan{{from: 0, to: len(key), style: base.Bold(true).Underline(true)}}
+	if descMaxWidth > 0 {
+		runs = append(runs, styledSpan{from: descFrom, to: len(line), style: base.Underline(true)})
+	}
+	return renderSpans(line, base, runs, hw.Styles, cuts...)
 }
 
 func (hw HelpOverlay) RenderOverlay(baseContent string, screenWidth, screenHeight int) string {

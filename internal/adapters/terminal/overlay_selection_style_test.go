@@ -3,7 +3,7 @@ package terminal
 // What a selected row in an overlay list looks like. An underline says which row the
 // keyboard is on and a weight says what in that row is being selected, and no
 // selection adds a third color to the box: a model row is underlined whole with its
-// name bold, a help row marks its key alone.
+// name bold, a help row underlines key and description with the key bold.
 
 import (
 	"os"
@@ -182,7 +182,7 @@ func TestListOverlaysMarkOnlyAnArmedRow(t *testing.T) {
 	}
 }
 
-func TestSelectedHelpRowMarksItsKeyOnly(t *testing.T) {
+func TestSelectedHelpRowUnderlinesKeyAndDescription(t *testing.T) {
 	styles := DefaultStyles()
 	hw := NewHelpOverlay(styles).Open()
 	hw.Width = 60
@@ -192,16 +192,29 @@ func TestSelectedHelpRowMarksItsKeyOnly(t *testing.T) {
 	selected := hw.renderItem(item, true)
 	plain := hw.renderItem(item, false)
 
-	if sgr := sgrAt(selected, 0); !strings.Contains(sgr, ";4") {
-		t.Errorf("the selected row's key is not underlined, SGR %q: %q", sgr, stripANSI(selected))
+	// The key carries both marks: the row's underline and the weight.
+	keySGR := sgrAt(selected, 0)
+	if !strings.Contains(keySGR, ";4") {
+		t.Errorf("the selected row's key is not underlined, SGR %q: %q", keySGR, stripANSI(selected))
 	}
-	// The description sits after the key column, and is not part of the mark.
+	if !strings.Contains(keySGR, ";1") && !strings.HasPrefix(keySGR, "\x1b[1") {
+		t.Errorf("the selected row's key is not bold, SGR %q: %q", keySGR, stripANSI(selected))
+	}
+	// The description carries the row's underline, without the key's weight.
 	desc := strings.Index(selected, "Toggle focus")
 	if desc < 0 {
 		t.Fatalf("no description in the row: %q", stripANSI(selected))
 	}
-	if sgr := sgrAt(selected, desc); strings.Contains(sgr, ";4") {
-		t.Errorf("the selected row's description is underlined too, SGR %q: %q", sgr, stripANSI(selected))
+	descSGR := sgrAt(selected, desc)
+	if !strings.Contains(descSGR, ";4") {
+		t.Errorf("the selected row's description is not underlined, SGR %q: %q", descSGR, stripANSI(selected))
+	}
+	if strings.Contains(descSGR, ";1") || strings.HasPrefix(descSGR, "\x1b[1") {
+		t.Errorf("the selected row's description is bold, SGR %q: only the key takes the weight", descSGR)
+	}
+	// The padding that aligns the columns is not text and is not marked.
+	if sgr := sgrAt(selected, styledOffset(selected, len("Tab"))); strings.Contains(sgr, ";4") {
+		t.Errorf("the padding after the key is underlined, SGR %q: %q", sgr, stripANSI(selected))
 	}
 	// An unselected row carries no attributes at all.
 	if sgr := sgrAt(plain, 0); strings.Contains(sgr, ";1") || strings.Contains(sgr, ";4") {
