@@ -172,13 +172,13 @@ report "$hits" 'a retired CO error code in prose — docs/commands.md has the ta
 # answers with request-unknown-command, and a comment teaches a name the wire
 # no longer has. The colon form is matched because that is how a command is
 # invoked; a bare snake_case `video_config` is 7c's.
-# docs/architecture.md is exempt because its version history is where a retired
+# docs/message-versions.md is exempt because its version history is where a retired
 # name belongs: it is the record of the rename, not a reader's instruction.
 retired_cmds='\bmcp_confirm\b|:video_config\b'
 hits=$(grep -rnE "$retired_cmds" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'a command name retired by protocol v20/v21 — say :mcp-authorize or :video-config-set'
 hits=$(grep -rnE "$retired_cmds" --include=*.md docs adapter-guide README.md README.zh-CN.md 2>/dev/null |
-	grep -v '^docs/architecture.md:')
+	grep -v '^docs/message-versions.md:')
 report "$hits" 'a command name retired by protocol v20/v21 — say :mcp-authorize or :video-config-set'
 
 # ── 7b. Retired SM type literals ───────────────────────────────────────────
@@ -188,17 +188,17 @@ report "$hits" 'a command name retired by protocol v20/v21 — say :mcp-authoriz
 # take on the wire — the bare words stay in English prose and in the MCP
 # notification API.
 retired_sm='"type":"notify"|"type":"tool_confirm"'
-hits=$(grep -rnE "$retired_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/' | grep -v '^docs/architecture.md:')
+hits=$(grep -rnE "$retired_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/' | grep -v '^docs/message-versions.md:')
 report "$hits" 'a retired SM type literal from protocol v21 — say notice or tool-confirm-request'
 
 # ── 7c. v22 retirements: the names this generation respelled ───────────────
 # v22 moved every name this project invents to kebab-case — the config keys, the
 # fields of the frames and command payloads, the value vocabularies, the tool
-# names and their arguments (docs/architecture.md, "Wire version history"). The
+# names and their arguments (docs/message-versions.md). The
 # old snake_case spelling is a name this build does not read: a key spelled
 # `protocol_type` is an unknown key, a field spelled `call_id` is one no decoder
 # here has. Matched as a quoted Go literal only, and outside tests — the names
-# appear legitimately in prose (architecture.md is the record of the rename), in
+# appear legitimately in prose (message-versions.md is the record of the rename), in
 # misc/, and in the doc tables the Go tests compare to the declarations.
 retired_v22='"(protocol_type|base_url|api_key|model_id|context_limit|reasoning_field|serial_tool_calls|input_modalities|active_model|active_theme|message_version|context_tokens|created_at|updated_at|reasoning_[012]|active_id|active_name|core_version|in_progress|current_step|max_steps|command_id|step_tps|ttft_ms|history_id|model_list|theme_list|video_config|tool_confirm_request|auth_required|auth_running|keep_steering|read_file|write_file|edit_file|execute_command|search_content|start_line|num_lines|max_lines|ignore_case|old_string|new_string|file_type|model_set|model_load|theme_set|reasoning_level_set|video_config_set|mcp_authorize|mcp_decline|mcp_skip|tool_confirm|tool_decline)"'
 hits=$(grep -rnE "$retired_v22" --include=*.go . 2>/dev/null |
@@ -207,18 +207,18 @@ report "$hits" 'a v22-retired snake_case spelling in a Go literal — the kebab-
 
 # ── 7d. v24 retirements: the five built-in tools renamed ───────────────────
 # v24 shortened the five built-in tools to read, edit, write, shell and search
-# (docs/architecture.md, "Wire version history"). A Go literal spelling an old
+# (docs/message-versions.md). A Go literal spelling an old
 # name is a --builtin-tools or --tool-confirm value that answers to nothing, or
 # a prompt naming a tool the list does not hold; a doc spelling one is a reader
-# acting on a name this build does not answer. docs/architecture.md is exempt —
+# acting on a name this build does not answer. docs/message-versions.md is exempt —
 # its version history is where a retired name belongs — and misc/ is this list.
 retired_v24='(read-file|write-file|edit-file|execute-command|search-content)'
 hits=$(grep -rnE "$retired_v24" --include=*.go --include=*.md --include=*.txt . 2>/dev/null |
-	grep -v '^\./misc/' | grep -v '^\./docs/architecture\.md:')
+	grep -v '^\./misc/' | grep -v '^\./docs/message-versions\.md:')
 report "$hits" 'a built-in tool name retired by protocol v24 — say read, write, edit, shell or search'
 
 # ── 7e. v25 retirements: the search tool is gone ───────────────────────────
-# v25 removed the search tool (docs/architecture.md, "Wire version history"):
+# v25 removed the search tool (docs/message-versions.md):
 # code search is rg through the shell now, and the tool's names, its file and
 # its temp prefix went with it. The word "search" is English and stays
 # everywhere — a help hint says it too — so the name is retired in the shapes
@@ -229,7 +229,7 @@ report "$hits" 'a name retired by protocol v25 — the search tool is gone: code
 
 retired_v25_tmp='search-\*\.txt'
 hits=$(grep -rnE "$retired_v25_tmp" --include=*.go --include=*.md --include=*.txt . 2>/dev/null |
-	grep -v '^\./misc/' | grep -v '^\./docs/architecture\.md:')
+	grep -v '^\./misc/' | grep -v '^\./docs/message-versions\.md:')
 report "$hits" 'the search tool is gone — a large search is the shell cap and cmd-*.txt now'
 
 # ── 7f. The video-config SM type ───────────────────────────────────────────

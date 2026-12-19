@@ -126,9 +126,9 @@ func parseSessionMeta(frontmatter string) (sessionMeta, error) {
 	// file it was never written for. Nothing here converts a file from another
 	// generation — the core reads only the generation it writes, so the error
 	// says which number the file carries against this build's, and
-	// docs/architecture.md's "Wire version history" says what moved between them.
+	// docs/message-versions.md says what moved between them.
 	if meta.MessageVersion != protocol.MessageVersion {
-		return meta, fmt.Errorf("%w: got %d, expected %d — this build reads only its own message-version (docs/architecture.md, \"Wire version history\", says what each generation moved)",
+		return meta, fmt.Errorf("%w: got %d, expected %d — this build reads only its own message-version (docs/message-versions.md says what each generation moved)",
 			errSessionVersionMismatch, meta.MessageVersion, protocol.MessageVersion)
 	}
 

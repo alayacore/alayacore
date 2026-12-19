@@ -166,7 +166,7 @@ ever needed one now explains itself instead.
 
 `:model-load` is the only way models get into a running session: `model.conf` is
 the one place they are written, and nothing on the wire replaces the list (see
-[architecture.md](architecture.md#wire-version-history)).
+[message-versions.md](message-versions.md)).
 
 One timing detail follows from "ingested": a video that arrives with a prompt
 queued as steering is ingested when the task splices it in at its next step

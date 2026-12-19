@@ -148,6 +148,7 @@ See [providers.md](docs/providers.md) for provider-specific details.
 | [MCP](docs/mcp.md) | Model Context Protocol — connect to external MCP servers |
 | [MCP OAuth](docs/oauth.md) | OAuth 2.1 authorization_code flow for MCP servers |
 | [Architecture](docs/architecture.md) | Layered architecture, frame protocol, data flow, design decisions |
+| [Message Versions](docs/message-versions.md) | Wire version history — what moved at each `message-version` |
 | [Step Messages](docs/step-messages.md) | Message structure within an agentic step (assistant + tool results) |
 | [Providers](docs/providers.md) | Provider-specific gotchas (multimodal media matrix, tool call chunking, null args, reasoning mode) |
 | [Tool Input Repair](docs/tool-input-repair.md) | How malformed LLM tool inputs are repaired against their JSON schemas |

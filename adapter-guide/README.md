@@ -912,7 +912,7 @@ init settles. rawio delegates the whole flow to the controlling process.
 There is no command that carries a model list: `model.conf` is the one place
 models are written, and the wire is read-only for it (v19 removed `model_sync`,
 which used to post an edited array back — see
-[the wire version history](../docs/architecture.md#wire-version-history)).
+[the wire version history](../docs/message-versions.md)).
 
 An adapter that lets the user edit models therefore writes `model.conf` itself
 and sends `model-load` when its editor session ends:

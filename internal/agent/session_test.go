@@ -982,7 +982,7 @@ func TestLoadSessionVersionMismatch(t *testing.T) {
 			}
 			// The reader of this error is the one who can act on it: the message
 			// names the number the file carries against this build's, and
-			// docs/architecture.md's version history is pointed at from the same
+			// docs/message-versions.md is pointed at from the same
 			// sentence, so both move together.
 			if !strings.Contains(err.Error(), "message-version") {
 				t.Errorf("error does not name the number that did not match: %v", err)

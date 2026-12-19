@@ -160,7 +160,7 @@ func (SteeringMsg) SystemMsgType() string { return string(MsgTypeSteering) }
 // because an adapter that knows only the older format has no other way to learn
 // that the newer one exists. What moved at each generation, and whether
 // converting a session file takes more than editing that line, is
-// docs/architecture.md's "Wire version history".
+// docs/message-versions.md.
 const MessageVersion = 25
 
 // MessageVersionMsg carries the adapter protocol version and the alayacore
