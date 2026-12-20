@@ -138,7 +138,6 @@ func (ms ModelSelector) Open() ModelSelector {
 	ms.FilterInput = ms.FilterInput.WithValue("")
 	ms.lastFilterValue = "\x00"
 	ms.FilterInputFocused = true
-	ms.FilterInput = ms.FilterInput.WithActive(true)
 	ms.FilteredListCore = ms.FilteredListCore.updateFilterInputStyles()
 	ms.ScrollIdx = 0
 	ms = ms.updateFilteredModels()

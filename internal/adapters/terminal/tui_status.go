@@ -214,7 +214,7 @@ func (m *Terminal) renderStatusBar() string {
 		}
 		content += renderStatusSegments(rest, markerAt, segStyle, sepStyle, m.styles)
 	}
-	rendered := m.styles.Status.Render(content)
+	rendered := content
 
 	if useCache {
 		if m.renderedStatusBarCache == nil {

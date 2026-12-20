@@ -92,6 +92,23 @@ func TestEditHandlerFormatCallHugeInput(t *testing.T) {
 	}
 }
 
+// TestReadHandlerFormatCallShowsRange: the read line spells its range as
+// "key = value" pairs after the path, the same spelling the workdir annotation
+// uses.
+func TestReadHandlerFormatCallShowsRange(t *testing.T) {
+	h := &ReadHandler{}
+
+	got := h.FormatCall([]byte(`{"path":"/tmp/a.go","start-line":5,"num-lines":10}`))
+	if want := "read: /tmp/a.go, start = 5, count = 10\n"; got.Block != want {
+		t.Errorf("FormatCall = %q, want %q", got.Block, want)
+	}
+
+	got = h.FormatCall([]byte(`{"path":"/tmp/a.go"}`))
+	if want := "read: /tmp/a.go\n"; got.Block != want {
+		t.Errorf("FormatCall without range = %q, want %q", got.Block, want)
+	}
+}
+
 // shell names a directory now, and where a command ran is part of
 // what it was: "./scripts/fetch.sh" in the skill's folder and in the project are
 // different calls that would otherwise print identically.
@@ -109,14 +126,14 @@ func TestShellHandlerFormatCallShowsWorkDir(t *testing.T) {
 	if want := "shell: ./scripts/fetch.sh\n"; withDir.Block != want {
 		t.Errorf("with workdir block = %q, want %q", withDir.Block, want)
 	}
-	if want := "[dir=/home/me/skills/weather]"; withDir.Annotation != want {
+	if want := "workdir = /home/me/skills/weather"; withDir.Annotation != want {
 		t.Errorf("with workdir annotation = %q, want %q", withDir.Annotation, want)
 	}
-	if want := "shell: ./scripts/fetch.sh\n[dir=/home/me/skills/weather]\n"; withDir.full() != want {
+	if want := "shell: ./scripts/fetch.sh\nworkdir = /home/me/skills/weather\n"; withDir.full() != want {
 		t.Errorf("with workdir full() = %q, want %q", withDir.full(), want)
 	}
 
-	// An empty workdir is the same call as no workdir; it must not print "[]".
+	// An empty workdir is the same call as no workdir; it must not print "workdir = ".
 	if got := h.FormatCall([]byte(`{"command":"ls","workdir":""}`)); got.Block != "shell: ls\n" || got.Annotation != "" {
 		t.Errorf("empty workdir = %+v", got)
 	}

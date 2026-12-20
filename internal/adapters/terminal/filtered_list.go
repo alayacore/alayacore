@@ -124,9 +124,10 @@ func (fl FilteredListCore) WithStyles(styles *Styles) FilteredListCore {
 	return fl.updateFilterInputStyles()
 }
 
-// WithFocus records the terminal window's OS-level focus for this list: the
-// blurred border register and the real caret, which an unfocused window gives up
-// because IME anchors on it. It is not a routing state — which box takes text is
+// WithFocus records the terminal window's OS-level focus for this list: an
+// unfocused window draws the filter input in its blurred register (dim rule,
+// text and placeholder) and gives up the real caret, because IME anchors on
+// it. It is not a routing state — which box takes text is
 // Terminal.keyboardTarget, and a list that looks blurred still filters as the
 // user types (AttachmentOverlay and the other selectors would otherwise stop
 // answering to a menu that stole the focus).
@@ -157,18 +158,26 @@ func (fl FilteredListCore) CaretPosition(box string, screenWidth, screenHeight i
 	return x, y, true
 }
 
-// updateFilterInputStyles applies current styles to the filter input.
+// updateFilterInputStyles applies current styles to the filter input and sets
+// its active flag: the field is live only when the filter is the focus of the
+// overlay (not its list) and the terminal window has focus — the same rule
+// PromptInput follows. Everything else is the blurred register the prompt box
+// takes: a dim rule with dim text and placeholder.
 func (fl FilteredListCore) updateFilterInputStyles() FilteredListCore {
+	fl.FilterInput = fl.FilterInput.WithActive(fl.FilterInputFocused && fl.HasFocus)
 	fl.FilterInput = fl.FilterInput.WithStyles(
 		inputFieldStyle{
-			Prompt:      fl.Styles.Input.Foreground(fl.Styles.BorderFocused),
-			Text:        NewStyle().Bold(true),
+			Prompt: NewStyle().Foreground(fl.Styles.ColorAccent).Bold(true),
+			// The typed filter is user text, so it is plain like the prompt
+			// box's draft: the border carries the focus, and bold belongs to
+			// the rows and keys that name a selection.
+			Text:        NewStyle(),
 			Placeholder: fl.Styles.System,
 		},
 		inputFieldStyle{
-			Prompt:      fl.Styles.Input.Foreground(fl.Styles.BorderBlurred),
-			Text:        fl.Styles.System,
-			Placeholder: fl.Styles.System,
+			Prompt:      NewStyle().Foreground(fl.Styles.ColorDim).Bold(true),
+			Text:        NewStyle().Foreground(fl.Styles.ColorDim),
+			Placeholder: NewStyle().Foreground(fl.Styles.ColorDim),
 		},
 	)
 	return fl
@@ -196,15 +205,11 @@ func (fl FilteredListCore) InsertBlockText(content string) (FilteredListCore, bo
 
 // HandleTabKey toggles focus between the filter input and the list, and arms the
 // selection: moving the keyboard to the list is the user saying which row Enter
-// should act on.
+// should act on. updateFilterInputStyles derives the field's active state from
+// the toggle.
 func (fl FilteredListCore) HandleTabKey() FilteredListCore {
 	fl = fl.armSelection()
 	fl.FilterInputFocused = !fl.FilterInputFocused
-	if fl.FilterInputFocused {
-		fl.FilterInput = fl.FilterInput.WithActive(true)
-	} else {
-		fl.FilterInput = fl.FilterInput.WithActive(false)
-	}
 	return fl.updateFilterInputStyles()
 }
 

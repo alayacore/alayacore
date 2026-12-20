@@ -97,7 +97,6 @@ func (aw AttachmentOverlay) Open() AttachmentOverlay {
 	aw.SelectionArmed = false
 	aw.lastFilterValue = "\x00"
 	aw.FilterInputFocused = true
-	aw.FilterInput = aw.FilterInput.WithActive(true)
 	aw.FilteredListCore = aw.FilteredListCore.updateFilterInputStyles()
 	aw.ScrollIdx = 0
 	aw.SelectedIdx = 0
@@ -321,7 +320,6 @@ func (aw AttachmentOverlay) switchToURL() AttachmentOverlay {
 	} else {
 		aw.FilterInput = aw.FilterInput.WithValue("")
 	}
-	aw.FilterInput = aw.FilterInput.WithActive(true)
 	aw.FilterInputFocused = true
 	aw.FilteredListCore = aw.FilteredListCore.updateFilterInputStyles()
 	return aw
@@ -341,7 +339,6 @@ func (aw AttachmentOverlay) switchToLocal() AttachmentOverlay {
 		aw = aw.withListedDirValue()
 	}
 	aw = aw.updateFiltered()
-	aw.FilterInput = aw.FilterInput.WithActive(true)
 	aw.FilterInputFocused = true
 	aw.FilteredListCore = aw.FilteredListCore.updateFilterInputStyles()
 	return aw
@@ -381,7 +378,6 @@ func (aw AttachmentOverlay) handleEnter() AttachmentOverlay {
 	if entry.isDir {
 		aw.selectedPath = ""
 		aw.FilterInputFocused = true
-		aw.FilterInput = aw.FilterInput.WithActive(true)
 		aw.FilteredListCore = aw.FilteredListCore.updateFilterInputStyles()
 		aw = aw.autocompleteDir(entry.name)
 		return aw
@@ -705,8 +701,8 @@ func (aw AttachmentOverlay) renderLocalBody(sb *strings.Builder, boxWidth int) {
 
 		name, cut := text.TruncateWithSuffix(name, max(1, innerWidth))
 		// Rows are flush left like every other overlay list — no "> "
-		// marker, no indent. Selected row is bold; a cut's marker stays dim
-		// either way (renderCut).
+		// marker, no indent. Selected row is bold and underlined; a cut's
+		// marker stays dim either way (renderCut).
 		rowStyle := aw.Styles.Body
 		if isSelected {
 			rowStyle = aw.Styles.Body.Bold(true).Underline(true)

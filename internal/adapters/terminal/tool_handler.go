@@ -17,8 +17,8 @@ import (
 // body draws (its first line names the tool; line breaks inside it are
 // content, shown as lines when the window is unfolded) and, for a shell call
 // that named a workdir, the annotation line that follows the block — drawn
-// bold, carried as a field of its own rather than a line the renderer has to
-// find in the command text.
+// in the muted color, carried as a field of its own rather than a line the
+// renderer has to find in the command text.
 type ToolCallDisplay struct {
 	Block      string
 	Annotation string
@@ -69,22 +69,22 @@ func (h *GenericHandler) FormatCall(input json.RawMessage) ToolCallDisplay {
 // ShellHandler handles shell calls.
 type ShellHandler struct{}
 
-// dirMarker renders the workdir annotation: "[dir=<workdir>]". workdir is the
-// already-escaped directory (escapeNewlines).
+// dirMarker renders the workdir annotation: "workdir = <workdir>". workdir is
+// the already-escaped directory (escapeNewlines).
 func dirMarker(workdir string) string {
-	return "[dir=" + workdir + "]"
+	return "workdir = " + workdir
 }
 
 // FormatCall writes the call's workdir as the call's annotation — a
-// "[dir=<dir>]" line of its own, after the command — because where a command
+// "workdir = <dir>" line of its own, after the command — because where a command
 // ran is part of what the call *is*: "ls" in the skill's folder and "ls" in
 // the project are different calls, and a transcript showing only "ls" cannot
 // be read back.
 //
 // The annotation is its own field of the display, not a line the renderer has
 // to tell from the command: nothing is matched in the text, so a command that
-// merely contains a bracketed "[dir=…]" (a glob, or "echo [dir=/x]") is never
-// taken for it, and a multi-line command cannot push it off its row. The
+// merely contains the same "workdir = …" text (an echo of those words, say) is
+// never taken for it, and a multi-line command cannot push it off its row. The
 // command keeps the line breaks the call wrote — the unfolded window draws
 // them as rows of their own, while the folded row flattens them to the
 // one-line summary it has always shown. How the annotation is drawn is
@@ -112,10 +112,10 @@ func (h *ReadHandler) FormatCall(input json.RawMessage) ToolCallDisplay {
 
 	parts := []string{args.Path}
 	if args.StartLine > 0 {
-		parts = append(parts, fmt.Sprintf("start=%d", args.StartLine))
+		parts = append(parts, fmt.Sprintf("start = %d", args.StartLine))
 	}
 	if args.NumLines > 0 {
-		parts = append(parts, fmt.Sprintf("count=%d", args.NumLines))
+		parts = append(parts, fmt.Sprintf("count = %d", args.NumLines))
 	}
 	return ToolCallDisplay{Block: fmt.Sprintf("read: %s\n", strings.Join(parts, ", "))}
 }

@@ -214,7 +214,6 @@ func (hw HelpOverlay) Open() HelpOverlay {
 	hw.FilterInput = hw.FilterInput.WithValue("")
 	hw.lastFilterValue = "\x00"
 	hw.FilterInputFocused = true
-	hw.FilterInput = hw.FilterInput.WithActive(true)
 	hw.FilteredListCore = hw.FilteredListCore.updateFilterInputStyles()
 	hw.ScrollIdx = 0
 	hw = hw.updateFilteredItems()

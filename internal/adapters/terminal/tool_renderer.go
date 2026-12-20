@@ -132,11 +132,12 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 	// Neither carries the status indicator nor the "name: " prefix — the
 	// indicator lives in the header line (TOOL CALL ⠋) and the tool name is
 	// shown there too. Content is plain (no color, no bold), except the
-	// shell's workdir annotation, which is a bold row of its own under the
-	// block; only the "───" separator and any leading "…" truncation marker
-	// keep their styled colors (muted / dim). The plain rows gain the dim
-	// Body color under an overlay, via styleBodyLines on the wrapped result
-	// below.
+	// shell's workdir annotation, which is a muted row of its own under the
+	// block; the "───" separator, any leading "…" truncation marker and the
+	// annotation keep an explicit color (muted / dim) — the annotation takes
+	// the muted color, which Dimmed() already resolves to dim under an
+	// overlay. The plain rows gain the dim Body color under an overlay, via
+	// styleBodyLines on the wrapped result below.
 	var call string
 	if r.deltaBuffer != "" {
 		// Arguments still streaming in — one-line preview showing the
@@ -165,12 +166,14 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 			call = defaultToolRender(r.display.Block, r.name)
 		}
 		// shell's workdir annotation is its own row under the argument block,
-		// bold — carried on the display, so it is never searched for in the
-		// command text and a multi-line command cannot displace it.
+		// muted — carried on the display, so it is never searched for in the
+		// command text and a multi-line command cannot displace it. System is
+		// the muted color and resolves to dim under an overlay, so the row
+		// dims with the body without needing styleBodyLines.
 		if r.display.Annotation != "" {
 			annotation := prepareContent(r.display.Annotation)
 			if styles != nil {
-				annotation = styles.Body.Bold(true).Render(annotation)
+				annotation = styles.System.Render(annotation)
 			}
 			call += "\n" + annotation
 		}

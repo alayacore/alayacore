@@ -71,7 +71,6 @@ func (ts ThemeSelector) Open(themes []ThemeEntry, activeTheme string) ThemeSelec
 	ts.FilterInput = ts.FilterInput.WithValue("")
 	ts.lastFilterValue = "\x00"
 	ts.FilterInputFocused = true
-	ts.FilterInput = ts.FilterInput.WithActive(true)
 	ts.FilteredListCore = ts.FilteredListCore.updateFilterInputStyles()
 	ts.ScrollIdx = 0
 	ts.SelectedIdx = 0
@@ -299,8 +298,8 @@ func (ts ThemeSelector) renderThemeList(width int) string {
 			if nameMaxWidth > 0 {
 				themeName, cut = text.TruncateWithSuffix(themeName, nameMaxWidth)
 			}
-			// Rows are the terminal's own foreground, bold on the selected one
-			// (model_selector.go says why).
+			// Rows are the terminal's own foreground, bold and underlined on
+			// the selected one (model_selector.go says why).
 			rowStyle := ts.Styles.Body
 			if ts.SelectionActive() && i == ts.SelectedIdx {
 				rowStyle = ts.Styles.Body.Bold(true).Underline(true)

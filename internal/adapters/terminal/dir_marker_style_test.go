@@ -1,9 +1,10 @@
 package terminal
 
-// ShellHandler shows a call's workdir as a "[dir=…]" line of its own,
-// under the command, drawn bold — the layout docs/tui.md → "Tool Result
-// Separator" describes. These tests pin that layout and its weight, and
-// the lines a rule that matched "[dir=…]" in the text would get wrong.
+// ShellHandler shows a call's workdir as a "workdir = …" line of its own,
+// under the command, drawn in the muted color and not bold — the layout
+// docs/tui.md → "Tool Result Separator" describes. These tests pin that
+// layout and its style, and the lines a rule that matched "workdir = …" in the
+// text would get wrong.
 
 import (
 	"strings"
@@ -45,8 +46,8 @@ func rowFor(rendered, want string) (string, bool) {
 	return "", false
 }
 
-// TestShellDirMarkerOnItsOwnLine: the annotation is a row of its own,
-// bold, and the command's row is plain and does not carry it.
+// TestShellDirMarkerOnItsOwnLine: the annotation is a row of its own, muted
+// (System, not bold), and the command's row is plain and does not carry it.
 func TestShellDirMarkerOnItsOwnLine(t *testing.T) {
 	styles := DefaultStyles()
 	wb, idx := newDirWindow(t, styles, testCallDisplay())
@@ -65,14 +66,14 @@ func TestShellDirMarkerOnItsOwnLine(t *testing.T) {
 	if !ok {
 		t.Fatalf("no row holding the annotation alone:\n%q", stripANSI(rendered))
 	}
-	if want := styles.Body.Bold(true).Render(dirMarker(testWorkDir)); annotationRow != want {
-		t.Errorf("the annotation's row should be bold body text:\n  got:  %q\n  want: %q", annotationRow, want)
+	if want := styles.System.Render(dirMarker(testWorkDir)); annotationRow != want {
+		t.Errorf("the annotation's row should take the muted color (no bold):\n  got:  %q\n  want: %q", annotationRow, want)
 	}
 }
 
 // TestShellDirMarkerDimsUnderOverlay: with Dimmed styles both rows
-// carry the dim color (the annotation's row dim + bold) rather than the
-// annotation's escapes leaving its row bright.
+// carry the dim color (the annotation's row dims with the muted System it
+// takes) rather than the annotation's escapes leaving its row bright.
 func TestShellDirMarkerDimsUnderOverlay(t *testing.T) {
 	styles := DefaultStyles().Dimmed()
 	wb, idx := newDirWindow(t, styles, testCallDisplay())
@@ -84,8 +85,8 @@ func TestShellDirMarkerDimsUnderOverlay(t *testing.T) {
 		t.Errorf("the command's row should carry the dim body color:\n  got:  %q\n  want: %q", commandRow, want)
 	}
 	annotationRow, _ := rowFor(rendered, dirMarker(testWorkDir))
-	if want := styles.Body.Bold(true).Render(dirMarker(testWorkDir)); annotationRow != want {
-		t.Errorf("the annotation's row should be dim + bold:\n  got:  %q\n  want: %q", annotationRow, want)
+	if want := styles.System.Render(dirMarker(testWorkDir)); annotationRow != want {
+		t.Errorf("the annotation's row should carry the dim color:\n  got:  %q\n  want: %q", annotationRow, want)
 	}
 }
 
@@ -113,17 +114,17 @@ func TestShellDirMarkerNotInFoldedRow(t *testing.T) {
 	if !strings.Contains(stripANSI(folded), testCommand) {
 		t.Fatalf("the folded row should summarize the command, got %q", stripANSI(folded))
 	}
-	if strings.Contains(folded, "dir=") {
+	if strings.Contains(stripANSI(folded), "workdir") {
 		t.Errorf("the folded row summarizes the command only, got %q", stripANSI(folded))
 	}
 }
 
-// TestDirMarkerOnlyBoldedForShell: another tool's content that
-// contains a "[dir=…]" line of its own (write writing a document, say) is
-// not shell, so the renderer does not bold it. This is the same guard
-// that keeps write's "- "/"+ " lines from being colored as a diff
+// TestDirMarkerOnlyStyledForShell: another tool's content that contains a
+// "workdir = …" line of its own (write writing a document, say) is not shell,
+// so the renderer does not color it. This is the same guard that keeps
+// write's "- "/"+ " lines from being colored as a diff
 // (TestWindow_WriteContentStaysPlain).
-func TestDirMarkerOnlyBoldedForShell(t *testing.T) {
+func TestDirMarkerOnlyStyledForShell(t *testing.T) {
 	styles := DefaultStyles()
 	tr := &toolRenderer{name: "write", display: ToolCallDisplay{Block: "write: /tmp/x.md\nsee the note\n" + dirMarker("/tmp")}}
 	for _, l := range mustLines(t, tr, styles) {
@@ -133,61 +134,66 @@ func TestDirMarkerOnlyBoldedForShell(t *testing.T) {
 	}
 }
 
-// TestDirMarkerLayoutIsExact pins the cases a rule that matched "[dir=…]" in the
-// text would get wrong: a command whose own text contains bracketed "[dir=" is
-// never the annotation, and with no workdir there is no annotation at all.
+// TestDirMarkerLayoutIsExact pins the cases a rule that matched "workdir = …"
+// in the text would get wrong: a command whose own text contains "workdir ="
+// is never the annotation, and with no workdir there is no annotation at all.
 func TestDirMarkerLayoutIsExact(t *testing.T) {
 	styles := DefaultStyles()
 	handler := &ShellHandler{}
 
-	// A command that both contains " [dir=" and ends in "]": a bracket-matching
-	// rule cannot tell it from the annotation, and would bold part of the
-	// command. Here there is no annotation field, so nothing is bold.
-	display := handler.FormatCall([]byte(`{"command":"echo [dir=/x]"}`))
+	// A command that echoes "workdir = /x" itself: a text-matching rule cannot
+	// tell it from the annotation. Here there is no annotation field, so nothing
+	// on the command's row carries SGR.
+	display := handler.FormatCall([]byte(`{"command":"echo workdir = /x"}`))
 	wb, idx := newDirWindow(t, styles, display)
 	wb.ToggleFold(idx)
-	if rendered := wb.GetAll(-1, false); strings.Contains(rendered, "\x1b[1m") {
-		t.Errorf("a command that merely looks like a marker must not be bolded: %q", rendered)
-	}
-
-	// The same command WITH a workdir: the command's own bracketed text stays
-	// plain, and only the annotation's line is bold.
-	display = handler.FormatCall([]byte(`{"command":"echo [dir=/x]","workdir":"/tmp"}`))
-	wb, idx = newDirWindow(t, styles, display)
-	wb.ToggleFold(idx)
 	rendered := wb.GetAll(-1, false)
-	commandRow, ok := rowFor(rendered, "echo [dir=/x]")
+	commandRow, ok := rowFor(rendered, "echo workdir = /x")
 	if !ok {
 		t.Fatalf("no row holding the command alone:\n%q", stripANSI(rendered))
 	}
 	if strings.Contains(commandRow, "\x1b[") {
-		t.Errorf("the command's own bracketed text must stay plain, got %q", commandRow)
+		t.Errorf("a command that merely looks like the annotation must stay plain, got %q", commandRow)
+	}
+
+	// The same command WITH a workdir: the command's own text stays plain, and
+	// only the annotation's line takes the muted color.
+	display = handler.FormatCall([]byte(`{"command":"echo workdir = /x","workdir":"/tmp"}`))
+	wb, idx = newDirWindow(t, styles, display)
+	wb.ToggleFold(idx)
+	rendered = wb.GetAll(-1, false)
+	commandRow, ok = rowFor(rendered, "echo workdir = /x")
+	if !ok {
+		t.Fatalf("no row holding the command alone:\n%q", stripANSI(rendered))
+	}
+	if strings.Contains(commandRow, "\x1b[") {
+		t.Errorf("the command's own workdir = text must stay plain, got %q", commandRow)
 	}
 	annotationRow, _ := rowFor(rendered, dirMarker("/tmp"))
-	if want := styles.Body.Bold(true).Render(dirMarker("/tmp")); annotationRow != want {
-		t.Errorf("the annotation's row should be bold:\n  got:  %q\n  want: %q", annotationRow, want)
+	if want := styles.System.Render(dirMarker("/tmp")); annotationRow != want {
+		t.Errorf("the annotation's row should take the muted color:\n  got:  %q\n  want: %q", annotationRow, want)
 	}
 }
 
-// TestDirMarkerBoldWhenCommandIsEmpty: a degenerate call with no command still
-// draws the annotation on its own bold line — the layout does not depend on
-// the command being there.
-func TestDirMarkerBoldWhenCommandIsEmpty(t *testing.T) {
+// TestDirMarkerStyledWhenCommandIsEmpty: a degenerate call with no command
+// still draws the annotation on its own muted line — the layout does not
+// depend on the command being there.
+func TestDirMarkerStyledWhenCommandIsEmpty(t *testing.T) {
 	styles := DefaultStyles()
 	for _, command := range []string{"", "   "} {
 		display := (&ShellHandler{}).FormatCall([]byte(`{"command":"` + command + `","workdir":"` + testWorkDir + `"}`))
 		wb, idx := newDirWindow(t, styles, display)
 		wb.ToggleFold(idx)
-		if rendered := wb.GetAll(-1, false); !strings.Contains(rendered, styles.Body.Bold(true).Render(dirMarker(testWorkDir))) {
-			t.Errorf("command %q: the annotation should still be bold on its own line:\n  got: %q", command, rendered)
+		if rendered := wb.GetAll(-1, false); !strings.Contains(rendered, styles.System.Render(dirMarker(testWorkDir))) {
+			t.Errorf("command %q: the annotation should still be muted on its own line:\n  got: %q", command, rendered)
 		}
 	}
 }
 
 // TestShellCommandUnfoldsItsOwnLines: a multi-line command is drawn line for
-// line when the window is unfolded, and the annotation keeps its own bold row
-// under all of them. The folded row keeps the one-line summary a shell row has
-// always shown — the whole command, breaks spelled \n — and no annotation.
+// line when the window is unfolded, and the annotation keeps its own muted
+// row under all of them. The folded row keeps the one-line summary a shell row
+// has always shown — the whole command, breaks spelled \n — and no annotation.
 func TestShellCommandUnfoldsItsOwnLines(t *testing.T) {
 	styles := DefaultStyles()
 	display := (&ShellHandler{}).FormatCall([]byte(
@@ -199,7 +205,7 @@ func TestShellCommandUnfoldsItsOwnLines(t *testing.T) {
 	if want := `for i in 1 2; do\necho $i\ndone`; !strings.Contains(stripANSI(folded), want) {
 		t.Errorf("the folded row should summarize the command on one line, want %q in:\n%q", want, stripANSI(folded))
 	}
-	if strings.Contains(folded, "dir=") {
+	if strings.Contains(stripANSI(folded), "workdir") {
 		t.Errorf("the folded row should not show the Annotation:\n%q", stripANSI(folded))
 	}
 
@@ -218,8 +224,8 @@ func TestShellCommandUnfoldsItsOwnLines(t *testing.T) {
 	if !ok {
 		t.Fatalf("no row holding the Annotation:\n%q", stripANSI(rendered))
 	}
-	if want := styles.Body.Bold(true).Render(dirMarker("/tmp")); annotationRow != want {
-		t.Errorf("the annotation's row should be bold body text:\n  got:  %q\n  want: %q", annotationRow, want)
+	if want := styles.System.Render(dirMarker("/tmp")); annotationRow != want {
+		t.Errorf("the annotation's row should take the muted color:\n  got:  %q\n  want: %q", annotationRow, want)
 	}
 }
 
@@ -246,7 +252,7 @@ func TestShellAnnotationReplacedWithTheInput(t *testing.T) {
 
 	wb.handleToolCall("t1", "shell", ToolCallDisplay{Block: "shell: ls\n"}, 0)
 	rendered := wb.GetAll(-1, false)
-	if strings.Contains(stripANSI(rendered), "dir=") {
+	if strings.Contains(stripANSI(rendered), "workdir") {
 		t.Errorf("the annotation outlived the input it came with:\n%q", stripANSI(rendered))
 	}
 	row, ok := rowFor(rendered, "ls")
