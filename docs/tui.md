@@ -250,6 +250,17 @@ filter at a selector's. The attachment picker's path box is the exception — it
 a path, so every delete stops at the root and `Ctrl+W` takes a segment rather than a
 word, and `Ctrl+C` there is inert; [its keys](#attachment-picker) have the rest.
 
+`$EDITOR` (`Ctrl+O`) is a command line, not only a program name. A value in one
+pair of quotes is what the quotes hold; a value that names a program as it
+stands — a path with spaces (`C:\Program Files\Vim\vim91\vim.exe`), quoted or
+not — is that program; anything else splits at whitespace outside quotes, the
+program first and its arguments after (`open -a "Visual Studio Code"`), a
+quoted run staying one argument. With `$EDITOR` unset, the first editor it finds
+from `vim`, `notepad` (Windows) or `editor`, `vi`, `nvi`, `vim` (elsewhere) is
+run. On Windows a value that resolves to a `.cmd`/`.bat` shim — VS Code's `code`
+is one — is refused with an error naming the shim: the OS cannot start a batch
+file directly, so point `$EDITOR` at the executable it runs instead.
+
 Indentation in a draft is **spaces** when it is typed, and no key inserts a tab:
 `Tab` is the focus toggle, and there is no second byte to bind to inserting one —
 `Ctrl+I` *is* 0x09, and the parser reads it as the same key (`key_parser.go` →

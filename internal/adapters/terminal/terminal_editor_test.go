@@ -294,6 +294,102 @@ func TestEditorCreateTempFileContent(t *testing.T) {
 	}
 }
 
+// writeSpacePathProgram writes a program under a directory with a space in its
+// name and returns its path. The shape is a Windows install under
+// "C:\Program Files", but the splitter it exercises is the shared one: a path
+// with a space has to stay whole on every OS (a mac app bundle, a home
+// directory named "My Programs"). LookPath is what decides a whole editor
+// value is a program, so the file has to be one it accepts: an exec bit on
+// Unix, a PATHEXT extension on Windows. Its contents are never run.
+func writeSpacePathProgram(t *testing.T) string {
+	t.Helper()
+	name := "vim"
+	if runtime.GOOS == "windows" {
+		name = "vim.exe"
+	}
+	dir := filepath.Join(t.TempDir(), "Program Files", "Vim", "vim91")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, name)
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return exe
+}
+
+// TestSplitEditorCmdPathWithSpaces: $EDITOR is usually a path, and the spaces
+// in a directory name are part of the executable, not argument separators — on
+// any OS. A value that names a program as it stands is the program, quoted or
+// not.
+func TestSplitEditorCmdPathWithSpaces(t *testing.T) {
+	exe := writeSpacePathProgram(t)
+
+	for _, editorCmd := range []string{
+		exe,             // `set EDITOR=C:\Program Files\...` — the spaces stay in the value
+		`"` + exe + `"`, // and the quoted spelling, whose quotes `set` keeps in the value
+	} {
+		cmd, args := splitEditorCmd(editorCmd)
+		if cmd != exe {
+			t.Errorf("splitEditorCmd(%q) cmd = %q, want %q", editorCmd, cmd, exe)
+		}
+		if len(args) != 0 {
+			t.Errorf("splitEditorCmd(%q) args = %v, want none", editorCmd, args)
+		}
+	}
+}
+
+// TestEditorOpenKeepsPathWithSpacesWhole: the same value through Open — the
+// path reaches EditorStartMsg as one EditorCmd, which is what gets exec'd.
+func TestEditorOpenKeepsPathWithSpacesWhole(t *testing.T) {
+	exe := writeSpacePathProgram(t)
+
+	for _, editorCmd := range []string{exe, `"` + exe + `"`} {
+		t.Setenv("EDITOR", editorCmd)
+
+		msg := NewEditor().Open("draft")()
+		start, ok := msg.(elm.EditorStartMsg)
+		if !ok {
+			t.Fatalf("EDITOR=%q: open produced %T, want elm.EditorStartMsg", editorCmd, msg)
+		}
+		if start.EditorCmd != exe {
+			t.Errorf("EDITOR=%q: EditorCmd = %q, want %q", editorCmd, start.EditorCmd, exe)
+		}
+		if len(start.EditorArgs) != 0 {
+			t.Errorf("EDITOR=%q: EditorArgs = %v, want none", editorCmd, start.EditorArgs)
+		}
+	}
+}
+
+// TestSplitEditorCmdCommandLine: everything that is not a program or one quoted
+// run is a command line — program first, arguments after, split at whitespace
+// outside quotes. A quoted run is one token with the quotes off, backslashes
+// inside it included as they are; quotes around the whole value mean the value
+// they quote (what `set EDITOR="code --wait"` leaves behind).
+func TestSplitEditorCmdCommandLine(t *testing.T) {
+	const winPath = `C:\Program Files\Vim\vim91\vim.exe`
+	tests := []struct {
+		editorCmd string
+		wantCmd   string
+		wantArgs  []string
+	}{
+		{"", "", nil},
+		{"code --wait", "code", []string{"--wait"}},
+		{`"` + winPath + `" -u NONE -- cmd`, winPath, []string{"-u", "NONE", "--", "cmd"}},
+		{`"code --wait"`, "code", []string{"--wait"}},
+		{`'/opt/My Programs/vim' -f`, "/opt/My Programs/vim", []string{"-f"}},
+	}
+	for _, tt := range tests {
+		cmd, args := splitEditorCmd(tt.editorCmd)
+		if cmd != tt.wantCmd {
+			t.Errorf("splitEditorCmd(%q) cmd = %q, want %q", tt.editorCmd, cmd, tt.wantCmd)
+		}
+		if !slices.Equal(args, tt.wantArgs) {
+			t.Errorf("splitEditorCmd(%q) args = %v, want %v", tt.editorCmd, args, tt.wantArgs)
+		}
+	}
+}
+
 func TestRenderMultiline(t *testing.T) {
 	// Style.Render already styles each line of a multi-line string separately
 	// (see style.go and TestStyleRenderPerLineReset, which locks the exact

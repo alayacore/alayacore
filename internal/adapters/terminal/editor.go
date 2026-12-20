@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"unicode"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/elm"
 )
@@ -106,6 +107,16 @@ func (e *Editor) createTempFile(content string) (string, error) {
 // handleEditorStart handles the lazy start of the external editor.
 // Temp file is created here, ensuring cleanup happens properly.
 func (m Terminal) handleEditorStart(msg elm.EditorStartMsg) (Terminal, elm.Cmd) {
+	// Refuse an editor this OS cannot start before the temp file exists and
+	// before the terminal is handed over: the handoff would exit the alt
+	// screen and come back for a launch that cannot happen, and exec's own
+	// failure for it would not say what to change (editorStartError does).
+	if err := editorStartError(msg.EditorCmd); err != nil {
+		return m, func() elm.Msg {
+			return elm.DisplayErrorMsg{Message: fmt.Sprintf("Editor error: %v", err)}
+		}
+	}
+
 	tmpFileName, err := m.editor.createTempFile(msg.Content)
 	if err != nil {
 		return m, func() elm.Msg {
@@ -166,12 +177,92 @@ func getEditorCommand(editorCmd string) string {
 	return ""
 }
 
-// splitEditorCmd splits an editor command string into the executable and its arguments.
-// For example, "code --wait" becomes ("code", ["--wait"]).
+// splitEditorCmd splits an editor command string into the executable and its
+// arguments. For example, "code --wait" becomes ("code", ["--wait"]).
+//
+// $EDITOR is usually a path, and a path can contain spaces on any OS
+// (`C:\Program Files\Vim\vim91\vim.exe`, a mac app bundle, a home directory
+// named `My Programs`), so whitespace cannot decide where the program ends
+// until the value is known not to be a program: the whole value is tried
+// first. One quoted run is the value it quotes (`set EDITOR="code --wait"`
+// keeps the quotes, and so does an .env line), and a value exec.LookPath
+// resolves is that program, spaces and all. Everything else is a command line,
+// split at whitespace outside quotes; a quoted run is one token with the quotes
+// off, and backslashes are literal, because a Windows path is mostly
+// backslashes and has nothing there to escape.
 func splitEditorCmd(editorCmd string) (string, []string) {
-	parts := strings.Fields(editorCmd)
-	if len(parts) == 0 {
+	editorCmd = strings.TrimSpace(editorCmd)
+	if editorCmd == "" {
 		return "", nil
 	}
+
+	// One quoted run is the value inside it, read the same way: `"code --wait"`
+	// is the command line `code --wait`, and `"C:\dir with space\vim.exe"` the
+	// path.
+	if inner, ok := unquoteWhole(editorCmd); ok {
+		return splitEditorCmd(inner)
+	}
+
+	// A program the value names as it stands — a path with spaces, or a bare
+	// name to resolve on PATH — is the whole value. The path LookPath answers
+	// with is returned, not the input: it is the resolved executable, as
+	// $EDITOR="vim" expects.
+	if path, err := exec.LookPath(editorCmd); err == nil {
+		return path, nil
+	}
+
+	// Non-empty and not one quoted run, so there is at least one token.
+	parts := splitQuoted(editorCmd)
 	return parts[0], parts[1:]
+}
+
+// unquoteWhole reports whether s is one quoted run — an opening quote whose
+// match ends s — and returns what it quotes. `"a" "b"` is not one: the first
+// quote closes before the end.
+func unquoteWhole(s string) (string, bool) {
+	if len(s) < 2 || (s[0] != '"' && s[0] != '\'') {
+		return "", false
+	}
+	if strings.IndexByte(s[1:], s[0]) != len(s)-2 {
+		return "", false
+	}
+	return s[1 : len(s)-1], true
+}
+
+// splitQuoted splits a command line at whitespace outside quotes, keeping a
+// quoted run in one token and dropping the quotes. Backslashes are literal (see
+// splitEditorCmd).
+func splitQuoted(cmd string) []string {
+	var (
+		parts   []string
+		token   strings.Builder
+		quote   rune // the open quote, 0 when outside one
+		started bool // a token has begun (a quote begins one, even empty)
+	)
+	for _, r := range cmd {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+				continue
+			}
+			token.WriteRune(r)
+		case r == '"' || r == '\'':
+			quote = r
+			started = true
+		case unicode.IsSpace(r):
+			if started {
+				parts = append(parts, token.String())
+				token.Reset()
+				started = false
+			}
+		default:
+			token.WriteRune(r)
+			started = true
+		}
+	}
+	if started {
+		parts = append(parts, token.String())
+	}
+	return parts
 }

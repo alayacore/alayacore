@@ -462,6 +462,9 @@ onto a path no runner can exercise, so these are not academic:
       is unset): it is a GUI process, so nothing about the console is involved, and
       what it writes is a CRLF file — the prompt must come back with its lines
       intact rather than painted over itself.
+- [ ] `Ctrl+O` with `EDITOR=code` on a machine with VS Code (its `code.cmd`
+      shim): the refusal names the shim and the `.exe` to point at, and the alt
+      screen does not blink — the refusal lands before the handoff.
 - [ ] Quitting after an editor session, and quitting without one: the shell's
       prompt appears immediately, with no keypress required.
 - [ ] Colors render as the theme specifies in `cmd.exe` and in Windows Terminal;
