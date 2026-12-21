@@ -284,6 +284,70 @@ func TestInputFieldCaretCellAlignedWithVisibleText(t *testing.T) {
 	}
 }
 
+// TestInputFieldCaretGetsItsOwnCellAtTheRightEdge pins the boundary the text
+// first reaches when it fills the field: the caret block needs a cell of its
+// own, so the window scrolls and CaretCell stays inside the field. At width it
+// would be past the field, where the screen cursor is clamped onto the last
+// character (docs/tui.md → Input Cursor & IME).
+func TestInputFieldCaretGetsItsOwnCellAtTheRightEdge(t *testing.T) {
+	// ASCII, typed one key at a time through the boundary and past it.
+	for _, width := range []int{1, 2, 3, 5, 20} {
+		f := NewInputField()
+		f = f.WithWidth(width)
+		for n := 1; n <= width+3; n++ {
+			r := rune('a' + (n-1)%26)
+			f, _ = f.Update(elm.KeyPressMsg{Text: string(r), Code: r})
+			vis := f.buildVisibleText()
+			cell := f.CaretCell()
+			if cell >= width {
+				t.Fatalf("width=%d n=%d: CaretCell=%d is not inside the field; visStart=%d visible=%q",
+					width, n, cell, f.visStart, string(vis))
+			}
+			if want := runesWidth(vis); cell != want {
+				t.Fatalf("width=%d n=%d: CaretCell=%d != visible width=%d — the caret is not right of the last visible character; visible=%q",
+					width, n, cell, want, string(vis))
+			}
+		}
+	}
+
+	// Wide characters: the boundary falls on a two-cell character and the
+	// window must scroll by whole clusters.
+	for _, width := range []int{2, 3, 4, 6, 7} {
+		f := NewInputField()
+		f = f.WithWidth(width)
+		for _, r := range "你好世界" {
+			f, _ = f.Update(elm.KeyPressMsg{Text: string(r), Code: r})
+			vis := f.buildVisibleText()
+			cell := f.CaretCell()
+			if cell >= width {
+				t.Fatalf("width=%d after %q: CaretCell=%d is not inside the field; visStart=%d visible=%q",
+					width, string(r), cell, f.visStart, string(vis))
+			}
+			if want := runesWidth(vis); cell != want {
+				t.Fatalf("width=%d after %q: CaretCell=%d != visible width=%d; visible=%q",
+					width, string(r), cell, want, string(vis))
+			}
+		}
+	}
+
+	// A zero-width cluster at the edge still leaves the caret block its cell:
+	// before the cluster and after it, the caret sits inside the field, right
+	// of what is drawn.
+	for _, pos := range []int{3, 4} {
+		f := NewInputField()
+		f = f.WithWidth(3)
+		f = f.WithValue("abc\u200b").WithCaretPos(pos) // 3 cells + a zero-width space
+		vis := f.buildVisibleText()
+		if cell := f.CaretCell(); cell >= 3 {
+			t.Fatalf("pos=%d: CaretCell=%d is not inside the field; visStart=%d visible=%q",
+				pos, cell, f.visStart, string(vis))
+		}
+		if cell, want := f.CaretCell(), runesWidth(vis); cell != want {
+			t.Fatalf("pos=%d: CaretCell=%d != visible width=%d; visible=%q", pos, cell, want, string(vis))
+		}
+	}
+}
+
 // TestInputFieldWideRuneAtRightEdgeVisible is a regression test for wide (CJK)
 // runes being clipped by the right edge of the viewport. When the caret sits
 // right before a wide rune whose second cell falls outside the viewport, the
@@ -568,25 +632,44 @@ func TestInputFieldGraphemeWidth(t *testing.T) {
 		t.Fatalf("CaretCell=%d, want 2", cell)
 	}
 
-	// 4. ZWJ family emoji is one 2-cell cluster.
+	// 4. ZWJ family emoji is one 2-cell cluster. The 4-cell field holds the
+	// emoji, the x and the caret's own cell; at 3 cells the line fills the
+	// field and the window shows only the suffix that leaves the caret a cell.
 	g = NewInputField()
-	g = g.WithWidth(3)
+	g = g.WithWidth(4)
 	g = g.WithValue("👨‍👩‍👧‍👦x").CaretEnd()
 	vis = g.buildVisibleText()
 	if got := string(vis); got != "👨‍👩‍👧‍👦x" {
-		t.Fatalf("visible=%q, want the family emoji plus x (both fit in 3 cells)", got)
+		t.Fatalf("visible=%q, want the family emoji plus x (both fit in 3 cells, with a 4th for the caret)", got)
 	}
 	if w := runesWidth(vis); w != 3 {
 		t.Fatalf("visible width=%d, want 3", w)
 	}
+	g = g.WithWidth(3)
+	vis = g.buildVisibleText()
+	if got := string(vis); got != "x" {
+		t.Fatalf("visible=%q, want %q: a line exactly as wide as the field leaves the caret its own cell", got, "x")
+	}
+	if cell := g.CaretCell(); cell != 1 {
+		t.Fatalf("CaretCell=%d, want 1 (right of the last visible character)", cell)
+	}
 
-	// 5. e + combining acute is one 1-cell cluster.
+	// 5. e + combining acute is one 1-cell cluster; a 3-cell field also holds
+	// the x and the caret's own cell, a 2-cell one scrolls.
 	g = NewInputField()
-	g = g.WithWidth(2)
+	g = g.WithWidth(3)
 	g = g.WithValue("e\u0301x").CaretEnd()
 	vis = g.buildVisibleText()
 	if w := runesWidth(vis); w != 2 {
 		t.Fatalf("visible %q width=%d, want 2 (e\u0301 is one 1-cell cluster)", string(vis), w)
+	}
+	g = g.WithWidth(2)
+	vis = g.buildVisibleText()
+	if w := runesWidth(vis); w != 1 {
+		t.Fatalf("visible %q width=%d, want 1: a full-width line leaves the caret a cell", string(vis), w)
+	}
+	if cell := g.CaretCell(); cell != 1 {
+		t.Fatalf("CaretCell=%d, want 1 (right of the last visible character)", cell)
 	}
 
 	// 6. Placeholder truncation must not split a cluster either.

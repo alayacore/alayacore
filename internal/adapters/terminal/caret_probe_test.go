@@ -17,9 +17,15 @@ import (
 // to it over every state the field can be in: exact equality of the visible
 // start, not merely "the invariants still hold". The fuzz test in
 // fuzz_invariants_test.go checks the properties; this checks the answer.
+//
+// The oracle is the old code with one deliberate correction: the no-scroll
+// condition asks for the caret's own cell as well (probeLine's fits). Without
+// it a line exactly as wide as the field satisfies "the line fits" and leaves
+// the caret at cell width, past the field.
 
 // oldEnsureCursorVisible is ensureCaretVisible before the single pass. Kept
-// verbatim — same walks, same order, same arithmetic.
+// verbatim — same walks, same order, same arithmetic — except for the
+// corrected no-scroll condition.
 func oldEnsureCursorVisible(m InputField) InputField {
 	if m.width <= 0 {
 		return m
@@ -35,10 +41,6 @@ func oldEnsureCursorVisible(m InputField) InputField {
 		m.visStart = len(line)
 	}
 	m.visStart = oldClusterStartAt(line, m.visStart)
-	if len(line) == 0 || runesWidth(line) <= m.width {
-		m.visStart = 0
-		return m
-	}
 
 	relPos := m.pos - lineStart
 	caretCell := runesWidth(line[:relPos])
@@ -46,12 +48,18 @@ func oldEnsureCursorVisible(m InputField) InputField {
 	if relPos < len(line) {
 		walkLineClusters(line, func(start, end, width int) bool {
 			if relPos >= start && relPos < end {
-				need = width
+				need = max(width, 1) // the caret block is a cell of its own
 				return false
 			}
 			return start <= relPos
 		})
 	}
+	// probeLine's fits: the line and the caret block both have to fit.
+	if len(line) == 0 || (runesWidth(line) <= m.width && caretCell+need <= m.width) {
+		m.visStart = 0
+		return m
+	}
+
 	startCell := runesWidth(line[:m.visStart])
 
 	switch {
@@ -264,17 +272,19 @@ func TestProbeLineAnswersThePrefixQuestions(t *testing.T) {
 						t.Errorf("probeLine(%q, caret=%d, vis=%d, width=%d).startCell = %d, runesWidth(line[:anchored=%d]) = %d",
 							v, caret, vis, width, p.startCell, p.anchored, want)
 					}
-					if want := runesWidth(line[:min(caret, len(line))]); p.caretCell != want {
+					wantCaretCell := runesWidth(line[:min(caret, len(line))])
+					if p.caretCell != wantCaretCell {
 						t.Errorf("probeLine(%q, caret=%d, vis=%d, width=%d).caretCell = %d, runesWidth = %d",
-							v, caret, vis, width, p.caretCell, want)
+							v, caret, vis, width, p.caretCell, wantCaretCell)
 					}
-					// need: the width of the cluster the caret is inside, or 1
-					// at end-of-line where there is no cluster.
+					// need: the width of the cluster the caret is in, floored
+					// at the caret block's own cell (a zero-width cluster
+					// still leaves it a cell), and 1 at end-of-line.
 					wantNeed := 1
 					if caret < len(line) {
 						walkLineClusters(line, func(a, b, w int) bool {
 							if caret >= a && caret < b {
-								wantNeed = w
+								wantNeed = max(w, 1)
 								return false
 							}
 							return a <= caret
@@ -288,9 +298,12 @@ func TestProbeLineAnswersThePrefixQuestions(t *testing.T) {
 						t.Errorf("probeLine(%q, caret=%d, vis=%d, width=%d).clusterAt = %d, clusterStartAt = %d",
 							v, caret, vis, width, p.clusterAt, want)
 					}
-					if want := runesWidth(line) <= width; p.fits != want {
-						t.Errorf("probeLine(%q, caret=%d, vis=%d, width=%d).fits = %v, runesWidth(line)=%d <= %d is %v",
-							v, caret, vis, width, p.fits, runesWidth(line), width, want)
+					// fits: the line and the caret block (its cluster, or its
+					// own cell at end-of-line) draw within the field.
+					wantFits := runesWidth(line) <= width && wantCaretCell+wantNeed <= width
+					if p.fits != wantFits {
+						t.Errorf("probeLine(%q, caret=%d, vis=%d, width=%d).fits = %v, want %v (line width=%d, caretCell=%d, need=%d)",
+							v, caret, vis, width, p.fits, wantFits, runesWidth(line), wantCaretCell, wantNeed)
 					}
 				}
 			}

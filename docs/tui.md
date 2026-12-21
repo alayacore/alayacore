@@ -317,6 +317,8 @@ one.
 
 The prompt box (and overlay filter boxes) render the **real terminal cursor** (the emulator's default steady block — themes do not configure cursor color, since the `cursor` field was dropped from `Theme` when body content rendering stopped carrying an explicit foreground color). This keeps input behavior identical to a shell prompt: Chinese/Japanese IME composition draws its inline preedit directly in the input field and the candidate window anchors to the input line.
 
+The caret is a cell of its own on that row. When the caret is at the end of a line that exactly fills the field, the field does not show the line from its first cell: the caret would fall at cell width, one past the box's last cell, and the terminal would clamp the screen cursor onto the last character. What the field shows scrolls far enough to give the caret a cell of its own, so the caret always sits right of the last visible character.
+
 The preedit is drawn at wherever that cursor is **when the host paints**, and a frame has to move the cursor through the rows it writes. A host that implements DECSET 2026 paints the frame in one pass, so the preedit never sees it move ([Line Wrapping](#line-wrapping)); a host that drops the mode may paint mid-frame, and the composing text is then drawn for that paint at the row the frame had reached, before the frame's closing cursor position brings it back — the preedit flicker reported while output streams. No arrangement of the frame prevents it: writing a row requires the cursor on that row. The program's part is the single write and the mode; a host that drops the mode owns the rest.
 
 ### Paste and terminal capability

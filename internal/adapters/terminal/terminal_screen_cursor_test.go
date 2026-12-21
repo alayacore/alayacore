@@ -69,6 +69,19 @@ func TestTerminalViewScreenCursor(t *testing.T) {
 		t.Fatalf("with text: got cursor (%d,%d), want (2,21)", v.ScreenCursor.X, v.ScreenCursor.Y)
 	}
 
+	// A prompt that fills the screen's width exactly: the field leaves the
+	// caret its own cell, so the screen cursor stays inside the screen
+	// (docs/tui.md → Input Cursor & IME).
+	full := newTestTerminal()
+	full.promptBox = full.promptBox.WithValue(strings.Repeat("a", 80)).CaretEnd()
+	v = full.View()
+	if v.ScreenCursor == nil {
+		t.Fatal("expected real cursor when input is focused")
+	}
+	if v.ScreenCursor.X != 79 || v.ScreenCursor.Y != 21 {
+		t.Fatalf("full-width prompt: got cursor (%d,%d), want (79,21) — right of the last visible character", v.ScreenCursor.X, v.ScreenCursor.Y)
+	}
+
 	// Attachments grow the box UPWARD, not the caret downward: Height()
 	// gains the media row, so the bottom-anchored top rule moves up one and
 	// AttachmentsOffset() moves the caret back down one — 19 + 1 (first

@@ -377,16 +377,21 @@ func stripLineBreaks(runes []rune) []rune {
 }
 
 // ensureCaretVisible scrolls the field's viewport so the caret — and the
-// whole of the grapheme cluster it sits in — is inside the visible text.
+// whole of the grapheme cluster it sits in — is inside the visible text, and
+// the caret block has a cell of its own inside the field's width: a line that
+// fills the field exactly scrolls too, because the caret after its last
+// character would land at cell width, past the field, where the screen cursor
+// is clamped onto that character (docs/tui.md → Input Cursor & IME).
 //
 // Everything it decides with is a prefix sum over the same line's clusters:
 // where the stored visible start anchors now that inserts have shifted the
 // boundaries, the cells before it, the cells before the caret, the width of
-// the cluster under the caret, and whether the line fits at all. probeLine
-// takes them in one pass. Asked separately they were five to eight walks per
-// keystroke, and a walk encodes the line as a string before it can segment it —
-// which is what made typing into a 4000-cell line cost half a millisecond and
-// 57 KB of re-encoding per character (BenchmarkInputFieldInsertLongLine).
+// the cluster under the caret, and whether the line and the caret block fit at
+// all. probeLine takes them in one pass. Asked separately they were five to
+// eight walks per keystroke, and a walk encodes the line as a string before it
+// can segment it — which is what made typing into a 4000-cell line cost half a
+// millisecond and 57 KB of re-encoding per character
+// (BenchmarkInputFieldInsertLongLine).
 func (m InputField) ensureCaretVisible() InputField {
 	if m.width <= 0 {
 		return m
@@ -448,11 +453,11 @@ func (m InputField) ensureCaretVisible() InputField {
 
 // lineProbe is what one pass over a line's clusters tells ensureCaretVisible.
 type lineProbe struct {
-	fits      bool // the whole line draws within the field's width
+	fits      bool // the line AND the caret block draw within the field's width
 	anchored  int  // vis, moved to the start of the cluster it falls inside
 	startCell int  // cells drawn before anchored
 	caretCell int  // cells drawn before caret
-	need      int  // cells the cluster under the caret draws (1 at end-of-line)
+	need      int  // cells the caret block needs: its cluster's width, never under 1
 	clusterAt int  // where that cluster starts (caret itself at end-of-line)
 }
 
@@ -472,9 +477,6 @@ type lineProbe struct {
 // line.
 func probeLine(line []rune, caret, vis, width int) lineProbe {
 	p := lineProbe{fits: true, anchored: vis, clusterAt: caret, need: 1}
-	if len(line) == 0 {
-		return p
-	}
 	cells := 0
 	seenCursor, seenVis := false, false
 	walkLineClusters(line, func(start, end, w int) bool {
@@ -485,7 +487,9 @@ func probeLine(line []rune, caret, vis, width int) lineProbe {
 		}
 		if !seenCursor && caret >= start && caret < end {
 			p.clusterAt = start
-			p.need = w
+			// Never under the caret's own cell: a zero-width cluster (a
+			// pasted U+200B) still leaves the block a cell.
+			p.need = max(w, 1)
 			seenCursor = true
 			// The caret can sit INSIDE a cluster — between an emoji and its
 			// variation selector, or after the "e" of an "e" + combining acute.
@@ -514,6 +518,11 @@ func probeLine(line []rune, caret, vis, width int) lineProbe {
 	if !seenCursor {
 		p.clusterAt = caret
 		p.caretCell = cells
+	}
+	// The caret block needs a cell of its own, so a line that fills the field
+	// does not fit (lineProbe.fits).
+	if p.caretCell+p.need > width {
+		p.fits = false
 	}
 	return p
 }

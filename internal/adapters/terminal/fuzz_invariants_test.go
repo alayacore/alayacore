@@ -27,6 +27,9 @@ import (
 //  6. visStart is a rune index within the current line and belongs to that
 //     line (visLine): the visible start is inherently a rune boundary, so
 //     a wide character can never be split at the left edge.
+//  7. Truncation at the right edge never splits a grapheme cluster.
+//  8. The caret block — a cell of its own — is inside the field: CaretCell <
+//     width, except for a caret strictly inside a cluster.
 
 // paintedCluster is one cluster of the row a line paints: the rune range it
 // occupies in that row (a tab draws several runes where the line held one) and
@@ -118,10 +121,12 @@ func assertInputFieldInvariants(t *testing.T, ctx string, g InputField) {
 	// end of line. When it exceeds the viewport width the cluster cannot
 	// physically fit, so cursor/cluster visibility are best-effort.
 	cursorClusterW := 0
+	insideCluster := false
 	if g.pos < len(val) && val[g.pos] != '\n' {
 		for _, c := range graphemeClusters(line) {
 			if g.pos-lineStart >= c.start && g.pos-lineStart < c.end {
 				cursorClusterW = c.width
+				insideCluster = g.pos-lineStart > c.start
 				break
 			}
 		}
@@ -157,6 +162,15 @@ func assertInputFieldInvariants(t *testing.T, ctx string, g InputField) {
 		}
 	} else if cell != visCells {
 		check("end of line: CaretCell=%d != visible width=%d", cell, visCells)
+	}
+
+	// Invariant 8: the caret block — a cell of its own — is drawn inside the
+	// field, so CaretCell < width. A caret strictly inside a cluster is the
+	// one state this does not judge: the cluster is atomic, the window may not
+	// start inside it, and the cells of the cluster before the caret can
+	// already span the field.
+	if g.width > 0 && !insideCluster && cell >= g.width {
+		check("caret block at cell %d needs a cell in a %d-cell field", cell, g.width)
 	}
 
 	// Invariant 5: visible text must be the exact slice starting at the

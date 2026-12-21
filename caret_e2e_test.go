@@ -183,9 +183,10 @@ func (p *caretProgram) settle(quiet, limit time.Duration) {
 	p.tb.Logf("the pane never went quiet within %v; readings may be mid-frame", limit)
 }
 
-// TestCaretAndTextAgreeAboutTheWindowUnderTmux walks the caret across lines wider
-// than the field and requires the caret's column and the text drawn around it to
-// describe one window.
+// TestCaretAndTextAgreeAboutTheWindowUnderTmux walks the caret across lines
+// wider than the field — and one exactly as wide, where the caret's own cell
+// is what first makes the field scroll — and requires the caret's column and
+// the text drawn around it to describe one window.
 func TestCaretAndTextAgreeAboutTheWindowUnderTmux(t *testing.T) {
 	if testing.Short() {
 		t.Skip("spawns a tmux server and waits on paint timing")
@@ -217,6 +218,10 @@ func TestCaretAndTextAgreeAboutTheWindowUnderTmux(t *testing.T) {
 		// 180 cells in 120 runes, alternating one- and two-cell characters, so the
 		// window's right edge falls mid-pattern and on both parities.
 		{"mixed", strings.Repeat("a你b好c世", 20)},
+		// Exactly the field's width: the boundary the caret first reaches when
+		// typing, where the caret's own cell makes the field scroll
+		// (docs/tui.md → Input Cursor & IME).
+		{"exact", strings.Repeat("a", w)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := startProgramInTmux(t, tmux, binary, width, height)
@@ -245,7 +250,7 @@ func TestCaretAndTextAgreeAboutTheWindowUnderTmux(t *testing.T) {
 			if got, want := strings.TrimRight(sliceFromCell(t, homeRow, origin), " "), windowAt(t, line, 0, w); got != want {
 				t.Fatalf("at Home the field drew %q; a %d-cell window from rune 0 is %q", got, w, want)
 			}
-			if total <= w {
+			if total < w {
 				t.Fatalf("the line is %d cells and the field is %d: this case cannot scroll, so it cannot test what it is for", total, w)
 			}
 
@@ -262,7 +267,10 @@ func TestCaretAndTextAgreeAboutTheWindowUnderTmux(t *testing.T) {
 					t.Errorf("%s: the caret is on row %d, but the field's row is %d", label, y, fieldRow)
 				}
 				cell := x - origin
-				if cell < 0 || cell > w {
+				// The caret block is a cell of its own inside the field's
+				// cells; cell w is the column past the field, where the
+				// terminal clamps the screen cursor onto the last character.
+				if cell < 0 || cell >= w {
 					t.Errorf("%s: the caret is at cell %d of a %d-cell field", label, cell, w)
 					return cell
 				}
