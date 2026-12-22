@@ -84,8 +84,13 @@ func TestWindowCursorFramePadsTheRowsItDraws(t *testing.T) {
 	// followed by a continuation is padded to the width so the terminal's own
 	// soft wrap lands on the row boundary; a row ending an original line is
 	// erased instead (no trailing spaces in a selection); the fragment's last
-	// row is erased once, after the loop.
-	want := w.cursorLine0() + "\x1b[K"
+	// row is erased once, after the loop. A row that already fills the width
+	// (row 0 now can, when its timestamp right-aligns to the edge) has no tail
+	// to erase.
+	want := w.cursorLine0()
+	if int(allLines[0].Cells) < width {
+		want += "\x1b[K"
+	}
 	for i := 1; i < len(allLines); i++ {
 		if !allLines[i].Cont {
 			want += "\n"

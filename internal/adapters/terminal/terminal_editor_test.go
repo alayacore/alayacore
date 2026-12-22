@@ -681,7 +681,7 @@ func TestWindowBufferDeltaRouting(t *testing.T) {
 }
 
 func TestWindowBufferRendering(t *testing.T) {
-	wb := NewWindowBuffer(30, DefaultStyles())
+	wb := NewWindowBuffer(50, DefaultStyles())
 	wb.AppendOrUpdate(tagAssistantText, "test1", "Hello world")
 	rendered := wb.GetAll(-1, false)
 	// Check that the window's own line appears — marker, label, timestamp.

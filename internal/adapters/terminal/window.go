@@ -405,14 +405,16 @@ func (w *Window) SetMarkdownDefault(on bool) {
 // Two visual states, one shape: both are a single "window line" that starts
 // with the fold marker and the label column, and what follows the label is
 // what tells them apart.
-//   - Folded: marker "+", label, content summary — one line, no content.
-//   - Unfolded: marker "-", label, the arrival timestamp right-aligned —
-//     then the content, one row per wrapped line. No rule above or below:
-//     a window is opened by this line and closed by the next window's own
-//     (the prompt box closes the last one).
+//   - Folded: marker "+", label, content summary, and — when the label leaves
+//     room for it — the timestamp right-aligned; one line, no content.
+//   - Unfolded: marker "-", label, the timestamp right-aligned — then the
+//     content, one row per wrapped line. No rule above or below: a window is
+//     opened by this line and closed by the next window's own (the prompt box
+//     closes the last one).
 //
-// The cursor highlight covers row 0's text and leaves its glyphs and, when the
-// window is folded, its summary alone — Window.cursorLine0 owns the list. The
+// The cursor highlight covers row 0's text — the label and, when shown, the
+// timestamp — and leaves its glyphs, a tool window's name and, when the window
+// is folded, its summary alone — Window.cursorLine0 owns the list. The
 // markers are layout constants, not theme values (constants.go).
 //
 // The rows and their join are separate work, and not every caller wants
@@ -482,7 +484,8 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 	w.cache.joinedDone = false
 	w.cache.frameStyles = styles
 	if w.Folded {
-		// Folded: one line — marker + label + content summary. The
+		// Folded: one line — marker + label + content summary, and the
+		// timestamp right-aligned when the label leaves room for it. The
 		// marker is part of the row (not prefixed later by the viewport
 		// layer): both states' first rows are built here, so the cursor
 		// render has exactly one row to swap and every width is accounted
@@ -496,7 +499,7 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// clusters rather than build a list of them (cellwidth.go). They used to
 		// build it, twice per frame, at ~430 B per byte of message —
 		// BenchmarkFoldedTextStreamingDelta is the benchmark that prices it.
-		summary, cells := w.renderer.BuildFolded(width, styles)
+		row, rowCells := w.buildFoldedHeader(width, styles)
 		// Row 0 carries no padding, and nothing here has to work out that it
 		// carries none: it is never followed by a continuation
 		// (TestWindowRow0IsNeverSoftWrapped), so no frame pads it. Measuring it
@@ -504,8 +507,8 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// window per rebuild — some 30μs across the 50 windows
 		// BenchmarkWindowBufferResize rebuilds.
 		w.cache.lines = []text.VisualLine{{
-			Text:  chromeStyle(styles).Render(w.markerChar()) + " " + summary,
-			Cells: int32(cells + foldedPrefixWidth), //nolint:gosec // G115: bounded by width
+			Text:  row,
+			Cells: int32(rowCells), //nolint:gosec // G115: bounded by width
 		}}
 		w.cache.lineCount = 1
 	} else {
@@ -583,11 +586,11 @@ func chromeStyle(styles *Styles) Style {
 	return styles.Status.Bold(true)
 }
 
-// cursorLine0 returns row 0 in the cursor's register — the label column (and,
-// unfolded, the timestamp) recolored and underlined — building it on first
-// request and caching it in the render cache. Everything else keeps its own
-// style: the marker, the pinned row's bar and its count chromeStyle, a folded
-// line's content summary its muted color.
+// cursorLine0 returns row 0 in the cursor's register — the label and, when it
+// is shown, the timestamp recolored and underlined, in both fold states —
+// building it on first request and caching it in the render cache. Everything
+// else keeps its own style: the marker, the pinned row's bar and its count
+// chromeStyle, a folded line's content summary its muted color.
 //
 // It is not built by Render on purpose: the folded variant costs a
 // second BuildFolded, which for a text window is a pass over the whole
@@ -613,13 +616,115 @@ func (w *Window) cursorLine0() string {
 	styles := w.cache.frameStyles.Selected()
 	if w.Folded {
 		// The summary is content and keeps its muted color; the marker takes
-		// chromeStyle, so the accent marks the label column alone.
-		inner, _ := w.renderer.BuildFolded(w.cache.width, styles)
-		w.cache.line0Cursor = chromeStyle(w.cache.frameStyles).Render(w.markerChar()) + " " + inner
+		// chromeStyle, so the accent marks the label column and the timestamp
+		// — the two fields that name the window — alone.
+		w.cache.line0Cursor, _ = w.buildFoldedHeader(w.cache.width, styles)
 		return w.cache.line0Cursor
 	}
 	w.cache.line0Cursor, _ = w.buildUnfoldedHeader(w.cache.width, styles, "")
 	return w.cache.line0Cursor
+}
+
+// buildFoldedHeader returns a folded window's row 0 and its display width:
+// the marker, the renderer's label and content summary, and the timestamp
+// right-aligned to the window edge —
+//
+//   - REASONING     the head of the message…its tail       2026/09/14 16:32:07
+//
+// The arithmetic is the window "narrowed by the timestamp": when a time is
+// known (Window.CreatedAt), BuildFolded is handed the row minus the separating
+// cell and the timestamp column, so the label column and the summary are cut
+// to what remains and the timestamp is right-aligned in the difference. The
+// renderers themselves know nothing about timestamps.
+//
+// A window line narrower than minTimedRowWidth cannot hold the label column
+// and the timestamp together; it degrades to the label column plus the
+// truncation marker (tooNarrowRow) — the instruction to widen the terminal.
+// A window with no time known keeps its ordinary full-width summary.
+func (w *Window) buildFoldedHeader(width int, styles *Styles) (string, int) {
+	if width <= 0 {
+		return "", 0
+	}
+	marker := chromeStyle(styles).Render(w.markerChar())
+	if width <= foldedPrefixWidth {
+		// Not even room for the marker's separating space: the marker alone.
+		return cellwidth.Take(marker, width), min(1, width)
+	}
+	if !w.CreatedAt.IsZero() && width < minTimedRowWidth {
+		return w.tooNarrowRow(width, styles)
+	}
+	innerWidth := width
+	showStamp := !w.CreatedAt.IsZero()
+	if showStamp {
+		innerWidth = width - timeStampGap - timeStampWidth
+	}
+	inner, cells := w.renderer.BuildFolded(innerWidth, styles)
+	row := marker + " " + inner
+	total := foldedPrefixWidth + cells
+	if showStamp {
+		gap := width - total - timeStampWidth
+		row += strings.Repeat(" ", gap) + w.lineStyle(styles).Render(w.timeStamp())
+		total = width
+	}
+	return row, total
+}
+
+// labelColumn returns a window's fixed label column — the label padded to
+// FoldedLabelWidth, with a tool window's status indicator inside it — as the
+// plain text (for width accounting) and the styled runs (label style on the
+// text, chrome on the indicator, padding plain).
+func (w *Window) labelColumn(styles *Styles) (plain, styled string) {
+	labelStyle := lineStyleForTag(w.Tag(), styles)
+	if tr, ok := w.renderer.(*toolRenderer); ok {
+		dot, dotStyle := tr.status.statusDot(chromeStyle(styles))
+		text := toolLabelWithIndicator(dot)
+		padded := padLabel(text)
+		var sb strings.Builder
+		sb.WriteString(labelStyle.Render(toolHeaderLabel))
+		sb.WriteString(text[len(toolHeaderLabel) : len(toolHeaderLabel)+len(toolLabelSep)])
+		sb.WriteString(dotStyle.Render(dot))
+		sb.WriteString(padded[len(toolHeaderLabel)+len(toolLabelSep)+len(dot):])
+		return padded, sb.String()
+	}
+	label := w.windowLabel()
+	padded := padLabel(label)
+	styled = labelStyle.Render(label)
+	if pad := cellwidth.Width(padded) - cellwidth.Width(label); pad > 0 {
+		styled += strings.Repeat(" ", pad)
+	}
+	return padded, styled
+}
+
+// tooNarrowRow returns the degraded window row for a pane narrower than
+// minTimedRowWidth when the window has a timestamp to show: its label column
+// and, at the right edge, the dim truncation marker — the instruction every
+// truncated chrome row gives to make the terminal wider. Neither the timestamp
+// nor a summary is drawn.
+func (w *Window) tooNarrowRow(width int, styles *Styles) (string, int) {
+	if width <= 0 {
+		return "", 0
+	}
+	marker := chromeStyle(styles).Render(w.markerChar())
+	if width <= foldedPrefixWidth {
+		return cellwidth.Take(marker, width), min(1, width)
+	}
+	budget := width - foldedPrefixWidth
+	labelPlain, labelStyled := w.labelColumn(styles)
+	labelCells := cellwidth.Width(labelPlain)
+	cut := text.CutMarker
+	if styles != nil {
+		cut = styles.Status.Render(text.CutMarker)
+	}
+	if labelCells+1 <= budget {
+		gap := budget - labelCells - 1
+		return marker + " " + labelStyled + strings.Repeat(" ", gap) + cut, width
+	}
+	plain := cellwidth.Take(labelPlain, max(0, budget-1)) + text.CutMarker
+	styled := plain
+	if styles != nil {
+		styled = renderCut(plain, true, lineStyleForTag(w.Tag(), styles), styles)
+	}
+	return marker + " " + styled, foldedPrefixWidth + cellwidth.Width(plain)
 }
 
 // pinnedLine0 returns row 0 for the pinned case: the row above, with
@@ -681,24 +786,12 @@ func replaceFirstLine(s, first string) string {
 	return first
 }
 
-// windowLabel returns the header label for the window type, e.g.
-// "TOOL CALL edit", "REASONING", "ASSISTANT", "USER PROMPT", "SYS NOTICE",
-// "SYS ERROR", or
-// "UNKNOWN <tag>" for a frame tag this adapter does not know.
-//
-// A tool window is the one type whose label carries more than labelForTag's
-// word (the tool name), so it is handled here; every other tag comes from that
-// one table.
+// windowLabel returns the header label for a window type that is not a tool
+// window: "REASONING", "ASSISTANT", "USER PROMPT", "SYS NOTICE", "SYS ERROR",
+// or "UNKNOWN <tag>". A tool window's label column ("TOOL CALL" with its status
+// indicator) is built by labelColumn; its name lives in the body's first line.
 func (w *Window) windowLabel() string {
-	switch w.Tag() {
-	case wire.TagAssistantF:
-		if ti := w.ToolInfo(); ti != nil && ti.Name != "" {
-			return toolHeaderLabel + " " + ti.Name
-		}
-		return toolHeaderLabel
-	default:
-		return labelForTag(w.Tag())
-	}
+	return labelForTag(w.Tag())
 }
 
 // labelForTag returns the header label for every window row that is not a tool
@@ -730,46 +823,45 @@ func labelForTag(tag string) string {
 }
 
 // buildUnfoldedHeader returns the unfolded window's first row: the marker,
-// the window's label, and the timestamp right-aligned to the window edge —
+// the label column, and the timestamp right-aligned to the window edge;
+// while the row is pinned, the count of the window's own hidden lines sits
+// left of the timestamp.
 //
-//   - REASONING                              2026/09/14 16:32:07 +08:00
+//   - REASONING                              2026/09/14 16:32:07
 //
-// The label starts at the same cell as on a folded line (marker + one
-// space), so folding a window never moves its label. What differs between
-// the two states is the marker glyph and what follows the label: a content
-// summary when folded, the timestamp when unfolded.
+// Every unfolded window row has this same shape — a tool window's name lives
+// in its body's first line (toolRenderer.BuildInner), not here. The label
+// column comes first, then the timestamp, and the annotation is the last field
+// to fit. The timestamp has one form and is never truncated or shortened.
 //
-// The label and the timestamp are drawn in styles (lineStyle →
-// lineStyleForTag: bold label color, or the error color for ERROR);
-// styles is the resting set unless the cursor is on this window, when the
-// caller hands in Styles.Selected() and those fields are highlighted
-// (Window.cursorLine0). The marker, the field bar and the annotation take
-// chromeStyle in every register. A tool window's name is the piece that is not
-// line style: it takes toolNameStyle in both fold states, and the status
-// indicator beside it chromeStyle (unfoldedTitle).
-//
-// Widths, in priority order: the marker and the label always render (the
-// label is what identifies the window); then the timestamp, then the
-// annotation — both are metadata, and metadata yields to the name. Each is
-// drawn only when it fits beside what has priority over it with at least one
-// space between them, and neither is ever truncated or shortened to fit. A
-// label too wide for the row is cut with the marker in the dim register, on top of
-// the label's own style: a marker is a mark about the text, not a part of it, and
-// every one this tree draws takes that register (renderCut).
+// A pane narrower than minTimedRowWidth degrades to the label column plus the
+// truncation marker (tooNarrowRow) when a time is known; a window with no time
+// known keeps its ordinary label, cut to the pane. The label and the timestamp
+// are drawn in styles (lineStyleForTag: bold label color, or the error color
+// for SYS ERROR); styles is the resting set unless the cursor is on this
+// window, when the caller hands in Styles.Selected() and those fields are
+// highlighted (Window.cursorLine0). The marker, the field bar and the
+// annotation take chromeStyle in every register; a tool window's status
+// indicator takes chromeStyle inside the label column (labelColumn).
 //
 // annotation is the pinned row's "<n> lines hidden" (see pinnedLine0) or ""
-// for every other row; an empty annotation changes nothing.
-// buildUnfoldedHeader builds a window's own line, and reports its display width:
-// the row keeps that count (text.VisualLine.Cells), so a frame never measures a styled
-// row to learn it.
+// for every other row; an empty annotation changes nothing. The returned
+// count is the row's display width, which the row keeps
+// (text.VisualLine.Cells) so a frame never measures a styled row to learn it.
 func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation string) (string, int) {
 	if width <= 0 {
 		return "", 0
 	}
+	marker := chromeStyle(styles).Render(w.markerChar())
+	if width <= foldedPrefixWidth {
+		return cellwidth.Take(marker, width), min(1, width)
+	}
+	if !w.CreatedAt.IsZero() && width < minTimedRowWidth {
+		return w.tooNarrowRow(width, styles)
+	}
 	lineStyle := w.lineStyle(styles)
 	chrome := chromeStyle(styles)
-	marker := chrome.Render(w.markerChar())
-	plain, styled := w.unfoldedTitle(styles)
+	budget := width - foldedPrefixWidth // cells left for title + gaps + timestamp
 
 	// The annotation is a separate field from the timestamp, and this UI
 	// separates fields on a chrome row with " | " — the status bar
@@ -787,93 +879,60 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 	}
 	annCells := cellwidth.Width(annBlock)
 
-	budget := width - foldedPrefixWidth // cells left for label + gap + time
-	if budget < 1 {
-		return cellwidth.Take(marker, width), min(1, width)
+	if !w.CreatedAt.IsZero() {
+		// The annotation is the lowest field: it is drawn only when the full
+		// title and the timestamp fit beside it, and otherwise drops out
+		// without taking the timestamp with it.
+		if annotation != "" {
+			fullPlain, fullStyled := w.unfoldedFullTitle(styles)
+			if cellwidth.Width(fullPlain)+annCells <= budget-timeStampGap-timeStampWidth {
+				gap := budget - cellwidth.Width(fullPlain) - annCells - timeStampWidth
+				return marker + " " + fullStyled + strings.Repeat(" ", gap) +
+					chrome.Render(annotation) + " " + chrome.Render("|") + " " +
+					lineStyle.Render(w.timeStamp()), width
+			}
+		}
+		// The label column and the timestamp — the platform every unfolded
+		// window row shares; a tool window's name lives in its body now.
+		labelPlain, labelStyled := w.labelColumn(styles)
+		gap := budget - cellwidth.Width(labelPlain) - timeStampWidth
+		return marker + " " + labelStyled + strings.Repeat(" ", gap) + lineStyle.Render(w.timeStamp()), width
 	}
-	// The metadata that can follow the label, in the order it yields: the
-	// timestamp with the annotation, the timestamp alone, nothing. An
-	// annotation that does not fit is dropped without taking the timestamp
-	// with it — a narrow pinned row must still say when the message
-	// arrived.
-	fits := func(extra int) bool {
-		return !w.CreatedAt.IsZero() && cellwidth.Width(plain)+extra <= budget-1-timeStampWidth
+	// No time known: the ordinary label, cut to the pane.
+	fullPlain, fullStyled := w.unfoldedFullTitle(styles)
+	if cellwidth.Width(fullPlain) > budget {
+		fullPlain = cellwidth.Take(fullPlain, budget-1) + text.CutMarker
+		fullStyled = renderCut(fullPlain, true, lineStyle, styles)
 	}
-	// Both fitting branches spend the whole budget — the gap absorbs what the
-	// label and the timestamp do not — so the row is exactly the width.
-	switch {
-	case annotation != "" && fits(annCells):
-		gap := budget - cellwidth.Width(plain) - annCells - timeStampWidth
-		return marker + " " + styled + strings.Repeat(" ", gap) +
-			chrome.Render(annotation) + " " + chrome.Render("|") + " " +
-			lineStyle.Render(w.timeStamp()), width
-	case fits(0):
-		gap := budget - cellwidth.Width(plain) - timeStampWidth
-		return marker + " " + styled + strings.Repeat(" ", gap) + lineStyle.Render(w.timeStamp()), width
-	}
-	// No room for the timestamp: the label takes what is left and yields to the
-	// marker, which is drawn in the dim register like every other one — the row is
-	// as wide as what survived.
-	if cellwidth.Width(plain) > budget {
-		plain = cellwidth.Take(plain, budget-1) + text.CutMarker
-		styled = renderCut(plain, true, lineStyle, styles)
-	}
-	return marker + " " + styled, foldedPrefixWidth + cellwidth.Width(plain)
+	return marker + " " + fullStyled, foldedPrefixWidth + cellwidth.Width(fullPlain)
 }
 
-// timeStamp returns the window's arrival time — when the adapter created
-// this view of the message — formatted for the header's fixed-width
-// column. See timeStampLayout (constants.go) for the format, the width and
-// why it is local time rather than the UTC the session records use.
+// unfoldedFullTitle returns the unfolded window's label in plain and styled
+// forms: the fixed label column ("TOOL CALL" with its status indicator for a
+// tool window, padded to FoldedLabelWidth) for a tool window, the plain label
+// text otherwise. The tool name is not part of it — it is the body's first
+// line (toolRenderer.BuildInner).
+func (w *Window) unfoldedFullTitle(styles *Styles) (plain, styled string) {
+	if _, ok := w.renderer.(*toolRenderer); ok {
+		return w.labelColumn(styles)
+	}
+	label := w.windowLabel()
+	return label, lineStyleForTag(w.Tag(), styles).Render(label)
+}
+
+// timeStamp returns the message time this window carries, formatted for the
+// header's fixed-width column. See timeStampLayout (constants.go) for the
+// format, the width and why it is rendered in the reader's local zone with no
+// zone suffix.
 func (w *Window) timeStamp() string {
 	return w.CreatedAt.Local().Format(timeStampLayout)
 }
 
-// unfoldedTitle returns an unfolded window's label in two forms: the plain
-// text (for the row's width accounting) and the styled rendering.
-//
-// Tool windows keep the folded line's layout — bold "TOOL CALL" + a space
-// + the status indicator in the fixed label column, then the tool name:
-// "- TOOL CALL ⠋  shell". The indicator is a mark about the row's
-// state and takes chromeStyle; the bold name is the semantic payload.
-// Other windows use their plain label ("ASSISTANT", "SYS NOTICE",
-// "USER PROMPT", …).
-//
-// The name takes toolNameStyle, the same style the folded row paints it
-// with, so folding a window leaves it alone; the status indicator takes
-// chromeStyle (statusDot), so the cursor's register recolors the "TOOL CALL"
-// label and leaves the indicator, the name and the arguments alone. Everything
-// else on the row takes lineStyleForTag's style.
-//
-// The colors come from styles, so a caller wanting the cursor's register
-// passes Styles.Selected() and gets a highlighted label. The name is not
-// highlighted in either state.
-func (w *Window) unfoldedTitle(styles *Styles) (plain, styled string) {
-	labelStyle := lineStyleForTag(w.Tag(), styles)
-	if tr, ok := w.renderer.(*toolRenderer); ok && tr.name != "" {
-		nameStyle := toolNameStyle(styles)
-		dot, dotStyle := tr.status.statusDot(chromeStyle(styles))
-		label := padLabel(toolLabelWithIndicator(dot))
-		var sb strings.Builder
-		sb.WriteString(labelStyle.Render(label[:len(toolHeaderLabel)]))
-		// Separator space between the label and the status indicator.
-		sb.WriteString(label[len(toolHeaderLabel) : len(toolHeaderLabel)+len(toolLabelSep)])
-		sb.WriteString(dotStyle.Render(dot))
-		// Label-column padding — the indicator is multi-byte UTF-8, so skip
-		// len(dot) bytes (not 1) after the label + separator.
-		sb.WriteString(label[len(toolHeaderLabel)+len(toolLabelSep)+len(dot):])
-		sb.WriteString(nameStyle.Render(tr.name))
-		return label + tr.name, sb.String()
-	}
-	label := w.windowLabel()
-	return label, labelStyle.Render(label)
-}
-
 // lineStyleForTag returns the style the text of a window's own line is drawn
-// in — the label and the arrival timestamp, the two fields that name the
-// window. They take one style, so what names a window reads as a single unit
-// instead of two differently-weighted pieces. Bold throughout — a line that
-// names a window is chrome and is meant to be scannable.
+// in — the label and the timestamp, the two fields that name the window. They
+// take one style, so what names a window reads as a single unit instead of two
+// differently-weighted pieces. Bold throughout — a line that names a window is
+// chrome and is meant to be scannable.
 //
 // The fold marker is not one of those fields: it takes chromeStyle, so this
 // function never reaches column 0.
@@ -889,8 +948,9 @@ func (w *Window) unfoldedTitle(styles *Styles) (plain, styled string) {
 // end of the transcript.
 //
 // A tool window's name is the exception, and it is not this function's
-// business: it takes toolNameStyle in both fold states, so folding a window
-// repaints nothing (see toolNameStyle).
+// business: on the folded row it takes toolNameStyle (see toolNameStyle), and
+// when the window is unfolded it leaves the header for the body's first muted
+// line.
 //
 // The renderers call this for their label segment in both fold states, so the
 // two cannot disagree. The cursor's register is simply Styles.Selected(), so
@@ -905,19 +965,16 @@ func lineStyleForTag(tag string, styles *Styles) Style {
 	return styles.Label.Bold(true)
 }
 
-// toolNameStyle is the style a tool window's name is drawn in — in BOTH fold
-// states. That is the reason it exists
-// as a named function rather than as the expression written out twice: writing
-// it twice is what once let folded and unfolded drift apart, since Label and
-// ToolContent are both muted and the two only differed under the cursor — the
-// name turned to the accent color folded and stayed muted unfolded, so folding
-// a window repainted the one token the reader was looking at.
+// toolNameStyle is the style a tool window's name is drawn in on the folded
+// row. When the window is unfolded the name moves to the body's first line,
+// which is muted (System) with its parameters; the folded row keeps this
+// stronger weight so the name holds its own against the muted arguments that
+// follow it.
 //
-// The name is the row's payload, not chrome, so it is deliberately NOT
-// lineStyleForTag's style: the highlight leaves it (and the arguments) alone.
-// The status indicator beside it is a mark and takes chromeStyle instead
-// (statusDot). Bold, like the line: the name has to hold its own against the
-// muted arguments that follow it.
+// The name is payload, not chrome, so it is deliberately NOT
+// lineStyleForTag's style: the cursor highlight leaves it (and the arguments)
+// alone. The status indicator beside it is a mark and takes chromeStyle
+// instead (statusDot).
 func toolNameStyle(styles *Styles) Style {
 	if styles == nil {
 		return NewStyle().Bold(true)

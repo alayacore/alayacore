@@ -661,11 +661,14 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 			return m.renderStatusBar()
 		}},
 		{"window own line", 0, func() string {
-			wb := NewWindowBuffer(34, styles)
+			// Below minTimedRowWidth the header degrades to the label column
+			// plus the widen marker, whose ellipsis is dim like every other
+			// truncation marker.
+			wb := NewWindowBuffer(35, styles)
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "c1", Name: "a_very_long_tool_name_here", Input: json.RawMessage(`{}`),
 			}, 0)
-			wb.ToggleFold(0) // unfolded: its own line carries the name
+			wb.ToggleFold(0) // unfolded: its own line is the degraded header
 			return wb.GetAll(-1, false)
 		}},
 		{"dialog title", 0, func() string {
@@ -789,7 +792,7 @@ func TestFoldedTextWindowHeadAndTailUpdatesOnDelta(t *testing.T) {
 	// truncation marker sits in the MIDDLE — never at the line start
 	// (that's tailParts's behavior, used for streaming-tail content).
 	styles := DefaultStyles()
-	wb := NewWindowBuffer(80, styles)
+	wb := NewWindowBuffer(100, styles)
 
 	// Simulate a streaming assistant window: long content so the folded
 	// summary truncates and shows head + "…" + tail.

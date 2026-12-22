@@ -70,10 +70,10 @@ func (s ToolStatus) statusDot(indicatorStyle Style) (string, Style) {
 // in for lines the block did not draw. Removed rows (`- `) are colored with
 // styles.DiffRemove, added rows (`+ `) with styles.DiffAdd; the elided rows are
 // chrome and take the muted color the separator above them is drawn in;
-// context rows and the first line stay plain. The first line
-// ("tool_name: args") is rendered as the bare argument line (no status
-// indicator, no tool-name prefix — both live in the header line). styles may be
-// nil — the diff then renders plain. No wrapping is performed here — the caller
+// context rows and the block's first line stay plain (the unfolded window body
+// instead paints every diff row below its `edit /path` name line through
+// styleDiffRow). styles may be nil — the diff then renders plain. No wrapping
+// is performed here — the caller
 // wraps the combined window content once (text.WrapVisualLines) so original-line
 // boundaries stay hard newlines and only over-long single lines soft-wrap
 // (text.WrapContent re-applies the per-line color on wrapped continuations).
@@ -89,20 +89,27 @@ func RenderDiffContent(content, name string, styles *Styles) string {
 
 	lines := strings.Split(content, "\n")
 	for i := 1; i < len(lines); i++ {
-		// Rows keep their markers; changed rows carry their diff colors
-		// (removed red, added green), the elided rows the chrome color, and
-		// context rows stay plain.
-		switch {
-		case styles != nil && strings.HasPrefix(lines[i], text.DiffMarkerRemoved):
-			lines[i] = styles.DiffRemove.Render(lines[i])
-		case styles != nil && strings.HasPrefix(lines[i], text.DiffMarkerAdded):
-			lines[i] = styles.DiffAdd.Render(lines[i])
-		case styles != nil && strings.HasPrefix(lines[i], text.DiffMarkerElided):
-			lines[i] = styles.System.Render(lines[i])
-		}
+		lines[i] = styleDiffRow(lines[i], styles)
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// styleDiffRow colors one diff row by its prefix: removed rows red, added rows
+// green, elided rows the muted chrome color; context rows stay plain. Both the
+// legacy RenderDiffContent path (from line 1) and the unfolded tool body (whose
+// first line is the tool-name line, so every row in the body is a diff row) use
+// it.
+func styleDiffRow(line string, styles *Styles) string {
+	switch {
+	case styles != nil && strings.HasPrefix(line, text.DiffMarkerRemoved):
+		return styles.DiffRemove.Render(line)
+	case styles != nil && strings.HasPrefix(line, text.DiffMarkerAdded):
+		return styles.DiffAdd.Render(line)
+	case styles != nil && strings.HasPrefix(line, text.DiffMarkerElided):
+		return styles.System.Render(line)
+	}
+	return line
 }
 
 // prepareContent normalizes content for rendering by stripping ANSI escape

@@ -125,19 +125,20 @@ func (r *toolRenderer) AppendDelta(delta string) {
 // BuildInner renders the tool window content as visual lines. Each
 // returned line is one terminal row (no '\n' inside); lineCount
 // includes the window's own line (len(lines) + 1).
+//
+// The first body line names the tool in the muted register, with its
+// single-line parameters: read/write/edit inline the argument block's first
+// line ("read /path, start = 1", "write /path", "edit /path"), and shell puts
+// its workdir annotation beside its name ("shell workdir = /path") while its
+// command stays in the body below. The tool name no longer lives on the
+// window's own line — that line is the label column and the timestamp.
+// Everything else is the argument block (diff rows colored for edit), then the
+// separator and the output. Plain body rows gain the dim Body color under an
+// overlay via styleBodyLines; the muted name line already resolves to dim
+// there.
 func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.VisualLine, int) {
 	innerWidth := max(0, width)
 
-	// Input: streaming delta preview (truncated JSON) or the full input.
-	// Neither carries the status indicator nor the "name: " prefix — the
-	// indicator lives in the header line (TOOL CALL ⠋) and the tool name is
-	// shown there too. Content is plain (no color, no bold), except the
-	// shell's workdir annotation, which is a muted row of its own under the
-	// block; the "───" separator, any leading "…" truncation marker and the
-	// annotation keep an explicit color (muted / dim) — the annotation takes
-	// the muted color, which Dimmed() already resolves to dim under an
-	// overlay. The plain rows gain the dim Body color under an overlay, via
-	// styleBodyLines on the wrapped result below.
 	var call string
 	if r.deltaBuffer != "" {
 		// Arguments still streaming in — one-line preview showing the
@@ -146,37 +147,36 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 		// truncated head with a leading "…" (never a trailing ellipsis).
 		deltaContent := flattenDelta(r.deltaBuffer)
 		tail, truncated := tailParts(deltaContent, max(0, innerWidth-1))
-		var sb strings.Builder
+		var preview strings.Builder
 		if truncated {
-			sb.WriteString(styles.Status.Render("…"))
+			preview.WriteString(styles.Status.Render("…"))
 		}
-		sb.WriteString(tail)
-		call = sb.String()
+		preview.WriteString(tail)
+		call = r.withNameLine(styles, preview.String())
 	} else {
-		switch r.name {
-		case "edit":
-			// edit's input is a real diff (the model emits -/+
-			// prefixed rows) — colored per row by RenderDiffContent.
-			call = RenderDiffContent(r.display.Block, r.name, styles)
-		default:
-			// Everything else — including write, whose input is the
-			// RAW file content being written (not a diff; - / + prefixed
-			// lines there are literal content and must stay plain in
-			// normal mode; dimmed under overlays by styleBodyLines).
-			call = defaultToolRender(r.display.Block, r.name)
-		}
-		// shell's workdir annotation is its own row under the argument block,
-		// muted — carried on the display, so it is never searched for in the
-		// command text and a multi-line command cannot displace it. System is
-		// the muted color and resolves to dim under an overlay, so the row
-		// dims with the body without needing styleBodyLines.
-		if r.display.Annotation != "" {
-			annotation := prepareContent(r.display.Annotation)
-			if styles != nil {
-				annotation = styles.System.Render(annotation)
+		plain := defaultToolRender(r.display.Block, r.name)
+		head, body := r.bodyHeadAndRest(plain)
+		if r.name == "edit" && body != "" {
+			// edit's input is a real diff (the model emits -/+ prefixed rows):
+			// the row's first line (the path) now rides the name line above,
+			// so every body row is a diff row and gets colored per row.
+			lines := strings.Split(body, "\n")
+			for i := range lines {
+				lines[i] = styleDiffRow(lines[i], styles)
 			}
-			call += "\n" + annotation
+			body = strings.Join(lines, "\n")
 		}
+		var parts []string
+		if head != "" {
+			if styles != nil {
+				head = styles.System.Render(head)
+			}
+			parts = append(parts, head)
+		}
+		if body != "" {
+			parts = append(parts, body)
+		}
+		call = strings.Join(parts, "\n")
 	}
 
 	// (parameters/results divider; edit and write included).
@@ -197,6 +197,51 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 	return styleBodyLines(lines, styles), len(lines) + 1
 }
 
+// bodyHeadAndRest splits the unfolded body into its muted name line and the
+// remaining content, given the argument block already unframed by
+// defaultToolRender. read/write/edit and generic tools inline the block's
+// first line with the name; shell keeps its command in the body (it may span
+// lines) and shows its workdir annotation beside its name instead. A tool
+// window with no name yet (before the frame names it) has no head line.
+func (r *toolRenderer) bodyHeadAndRest(plain string) (head, body string) {
+	if r.name == "" {
+		return "", plain
+	}
+	head = r.name
+	if r.display.Annotation != "" {
+		head += " " + prepareContent(r.display.Annotation)
+	}
+	if r.name == "shell" {
+		return head, plain
+	}
+	first, rest, _ := strings.Cut(plain, "\n")
+	if first != "" {
+		head += " " + first
+	}
+	return head, rest
+}
+
+// withNameLine puts the muted tool-name line above preview while arguments are
+// still streaming; no single-line parameters exists yet, so only the name (and
+// any annotation already known) is shown. An unnamed window shows the preview
+// alone.
+func (r *toolRenderer) withNameLine(styles *Styles, preview string) string {
+	if r.name == "" {
+		return preview
+	}
+	head := r.name
+	if r.display.Annotation != "" {
+		head += " " + prepareContent(r.display.Annotation)
+	}
+	if styles != nil {
+		head = styles.System.Render(head)
+	}
+	if preview == "" {
+		return head
+	}
+	return head + "\n" + preview
+}
+
 // BuildFolded returns the single-line folded form for tool windows:
 // "TOOL CALL ⠋  shell lscpu…" — bold TOOL CALL + status
 // indicator (rotating spinner while streaming/executing, ✓/✗ when done,
@@ -213,15 +258,22 @@ func (r *toolRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	labelStyle := lineStyleForTag(r.Tag(), styles)
 	dot, dotStyle := r.status.statusDot(chromeStyle(styles))
 
-	inputFirst, inputFirstHasEllipsis := r.toolFoldedInput(width, dot)
-
 	labelPart := padLabel(toolLabelWithIndicator(dot))
 	line := labelPart
-	if r.name != "" {
-		line += r.name
-	}
-	if inputFirst != "" {
-		line += " " + inputFirst
+	// The tool name and input preview are payload: they start only past the
+	// fixed label column, so a row exactly as wide as the column (plus the
+	// fold prefix) keeps its label whole — no truncation marker for a payload
+	// that never had a cell.
+	var inputFirst string
+	var inputFirstHasEllipsis bool
+	if width-foldedPrefixWidth > FoldedLabelWidth {
+		inputFirst, inputFirstHasEllipsis = r.toolFoldedInput(width, dot)
+		if r.name != "" {
+			line += r.name
+		}
+		if inputFirst != "" {
+			line += " " + inputFirst
+		}
 	}
 	// The marker a cut appends is a run of its own — renderToolFoldedLine paints it —
 	// so the cut reports itself rather than being left inside the row's segments.
@@ -440,8 +492,8 @@ func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
 }
 
 // defaultToolRender renders a tool call's argument block without the header
-// framing: no status indicator (it lives in the header line's TOOL CALL ⠋)
-// and no "name: " prefix (the tool name lives in the header line too).
+// framing: no status indicator and no "name: " prefix (the label column and
+// the body's name line carry those).
 //
 // What it strips is exactly the framing FormatCall added — "<name>:", one
 // space, and the trailing newline — and not a byte more. TrimSpace would also

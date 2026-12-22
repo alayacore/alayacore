@@ -217,7 +217,7 @@ func TestToolRendererDeltaTruncation(t *testing.T) {
 			innerW:    80,
 			toolName:  "write",
 			delta:     `{"path":"/tmp/foo"}`,
-			wantLines: 2, // opening line + content
+			wantLines: 3, // opening line + name line + content
 			wantTrim:  false,
 		},
 		{
@@ -225,7 +225,7 @@ func TestToolRendererDeltaTruncation(t *testing.T) {
 			innerW:    30,
 			toolName:  "write",
 			delta:     `{"path":"/home/user/very/long/path/that/exceeds/width/for/preview"}`,
-			wantLines: 2, // still single content line
+			wantLines: 3, // still single content line after the name line
 			wantTrim:  true,
 		},
 		{
@@ -233,7 +233,7 @@ func TestToolRendererDeltaTruncation(t *testing.T) {
 			innerW:    10,
 			toolName:  "cat",
 			delta:     `{"path":"/tmp/foo"}`,
-			wantLines: 2,
+			wantLines: 3,
 			// Bare delta preview gets the full width (10) — still truncated
 			// because the delta is longer than 10 columns.
 			wantTrim: true,
@@ -287,8 +287,8 @@ func TestToolRendererUfPreviewTruncated(t *testing.T) {
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
 	result := text.JoinVisualLines(lines)
-	if lineCount != 4 {
-		t.Errorf("lineCount = %d, want 4 (input + --- + preview + opening line)", lineCount)
+	if lineCount != 5 {
+		t.Errorf("lineCount = %d, want 5 (name + input + --- + preview + opening line)", lineCount)
 	}
 	if strings.Contains(result, strings.Repeat("x", 200)) {
 		t.Error("preview should be truncated, full 200-char output leaked")
@@ -310,8 +310,8 @@ func TestToolRendererUfPreviewShort(t *testing.T) {
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
 	result := text.JoinVisualLines(lines)
-	if lineCount != 4 {
-		t.Errorf("lineCount = %d, want 4 (input + --- + preview + opening line)", lineCount)
+	if lineCount != 5 {
+		t.Errorf("lineCount = %d, want 5 (name + input + --- + preview + opening line)", lineCount)
 	}
 	if !strings.Contains(result, " 42%") {
 		t.Errorf("preview should contain %q, got %q", " 42%", result)
@@ -358,8 +358,8 @@ func TestToolRendererUfPreviewTabs(t *testing.T) {
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
 	result := text.JoinVisualLines(lines)
-	if lineCount != 4 {
-		t.Errorf("lineCount = %d, want 4 (input + --- + preview + opening line)", lineCount)
+	if lineCount != 5 {
+		t.Errorf("lineCount = %d, want 5 (name + input + --- + preview + opening line)", lineCount)
 	}
 	if strings.Contains(result, "\t") {
 		t.Error("preview should not contain raw tabs")
@@ -390,8 +390,8 @@ func TestToolRendererUfPreviewFlattensNewlines(t *testing.T) {
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
 	result := text.JoinVisualLines(lines)
-	if lineCount != 4 {
-		t.Errorf("lineCount = %d, want 4 (input + --- + flattened preview + opening line)", lineCount)
+	if lineCount != 5 {
+		t.Errorf("lineCount = %d, want 5 (name + input + --- + flattened preview + opening line)", lineCount)
 	}
 	if !strings.Contains(result, "line one line two") {
 		t.Errorf("expected flattened content, got %q", result)
@@ -412,8 +412,8 @@ func TestToolRendererUfPreviewFillsRemainingWidth(t *testing.T) {
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
 	result := text.JoinVisualLines(lines)
-	if lineCount != 4 {
-		t.Errorf("lineCount = %d, want 4 (input + --- + preview + opening line)", lineCount)
+	if lineCount != 5 {
+		t.Errorf("lineCount = %d, want 5 (name + input + --- + preview + opening line)", lineCount)
 	}
 	if !strings.Contains(result, strings.Repeat("y", 60)) {
 		t.Errorf("preview should fill remaining width without truncation, got %q", result)
@@ -437,8 +437,8 @@ func TestToolRendererUfPreviewBlockGlyphs(t *testing.T) {
 
 	lines, lineCount := tr.BuildInner(80, false, styles)
 	result := text.JoinVisualLines(lines)
-	if lineCount != 4 {
-		t.Errorf("lineCount = %d, want 4 (input + --- + single-line preview + opening line)", lineCount)
+	if lineCount != 5 {
+		t.Errorf("lineCount = %d, want 5 (name + input + --- + single-line preview + opening line)", lineCount)
 	}
 	if !strings.Contains(result, "████████░░░░░░░░") {
 		t.Errorf("block glyphs should render intact, got %q", result)

@@ -68,7 +68,11 @@ func TestToolFragmentStylesMatchFullRender(t *testing.T) {
 	// followed by a continuation padded to the width, and rows ending an
 	// original line (or the fragment's last row) get an EL erase (row-tail
 	// residue cleanup under the overlay renderer).
-	want := allLines[0].Text + "\x1b[K\n"
+	want := allLines[0].Text
+	if int(allLines[0].Cells) < 40 {
+		want += "\x1b[K"
+	}
+	want += "\n"
 	for i := 4; i < len(allLines); i++ {
 		if i > 4 && !allLines[i].Cont {
 			want += "\n"

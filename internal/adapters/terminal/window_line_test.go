@@ -2,8 +2,8 @@ package terminal
 
 // Tests for a window's own line — row 0, the only chrome a window spends:
 //
-//	+ REASONING     The user says "my os" — unclear. …
-//	- REASONING                              2026/09/14 16:32:07 +08:00
+//	+ REASONING     The user says "my os" — unclear.       2026/09/14 16:32:07
+//	- REASONING                                            2026/09/14 16:32:07
 //
 // What is pinned here is the geometry the rest of the frame depends on, not
 // a preference about looks: the row must never exceed the window width (the
@@ -51,14 +51,12 @@ func pinCreatedAt(wb *WindowBuffer) {
 // on screen (and misalign the transcript) without any other test failing.
 //
 // The shape is pinned with the width, because the width is only stable
-// while the shape is: "2026/09/14 18:30:07 +08:00" — seconds, and a numeric
-// UTC offset rather than a zone name ("CST" is three different zones) or a
-// zone-less local time (which would say nothing about which clock it is,
-// and would silently change meaning in a terminal whose TZ differs from the
-// session's). The cases below cover a positive offset, a negative one, UTC
-// and single-digit fields.
+// while the shape is: "2026/09/14 18:30:07" — seconds, and no zone suffix
+// (the reader's clock is in the zone the display runs in). The cases below
+// cover a positive offset, a negative one, UTC and single-digit fields: the
+// layout ignores the zone, so every one measures the same.
 func TestTimeStampWidthIsPinned(t *testing.T) {
-	shape := regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} [+-]\d{2}:\d{2}$`)
+	shape := regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}$`)
 	for _, tm := range []time.Time{
 		pinnedTime,
 		time.Date(2006, 1, 2, 3, 4, 0, 0, time.Local),                       // single-digit month/day/hour
@@ -70,17 +68,17 @@ func TestTimeStampWidthIsPinned(t *testing.T) {
 			t.Errorf("%q formats to %d cells, layout reserves %d", got, cellwidth.Width(got), timeStampWidth)
 		}
 		if !shape.MatchString(got) {
-			t.Errorf("%q is not the layout's shape %s: seconds and a numeric offset, nothing more",
-				got, shape)
+			t.Errorf("%q is not the layout's shape %s: seconds, no zone", got, shape)
 		}
 	}
 }
 
 // TestWindowLineNeverExceedsWidth is the invariant the raw-passthrough frame
 // depends on: whatever the width, row 0 measures at most the window width —
-// and, when a timestamp is shown, exactly the width (it is right-aligned to
-// the edge).
+// at minTimedRowWidth and wider it fills the width and ends with the
+// timestamp; below that it is the degraded label column plus the widen marker.
 func TestWindowLineNeverExceedsWidth(t *testing.T) {
+	stamp := pinnedTime.Format(timeStampLayout)
 	for _, width := range []int{1, 2, 5, 12, 20, 40, 129} {
 		styles := DefaultStyles()
 		w := NewWindow("at-1", tagAssistantText, styles)
@@ -121,33 +119,37 @@ func TestWindowLineNeverExceedsWidth(t *testing.T) {
 			}
 			continue
 		}
-		wantTimestamp := got == width
-		hasTimestamp := strings.Contains(plain, pinnedTime.Format(timeStampLayout))
-		if wantTimestamp != hasTimestamp {
-			t.Errorf("width %d: row of %d cells with timestamp=%v — a timestamp is shown exactly when the row fills the width: %q",
-				width, got, hasTimestamp, plain)
+		if width < minTimedRowWidth {
+			// Too narrow for the label column and the timestamp: the label
+			// column plus the widen marker at the right edge.
+			if !strings.HasSuffix(plain, "…") {
+				t.Errorf("width %d: degraded row should end in the widen marker: %q", width, plain)
+			}
+			if got != width {
+				t.Errorf("width %d: degraded row measures %d cells, want the pane's: %q", width, got, plain)
+			}
+			if strings.HasSuffix(plain, stamp) {
+				t.Errorf("width %d: no timestamp fits below %d: %q", width, minTimedRowWidth, plain)
+			}
+			continue
 		}
-		if hasTimestamp && !strings.HasSuffix(plain, pinnedTime.Format(timeStampLayout)) {
+		if !strings.HasSuffix(plain, stamp) {
 			t.Errorf("width %d: the timestamp must end the row (right-aligned): %q", width, plain)
+		}
+		if got != width {
+			t.Errorf("width %d: row with a timestamp measures %d cells, want the pane's: %q", width, got, plain)
 		}
 	}
 }
 
-// TestWindowLineTimestampYieldsToTheLabel pins the priority order: the
-// label identifies the window, the timestamp is metadata, so on a narrow
-// terminal the timestamp is dropped rather than the label being squeezed —
-// and a long tool header keeps its name.
-//
-// The two widths are derived from the row's geometry rather than written
-// down, so this test keeps meaning what it says when the timestamp's width
-// changes: marker + label + one gap cell + the timestamp column, one cell
-// short of which the timestamp must be gone and at which it must be there.
-func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
+// TestWindowLineToolHeaderIsLabelAndTimestamp: the unfolded tool row's own
+// line is the same label-column + timestamp shape every window has — the tool
+// name moved to the body's first line, so it no longer competes with the
+// timestamp for row width. A pane narrower than minTimedRowWidth degrades to
+// the label column plus the widen marker.
+func TestWindowLineToolHeaderIsLabelAndTimestamp(t *testing.T) {
 	styles := DefaultStyles()
-	// The tool label is "TOOL CALL ⠋" padded to the label column, then the
-	// name.
-	label := padLabel(toolLabelWithIndicator("✓")) + "shell"
-	fits := foldedPrefixWidth + cellwidth.Width(label) + 1 + timeStampWidth
+	stamp := pinnedTime.Format(timeStampLayout)
 
 	open := func(width int) string {
 		wb := NewWindowBuffer(width, styles)
@@ -161,25 +163,39 @@ func TestWindowLineTimestampYieldsToTheLabel(t *testing.T) {
 		return stripANSI(wb.GetAll(-1, false))
 	}
 
-	plain := open(fits - 1)
-	if !strings.HasPrefix(plain, unfoldArrow+" TOOL CALL") {
+	// One cell short of the minimum: the label column and the widen marker on
+	// the header; the body still names the tool.
+	plain := open(minTimedRowWidth - 1)
+	if !strings.HasPrefix(firstRow(plain), unfoldArrow+" TOOL CALL") {
 		t.Errorf("the label must survive: %q", firstRow(plain))
 	}
-	if !strings.Contains(firstRow(plain), "shell") {
-		t.Errorf("the tool name must survive even with no room for the timestamp: %q", firstRow(plain))
+	if strings.HasSuffix(firstRow(plain), stamp) || !strings.HasSuffix(firstRow(plain), "…") {
+		t.Errorf("the degraded header should end in the widen marker, not the timestamp: %q", firstRow(plain))
 	}
-	if strings.Contains(firstRow(plain), pinnedTime.Format(timeStampLayout)) {
-		t.Errorf("a timestamp must not be squeezed in beside a full tool header: %q", firstRow(plain))
+	if !strings.Contains(plain, "\nshell\n") || !strings.Contains(plain, "lscpu") {
+		t.Errorf("the body should still name the tool and carry its arguments: %q", plain)
 	}
 
-	// One cell wider and it fits.
-	plain = open(fits)
-	if !strings.HasSuffix(firstRow(plain), pinnedTime.Format(timeStampLayout)) {
-		t.Errorf("at %d cells the timestamp fits and must be shown: %q", fits, firstRow(plain))
+	// At the minimum width the header is the label column + timestamp, exactly
+	// the pane's width; the tool name is only in the body.
+	plain = open(minTimedRowWidth)
+	if strings.Contains(firstRow(plain), "shell") {
+		t.Errorf("the unfolded header must not carry the tool name: %q", firstRow(plain))
 	}
-	if got := cellwidth.Width(firstRow(plain)); got != fits {
-		t.Errorf("row with a timestamp = %d cells, want %d (right-aligned to the edge): %q",
-			got, fits, firstRow(plain))
+	if !strings.HasPrefix(firstRow(plain), unfoldArrow+" TOOL CALL") || !strings.HasSuffix(firstRow(plain), stamp) {
+		t.Errorf("pane %d: header should be the label column + timestamp: %q", minTimedRowWidth, firstRow(plain))
+	}
+	if got := cellwidth.Width(firstRow(plain)); got != minTimedRowWidth {
+		t.Errorf("pane %d: header measures %d cells, want %d: %q", minTimedRowWidth, got, minTimedRowWidth, firstRow(plain))
+	}
+	if !strings.Contains(plain, "\nshell\n") || !strings.Contains(plain, "lscpu") {
+		t.Errorf("pane %d: body should carry the tool name and arguments: %q", minTimedRowWidth, plain)
+	}
+
+	// Wider panes keep the same uniform header.
+	plain = open(minTimedRowWidth + 8)
+	if !strings.HasSuffix(firstRow(plain), stamp) || strings.Contains(firstRow(plain), "shell") {
+		t.Errorf("pane %d: header should stay label + timestamp: %q", minTimedRowWidth+8, firstRow(plain))
 	}
 }
 
@@ -228,10 +244,10 @@ func TestWindowLineWithoutATime(t *testing.T) {
 	}
 }
 
-// TestWindowLineToolHeaderIsTheFoldedHeader: an unfolded tool window
-// reuses the folded line's header layout — label, status indicator, then
-// the tool name — so the same window reads the same way open or closed.
-func TestWindowLineToolHeaderIsTheFoldedHeader(t *testing.T) {
+// TestWindowLineToolHeaderKeepsTheLabelAndMovesTheName: an unfolded tool
+// window's own line keeps the folded line's label and status indicator, then
+// the shared timestamp; the tool name lives in the body's first line, muted.
+func TestWindowLineToolHeaderKeepsTheLabelAndMovesTheName(t *testing.T) {
 	styles := DefaultStyles()
 	wb := NewWindowBuffer(80, styles)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
@@ -242,12 +258,16 @@ func TestWindowLineToolHeaderIsTheFoldedHeader(t *testing.T) {
 	wb.HandleToolOutput("t1", "x86_64", false, 0)
 	wb.ToggleFold(0)
 
-	plain := stripANSI(wb.GetAll(-1, false))
-	if !strings.HasPrefix(plain, unfoldArrow+" TOOL CALL ✓") {
+	rendered := wb.GetAll(-1, false)
+	plain := stripANSI(rendered)
+	if !strings.HasPrefix(firstRow(plain), unfoldArrow+" TOOL CALL ✓") {
 		t.Errorf("unfolded tool line should carry 'TOOL CALL ✓', got %q", firstRow(plain))
 	}
-	if !strings.Contains(wb.GetAll(-1, false), styles.ToolContent.Bold(true).Render("shell")) {
-		t.Error("the tool name should be bold + muted, as in the folded line")
+	if strings.Contains(firstRow(plain), "shell") {
+		t.Errorf("the unfolded header should not carry the tool name, got %q", firstRow(plain))
+	}
+	if !strings.Contains(rendered, styles.System.Render("shell")) {
+		t.Error("the tool name should be the body's muted first line")
 	}
 }
 

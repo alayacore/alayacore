@@ -26,7 +26,7 @@ func TestWindow_WithANSIContent(t *testing.T) {
 			name:     "tool call with ANSI in command",
 			tag:      wire.TagAssistantF,
 			content:  "shell: echo \x1b[31mtest\x1b[0m",
-			expected: "echo test", // tool indicator and tool name live in the header line
+			expected: "shell\necho test", // the name line, then the plain command
 		},
 		{
 			name:     "text with embedded ANSI",
@@ -115,10 +115,10 @@ func TestWindow_PreservesLipglossColors(t *testing.T) {
 		shouldHaveColor bool // Should the rendered output contain ANSI codes?
 	}{
 		{
-			name:            "tool call is plain text",
+			name:            "tool call has a muted name line",
 			tag:             wire.TagAssistantF,
 			content:         "shell: echo test",
-			shouldHaveColor: false, // tool args render as plain text
+			shouldHaveColor: true, // the body's first line names the tool in the muted register; the command stays plain
 		},
 		{
 			name:            "text assistant is plain text",

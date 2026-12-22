@@ -171,6 +171,7 @@ func TestFoldedToolDeltaPreviewTailEllipsis(t *testing.T) {
 	longDelta := `{"path":"/home/user/very/long/path/that/exceeds/the/preview/width","content":"hello"}`
 	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "write"}, 0)
 	wb.HandleToolInputDelta("t1", longDelta, 0)
+	pinCreatedAt(wb)
 
 	rendered := wb.GetAll(-1, false)
 	plain := stripANSI(rendered)
@@ -180,12 +181,17 @@ func TestFoldedToolDeltaPreviewTailEllipsis(t *testing.T) {
 	if !strings.Contains(plain, "…") {
 		t.Fatalf("long delta should be truncated with an ellipsis, got %q", plain)
 	}
-	trimmed := strings.TrimRight(plain, " ")
-	if strings.HasSuffix(trimmed, "…") {
-		t.Errorf("ellipsis must be at the line START, not the end: %q", plain)
+	// The timestamp is right-aligned; the content ends at the gap before it.
+	stamp := pinnedTime.Format(timeStampLayout)
+	content := strings.TrimRight(strings.TrimSuffix(strings.TrimRight(plain, " "), stamp), " ")
+	if content == plain {
+		t.Fatalf("folded tool line should end with the timestamp, got %q", plain)
 	}
-	// The line ends with the delta tail (latest characters).
-	if !strings.HasSuffix(trimmed, `hello"}`) {
+	if strings.HasSuffix(content, "…") {
+		t.Errorf("ellipsis must be at the line START, not the end of the content: %q", plain)
+	}
+	// The content ends with the delta tail (latest characters).
+	if !strings.HasSuffix(content, `hello"}`) {
 		t.Errorf("folded line should end with the delta tail, got %q", plain)
 	}
 	// And it fits the terminal width (single soft-wrap-free row).
@@ -206,10 +212,13 @@ func TestUnfoldedToolDeltaPreviewTailEllipsis(t *testing.T) {
 	}
 
 	lines, lineCount := tr.BuildInner(30, false, styles)
-	if lineCount != 2 {
-		t.Fatalf("lineCount = %d, want 2 (delta preview + opening line)", lineCount)
+	if lineCount != 3 {
+		t.Fatalf("lineCount = %d, want 3 (name line + delta preview + opening line)", lineCount)
 	}
-	preview := lines[0].Text
+	if got := stripANSI(lines[0].Text); got != "write" {
+		t.Errorf("the first body line should name the tool, got %q", got)
+	}
+	preview := lines[1].Text
 	plain := stripANSI(preview)
 	if !strings.HasPrefix(plain, "…") {
 		t.Errorf("unfolded delta preview should start with the ellipsis, got %q", preview)
@@ -285,7 +294,7 @@ func TestUserPromptFolded(t *testing.T) {
 			{
 				name:        "narrow ASCII: head + … + tail",
 				content:     "first line\nsecond line\nthird line",
-				width:       34,
+				width:       54,
 				headContain: "first",
 				tailSuffix:  "line",
 				ellipsisMid: true,
@@ -293,7 +302,7 @@ func TestUserPromptFolded(t *testing.T) {
 			{
 				name:        "narrow CJK: head + … + tail (cluster-safe)",
 				content:     "请把 /home/user/project/src/main.go 第 100 行的函数重构，注意保持接口兼容性并添加单元测试",
-				width:       30,
+				width:       50,
 				headContain: "请把",
 				tailSuffix:  "测试",
 				ellipsisMid: true,
@@ -304,8 +313,15 @@ func TestUserPromptFolded(t *testing.T) {
 				wb := NewWindowBuffer(tc.width, styles)
 				wb.AppendOrUpdate(tagUserText, "u1", tc.content)
 				wb.ToggleFold(0) // fold it: these are the folded-line invariants
+				pinCreatedAt(wb)
 
 				plain := stripANSI(wb.GetAll(-1, false))
+				// The timestamp is right-aligned after the summary; the
+				// summary's own invariants are about the part before it.
+				body := plain
+				if stamp := pinnedTime.Format(timeStampLayout); strings.HasSuffix(body, stamp) {
+					body = strings.TrimRight(strings.TrimSuffix(body, stamp), " ")
+				}
 
 				// Single visual line.
 				if strings.Contains(plain, "\n") {
@@ -317,21 +333,21 @@ func TestUserPromptFolded(t *testing.T) {
 				}
 				if tc.ellipsisMid {
 					// "…" sits between head and tail (never leading).
-					if !strings.Contains(plain, "…") {
-						t.Fatalf("expected middle ellipsis: %q", plain)
+					if !strings.Contains(body, "…") {
+						t.Fatalf("expected middle ellipsis: %q", body)
 					}
-					rest := strings.TrimPrefix(plain, foldArrow+" USER PROMPT")
+					rest := strings.TrimPrefix(body, foldArrow+" USER PROMPT")
 					if strings.HasPrefix(rest, "…") {
-						t.Errorf("ellipsis must NOT be at line START: %q", plain)
+						t.Errorf("ellipsis must NOT be at line START: %q", body)
 					}
 				}
 				// Head carries the topic.
-				if !strings.Contains(plain, tc.headContain) {
-					t.Errorf("head should contain %q: %q", tc.headContain, plain)
+				if !strings.Contains(body, tc.headContain) {
+					t.Errorf("head should contain %q: %q", tc.headContain, body)
 				}
 				// Tail carries the latest characters.
-				if !strings.HasSuffix(strings.TrimRight(plain, " "), tc.tailSuffix) {
-					t.Errorf("tail should end with %q: %q", tc.tailSuffix, plain)
+				if !strings.HasSuffix(body, tc.tailSuffix) {
+					t.Errorf("tail should end with %q: %q", tc.tailSuffix, body)
 				}
 			})
 		}
@@ -342,7 +358,7 @@ func TestUserPromptFolded(t *testing.T) {
 // unfolded window line and the folded one, and its content stays aligned
 // at the fixed label column like every other window type.
 func TestUserPromptLabel(t *testing.T) {
-	wb := NewWindowBuffer(40, DefaultStyles())
+	wb := NewWindowBuffer(60, DefaultStyles())
 	wb.AppendOrUpdate(tagUserText, "u1", "what is lisp?")
 
 	// Unfolded by default: the window's own line carries the label.
@@ -351,7 +367,7 @@ func TestUserPromptLabel(t *testing.T) {
 		t.Errorf("window line should carry the 'USER PROMPT' label, got %q", plain)
 	}
 
-	// Folded (Space): "+ USER PROMPT   what is lisp?".
+	// Folded (Space): "+ USER PROMPT   what is lisp?  <stamp>".
 	wb.ToggleFold(0)
 	plain = stripANSI(wb.GetAll(-1, false))
 	if !strings.HasPrefix(plain, foldArrow+" USER PROMPT   what is lisp?") {

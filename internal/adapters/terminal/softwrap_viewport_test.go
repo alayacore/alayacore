@@ -73,6 +73,7 @@ func TestRenderVirtualFragmentOutput(t *testing.T) {
 	wb.AppendOrUpdate(tagAssistantText, "at-1", strings.Repeat("word ", 25))
 	// Folded reasoning window: 1 visual line.
 	wb.AppendOrUpdate(tagAssistantReasoning, "ar-1", "short reasoning")
+	pinCreatedAt(wb)
 
 	// Viewport exactly the document height (6 rows) → no blank padding.
 	wb.SetViewportPosition(0, 6)
@@ -98,11 +99,15 @@ func TestRenderVirtualFragmentOutput(t *testing.T) {
 		t.Errorf("fragment rows = %d, want 6 (AT 5 + AR 1)", fragmentRows(plain))
 	}
 
-	// Folded fragment: single short line, unpadded (its EL erase clears
-	// any previous frame's residue on the row, keeping selections free of
-	// trailing spaces).
-	if !strings.Contains(plain, foldArrow+" REASONING     short reasoning") {
-		t.Errorf("AR folded line missing: %q", plain)
+	// Folded fragment: single line; its summary is cut to the width left by
+	// the label column and the timestamp, which is right-aligned at the edge.
+	rows := strings.Split(plain, "\n")
+	arRow := rows[len(rows)-1]
+	if !strings.HasPrefix(arRow, foldArrow+" REASONING     ") {
+		t.Errorf("AR folded line missing its label column: %q", arRow)
+	}
+	if !strings.HasSuffix(arRow, pinnedTime.Format(timeStampLayout)) {
+		t.Errorf("AR folded line should end with the timestamp: %q", arRow)
 	}
 }
 

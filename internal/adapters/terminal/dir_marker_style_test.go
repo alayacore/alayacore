@@ -1,10 +1,10 @@
 package terminal
 
-// ShellHandler shows a call's workdir as a "workdir = …" line of its own,
-// under the command, drawn in the muted color and not bold — the layout
-// docs/tui.md → "Tool Result Separator" describes. These tests pin that
-// layout and its style, and the lines a rule that matched "workdir = …" in the
-// text would get wrong.
+// ShellHandler shows a call's workdir on the unfolded body's first line,
+// beside the tool name — "shell workdir = …", all in the muted color — while
+// the command stays below. These
+// tests pin that layout and its style, and the lines a rule that matched
+// "workdir = …" in the text would get wrong.
 
 import (
 	"strings"
@@ -46,9 +46,10 @@ func rowFor(rendered, want string) (string, bool) {
 	return "", false
 }
 
-// TestShellDirMarkerOnItsOwnLine: the annotation is a row of its own, muted
-// (System, not bold), and the command's row is plain and does not carry it.
-func TestShellDirMarkerOnItsOwnLine(t *testing.T) {
+// TestShellDirMarkerOnNameLine: the workdir sits beside the tool name on the
+// body's first line, both in the muted System register, and the command's row
+// is plain and below it.
+func TestShellDirMarkerOnNameLine(t *testing.T) {
 	styles := DefaultStyles()
 	wb, idx := newDirWindow(t, styles, testCallDisplay())
 	wb.ToggleFold(idx)
@@ -62,12 +63,13 @@ func TestShellDirMarkerOnItsOwnLine(t *testing.T) {
 		t.Errorf("the command's row must be plain body text, got %q", commandRow)
 	}
 
-	annotationRow, ok := rowFor(rendered, dirMarker(testWorkDir))
+	annotationRow, ok := rowFor(rendered, "shell "+dirMarker(testWorkDir))
 	if !ok {
-		t.Fatalf("no row holding the annotation alone:\n%q", stripANSI(rendered))
+		t.Fatalf("no row holding the workdir beside the tool name:\n%q", stripANSI(rendered))
 	}
-	if want := styles.System.Render(dirMarker(testWorkDir)); annotationRow != want {
-		t.Errorf("the annotation's row should take the muted color (no bold):\n  got:  %q\n  want: %q", annotationRow, want)
+	want := styles.System.Render("shell " + dirMarker(testWorkDir))
+	if annotationRow != want {
+		t.Errorf("the name line should carry the name and annotation muted:\n  got:  %q\n  want: %q", annotationRow, want)
 	}
 }
 
@@ -84,9 +86,9 @@ func TestShellDirMarkerDimsUnderOverlay(t *testing.T) {
 	if want := styles.Body.Render(testCommand); commandRow != want {
 		t.Errorf("the command's row should carry the dim body color:\n  got:  %q\n  want: %q", commandRow, want)
 	}
-	annotationRow, _ := rowFor(rendered, dirMarker(testWorkDir))
-	if want := styles.System.Render(dirMarker(testWorkDir)); annotationRow != want {
-		t.Errorf("the annotation's row should carry the dim color:\n  got:  %q\n  want: %q", annotationRow, want)
+	annotationRow, _ := rowFor(rendered, "shell "+dirMarker(testWorkDir))
+	if want := styles.System.Render("shell " + dirMarker(testWorkDir)); annotationRow != want {
+		t.Errorf("the name line should carry the dim color:\n  got:  %q\n  want: %q", annotationRow, want)
 	}
 }
 
@@ -127,7 +129,16 @@ func TestShellDirMarkerNotInFoldedRow(t *testing.T) {
 func TestDirMarkerOnlyStyledForShell(t *testing.T) {
 	styles := DefaultStyles()
 	tr := &toolRenderer{name: "write", display: ToolCallDisplay{Block: "write: /tmp/x.md\nsee the note\n" + dirMarker("/tmp")}}
-	for _, l := range mustLines(t, tr, styles) {
+	lines := mustLines(t, tr, styles)
+	if len(lines) == 0 {
+		t.Fatal("write window has no lines")
+	}
+	// The name line is chrome and muted; the content rows below (including
+	// the literal workdir text) stay plain.
+	if want := styles.System.Render("write /tmp/x.md"); lines[0].Text != want {
+		t.Errorf("write name line = %q, want %q", lines[0].Text, want)
+	}
+	for _, l := range lines[1:] {
 		if strings.Contains(l.Text, "\x1b[") {
 			t.Fatalf("write content must stay plain, got %q", l.Text)
 		}
@@ -169,9 +180,9 @@ func TestDirMarkerLayoutIsExact(t *testing.T) {
 	if strings.Contains(commandRow, "\x1b[") {
 		t.Errorf("the command's own workdir = text must stay plain, got %q", commandRow)
 	}
-	annotationRow, _ := rowFor(rendered, dirMarker("/tmp"))
-	if want := styles.System.Render(dirMarker("/tmp")); annotationRow != want {
-		t.Errorf("the annotation's row should take the muted color:\n  got:  %q\n  want: %q", annotationRow, want)
+	annotationRow, _ := rowFor(rendered, "shell "+dirMarker("/tmp"))
+	if want := styles.System.Render("shell " + dirMarker("/tmp")); annotationRow != want {
+		t.Errorf("the name line should carry the annotation muted:\n  got:  %q\n  want: %q", annotationRow, want)
 	}
 }
 
@@ -184,8 +195,9 @@ func TestDirMarkerStyledWhenCommandIsEmpty(t *testing.T) {
 		display := (&ShellHandler{}).FormatCall([]byte(`{"command":"` + command + `","workdir":"` + testWorkDir + `"}`))
 		wb, idx := newDirWindow(t, styles, display)
 		wb.ToggleFold(idx)
-		if rendered := wb.GetAll(-1, false); !strings.Contains(rendered, styles.System.Render(dirMarker(testWorkDir))) {
-			t.Errorf("command %q: the annotation should still be muted on its own line:\n  got: %q", command, rendered)
+		want := styles.System.Render("shell " + dirMarker(testWorkDir))
+		if rendered := wb.GetAll(-1, false); !strings.Contains(rendered, want) {
+			t.Errorf("command %q: the workdir should still be on the muted name line:\n  got: %q", command, rendered)
 		}
 	}
 }
@@ -220,12 +232,12 @@ func TestShellCommandUnfoldsItsOwnLines(t *testing.T) {
 			t.Errorf("the command row %q must be plain body text, got %q", want, row)
 		}
 	}
-	annotationRow, ok := rowFor(rendered, dirMarker("/tmp"))
+	annotationRow, ok := rowFor(rendered, "shell "+dirMarker("/tmp"))
 	if !ok {
-		t.Fatalf("no row holding the Annotation:\n%q", stripANSI(rendered))
+		t.Fatalf("no row holding the workdir beside the tool name:\n%q", stripANSI(rendered))
 	}
-	if want := styles.System.Render(dirMarker("/tmp")); annotationRow != want {
-		t.Errorf("the annotation's row should take the muted color:\n  got:  %q\n  want: %q", annotationRow, want)
+	if want := styles.System.Render("shell " + dirMarker("/tmp")); annotationRow != want {
+		t.Errorf("the name line should carry the annotation muted:\n  got:  %q\n  want: %q", annotationRow, want)
 	}
 }
 

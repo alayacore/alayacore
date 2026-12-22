@@ -213,7 +213,7 @@ func (r *userRenderer) BuildFolded(width int, styles *Styles) (string, int) {
 	hasText := strings.TrimSpace(textContent) != ""
 	mediaSummary := compactMediaSummary(r.mediaParts)
 	if !hasText && mediaSummary == "" {
-		return "", 1
+		return "", 0
 	}
 
 	userLabel := labelForTag(tagUserText)

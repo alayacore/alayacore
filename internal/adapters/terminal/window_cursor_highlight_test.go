@@ -105,11 +105,11 @@ func TestUserPromptFoldedLabelColumnIsPlain(t *testing.T) {
 	}
 }
 
-// TestWindowLineFoldedIsOneStyle: at rest the folded row's label is painted
-// with the line's style and the marker takes the chrome register; the content
-// summary behind the label is the exception by design — it is content, and it
-// keeps the muted color even under the cursor. Under the cursor the label takes
-// the register and the marker stays dim.
+// TestWindowLineFoldedIsOneStyle: at rest the folded row's label and timestamp
+// are painted with the line's style and the marker takes the chrome register;
+// the content summary behind the label is the exception by design — it is
+// content, and it keeps the muted color even under the cursor. Under the cursor
+// the label and the timestamp take the register and the marker stays dim.
 func TestWindowLineFoldedIsOneStyle(t *testing.T) {
 	const width = 60
 	styles := DefaultStyles()
@@ -118,8 +118,12 @@ func TestWindowLineFoldedIsOneStyle(t *testing.T) {
 	pinCreatedAt(wb)
 	wb.ToggleFold(idx)
 
+	const summary = "hello there"
+	stamp := pinnedTime.Format(timeStampLayout)
+	gap := strings.Repeat(" ", width-foldedPrefixWidth-FoldedLabelWidth-len(summary)-timeStampWidth)
 	rowWith := func(marker, text Style) string {
-		return marker.Render(foldArrow) + " " + columnLabel(text, "ASSISTANT") + styles.System.Render("hello there")
+		return marker.Render(foldArrow) + " " + columnLabel(text, "ASSISTANT") +
+			styles.System.Render(summary) + gap + text.Render(stamp)
 	}
 	line := lineStyle(styles)
 	if got, want := firstRow(wb.GetAll(-1, false)), rowWith(chromeLine(styles), line); got != want {
@@ -174,11 +178,17 @@ func TestFocusedErrorRowKeepsTheErrorColor(t *testing.T) {
 		}
 	}
 
-	// ERROR arrives folded; the folded row carries the label alone.
+	// ERROR arrives folded; the folded row carries the label and timestamp, in
+	// the same register.
 	if !wb.WindowAt(idx).Folded {
 		t.Fatal("fixture: a system error window should arrive folded")
 	}
 	check("folded", firstRow(wb.GetAll(idx, false)), foldArrow)
+	stamp := pinnedTime.Format(timeStampLayout)
+	foldedRow := firstRow(wb.GetAll(idx, false))
+	if got, want := styleRun(foldedRow, stamp), focused.Render(stamp); got != want {
+		t.Errorf("the focused error timestamp should take the same register:\n  got:  %q\n  want: %q", got, want)
+	}
 	if plain := firstRow(wb.GetAll(-1, false)); !strings.Contains(plain, errorText.Render(label)) {
 		t.Errorf("the plain error label should be the error color, unlined: %q", plain)
 	}
@@ -187,7 +197,6 @@ func TestFocusedErrorRowKeepsTheErrorColor(t *testing.T) {
 	wb.ToggleFold(idx)
 	row := firstRow(wb.GetAll(idx, false))
 	check("unfolded", row, unfoldArrow)
-	stamp := pinnedTime.Format(timeStampLayout)
 	if got, want := styleRun(row, stamp), focused.Render(stamp); got != want {
 		t.Errorf("the focused error timestamp should take the same register:\n  got:  %q\n  want: %q", got, want)
 	}
@@ -242,25 +251,12 @@ func styleRun(row, token string) string {
 	return row[start : i+end+len("\x1b[m")]
 }
 
-// TestToolNameIsIdenticalFoldedAndUnfolded: a tool window's name is the one
-// token on the row that is not the line's style, and it must be painted the
-// same whichever way the window is folded.
-//
-// Folding a tool window is how a reader gets scaffolding out of the way; it
-// must not repaint the token that says which tool ran. The name is not the
-// line's style because it is the row's payload: the highlight covers the
-// chrome that names the window (the label, the timestamp) and
-// leaves the name and the arguments in the content color — see
-// toolNameStyle.
-//
-// The four runs (plain/cursor × folded/unfolded) are compared against each
-// other rather than against an expected style, so what is pinned is the
-// property itself: folded == unfolded, in both registers. The two extra
-// assertions keep that from passing vacuously — a row that highlights
-// nothing, and a row that highlights everything, both satisfy "all four
-// equal" — by requiring that the name does not carry the cursor's color and
-// that the label beside it does.
-func TestToolNameIsIdenticalFoldedAndUnfolded(t *testing.T) {
+// TestToolNameFoldedHeaderAndUnfoldedBody: a tool window's name lives in the
+// folded row (toolNameStyle, the content color) and moves into the body's
+// first line (muted) when the window unfolds. The unfolded header is the
+// shared label-column + timestamp row, and the cursor highlight covers only
+// that row — the body name is not part of the cursor register.
+func TestToolNameFoldedHeaderAndUnfoldedBody(t *testing.T) {
 	const width, name = 80, "shell"
 	styles := DefaultStyles()
 	wb := NewWindowBuffer(width, styles)
@@ -273,55 +269,59 @@ func TestToolNameIsIdenticalFoldedAndUnfolded(t *testing.T) {
 	pinCreatedAt(wb)
 	ti, _ := wb.LookupID("t1")
 
-	// A tool window arrives folded; unfold it halfway down.
 	wb.HandleToolOutput("t1", "ok", false, 0)
 	pinCreatedAt(wb)
 
-	type rowCase struct {
-		what   string
-		row    string
-		cursor bool
-		folded bool
+	// Folded: the name is in the row, in toolNameStyle in both registers,
+	// and the cursor's register reaches only the TOOL CALL label.
+	foldedPlain := toolRow(wb.GetAll(-1, false))
+	foldedCursor := toolRow(wb.GetAll(ti, false))
+	foldedName := toolNameStyle(styles).Render(name)
+	for what, row := range map[string]string{"folded, plain": foldedPlain, "folded, cursor": foldedCursor} {
+		if !strings.Contains(row, foldedName) {
+			t.Errorf("%s: the tool name should take toolNameStyle: %q", what, row)
+		}
+		if strings.Contains(row, cursorLineStyle(styles).Render(name)) {
+			t.Errorf("%s: the name must not take the cursor's color — it is the row's payload: %q", what, row)
+		}
+		if !strings.Contains(row, styles.ToolContent.Render(" lscpu")) {
+			t.Errorf("%s: arguments are content and keep the content color: %q", what, row)
+		}
 	}
-	cases := []rowCase{
-		{"folded, plain", toolRow(wb.GetAll(-1, false)), false, true},
-		{"folded, cursor", toolRow(wb.GetAll(ti, false)), true, true},
+	if !strings.Contains(foldedCursor, cursorLineStyle(styles).Render("TOOL CALL")) {
+		t.Errorf("folded, cursor: the label must highlight when the cursor is here: %q", foldedCursor)
 	}
+
+	// Unfolded: the header is label + timestamp only — no tool name — and the
+	// cursor register covers the label and the timestamp, nothing in the body.
 	wb.ToggleFold(ti)
-	cases = append(cases,
-		rowCase{"unfolded, plain", toolRow(wb.GetAll(-1, false)), false, false},
-		rowCase{"unfolded, cursor", toolRow(wb.GetAll(ti, false)), true, false},
-	)
-
-	want := styleRun(cases[0].row, name)
-	if want == "" {
-		t.Fatalf("fixture: the folded row does not carry the tool name: %q", cases[0].row)
+	unfoldedPlain := wb.GetAll(-1, false)
+	unfoldedCursor := wb.GetAll(ti, false)
+	plainHeader := stripANSI(toolRow(unfoldedPlain))
+	if strings.Contains(plainHeader, name) {
+		t.Errorf("unfolded header must not carry the tool name: %q", plainHeader)
 	}
-	cursorName := cursorLineStyle(styles).Render(name)
-	for _, tc := range cases {
-		if got := styleRun(tc.row, name); got != want {
-			t.Errorf("%s: the tool name is painted %q, want %q (the run the folded row uses)",
-				tc.what, got, want)
-		}
-		if strings.Contains(tc.row, cursorName) {
-			t.Errorf("%s: the name must not take the cursor's color — it is the row's payload, "+
-				"not chrome: %q", tc.what, tc.row)
-		}
-		if tc.cursor && !strings.Contains(tc.row, cursorLineStyle(styles).Render("TOOL CALL")) {
-			t.Errorf("%s: the label must still highlight when the cursor is here: %q", tc.what, tc.row)
-		}
-		if tc.folded && !strings.Contains(tc.row, styles.ToolContent.Render(" lscpu")) {
-			t.Errorf("%s: arguments are content and keep the content color: %q", tc.what, tc.row)
-		}
+	if !strings.HasPrefix(plainHeader, unfoldArrow+" TOOL CALL") {
+		t.Errorf("unfolded header should be the label column row: %q", plainHeader)
+	}
+	// The body's first row names the tool, muted (System), not toolNameStyle.
+	mutedName := styles.System.Render(name)
+	if !strings.Contains(unfoldedPlain, mutedName) || !strings.Contains(unfoldedCursor, mutedName) {
+		t.Errorf("unfolded body should carry the muted tool name:\n plain:  %q\n cursor: %q",
+			unfoldedPlain, unfoldedCursor)
+	}
+	if !strings.Contains(unfoldedPlain, "lscpu") {
+		t.Errorf("unfolded body should carry the command: %q", unfoldedPlain)
 	}
 
-	// The rest of the unfolded row is still one style: the timestamp beside
-	// the name moves to the cursor register with the label.
 	stamp := pinnedTime.Format(timeStampLayout)
-	unfoldedCursor := cases[len(cases)-1]
-	if got := styleRun(unfoldedCursor.row, stamp); got != cursorLineStyle(styles).Render(stamp) {
+	unfoldedCursorHeader := toolRow(unfoldedCursor)
+	if got := styleRun(unfoldedCursorHeader, stamp); got != cursorLineStyle(styles).Render(stamp) {
 		t.Errorf("unfolded, cursor: the timestamp should take the line's cursor style:\n  got:  %q\n"+
 			"  want: %q", got, cursorLineStyle(styles).Render(stamp))
+	}
+	if got := styleRun(unfoldedCursorHeader, name); got != "" {
+		t.Errorf("unfolded, cursor: the tool name is no longer on the header row: %q", got)
 	}
 }
 
@@ -346,7 +346,9 @@ func TestWindowCursorHighlightBlockedIsDim(t *testing.T) {
 
 	wb.ToggleFold(idx)
 	wantFolded := chromeLine(styles).Render(foldArrow) + " " + columnLabel(dimLine, "ASSISTANT") +
-		styles.System.Foreground(styles.ColorDim).Render("hello there")
+		styles.System.Foreground(styles.ColorDim).Render("hello there") +
+		strings.Repeat(" ", width-foldedPrefixWidth-FoldedLabelWidth-len("hello there")-timeStampWidth) +
+		dimLine.Render(stamp)
 	if got := firstRow(wb.GetAll(idx, true)); got != wantFolded {
 		t.Errorf("blocked folded line:\n  got:  %q\n  want: %q", got, wantFolded)
 	}
@@ -404,7 +406,7 @@ func TestWindowCursorHighlightInViewportFragments(t *testing.T) {
 // feeds it changes (a longer summary, a tool status flip).
 func TestWindowCursorHighlightFollowsContent(t *testing.T) {
 	styles := DefaultStyles()
-	wb := NewWindowBuffer(40, styles)
+	wb := NewWindowBuffer(60, styles)
 	// Reasoning windows start folded — no toggle needed.
 	idx := wb.AppendOrUpdate(tagAssistantReasoning, "ar-1", "first")
 	pinCreatedAt(wb)

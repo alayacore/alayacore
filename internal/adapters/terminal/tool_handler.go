@@ -14,11 +14,13 @@ import (
 )
 
 // ToolCallDisplay is a formatted tool call: the argument block the window
-// body draws (its first line names the tool; line breaks inside it are
-// content, shown as lines when the window is unfolded) and, for a shell call
-// that named a workdir, the annotation line that follows the block — drawn
-// in the muted color, carried as a field of its own rather than a line the
-// renderer has to find in the command text.
+// body draws (its first line is the one-line parameters that ride the muted
+// tool-name line for read/write/edit and generic tools; line breaks inside it
+// are content, shown as lines when the window is unfolded) and, for a shell
+// call that named a workdir, the annotation — carried as a field of its own
+// rather than a line the renderer has to find in the command text, drawn
+// beside the tool name on the unfolded name line, and last in full()'s copy
+// text.
 type ToolCallDisplay struct {
 	Block      string
 	Annotation string
@@ -40,8 +42,9 @@ func (d ToolCallDisplay) full() string {
 // ToolDisplayHandler handles display formatting for a specific tool.
 type ToolDisplayHandler interface {
 	// FormatCall formats the tool call for display: the argument block and
-	// the annotation line that follows it (shell's workdir, else ""). A diff
-	// for edit lives in the block.
+	// the annotation (shell's workdir, else ""), which the unfolded body draws
+	// beside the tool name and full() carries last. A diff for edit lives in
+	// the block.
 	FormatCall(input json.RawMessage) ToolCallDisplay
 }
 
@@ -76,18 +79,19 @@ func dirMarker(workdir string) string {
 }
 
 // FormatCall writes the call's workdir as the call's annotation — a
-// "workdir = <dir>" line of its own, after the command — because where a command
-// ran is part of what the call *is*: "ls" in the skill's folder and "ls" in
-// the project are different calls, and a transcript showing only "ls" cannot
-// be read back.
+// "workdir = <dir>" value of its own, drawn beside the tool name on the
+// unfolded body's first line ("shell workdir = <dir>") — because where a
+// command ran is part of what the call *is*: "ls" in the skill's folder and
+// "ls" in the project are different calls, and a transcript showing only "ls"
+// cannot be read back.
 //
 // The annotation is its own field of the display, not a line the renderer has
 // to tell from the command: nothing is matched in the text, so a command that
 // merely contains the same "workdir = …" text (an echo of those words, say) is
-// never taken for it, and a multi-line command cannot push it off its row. The
-// command keeps the line breaks the call wrote — the unfolded window draws
-// them as rows of their own, while the folded row flattens them to the
-// one-line summary it has always shown. How the annotation is drawn is
+// never taken for it, and a multi-line command cannot push the annotation off
+// its row. The command keeps the line breaks the call wrote — the unfolded
+// window draws them as rows of their own, while the folded row flattens them to
+// the one-line summary it has always shown. How the annotation is drawn is
 // docs/tui.md → "Tool Result Separator".
 func (h *ShellHandler) FormatCall(input json.RawMessage) ToolCallDisplay {
 	var args tools.ShellInput

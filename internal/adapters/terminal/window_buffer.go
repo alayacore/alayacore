@@ -1072,7 +1072,7 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 // windowFragment renders window w if needed and returns its clipped visual
 // lines [from,to).
 //
-// Row 0 is the window's own line — marker, label, and (unfolded) the
+// Row 0 is the window's own line — marker, label, content/summary and the
 // timestamp — and it is entirely built by Window.buildLines, so when the
 // fragment starts at the window's first line the cursor's register is a
 // single row swap (Window.cursorLine0). Nothing is prefixed or appended

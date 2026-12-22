@@ -88,14 +88,16 @@ const (
 // drifted would move every timestamp on screen and misalign the whole
 // transcript: the layout is pinned, and a test asserts that a formatted
 // timestamp measures exactly timeStampWidth cells — every zone, every month,
-// every day. The shape is the one this UI already used, plus seconds and the
-// UTC offset: "2026/09/14 18:30:07 +08:00".
+// every day. The shape is "2026/09/14 18:30:07": seconds, and no zone
+// suffix.
 //
-// Local time with its offset, not UTC: this is the reader's own receipt clock
-// (when the window appeared in this view), not a record field. Session
-// records carry no per-message time — the frontmatter's created-at and
-// updated-at are session-level, written once, in whatever zone the session
-// was created in, and are nothing a per-window clock can borrow.
+// Local time, no zone: the reader's own clock is in the zone the display runs
+// in, so an offset would repeat what the machine already knows and spend six
+// cells on every window row. The instant each window carries
+// (Window.CreatedAt, from the message's wire time or else the receipt clock)
+// is an absolute time — session records carry it as RFC 3339 with whatever
+// offset they were written in — and the header renders it with .Local(), so
+// a session written in one zone reads on the clock of the machine opening it.
 //
 // Seconds, where the layout used to stop at the minute: a minute is shorter
 // than the gaps this transcript is read for (a command that ran 40 seconds
@@ -105,21 +107,33 @@ const (
 // separates what a reader is looking at without fragmenting what arrived
 // together. It costs 3 cells of every row.
 //
-// The offset is the other half of saying "local": six cells that name the
-// zone the clock is in. They are the same six cells on every row of a
-// session, because the zone is the process's — constant chrome, spent on
-// making a column that appears nowhere else in the frame self-describing. (A
-// zone name would be three cells, "CST", and mean three different zones.)
-// This is not RFC 3339, and a strict parser will reject it: a
-// machine-readable column, if one is ever wanted, is a separate decision.
+// The timestamp is drawn on every window row, in both fold states, at the
+// right edge beside the fixed label column: the label column comes first, then
+// the timestamp, and the summary gets only the cells left past both. There is
+// one form only — date and time, timeStampLayout — and no shorter fallback; it
+// is never truncated or shortened to fit.
 //
-// The width is not negotiable in the other direction either: a timestamp is
-// drawn only when the label leaves room for all of it beside itself (see
-// buildUnfoldedHeader), never truncated and never shortened to fit.
+// A window line narrower than minTimedRowWidth cannot hold the label column and
+// the timestamp together. There is no juggling at that size: a window that has
+// a timestamp to show draws its label column and then the truncation marker at
+// the right edge — the marker is the instruction to make the terminal wider,
+// the same one every other truncated chrome row gives — and neither the
+// timestamp nor a summary is drawn. (A window with no time known has nothing
+// to prioritize and keeps its ordinary summary.)
 const (
-	timeStampLayout = "2006/01/02 15:04:05 -07:00"
-	timeStampWidth  = 26
+	timeStampLayout = "2006/01/02 15:04:05"
+	timeStampWidth  = 19
+	// timeStampGap is the separating cell kept between whatever the row shows
+	// (label, summary, annotation) and the right-aligned timestamp.
+	timeStampGap = 1
 )
+
+// minTimedRowWidth is the narrowest a window's own line can be and still
+// carry a timestamp beside the full label column: the fold marker and its
+// space, the label column, the separating cell, and the timestamp. Below it a
+// row with a timestamp degrades to its label column plus the truncation marker
+// (Window.tooNarrowRow).
+const minTimedRowWidth = foldedPrefixWidth + FoldedLabelWidth + timeStampGap + timeStampWidth
 
 // statusIdleGlyph is the marker the status bar draws in its indicator column
 // when no task runs, at the very first cell of a row that is truncated to
@@ -201,9 +215,9 @@ const statusIdleGlyph = "⠿"
 // stale entry, and on a glyph whose measured width contradicts its class.
 
 // FoldedLabelWidth is the width of the label column in a window's own line
-// ("+ LABEL  content…" folded, "- LABEL  … timestamp" unfolded): the marker
-// and its space take foldedPrefixWidth, and this column follows, so content
-// starts at the same cell on every window row.
+// ("+ LABEL  content…  timestamp" folded, "- LABEL  timestamp" unfolded): the
+// marker and its space take foldedPrefixWidth, and this column follows, so
+// content starts at the same cell on every window row.
 //
 // The whole prefix is two tab stops — foldedPrefixWidth + FoldedLabelWidth ==
 // 2 * TabWidth, 16 cells — so the text that follows a tag begins on the
