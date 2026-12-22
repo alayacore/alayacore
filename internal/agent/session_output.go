@@ -89,6 +89,19 @@ func (s *Session) writeErrorf(format string, args ...any) {
 	s.writeError(fmt.Sprintf(format, args...))
 }
 
+// writeTaskError reports a failed task to the adapter. An auto-summarization
+// failure is a presentation case: its error value is the lowercase, unprefixed
+// autoSummarizationError, and the adapter is shown the same
+// "Auto-summarization failed: ..." sentence the task-start paths write.
+func (s *Session) writeTaskError(err error) {
+	var autoErr *autoSummarizationError
+	if errors.As(err, &autoErr) {
+		s.writeError(autoSummarizationFailed(autoErr.err))
+		return
+	}
+	s.writeError(err.Error())
+}
+
 func (s *Session) writeNotice(msg string) {
 	s.writeSystemMsg(protocol.NoticeMsg{Text: msg})
 }

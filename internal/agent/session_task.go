@@ -200,7 +200,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 		if s.exceedsAutoSummarizeThreshold(rt.contextLimit, contextTokens) {
 			compacted, err := s.compactForContinuation(ctx, contents, contextTokens)
 			if err != nil {
-				return nil, fmt.Errorf("Auto-summarization failed: %w", err)
+				return nil, &autoSummarizationError{err: err}
 			}
 			// The replacement is the published baseline now: the next step's
 			// delta is measured from its end, not from the old history's.
@@ -922,6 +922,26 @@ func (s *Session) doAutoSummarize(ctx context.Context, contents []llm.ContentPar
 	return result, nil
 }
 
+// autoSummarizationError is a failed mid-task compaction as an error value: its
+// Error text follows Go's error-string convention (lowercase, no display
+// prefix, ST1005), while writeTaskError adds the sentence the adapter shows.
+// Unwrap keeps the underlying failure reachable for errors.Is/errors.As.
+type autoSummarizationError struct {
+	err error
+}
+
+func (e *autoSummarizationError) Error() string {
+	return "auto-summarization failed: " + e.err.Error()
+}
+
+func (e *autoSummarizationError) Unwrap() error { return e.err }
+
+// autoSummarizationFailed is the user-facing sentence for every
+// auto-summarization failure — the two task-start paths and the mid-task one.
+func autoSummarizationFailed(err error) string {
+	return "Auto-summarization failed: " + err.Error()
+}
+
 // compactForContinuation summarizes the conversation between two agent steps
 // and returns the compacted history to continue from.
 //
@@ -1017,7 +1037,7 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []llm.ContentPart) {
 	if s.shouldAutoSummarize() {
 		compacted, err := s.doAutoSummarize(ctx, contents)
 		if err != nil {
-			s.writeErrorf("Auto-summarization failed: %v", err)
+			s.writeError(autoSummarizationFailed(err))
 			// The task never started, so nothing was spliced: whatever the user
 			// steered in while this ran is still queued, and goes with the task
 			// (session_steering.go).
@@ -1045,7 +1065,7 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []llm.ContentPart) {
 
 	fullContents, _, err := s.processPrompt(ctx, contents, userPrompt)
 	if err != nil {
-		s.writeError(err.Error())
+		s.writeTaskError(err)
 	}
 	if len(fullContents) > 0 {
 		contents = fullContents
@@ -1076,7 +1096,7 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 	if s.shouldAutoSummarize() {
 		compacted, err := s.doAutoSummarize(ctx, contents)
 		if err != nil {
-			s.writeErrorf("Auto-summarization failed: %v", err)
+			s.writeError(autoSummarizationFailed(err))
 			// The task never started, so nothing was spliced — see runTaskNormal.
 			s.discardQueuedSteering()
 			return
@@ -1096,7 +1116,7 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 
 	fullContents, _, err := s.processPrompt(ctx, contents, userPrompt)
 	if err != nil {
-		s.writeError(err.Error())
+		s.writeTaskError(err)
 	}
 	if len(fullContents) > 0 {
 		contents = fullContents

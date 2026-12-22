@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"iter"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/protocol"
 )
 
 // midTaskProvider drives a task that grows past the threshold on its first
@@ -167,6 +169,7 @@ func (m *compactFailProvider) normalRequestCount() int {
 // :continue resumes from it rather than from a truncated one.
 func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 	provider := &compactFailProvider{}
+	output := &syncOutput{}
 	agent := llm.NewAgent(llm.AgentConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
@@ -178,7 +181,7 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 	session := &Session{
 		sessionConfig: sessionConfig{
 			modelService:  testModelService(agent, nil, 100), // 65% = 65
-			SessionConfig: SessionConfig{NoDelta: true, AutoSummarize: 65, Output: io.Discard, SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
+			SessionConfig: SessionConfig{NoDelta: true, AutoSummarize: 65, Output: output, SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
 		},
 		sharedState: sharedState{
 			ContextTokens: 10,
@@ -206,6 +209,34 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 	}
 	if !containsText(session.Contents, "working") {
 		t.Fatalf("failed compaction should leave the uncompressed history: %v", texts(session.Contents))
+	}
+
+	// The error value follows Go's error-string convention, but the adapter is
+	// shown the same sentence the task-start paths write.
+	errFrames := systemMsgFrames(t, output.String(), string(protocol.MsgTypeError))
+	if len(errFrames) != 1 {
+		t.Fatalf("error frames = %d, want one for the failed compaction", len(errFrames))
+	}
+	if !strings.Contains(string(errFrames[0]), `"text":"Auto-summarization failed: summarization produced no text"`) {
+		t.Errorf("error frame = %s, want the Auto-summarization sentence", errFrames[0])
+	}
+}
+
+// TestAutoSummarizationErrorValueIsLowercase pins the error-value side of the
+// split: the value is lowercase and keeps the underlying failure unwrap-able,
+// while the display sentence is built separately.
+func TestAutoSummarizationErrorValueIsLowercase(t *testing.T) {
+	inner := errors.New("provider failed")
+	err := &autoSummarizationError{err: inner}
+
+	if got, want := err.Error(), "auto-summarization failed: provider failed"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+	if !errors.Is(err, inner) {
+		t.Error("autoSummarizationError does not unwrap to the underlying failure")
+	}
+	if got, want := autoSummarizationFailed(inner), "Auto-summarization failed: provider failed"; got != want {
+		t.Errorf("autoSummarizationFailed() = %q, want %q", got, want)
 	}
 }
 
