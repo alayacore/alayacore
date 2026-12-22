@@ -130,8 +130,8 @@ func (r *toolRenderer) AppendDelta(delta string) {
 // single-line parameters: read/write/edit inline the argument block's first
 // line ("read /path, start = 1", "write /path", "edit /path"), and shell puts
 // its workdir annotation beside its name ("shell workdir = /path") while its
-// command stays in the body below. The tool name no longer lives on the
-// window's own line — that line is the label column and the timestamp.
+// command stays in the body below. The window's own line is the label column
+// and the timestamp; the tool name lives here.
 // Everything else is the argument block (diff rows colored for edit), then the
 // separator and the output. Plain body rows gain the dim Body color under an
 // overlay via styleBodyLines; the muted name line already resolves to dim

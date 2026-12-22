@@ -8,8 +8,8 @@ import "fmt"
 // draw.
 
 // The row markers. Two cells each, and they are the whole of what tells one
-// block row from another — the handler writes them and RenderDiffContent reads
-// them, so they are named here rather than spelled at both ends.
+// block row from another — the handler writes them and the tool renderer's diff
+// coloring reads them, so they are named here rather than spelled at both ends.
 //
 // The elided rows take "…", the truncation marker the rest of this UI uses
 // (folded summaries, delta previews). No diff row can start with it, which is

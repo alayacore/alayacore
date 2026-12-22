@@ -192,9 +192,9 @@ func TestWindowRowsPadToTheBufferWidth(t *testing.T) {
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "t1", Name: "edit", Input: []byte(strings.Repeat(long+"\n", 6)),
 			}, 1)
-			// Not edit: that name goes through RenderDiffContent, whose rows
-			// carry escapes, and styleBodyLines hands an escaped row back untouched.
-			// A diff tool never reaches the copy this sweep exists to check.
+			// Not edit: its rows carry the diff colors (styleDiffRow), and
+			// styleBodyLines hands an escaped row back untouched. A diff tool
+			// never reaches the copy this sweep exists to check.
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "t2", Name: "write", Input: []byte(wide),
 			}, 1)
@@ -373,8 +373,8 @@ func TestFrameWritesThePaddingARowAsksFor(t *testing.T) {
 	}{
 		{"text", func(wb *WindowBuffer) { wb.AppendOrUpdate("AT", "wide", wide) }},
 		{"user", func(wb *WindowBuffer) { wb.AppendOrUpdate("UT", "wide", wide) }},
-		// Not edit: that name goes through RenderDiffContent, whose rows carry
-		// escapes, and styleBodyLines hands an escaped row back untouched.
+		// Not edit: its rows carry the diff colors (styleDiffRow), and
+		// styleBodyLines hands an escaped row back untouched.
 		{"tool", func(wb *WindowBuffer) {
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "t1", Name: "write", Input: []byte(wide),

@@ -676,7 +676,7 @@ cuts into the summary itself, the whole thing stays in the plain content color
 rather than painting half a bold badge:
 
 ```
-+ USER PROMPT   📷2 🎵1 analyze this
++ USER PROMPT   📷2 🎵1 analyze this                         2026/09/14 16:32:07
 ```
 
 The label column is padded to `FoldedLabelWidth` by `padLabel`, the fold
@@ -1021,8 +1021,8 @@ spend six cells on every row repeating what the clock already implies. The
 column is a fixed 19 cells (`timeStampLayout`, one form only — there is no
 shorter fallback) and right-aligned. The priority is the **label column, then
 the timestamp, then the payload** — the folded summary or the pinned row's
-`N lines hidden`. (An unfolded tool window's name is body content now, not
-part of its own line.) The label is the fixed
+`N lines hidden`. (An unfolded tool window's name is body content, not part
+of its own line.) The label is the fixed
 label column (for a tool window, `TOOL CALL` plus its status indicator); the
 tool name and argument preview are payload, not part of it. The label column and
 the timestamp are never shortened to fit: a summary gets only the cells left
@@ -1073,9 +1073,9 @@ The marker glyph is fixed by the terminal layout (`foldArrow`/`unfoldArrow` in `
 
 Folded window summaries use **head + "…" + tail** (the head filling the first ~40% of the content width, then the marker's one cell, then the tail filling the rest) for all one-shot content, so the user sees both the topic phrase and the latest content. What is cut is the content as it arrived — a folded row trims nothing, so a message that opens indented opens indented here too, and the gap after the label is that indentation (see [Input & Actions](#input--actions)) — e.g. a long ASSISTANT message becomes `beginning of answer begi…er  and then some more content ending` rather than just the tail.
 
-Each part fills its column exactly, because a cut keeps whole grapheme clusters and can spend a cell less than its column: a two-cell CJK character that straddles the boundary is dropped whole, and that cell is drawn as a space beside the marker. So two facts hold on every folded row rather than on the rows whose characters happen to fit — the "…" sits in the same column, and the last character of the tail ends at the window's right edge.
+Each part fills its column exactly, because a cut keeps whole grapheme clusters and can spend a cell less than its column: a two-cell CJK character that straddles the boundary is dropped whole, and that cell is drawn as a space beside the marker. So two facts hold on every folded row rather than on the rows whose characters happen to fit — the "…" sits in the same column, and the summary ends at its budget's right edge: the window's right edge when no timestamp is drawn, otherwise the cell before the separating gap and the timestamp.
 
-**The arithmetic**, for a row whose summary width is N cells — the terminal width less the fold marker, its space, the label column (or the bare label plus one separating space when the column has given way), and (when it is shown) the separating cell and the timestamp column:
+**The arithmetic**, for a row whose summary width is N cells — the terminal width less the fold marker, its space, the label column, and (when the window has a time) the separating cell and the timestamp column:
 
 | Column | Cells | Note |
 |---|---|---|
@@ -1083,15 +1083,17 @@ Each part fills its column exactly, because a cut keeps whole grapheme clusters 
 | head | min(⌊0.4 · N⌋, N − 1) | floor of 1 |
 | tail | N − ⌊0.4 · N⌋ − 2 | may be empty: at N = 2 the head and the marker are the row, at N = 1 the marker is |
 
-At N = 63 that is 25 + 1 + 37, and the marker is the 26th cell on every such row. Every truncated row adds up to exactly N, marker included, which is why the marker's column and the row's right edge hold on every row. What a column loses to a whole-cluster cut is drawn as spaces — at the END of the head and at the START of the tail, so both pads land beside the marker rather than at the row's end, which is what keeps the row's right edge fixed instead of leaving it short. That loss is 0 cells on ASCII text and at most 1 on text of two-cell characters such as CJK and emoji, a cluster being drawn whole or not at all, so a row shows at most two spaces of padding.
+At N = 63 that is 25 + 1 + 37, and the marker occupies the 26th cell of the summary on every such row. Every truncated row adds up to exactly N, marker included, which is why the marker's column and the summary's right edge hold on every row. What a column loses to a whole-cluster cut is drawn as spaces — at the END of the head and at the START of the tail, so both pads land beside the marker rather than at the summary's end, which is what keeps the summary's right edge fixed instead of leaving it short. That loss is 0 cells on ASCII text and at most 1 on text of two-cell characters such as CJK and emoji, a cluster being drawn whole or not at all, so a row shows at most two spaces of padding.
 
-A summary exists only on a pane at least `minTimedRowWidth` wide, and only in
-the cells past the fixed label column and the timestamp: `width − 36` for the
-built-in rows (the marker, its space, the label column, the separating cell and
-the timestamp column take the first 36). That remainder is the N in the table
-above; below 36 the row is the degraded label column plus the widen marker
-([The timestamp](#the-timestamp)), not a summary. On a narrower pane still the
-label column itself is what gets cut — the marker on such a row is that cut's.
+For a window with a time, a summary exists only on a pane at least
+`minTimedRowWidth` wide, and only in the cells past the fixed label column and
+the timestamp: `width − 36` for the built-in rows (the marker, its space, the
+label column, the separating cell and the timestamp column take the first 36).
+That remainder is the N in the table above; below 36 the row is the degraded
+label column plus the widen marker ([The timestamp](#the-timestamp)), not a
+summary. A window with no time known has no timestamp to reserve and keeps its
+ordinary summary at any width. On a narrower pane still the label column itself
+is what gets cut — the marker on such a row is that cut's.
 
 **The only exception is streaming delta content** — tool argument deltas (`Af`) and the UF execution preview (`Uf` while `ToolStatusPending`). For these, the head is "what already happened" and the tail is "what just arrived", so a **leading `…`** is more useful: `…"content":"hello"}`. It holds the same rule from the other end: the marker is drawn whenever the content did not fit, even in a row too narrow to hold any of it. The user just wants to see the latest chunk, not the start of the stream.
 

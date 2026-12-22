@@ -27,7 +27,7 @@ func makeDiffWindow(t *testing.T, width int) *WindowBuffer {
 	wb := NewWindowBuffer(width, DefaultStyles())
 
 	// Input is raw tool-call text with REAL newlines (as produced by the
-	// agent) — the diff prefixes drive RenderDiffContent's coloring.
+	// agent) — the diff prefixes drive the edit body's row coloring.
 	input := "edit: /tmp/x\n- old line one\n+ new line one\n  context line\n- another old line"
 	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "edit", Input: json.RawMessage(input)}, 1)
 	// Output: a separator + a long line that wraps across visual rows.

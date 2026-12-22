@@ -65,40 +65,9 @@ func (s ToolStatus) statusDot(indicatorStyle Style) (string, Style) {
 // Rendering
 // ============================================================================
 
-// RenderDiffContent prepares a diff window's raw Content: the Content
-// already has `- `, `+ `, `  ` prefixes, and the "… " prefixed rows that stand
-// in for lines the block did not draw. Removed rows (`- `) are colored with
-// styles.DiffRemove, added rows (`+ `) with styles.DiffAdd; the elided rows are
-// chrome and take the muted color the separator above them is drawn in;
-// context rows and the block's first line stay plain (the unfolded window body
-// instead paints every diff row below its `edit /path` name line through
-// styleDiffRow). styles may be nil — the diff then renders plain. No wrapping
-// is performed here — the caller
-// wraps the combined window content once (text.WrapVisualLines) so original-line
-// boundaries stay hard newlines and only over-long single lines soft-wrap
-// (text.WrapContent re-applies the per-line color on wrapped continuations).
-//
-// The block is unframed by defaultToolRender, which strips `name:`, one space,
-// and the trailing newline — and nothing else, which is the point here: the
-// block's rows are the tool's own, and its last one is a row like any other.
-// Trimming the block's whitespace instead would delete that row when it is
-// blank, and a blank row is the entire evidence of a blank line being added or
-// removed.
-func RenderDiffContent(content, name string, styles *Styles) string {
-	content = defaultToolRender(content, name)
-
-	lines := strings.Split(content, "\n")
-	for i := 1; i < len(lines); i++ {
-		lines[i] = styleDiffRow(lines[i], styles)
-	}
-
-	return strings.Join(lines, "\n")
-}
-
 // styleDiffRow colors one diff row by its prefix: removed rows red, added rows
-// green, elided rows the muted chrome color; context rows stay plain. Both the
-// legacy RenderDiffContent path (from line 1) and the unfolded tool body (whose
-// first line is the tool-name line, so every row in the body is a diff row) use
+// green, elided rows the muted chrome color; context rows stay plain. The
+// unfolded edit body paints every row below its `edit /path` name line through
 // it.
 func styleDiffRow(line string, styles *Styles) string {
 	switch {

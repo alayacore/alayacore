@@ -240,7 +240,8 @@ single window's full re-render, which is not what a rebuild of the buffer costs.
 
 ### Folded-window design (single-line fold headers)
 
-A folded window is one marker line — `LABEL summary` — instead of a bordered box
+A folded window is one marker line — `LABEL summary`, with the timestamp
+right-aligned at the row's edge when there is room — instead of a bordered box
 of three content rows and two rule rows. Text windows show the escaped head +
 "…" + tail of the content (40/60 split of the columns), each part padded to its
 column so the marker keeps its cell and the row reaches the content edge
@@ -279,8 +280,8 @@ Why the shape is cheap where it is cheap:
   [the folded summary](#the-folded-summary-is-priced-from-counts).
 - **Cursor moves do not rebuild rows**: only the navigational element is
   restyled — the label and timestamp on the window's own line, in either fold
-  state (not the tool status indicator); an error row is underlined and keeps
-  its color — reusing the cached
+  state (not the tool status indicator); an error row is underlined and bold and
+  keeps its color — reusing the cached
   content (`renderCursor`, `renderCache.line0Cursor`). The fold marker, the
   status indicator, the pinned row's ` | ` and its count keep their own styles:
   the marker, the indicator, the bar and the count the chrome register (dim,

@@ -31,7 +31,7 @@ import (
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
-// pinnedTime is the arrival stamp the tests below give their windows. It is
+// pinnedTime is the message time the tests below give their windows. It is
 // set explicitly because Window.CreatedAt is read from the clock when the
 // adapter creates a window: a test that compares rendered rows must not
 // depend on when it runs.
@@ -144,7 +144,7 @@ func TestWindowLineNeverExceedsWidth(t *testing.T) {
 
 // TestWindowLineToolHeaderIsLabelAndTimestamp: the unfolded tool row's own
 // line is the same label-column + timestamp shape every window has — the tool
-// name moved to the body's first line, so it no longer competes with the
+// name lives in the body's first line, so it does not compete with the
 // timestamp for row width. A pane narrower than minTimedRowWidth degrades to
 // the label column plus the widen marker.
 func TestWindowLineToolHeaderIsLabelAndTimestamp(t *testing.T) {
@@ -229,7 +229,7 @@ func TestUnknownTagGetsAFallbackLabel(t *testing.T) {
 	}
 }
 
-// TestWindowLineWithoutATime: a window whose arrival time is unknown renders
+// TestWindowLineWithoutATime: a window whose message time is unknown renders
 // the marker and the label and nothing else — no reserved column, no
 // placeholder, no zero date.
 func TestWindowLineWithoutATime(t *testing.T) {

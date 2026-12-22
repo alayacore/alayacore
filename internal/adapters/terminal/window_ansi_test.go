@@ -170,32 +170,35 @@ func containsANSI(s string) bool {
 	return strings.Contains(s, "\x1b[")
 }
 
-// TestWindow_DiffContentWithANSI verifies that edit windows handle ANSI
-func TestWindow_DiffContentWithANSI(t *testing.T) {
-	// Use actual escape characters (not literal \x1b)
+// TestEditBodyDiffColorsWithANSI verifies that the unfolded edit body strips
+// ANSI from the input and colors its diff rows: the name line carries the
+// bare path, removed rows are red, added rows green, and context rows plain.
+func TestEditBodyDiffColorsWithANSI(t *testing.T) {
+	// Use actual escape characters (not literal \x1b).
 	oldLine := "\x1b[31mold line\x1b[0m"
 	newLine := "\x1b[32mnew line\x1b[0m"
 	content := "edit: /tmp/test.txt\n- " + oldLine + "\n+ " + newLine + "\n  unchanged"
 
 	styles := DefaultStyles()
-	result := RenderDiffContent(content, "edit", styles)
+	tr := &toolRenderer{name: "edit", display: ToolCallDisplay{Block: content}}
+	lines, _ := tr.BuildInner(80, false, styles)
+	result := text.JoinVisualLines(lines)
 
 	// Strip the output's ANSI (input ANSI is stripped by prepareContent;
 	// the rendered rows carry their own diff colors) to check the text.
 	resultStripped := stripANSI(result)
 
-	// Should contain the text without the embedded ANSI from input; the
-	// first line shows the bare argument (no tool indicator, no tool-name
-	// prefix). Context rows stay plain.
-	expected := "/tmp/test.txt\n- old line\n+ new line\n  unchanged"
+	// The first line is the muted name line with the path; context rows stay
+	// plain.
+	expected := "edit /tmp/test.txt\n- old line\n+ new line\n  unchanged"
 
 	if resultStripped != expected {
-		t.Errorf("DiffContent:\n  got:  %q\n  want: %q", resultStripped, expected)
+		t.Errorf("edit body:\n  got:  %q\n  want: %q", resultStripped, expected)
+	}
+	if !strings.Contains(result, styles.System.Render("edit /tmp/test.txt")) {
+		t.Errorf("name line should be muted, got %q", result)
 	}
 	// Removed rows are red, added rows are green — the diff keeps colors.
-	if !strings.Contains(result, "\x1b[") {
-		t.Errorf("diff rows should carry colors, got %q", result)
-	}
 	if !strings.Contains(result, styles.DiffRemove.Render("- old line")) {
 		t.Errorf("removed row should carry the DiffRemove color, got %q", result)
 	}

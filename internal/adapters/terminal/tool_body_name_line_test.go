@@ -9,7 +9,7 @@ import (
 // muted tool name plus its single-line parameters (read/write/edit inline the
 // block's first line; generic tools inline the JSON; shell puts its workdir
 // annotation beside the name and keeps the command below). The window's own
-// line no longer carries the tool name.
+// line carries the label column and the timestamp, not the tool name.
 func TestUnfoldedToolBodyNameLine(t *testing.T) {
 	styles := DefaultStyles()
 	open := func(name, args string) string {

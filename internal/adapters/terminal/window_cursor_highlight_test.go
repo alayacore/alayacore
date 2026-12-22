@@ -3,7 +3,7 @@ package terminal
 // Tests for the cursor highlight and, with it, the styles a window's row is
 // assembled from.
 //
-// At rest the row's text — the label and the arrival timestamp — is painted with
+// At rest the row's text — the label and the message timestamp — is painted with
 // lineStyleForTag's style (bold, one color). The fold marker in front of it is a
 // mark about the row rather than a name, so it takes the chrome register — the
 // dim color, bold (chromeStyle) — in every window type and stays there while the
@@ -322,7 +322,7 @@ func TestToolNameFoldedHeaderAndUnfoldedBody(t *testing.T) {
 			"  want: %q", got, cursorLineStyle(styles).Render(stamp))
 	}
 	if got := styleRun(unfoldedCursorHeader, name); got != "" {
-		t.Errorf("unfolded, cursor: the tool name is no longer on the header row: %q", got)
+		t.Errorf("unfolded, cursor: the tool name is not on the header row: %q", got)
 	}
 }
 
