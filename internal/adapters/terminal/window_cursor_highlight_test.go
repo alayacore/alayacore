@@ -10,7 +10,8 @@ package terminal
 // cursor is on the row: the gutter never takes a tag's color (the error color on
 // a ERROR row included) and never takes the accent. The cursor register
 // is the same object with the label (and error) colors swapped for the accent
-// color and underlined (Styles.Selected()).
+// color and underlined (Styles.Selected()); the row's renderer still adds
+// lineStyleForTag's bold weight, so its underlined fields are bold too.
 //
 // What the highlight must NOT touch: the fold marker, the pinned row's
 // ` | ` and the pinned row's count (structure and measurement, the chrome
@@ -134,10 +135,10 @@ func TestWindowLineFoldedIsOneStyle(t *testing.T) {
 	}
 }
 
-// TestCursorRegisterIsColorAndUnderline: the register is the accent color and the
-// same fact for a terminal that cannot tell that color from the row's own — a
-// monochrome theme, a remapped palette. Naming both here is what keeps the second
-// half from being dropped as decoration.
+// TestCursorRegisterIsColorAndUnderline: the register carries the accent color
+// and the underline for a terminal that cannot tell that color from the row's
+// own — a monochrome theme, a remapped palette. Naming both here keeps the
+// underline from being dropped as decoration.
 func TestCursorRegisterIsColorAndUnderline(t *testing.T) {
 	styles := DefaultStyles()
 	want := lineStyle(styles).Foreground(styles.ColorAccent).Underline(true).Render("ASSISTANT")

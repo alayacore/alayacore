@@ -587,7 +587,7 @@ func chromeStyle(styles *Styles) Style {
 }
 
 // cursorLine0 returns row 0 in the cursor's register — the label and, when it
-// is shown, the timestamp recolored and underlined, in both fold states —
+// is shown, the timestamp recolored, underlined and bold, in both fold states —
 // building it on first request and caching it in the render cache. Everything
 // else keeps its own style: the marker, the pinned row's bar and its count
 // chromeStyle, a folded line's content summary its muted color.
@@ -609,10 +609,11 @@ func (w *Window) cursorLine0() string {
 	}
 	w.cache.line0CursorDone = true
 	// Selected() recolors the label to the accent color and underlines the two
-	// name styles, so the line's text — label, timestamp — comes out
-	// highlighted as one unit; an error row keeps its error color and is
-	// underlined alone. A tool window's name is content and keeps toolNameStyle,
-	// so it is not part of that unit; the marker and the bar take chromeStyle.
+	// name styles; lineStyleForTag adds the line's bold weight, so the row's
+	// text — label, timestamp — comes out underlined and bold, highlighted as
+	// one unit; an error row keeps its error color and is underlined alone. A
+	// tool window's name is content and keeps toolNameStyle, so it is not part
+	// of that unit; the marker and the bar take chromeStyle.
 	styles := w.cache.frameStyles.Selected()
 	if w.Folded {
 		// The summary is content and keeps its muted color; the marker takes

@@ -374,15 +374,17 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 	base := ms.Styles.Body
 	// The runs a selected row is marked on: its text, one run per field, so the
 	// padding that aligns the columns stays plain — a mark over the blanks would
-	// be ruling a line under what the row does not say. An unselected row marks
-	// nothing, and collects none of this.
+	// be ruling a line under what the row does not say. Every marked field is
+	// underlined and bold; an unselected row marks nothing, and collects none
+	// of this.
 	var runs []styledSpan
 	mark := func(from, to int, style Style) {
 		if isSelected {
 			runs = append(runs, styledSpan{from: from, to: to, style: style})
 		}
 	}
-	mark(0, len(leftRaw), base.Underline(true))
+	marked := base.Bold(true).Underline(true)
+	mark(0, len(leftRaw), marked)
 
 	line := leftRaw + "  "
 	nameFrom := len(line)
@@ -392,9 +394,8 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 		// prefix is ASCII, and the marker is the last byte-run of its own column.
 		cuts = append(cuts, len(line)+len(name)-len(text.CutMarker))
 	}
-	// The name takes the weight as well, so the underline says which row and the
-	// weight says what in it is being selected.
-	mark(nameFrom, nameTo, base.Bold(true).Underline(true))
+	// The name is marked like every other field: underlined and bold.
+	mark(nameFrom, nameTo, marked)
 	line += namePadded
 	if ctxColWidth > 0 {
 		line += " "
@@ -402,7 +403,7 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 			cuts = append(cuts, len(line)+len(ctxRaw)-len(text.CutMarker))
 		}
 		// Right-aligned in its column: the leading cells are padding, not text.
-		mark(len(line)+len(ctxRaw)-len(ctx), len(line)+len(ctxRaw), base.Underline(true))
+		mark(len(line)+len(ctxRaw)-len(ctx), len(line)+len(ctxRaw), marked)
 		line += ctxRaw
 	}
 	if provColWidth > 0 {
@@ -411,7 +412,7 @@ func (ms ModelSelector) renderModelRow(i, idWidth, nameMaxWidth, ctxColWidth, pr
 			cuts = append(cuts, len(line)+len(provider)-len(text.CutMarker))
 		}
 		// Left-aligned: the trailing cells are padding.
-		mark(len(line), len(line)+len(provider), base.Underline(true))
+		mark(len(line), len(line)+len(provider), marked)
 		line += provRaw
 	}
 

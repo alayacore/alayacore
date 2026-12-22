@@ -274,28 +274,23 @@ func (s *Styles) Dimmed() *Styles {
 
 // Selected returns a copy of Styles in which the window-chrome text styles
 // carry the cursor's register: the label takes the accent color and an
-// underline, the error style an underline alone. The underline is the one
-// channel that says "the cursor is here" on every row — the same fact for a
-// terminal that cannot tell the accent from the color beside it, a monochrome
-// theme or a remapped palette — and it covers exactly the cells the text does,
-// because both are attributes of the one Style each field is drawn with.
+// underline, the error style an underline alone. The underline is the mark and
+// the accent its optional reinforcement (docs/tui.md → Cursor highlight); the
+// renderers draw the row's text through lineStyleForTag, which adds the bold
+// weight, so every underlined field is bold as well. It covers exactly the
+// cells the text does, because both are attributes of the one Style each field
+// is drawn with.
 //
 // The error style keeps its color on purpose: a SYS ERROR row's label is red
 // because the row is an error, which is a meaning rather than a type's name
-// color, and focusing the row must not be what erases it — the underline says
-// where the cursor is without overwriting what the row is. Everything else keeps
-// its color too, so the highlight marks the window and never what it says (see
-// Styles.Label for what that leaves out and why). The marker and the pinned
-// row's ` | ` and count are structure and measurement, not text: they take the
-// chrome register (chromeStyle), which this function does not swap, so they
-// never take this register.
+// color — the underline says where the cursor is without overwriting what the
+// row is. The marker, the pinned row's ` | ` and count are structure and
+// measurement, not text: they take chromeStyle, which this does not swap.
 //
 // The accent is ColorAccent — the theme's primary, the same color the prompt
-// box and a focused rule carry — so the palette has a single highlight color
-// rather than a second one spent on the window cursor alone. It is the counterpart of
-// Dimmed() in the same spirit: a derived Styles rather than a flag threaded
-// through every renderer, so "which window the cursor is on" reaches the labels through
-// the one channel the renderers already take their colors from.
+// box and a focused rule carry — so the palette has one highlight color. A
+// derived Styles, the counterpart of Dimmed(), so "which window the cursor is
+// on" needs no flag threaded through the renderers.
 func (s *Styles) Selected() *Styles {
 	if s == nil {
 		return nil

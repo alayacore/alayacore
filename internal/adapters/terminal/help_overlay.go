@@ -491,17 +491,18 @@ func (hw HelpOverlay) renderItem(item HelpItem, selected bool) string {
 		}
 	}
 
-	// Rows are the terminal's own foreground, and the selected one underlines each
-	// field it shows — the key in bold as well — while the padding between them
-	// stays plain; rows are flush left with no indent (model_selector.go says why a
-	// selection marks the text and not the blanks).
+	// Rows are the terminal's own foreground, and the selected one underlines and
+	// bolds each field it shows, while the padding between them stays plain; rows
+	// are flush left with no indent (model_selector.go says why a selection marks
+	// the text and not the blanks).
 	base := hw.Styles.Body
 	if !selected {
 		return renderCuts(line, base, hw.Styles, cuts...)
 	}
-	runs := []styledSpan{{from: 0, to: len(key), style: base.Bold(true).Underline(true)}}
+	marked := base.Bold(true).Underline(true)
+	runs := []styledSpan{{from: 0, to: len(key), style: marked}}
 	if descMaxWidth > 0 {
-		runs = append(runs, styledSpan{from: descFrom, to: len(line), style: base.Underline(true)})
+		runs = append(runs, styledSpan{from: descFrom, to: len(line), style: marked})
 	}
 	return renderSpans(line, base, runs, hw.Styles, cuts...)
 }

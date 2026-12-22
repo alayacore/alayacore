@@ -1,9 +1,9 @@
 package terminal
 
-// What a selected row in an overlay list looks like. An underline says which row the
-// keyboard is on and a weight says what in that row is being selected, and no
-// selection adds a third color to the box: a model row is underlined whole with its
-// name bold, a help row underlines key and description with the key bold.
+// What a selected row in an overlay list looks like: its fields are underlined
+// and bold (docs/tui.md → Cursor highlight states the rule), and no selection
+// adds a third color to the box. A model row marks every field it shows; a help
+// row marks key and description.
 
 import (
 	"os"
@@ -50,7 +50,7 @@ func sgrAt(rendered string, at int) string {
 	return ""
 }
 
-func TestSelectedModelRowUnderlinesTheRowAndBoldsTheName(t *testing.T) {
+func TestSelectedModelRowUnderlinesAndBoldsEveryField(t *testing.T) {
 	styles := DefaultStyles()
 	ms := NewModelSelector(styles).LoadModels([]protocol.ModelInfo{
 		{ID: 1, Name: "claude-sonnet-4", ProtocolType: protocol.ProtocolAnthropicMessages, ContextLimit: 200000},
@@ -71,19 +71,28 @@ func TestSelectedModelRowUnderlinesTheRowAndBoldsTheName(t *testing.T) {
 		t.Errorf("the selected row's name is not underlined, SGR %q", selected)
 	}
 
-	// Every field of the row is underlined: the index, the name, the context
-	// limit and the protocol. A mark that stopped at the name would leave the
-	// other three looking like a row of their own.
-	for _, col := range []string{"195.3K", "Anthropic Messages"} {
-		at := strings.Index(body, col)
-		if at < 0 {
-			t.Fatalf("%s is not in the view: %q", col, stripANSI(body))
+	// Every field of the row is underlined and bold: the index, the name, the
+	// context limit and the protocol. A mark that stopped at the name would leave
+	// the other three looking like a row of their own.
+	rowStart := strings.LastIndex(body[:name], "\n") + 1
+	fields := []struct {
+		name string
+		at   int
+	}{
+		{"index", rowStart},
+		{"context limit", strings.Index(body, "195.3K")},
+		{"protocol", strings.Index(body, "Anthropic Messages")},
+	}
+	for _, field := range fields {
+		if field.at < 0 {
+			t.Fatalf("%s is not in the view: %q", field.name, stripANSI(body))
 		}
-		if sgr := sgrAt(body, at); !strings.Contains(sgr, ";4") {
-			t.Errorf("the selected row's %s is not underlined, SGR %q: %q", col, sgr, stripANSI(body))
+		sgr := sgrAt(body, field.at)
+		if !strings.Contains(sgr, ";4") {
+			t.Errorf("the selected row's %s is not underlined, SGR %q: %q", field.name, sgr, stripANSI(body))
 		}
-		if sgr := sgrAt(body, at); strings.Contains(sgr, ";1") {
-			t.Errorf("the selected row's %s is bold, SGR %q: only the name takes the weight", col, sgr)
+		if !strings.Contains(sgr, ";1") && !strings.HasPrefix(sgr, "\x1b[1") {
+			t.Errorf("the selected row's %s is not bold, SGR %q: every underlined field is bold", field.name, sgr)
 		}
 	}
 
@@ -94,8 +103,8 @@ func TestSelectedModelRowUnderlinesTheRowAndBoldsTheName(t *testing.T) {
 	if padAt >= len(plain) || plain[padAt] != ' ' {
 		t.Fatalf("expected padding after the name in the plain row: %q", plain)
 	}
-	if sgr := sgrAt(body, styledOffset(body, padAt)); strings.Contains(sgr, ";4") {
-		t.Errorf("the padding after the name is underlined, SGR %q: %q", sgr, plain)
+	if sgr := sgrAt(body, styledOffset(body, padAt)); strings.Contains(sgr, ";4") || strings.Contains(sgr, ";1") || strings.HasPrefix(sgr, "\x1b[1") {
+		t.Errorf("the padding after the name is marked, SGR %q: %q", sgr, plain)
 	}
 
 	// An unselected row carries no attributes at all.
@@ -200,7 +209,7 @@ func TestSelectedHelpRowUnderlinesKeyAndDescription(t *testing.T) {
 	if !strings.Contains(keySGR, ";1") && !strings.HasPrefix(keySGR, "\x1b[1") {
 		t.Errorf("the selected row's key is not bold, SGR %q: %q", keySGR, stripANSI(selected))
 	}
-	// The description carries the row's underline, without the key's weight.
+	// The description carries both marks too: the row's underline and the weight.
 	desc := strings.Index(selected, "Toggle focus")
 	if desc < 0 {
 		t.Fatalf("no description in the row: %q", stripANSI(selected))
@@ -209,12 +218,12 @@ func TestSelectedHelpRowUnderlinesKeyAndDescription(t *testing.T) {
 	if !strings.Contains(descSGR, ";4") {
 		t.Errorf("the selected row's description is not underlined, SGR %q: %q", descSGR, stripANSI(selected))
 	}
-	if strings.Contains(descSGR, ";1") || strings.HasPrefix(descSGR, "\x1b[1") {
-		t.Errorf("the selected row's description is bold, SGR %q: only the key takes the weight", descSGR)
+	if !strings.Contains(descSGR, ";1") && !strings.HasPrefix(descSGR, "\x1b[1") {
+		t.Errorf("the selected row's description is not bold, SGR %q: every underlined field is bold", descSGR)
 	}
 	// The padding that aligns the columns is not text and is not marked.
-	if sgr := sgrAt(selected, styledOffset(selected, len("Tab"))); strings.Contains(sgr, ";4") {
-		t.Errorf("the padding after the key is underlined, SGR %q: %q", sgr, stripANSI(selected))
+	if sgr := sgrAt(selected, styledOffset(selected, len("Tab"))); strings.Contains(sgr, ";4") || strings.Contains(sgr, ";1") || strings.HasPrefix(sgr, "\x1b[1") {
+		t.Errorf("the padding after the key is marked, SGR %q: %q", sgr, stripANSI(selected))
 	}
 	// An unselected row carries no attributes at all.
 	if sgr := sgrAt(plain, 0); strings.Contains(sgr, ";1") || strings.Contains(sgr, ";4") {
