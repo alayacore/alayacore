@@ -1,9 +1,10 @@
 package terminal
 
-// The transcript's two ends are one key: `G` follows the last window, and a
-// counted `G` is an absolute window — `1G` the first one. Both are pressed here
-// rather than called, because an unbound key does exactly what the display's
-// default case does (nothing), so only a press can tell a binding from a gap.
+// The pointer's two ends are one key: `G` is the last window, and a counted `G`
+// is an absolute window — `1G` the first one. Both are pressed here rather than
+// called, because an unbound key does exactly what the display's default case
+// does (nothing), so only a press can tell a binding from a gap. The viewport's
+// own ends are in display_view_ends_keys_test.go.
 
 import (
 	"fmt"
@@ -21,8 +22,8 @@ func windowOnScreen(m DisplayModel, start, end int) bool {
 }
 
 // TestEndKeysJumpToFirstAndLastWindow pins the two end gestures: bare `G` is the
-// last window and a request to follow it, `1G` is the first window and leaves
-// following alone.
+// last window and leaves following as it found it, `1G` is the first window and
+// turns following off.
 func TestEndKeysJumpToFirstAndLastWindow(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
 	display := NewDisplayModel(wb, DefaultStyles())
@@ -33,13 +34,14 @@ func TestEndKeysJumpToFirstAndLastWindow(t *testing.T) {
 	display = display.WithDisplayFocused(true)
 	display = display.updateContent()
 
-	// `G`: the last window, following again.
+	// `G`: the last window. Following was on and stays on — a jump leaves it as
+	// it found it.
 	display = pressWithCount(t, display, 0, keys.Key{Code: 'G'})
 	if got, want := display.GetWindowCursor(), 4; got != want {
 		t.Errorf("`G` moved the cursor to window %d, want %d (the last one)", got, want)
 	}
 	if !display.autoFollow {
-		t.Error("`G` did not engage auto-follow")
+		t.Error("`G` turned auto-follow off at the live edge; a jump leaves it as it found it")
 	}
 	if !display.AtBottom() {
 		t.Errorf("`G` left the viewport at yOffset %d, want the bottom", display.YOffset())
@@ -58,7 +60,7 @@ func TestEndKeysJumpToFirstAndLastWindow(t *testing.T) {
 		t.Errorf("`1G` moved the cursor to window %d, want 0 (the first one)", got)
 	}
 	if display.autoFollow {
-		t.Error("`1G` engaged auto-follow; only bare `G` does that")
+		t.Error("`1G` engaged auto-follow; a counted `G` turns following off before the move")
 	}
 	if start, end := wb.GetWindowLineRange(0); !windowOnScreen(display, start, end) {
 		t.Errorf("`1G` left the first window off screen (yOffset %d, height %d, window %d..%d)",

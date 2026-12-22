@@ -3,7 +3,7 @@ package terminal
 // ScrollView is a vertically scrollable viewport that replaces
 // Bubbles' viewport component. It provides:
 //   - Content management (pre-clipped visible region)
-//   - Vertical scrolling (scroll up/down, goto bottom)
+//   - Vertical scrolling (scroll up/down, goto top/bottom)
 //   - YOffset management
 //   - Height control
 //
@@ -88,6 +88,12 @@ func (m ScrollView) ScrollDown(n int) ScrollView {
 func (m ScrollView) ScrollUp(n int) ScrollView {
 	m.yOffset -= n
 	return m.clampYOffset()
+}
+
+// GotoTop scrolls to the top of the content.
+func (m ScrollView) GotoTop() ScrollView {
+	m.yOffset = 0
+	return m
 }
 
 // GotoBottom scrolls to the bottom of the content.

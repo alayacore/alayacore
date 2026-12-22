@@ -23,8 +23,10 @@ package terminal
 // document's last line re-attaches following (follow_catchup_test.go).
 //
 // The pointer's keys are `j`/`k`, `H`/`M`/`L`, `f`/`b` for prompts, and `G` for
-// the transcript's two ends. List overlays are not this file's subject: a picker
-// has no viewport apart from its selection, so its arrows move the selection.
+// the pointer's two ends; the viewport's own ends are `Home`/`End` and `<`/`>`
+// (display_view_ends_keys_test.go). List overlays are not this file's subject: a
+// picker has no viewport apart from its selection, so its arrows move the
+// selection.
 
 import (
 	"fmt"

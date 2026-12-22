@@ -159,6 +159,29 @@ func (m DisplayModel) Update(msg elm.Msg) (DisplayModel, []Result) {
 		m = m.ScrollUp(lines)
 		return m.updateContent(), nil
 
+	// The viewport's own ends: Home/`<` to the document's first row, End/`>` to
+	// its last. They name no window, so the pointer is untouched; the placement
+	// and auto-follow rules are docs/tui.md → Navigation and → Auto-Follow.
+	// Each guard skips a press at the edge the view already shows, so it does
+	// not rebuild the same frame.
+	//
+	// End arrives on the live edge, so it goes through FollowView (the arrival
+	// attaches following) and reads the current line count before placing the
+	// viewport. Home is an upward motion and releases following.
+	case keyHome, keyLess:
+		if m.YOffset() == 0 {
+			return m, nil
+		}
+		m = m.MarkUserScrolled()
+		m = m.GotoTop()
+		return m.updateContent(), nil
+
+	case keyEnd, keyGreater:
+		if m.autoFollow && m.AtBottom() {
+			return m, nil
+		}
+		return m.FollowView(), nil
+
 	// The viewport, on the arrows and on vi's own one-line scroll keys.
 	//
 	// The arrows belong here rather than beside `j`/`k` because of the mouse
@@ -208,23 +231,18 @@ func (m DisplayModel) Update(msg elm.Msg) (DisplayModel, []Result) {
 		m = m.ScrollUp(n)
 		return m.updateContent(), nil
 
-	// `G` is the transcript's other end, and the only absolute motion here:
-	// bare, it is the last window; counted, it is window N of the visible
-	// windows, in document order. Both are jumps, and a jump is not a request to
-	// watch the live edge, so neither turns following on.
+	// `G` is the pointer's other end, and the only absolute pointer motion
+	// here: bare, it is the last window; counted, it is window N of the visible
+	// windows, in document order. Both are jumps, and a jump that names a
+	// window is not a request to watch the live edge, so neither turns
+	// following on. (The viewport's own absolute ends are Home/`<` and
+	// End/`>` above; they name no window.)
 	//
 	// A counted G turns it off before the move, or updateContent would pull the
 	// viewport straight back to the bottom whenever the cursor already sat where
 	// the count points (`WithWindowCursor` preserves autoFollow when the index
 	// does not change, so on a single window taller than the screen the key
 	// would do nothing at all).
-	//
-	// There is no top-of-document jump here, and that is the decision rather than
-	// an omission: `1G` places the cursor on the first window exactly as `j`
-	// would after enough presses, and where the viewport ends up is that rule's
-	// answer. It is the top of the document whenever the first message fits the
-	// screen; when that message is taller than the viewport the pin names it and
-	// counts the rows that are hidden, and the scroll keys reach the rest.
 	case keyG:
 		if !hasCount {
 			// Assigned directly, not through WithWindowCursor: the helper
@@ -518,6 +536,13 @@ func (m DisplayModel) ScrollUp(lines int) DisplayModel {
 	return m
 }
 
+// GotoTop goes to the top
+func (m DisplayModel) GotoTop() DisplayModel {
+	m.scrollView = m.scrollView.GotoTop()
+	m.contentDirty = true
+	return m
+}
+
 // GotoBottom goes to bottom
 func (m DisplayModel) GotoBottom() DisplayModel {
 	m.scrollView = m.scrollView.GotoBottom()
@@ -726,8 +751,9 @@ func (m DisplayModel) MoveWindowCursorUp() (DisplayModel, bool) {
 
 // MarkUserScrolled disables auto-follow. It is the single method the scroll and
 // viewport keys call to leave the live edge, so that transition has one name:
-// arrows, `Ctrl-E`/`Ctrl-Y`, `Ctrl-D`/`Ctrl-U`, and the counted `G`. Arriving
-// back at the edge is the other half of the pair (attachAtLiveEdge, below).
+// arrows, `Ctrl-E`/`Ctrl-Y`, `Ctrl-D`/`Ctrl-U`, `Home`/`<`, and the counted `G`.
+// Arriving back at the edge is the other half of the pair (attachAtLiveEdge,
+// below); `End`/`>` is the viewport key that goes straight to that arrival.
 func (m DisplayModel) MarkUserScrolled() DisplayModel {
 	if !m.autoFollow {
 		return m

@@ -54,10 +54,15 @@ var (
 	keyNCapital = keys.Chord{Code: 'N'}
 	keyCCapital = keys.Chord{Code: 'C'}
 
-	// The endpoints of the transcript are `G`: bare for the last window, counted
-	// for an absolute window (`1G` is the first). It is vi's own letter for the
-	// last line.
+	// The pointer's two ends are `G`: bare for the last window, counted for an
+	// absolute window (`1G` is the first). It is vi's own letter for the last
+	// line. (The viewport's own ends are Home/End and `<`/`>` below.)
 	keyG = keys.Chord{Code: 'G'}
+
+	// The viewport's own ends, which name no window: Home and `<` go to the
+	// document's first row, End and `>` to its last (docs/tui.md → Navigation).
+	keyLess    = keys.Chord{Code: '<'}
+	keyGreater = keys.Chord{Code: '>'}
 
 	keyColon = keys.Chord{Code: ':'}
 )

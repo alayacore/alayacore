@@ -210,13 +210,13 @@ func TestEnsureWindowCursorVisible_EntirelyAboveScrolls(t *testing.T) {
 	}
 }
 
-// TestAutoFollow_FollowKeyReEnablesNavigationDisables verifies the auto-follow design
+// TestAutoFollow_FollowViewReEnablesNavigationDisables verifies the auto-follow design
 // on the navigation side:
-//   - `G` re-enables auto-follow (submitting a prompt is the other enabler —
-//     see follow_latest_test.go)
+//   - FollowView re-enables auto-follow (submitting a prompt and `End`/`>` call
+//     it too — see follow_latest_test.go and docs/tui.md → Auto-Follow)
 //   - navigation only ever disables it
 //   - auto-follow keeps viewport at bottom across updateContent calls
-func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
+func TestAutoFollow_FollowViewReEnablesNavigationDisables(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
 	display := NewDisplayModel(wb, DefaultStyles())
 
@@ -228,16 +228,16 @@ func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
 	display = display.updateContent()
 
 	// Start: autoFollow is true by default (the display opens following)
-	// Simulate `G`: enables auto-follow
+	// FollowView: enables auto-follow
 	display = atTheTail(display)
 	display = display.GotoBottom()
 	display = display.updateContent()
 
 	if !display.autoFollow {
-		t.Fatal("expected autoFollow=true after `G`")
+		t.Fatal("expected autoFollow=true after FollowView")
 	}
 	yOffsetAtBottom := display.scrollView.YOffset()
-	t.Logf("After `G`: YOffset=%d, autoFollow=%v", yOffsetAtBottom, display.autoFollow)
+	t.Logf("After FollowView: YOffset=%d, autoFollow=%v", yOffsetAtBottom, display.autoFollow)
 
 	// Now navigate up with k — disables auto-follow
 	display, _ = display.MoveWindowCursorUp()
@@ -257,16 +257,16 @@ func TestAutoFollow_FollowKeyReEnablesNavigationDisables(t *testing.T) {
 			yOffsetAtBottom, display.scrollView.YOffset())
 	}
 
-	// Now press `G` again — re-enables auto-follow
+	// FollowView again — re-enables auto-follow
 	display = atTheTail(display)
 	display = display.GotoBottom()
 	display = display.updateContent()
 
 	if !display.autoFollow {
-		t.Fatal("expected autoFollow=true after second `G`")
+		t.Fatal("expected autoFollow=true after the second FollowView")
 	}
 	yOffsetNow := display.scrollView.YOffset()
-	t.Logf("After second `G`: YOffset=%d", yOffsetNow)
+	t.Logf("After second FollowView: YOffset=%d", yOffsetNow)
 
 	// More new content — should follow to bottom
 	wb.AppendOrUpdate(tagAssistantText, "w3", strings.Repeat("line\n", 50))
@@ -296,10 +296,10 @@ func TestJStepsIntoAWindowAppendedSinceTheTick(t *testing.T) {
 	display = display.WithHeight(20)
 	display = atTheTail(display)
 	if !display.autoFollow {
-		t.Fatal("G did not turn following on")
+		t.Fatal("atTheTail did not turn following on")
 	}
 	if got := display.GetWindowCursor(); got != 2 {
-		t.Fatalf("G left the pointer on %d, want the last window (2)", got)
+		t.Fatalf("atTheTail left the pointer on %d, want the last window (2)", got)
 	}
 
 	wb.AppendOrUpdate(tagAssistantText, "w4", strings.Repeat("line\n", 5))

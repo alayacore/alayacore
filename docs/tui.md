@@ -17,6 +17,8 @@ architecture.
 | `↑` / `Ctrl+Y` | Scroll up one line |
 | `Ctrl+D` / `PgDn` | Scroll down half screen |
 | `Ctrl+U` / `PgUp` | Scroll up half screen |
+| `Home` / `<` | Scroll to the top of the transcript |
+| `End` / `>` | Scroll to the bottom (and re-attach auto-follow) |
 | `G` | Go to the last window |
 | `1G` … `NG` | Go to the N-th visible window, in document order |
 | `H` | Move cursor to top window in visible area |
@@ -29,7 +31,9 @@ Two families, and they do not overlap: **the keys that move the pointer**
 (`j`/`k`, the vi names `H`/`M`/`L`, `f`/`b` for prompts, and `G` with its count),
 **the arrows and the coarse keys move the viewport** (`↑`/`↓` one line;
 `Ctrl+U`/`Ctrl+D` and `PgUp`/`PgDn` half a screen — all four share one handler,
-so a Page key moves by half a screen here, which is what its table row says).
+so a Page key moves by half a screen here, which is what its table row says —
+and `Home`/`<` and `End`/`>` to the transcript's two ends, which name no window
+either).
 `Ctrl+E`/`Ctrl+Y` are the line motion in vi's own spelling: the arrows are also
 what a mouse wheel writes into the input stream, so they are the one spelling of
 that motion that a wheel notch cannot produce.
@@ -45,8 +49,8 @@ are the ones that answer "which window am I on" (`j`/`k`, `H`/`M`/`L`, `f`/`b`,
 `G`). So a vi hand gets vi's *count* on `<C-d>` and vi's *key*, but not vi's
 cursor; the two things it would reach for instead are `j`/`k` and `M`.
 
-One consequence, stated rather than papered over: **scrolling can leave the
-pointer off screen**, which vi never does. It stays where it was put, so `Space`,
+One consequence, stated rather than papered over: **moving the viewport can leave
+the pointer off screen**, which vi never does. It stays where it was put, so `Space`,
 `r` and `Ctrl+O` act on a window the reader cannot see. `Space` and `r` reveal it
 when the viewport is the reader's: `DisplayModel.anchorWindowCursor` pulls the
 offset back to the window's own line, the same rule a fold uses. Under
@@ -81,9 +85,10 @@ in the status bar (`12x`, right after the indicator) until the key they belong t
 spends them — drawn even on a bar busy enough to truncate its segments, because
 the count is the one thing on that row that is live input rather than telemetry,
 and its cells come off the telemetry's tail; `Esc` cancels, and so does any key
-that is not a motion. Two things
-are not counted: `M` (the middle of the screen has no ordinal), and the keys that
-do not move.
+that is not a motion. Three things are not counted: `M` (the middle of the screen
+has no ordinal), the absolute viewport ends `Home`/`<` and `End`/`>` (pressing one
+N times is still the same row, so the count is spent and dropped), and the keys
+that do not move.
 
 One family counts something other than presses, because vi counts **lines** on
 these keys: `<C-d>`/`<C-u>` take vi's `[count]` as a line count, with the
@@ -104,13 +109,20 @@ instead would put `1H` through `10H` on the same window whenever that window is
 taller than the screen: a count that visibly does nothing, which is the one
 failure mode a count must not have.
 
-`G` is the one absolute motion: bare it is the last window, counted it is window
-N of the visible ones, resolved from the top of the transcript rather than from
-the cursor (`1G` the first). Neither turns following on — a jump is not a request
-to watch ([Auto-Follow](#auto-follow)). It also completes the
-pointer's two ends, which used to be `<`/`>` with `Home`/`End` beside them: `G`
-and `1G` are the same two places in vi's spelling, one key family instead of two,
-and `0G` is `G` because a leading zero is not a count.
+`G` is the one absolute pointer motion: bare it is the last window, counted it is
+window N of the visible ones, resolved from the top of the transcript rather than
+from the cursor (`1G` the first). Neither turns following on — a jump that names a
+window is not a request to watch ([Auto-Follow](#auto-follow)). It also completes
+the pointer's two ends: `G` and `1G` are the same two places in vi's spelling, one
+key family instead of two, and `0G` is `G` because a leading zero is not a count.
+(`<`/`>` sat beside them once as the pointer's other spelling; they are the
+viewport's ends now — with `Home`/`End` — because the pointer's ends are `G`'s
+alone and a viewport needs ends that name no window.) That pair is the
+viewport's absolute motion: `Home`/`<` lands on the document's first row even
+when the first message is taller than the screen (the case where `1G` shows its
+tail, by the pointer placement rule below), and `End`/`>` lands on the last row
+and re-attaches following — it arrives at the live edge, the same position rule
+that makes a downward scroll attach.
 
 A counted `G` reads the same way: it counts messages down from the first one and
 stops where the count runs out — `10G` is the tenth, and `999G` in a
@@ -208,7 +220,8 @@ re-litigated by the next reader who notices it.
 Two blanks are deliberate rather than forgotten. `q` is unbound in the pane as
 it is in a picker: it is the pager's quit key, and a stray keystroke must not end
 a session — `:q` is the spelling that cannot be typed by accident. `g` is unbound
-because the pointer's two ends are `G` and `1G`: one action, one spelling.
+because the pointer's two ends are `G` and `1G`: one action, one spelling. (The
+viewport's ends are `Home`/`End` and `<`/`>`; they name no window.)
 
 The prompt keeps readline's keys where the two already agree — `Ctrl+H`,
 `Ctrl+W`, `Ctrl+U` for the three kills, `Ctrl+L` to redraw, `Ctrl+C` to clear —
@@ -751,13 +764,14 @@ back on, all meaning "take me to what is happening now":
   The view follows the session's own idle → in-progress edge rather than a list
   of command names, so a task-starting command added later is covered without
   teaching the TUI what a command means. Again the view only.
-- **Catching up with the bottom by scrolling down.** The downward scroll keys
+- **Catching up with the bottom by moving down.** The downward scroll keys
   (`↓`/`Ctrl+E` one line, `Ctrl+D`/`PgDn` half a screen — and every mouse wheel
   notch, which arrives as `↓`'s own bytes) re-attach following when their scroll
-  arrives on the transcript's last line: a reader parked at the live edge *is*
-  asking to watch what lands there, and nothing has to be pressed after the
-  scroll. Leaving the bottom releases following and arriving at it restores it —
-  one rule, two edges.
+  arrives on the transcript's last line, and `End`/`>` — the viewport's absolute
+  bottom, naming no window — arrives there in one jump: a reader parked at the
+  live edge *is* asking to watch what lands there, and nothing has to be pressed
+  after the scroll. Leaving the bottom releases following and arriving at it
+  restores it — one rule, two edges.
 
   This is also why no pointer key is on this list: a motion that ends on a
   **window** is not an arrival at the document's edge, and `j` on the last window
@@ -791,6 +805,7 @@ While auto-follow is active:
 | `L` | Move cursor to bottom | Turns it off if the pointer moves |
 | `↓` / `Ctrl+E` | Scroll down one line | Nothing at the bottom; the notch that arrives re-attaches it |
 | `Ctrl+D` / `PgDn` | Scroll down half screen | Nothing at the bottom; the scroll that arrives re-attaches it |
+| `End` / `>` | Scroll to the bottom (viewport only) | Nothing at the bottom; the arrival is the live edge |
 | `k` | Move cursor up | Turns it off if the pointer moves |
 | `H` | Move to top of visible area | Turns it off if the pointer moves |
 | `M` | Move to center of visible area | Turns it off if the pointer moves |
@@ -798,6 +813,7 @@ While auto-follow is active:
 | `b` | Jump to previous user prompt | Turns it off if the pointer moves |
 | `↑` / `Ctrl+Y` | Scroll up one line | Turns it off |
 | `Ctrl+U` / `PgUp` | Scroll up half screen | Turns it off |
+| `Home` / `<` | Scroll to the top (viewport only) | Turns it off when it moves |
 | `Ctrl+O` | Open in editor | Turns it off when the pointer holds content |
 | `Space` | Toggle window fold | Leaves it alone |
 | `r` | Toggle markdown rendering | Leaves it alone |
@@ -896,9 +912,9 @@ and the prompt box's top rule, which is where the newest line arrives. It says
 otherwise (`- 12 lines hidden -`), and stays blank when it has nothing to say:
 the whole transcript is on screen and following is off, which is the state the
 pointer keys leave behind — `k` on the live edge releases following and keeps
-the viewport where it is (scrolling back down to the bottom re-attaches it; see
-[Auto-Follow](#auto-follow)). Nothing is hidden and nothing there is being
-followed, so the row states neither.
+the viewport where it is (moving back down to the bottom — scrolling, or
+`End`/`>` — re-attaches it; see [Auto-Follow](#auto-follow)). Nothing is hidden
+and nothing there is being followed, so the row states neither.
 
 It carries a second fact while a prompt is waiting: **`steering queued`**. The
 words a user typed mid-task are accepted the moment they are sent but reach the

@@ -199,7 +199,7 @@ func TestCountedGCountsDownFromTheTop(t *testing.T) {
 		t.Errorf("`20G` left the cursor on window %d, want 19 (the last)", got)
 	}
 	if last := pressWithCount(t, m, 20, keys.Key{Code: 'G'}); last.autoFollow {
-		t.Error("`20G` engaged auto-follow; only bare `G` does that")
+		t.Error("`20G` engaged auto-follow; a counted `G` turns following off before the move")
 	}
 
 	// Past the end: the last window, and still a jump.

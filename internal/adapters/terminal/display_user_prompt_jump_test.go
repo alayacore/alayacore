@@ -94,11 +94,12 @@ func TestPressFWithNoPromptBelowKeepsViewportPut(t *testing.T) {
 func TestPressFFollowingLeavesAutoFollowOn(t *testing.T) {
 	display, _ := buildPromptTranscript(5, 5, 20)
 
-	// `G`: cursor to the last window and follow it.
+	// `G`: cursor to the last window. Following is on and G leaves it as it
+	// found it.
 	display, _ = display.Update(elm.KeyPressMsg(keys.Key{Code: 'G'}))
 	display = display.updateContent()
 	if !display.autoFollow {
-		t.Fatal("fixture lost auto-follow; G should have engaged it")
+		t.Fatal("fixture lost auto-follow; G leaves following as it found it")
 	}
 
 	windowCursorBefore, offsetBefore := display.GetWindowCursor(), display.YOffset()

@@ -2,15 +2,16 @@ package terminal
 
 // Catching up with the live edge re-attaches following.
 //
-// The rule is a position, not a key: a downward scroll that arrives on the
+// The rule is a position, not a key: a downward motion that arrives on the
 // document's last line leaves the reader exactly where new output lands, which
-// is the state a bare `G`, a submit and a task start all mean. Every key that
-// scrolls DOWN is a spelling of it — `↓`, `Ctrl+E`, `Ctrl+D`, `PgDn` — and the
-// wheel is too, because a notch arrives as `↓`'s own bytes. No key that moves
-// the window cursor is: `j` on the last window has nowhere left to go, and a
-// motion that ends on a window is not an arrival at the document's edge. That
-// boundary is the test below, and it is what keeps one key from meaning two
-// things depending on which window the cursor happens to sit on.
+// is the state a submit and a task start both mean. Every key that scrolls DOWN
+// is a spelling of it — `↓`, `Ctrl+E`, `Ctrl+D`, `PgDn` — and the wheel is too,
+// because a notch arrives as `↓`'s own bytes; `End`/`>` is the viewport's
+// absolute bottom, arriving in one jump (display_view_ends_keys_test.go). No key
+// that moves the window cursor is: `j` on the last window has nowhere left to
+// go, and a motion that ends on a window is not an arrival at the document's
+// edge. That boundary is the test below, and it is what keeps one key from
+// meaning two things depending on which window the cursor happens to sit on.
 //
 // The state that motivates it is one the live-edge row cannot describe.
 // Following off with the viewport already at the bottom hides nothing and
