@@ -2,8 +2,8 @@ package terminal
 
 // Tests for a window's own line — row 0, the only chrome a window spends:
 //
-//	+ REASONING     The user says "my os" — unclear.       2026/09/14 16:32:07
-//	- REASONING                                            2026/09/14 16:32:07
+//	+ REASONING     The user says "my os" — unclear.            09/14 16:32:07
+//	- REASONING                                                 09/14 16:32:07
 //
 // What is pinned here is the geometry the rest of the frame depends on, not
 // a preference about looks: the row must never exceed the window width (the
@@ -51,12 +51,13 @@ func pinCreatedAt(wb *WindowBuffer) {
 // on screen (and misalign the transcript) without any other test failing.
 //
 // The shape is pinned with the width, because the width is only stable
-// while the shape is: "2026/09/14 18:30:07" — seconds, and no zone suffix
-// (the reader's clock is in the zone the display runs in). The cases below
-// cover a positive offset, a negative one, UTC and single-digit fields: the
-// layout ignores the zone, so every one measures the same.
+// while the shape is: "09/14 18:30:07" — seconds, no year (row order is the
+// ordering), and no zone suffix (the reader's clock is in the zone the
+// display runs in). The cases below cover a positive offset, a negative one,
+// UTC and single-digit fields: the layout ignores the zone, so every one
+// measures the same.
 func TestTimeStampWidthIsPinned(t *testing.T) {
-	shape := regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}$`)
+	shape := regexp.MustCompile(`^\d{2}/\d{2} \d{2}:\d{2}:\d{2}$`)
 	for _, tm := range []time.Time{
 		pinnedTime,
 		time.Date(2006, 1, 2, 3, 4, 0, 0, time.Local),                       // single-digit month/day/hour
@@ -68,7 +69,7 @@ func TestTimeStampWidthIsPinned(t *testing.T) {
 			t.Errorf("%q formats to %d cells, layout reserves %d", got, cellwidth.Width(got), timeStampWidth)
 		}
 		if !shape.MatchString(got) {
-			t.Errorf("%q is not the layout's shape %s: seconds, no zone", got, shape)
+			t.Errorf("%q is not the layout's shape %s: seconds, no year, no zone", got, shape)
 		}
 	}
 }

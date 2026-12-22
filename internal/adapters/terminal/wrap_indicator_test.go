@@ -664,7 +664,7 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 			// Below minTimedRowWidth the header degrades to the label column
 			// plus the widen marker, whose ellipsis is dim like every other
 			// truncation marker.
-			wb := NewWindowBuffer(35, styles)
+			wb := NewWindowBuffer(minTimedRowWidth-1, styles)
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "c1", Name: "a_very_long_tool_name_here", Input: json.RawMessage(`{}`),
 			}, 0)

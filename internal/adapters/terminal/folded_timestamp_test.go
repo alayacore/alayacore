@@ -91,7 +91,7 @@ func TestFoldedRowCarriesTheTimestamp(t *testing.T) {
 
 // TestFoldedRowSacrificesSummaryBeforeTimestamp pins the layout at the edges:
 // the summary gets only the cells left after the fixed label column and the
-// timestamp (so it starts at 37 for these rows, not earlier), and a pane one
+// timestamp (so it starts at 32 for these rows, not earlier), and a pane one
 // cell narrower than minTimedRowWidth shows the label column and the widen
 // marker rather than a summary or a squeezed timestamp.
 func TestFoldedRowSacrificesSummaryBeforeTimestamp(t *testing.T) {
@@ -107,7 +107,7 @@ func TestFoldedRowSacrificesSummaryBeforeTimestamp(t *testing.T) {
 		return stripANSI(firstRow(wb.GetAll(-1, false)))
 	}
 
-	// Width 35: too narrow for the label column plus the timestamp — the
+	// Width 30: too narrow for the label column plus the timestamp — the
 	// widen marker, with neither the timestamp nor a summary.
 	got := foldAssistant(minTimedRowWidth-1, content)
 	if strings.HasSuffix(got, stamp) {
@@ -123,18 +123,18 @@ func TestFoldedRowSacrificesSummaryBeforeTimestamp(t *testing.T) {
 		t.Errorf("pane %d: row measures %d cells, want %d: %q", minTimedRowWidth-1, cells, minTimedRowWidth-1, got)
 	}
 
-	// Width 36: the fixed label column, one gap cell, the timestamp — no
+	// Width 31: the fixed label column, one gap cell, the timestamp — no
 	// summary is left.
-	want36 := foldArrow + " " + padLabel("ASSISTANT") + " " + stamp
-	if got, want := foldAssistant(minTimedRowWidth, content), want36; got != want {
+	wantRow := foldArrow + " " + padLabel("ASSISTANT") + " " + stamp
+	if got, want := foldAssistant(minTimedRowWidth, content), wantRow; got != want {
 		t.Errorf("pane %d:\n  got:  %q\n  want: %q", minTimedRowWidth, got, want)
 	}
 
-	// Width 37: one cell past the column and timestamp — the summary marker.
+	// Width 32: one cell past the column and timestamp — the summary marker.
 	if got := foldAssistant(minTimedRowWidth+1, content); !strings.Contains(got, "…") || !strings.HasSuffix(got, stamp) {
 		t.Errorf("pane %d: the summary should start with the marker: %q", minTimedRowWidth+1, got)
 	}
-	// Width 38: two cells — the head and the marker ("x…").
+	// Width 33: two cells — the head and the marker ("x…").
 	if got := foldAssistant(minTimedRowWidth+2, content); !strings.Contains(got, "x…") || !strings.HasSuffix(got, stamp) {
 		t.Errorf("pane %d: the summary should be x…: %q", minTimedRowWidth+2, got)
 	}
@@ -149,12 +149,12 @@ func TestFoldedRowSacrificesSummaryBeforeTimestamp(t *testing.T) {
 		pinCreatedAt(wb)
 		return stripANSI(firstRow(wb.GetAll(-1, false)))
 	}
-	// Width 35: degraded row — label column + widen marker, no name, no time.
+	// Width 30: degraded row — label column + widen marker, no name, no time.
 	got = foldTool(minTimedRowWidth - 1)
 	if strings.Contains(got, "shell") || strings.HasSuffix(got, stamp) || !strings.HasSuffix(got, "…") {
 		t.Errorf("pane %d: tool row should degrade to the label column + widen marker: %q", minTimedRowWidth-1, got)
 	}
-	// Width 36: label column + timestamp, name and arguments gone, and no
+	// Width 31: label column + timestamp, name and arguments gone, and no
 	// truncation marker (no payload had a cell to be cut from).
 	got = foldTool(minTimedRowWidth)
 	if !strings.HasPrefix(got, foldArrow+" TOOL CALL ") || strings.Contains(got, "shell") || !strings.HasSuffix(got, stamp) {
@@ -166,12 +166,12 @@ func TestFoldedRowSacrificesSummaryBeforeTimestamp(t *testing.T) {
 	if cells := cellwidth.Width(got); cells != minTimedRowWidth {
 		t.Errorf("pane %d: row measures %d cells, want %d: %q", minTimedRowWidth, cells, minTimedRowWidth, got)
 	}
-	// Width 40: four cells past the column and timestamp — the cut name "she…".
+	// Width 35: four cells past the column and timestamp — the cut name "she…".
 	got = foldTool(minTimedRowWidth + 4)
 	if strings.Contains(got, "shell") || !strings.Contains(got, "she…") || !strings.HasSuffix(got, stamp) {
 		t.Errorf("pane %d: the tool name should be cut to the remaining cells: %q", minTimedRowWidth+4, got)
 	}
-	// Width 42: six cells — the whole name plus the cut marker.
+	// Width 37: six cells — the whole name plus the cut marker.
 	got = foldTool(minTimedRowWidth + 6)
 	if !strings.Contains(got, "shell") || !strings.HasSuffix(got, stamp) {
 		t.Errorf("pane %d: the tool name should fit with the marker: %q", minTimedRowWidth+6, got)

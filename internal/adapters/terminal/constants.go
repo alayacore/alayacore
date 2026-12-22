@@ -88,8 +88,14 @@ const (
 // drifted would move every timestamp on screen and misalign the whole
 // transcript: the layout is pinned, and a test asserts that a formatted
 // timestamp measures exactly timeStampWidth cells — every zone, every month,
-// every day. The shape is "2026/09/14 18:30:07": seconds, and no zone
-// suffix.
+// every day. The shape is "09/14 18:30:07": seconds, and no zone suffix.
+// No year either: the transcript is read top to bottom, so the order of the
+// rows is the ordering, and a session that crosses New Year still reads in
+// order (12/31 23:59, then 01/01 00:00). Nothing in the display looks a row
+// up by its year, so the four digits and their slash spend five cells of
+// every row on a fact no one reads — five cells back to the summary, and
+// five cells off minTimedRowWidth, the narrowest pane that can still hold
+// the label column and the timestamp.
 //
 // Local time, no zone: the reader's own clock is in the zone the display runs
 // in, so an offset would repeat what the machine already knows and spend six
@@ -110,8 +116,8 @@ const (
 // The timestamp is drawn on every window row, in both fold states, at the
 // right edge beside the fixed label column: the label column comes first, then
 // the timestamp, and the summary gets only the cells left past both. There is
-// one form only — date and time, timeStampLayout — and no shorter fallback; it
-// is never truncated or shortened to fit.
+// one form only — month/day and time, timeStampLayout — and no shorter
+// fallback; it is never truncated or shortened to fit.
 //
 // A window line narrower than minTimedRowWidth cannot hold the label column and
 // the timestamp together. There is no juggling at that size: a window that has
@@ -121,8 +127,8 @@ const (
 // timestamp nor a summary is drawn. (A window with no time known has nothing
 // to prioritize and keeps its ordinary summary.)
 const (
-	timeStampLayout = "2006/01/02 15:04:05"
-	timeStampWidth  = 19
+	timeStampLayout = "01/02 15:04:05"
+	timeStampWidth  = 14
 	// timeStampGap is the separating cell kept between whatever the row shows
 	// (label, summary, annotation) and the right-aligned timestamp.
 	timeStampGap = 1

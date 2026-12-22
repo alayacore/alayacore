@@ -649,7 +649,7 @@ under it — beneath the window's own line (marker + label; see
 [Window Container](#window-container)):
 
 ```
-- USER PROMPT             2026/09/14 16:32:07
+- USER PROMPT                  09/14 16:32:07
 📷 Image  🎵 Audio
 what are these?
 ```
@@ -689,7 +689,7 @@ cuts into the summary itself, the whole thing stays in the plain content color
 rather than painting half a bold badge:
 
 ```
-+ USER PROMPT   📷2 🎵1 analyze this                         2026/09/14 16:32:07
++ USER PROMPT   📷2 🎵1 analyze this                              09/14 16:32:07
 ```
 
 The label column is padded to `FoldedLabelWidth` by `padLabel`, the fold
@@ -738,7 +738,7 @@ Every tool window's line carries a status indicator right after the `TOOL CALL` 
 
 ### Tool Result Separator
 
-Tool windows separate the tool call's arguments from their result with a muted `───` rule. An unfolded tool window's own line is the shared label column and timestamp (`- TOOL CALL ⠋ … 2026/09/14 16:32:07`); the body opens with a muted line naming the tool and its single-line parameters, then the argument block, `───`, result. `read` inlines its path and range (`read /path, start = 1, count = 80`), `write` and `edit` inline their path (`write /path`, `edit /path`), a generic tool inlines the first line of its JSON (`name {"foo":1}`), and `shell` keeps its command in the body — it may span lines — putting its `workdir` annotation beside its name instead (`shell workdir = /home/me/skills/weather`; plain `shell` when there is none). The block is `lscpu | grep …` — the call's own command text, so a command written over several lines is shown over several lines when the window is unfolded — and the workdir annotation is not command text but the parameter the call named — the directory as the model sent it, which may be relative — so it is drawn muted with the name line (the register the `───` rule below it and the `… N lines hidden` rows already take) while the command stays plain, and it dims with the body under an overlay. It is the handler's own field of the display, not a line the renderer has to find in the block: nothing is matched in the text, so a command that merely contains the same `workdir = …` text (an `echo` of those words, say) is never taken for the annotation, and a multi-line command cannot push the annotation off its row. `write` shows the raw file content being written below the name line — plain, never diff-colored (`- `/`+ ` lines there are literal content). Only `edit`'s body is a real diff: below the `edit /path` name line, the removed rows (`- `) render in the theme's removed color and the added rows (`+ `) in the added color (each wrapped continuation row stays self-contained); context rows stay plain; a hunk keeps three rows of context on either side of a change, and every longer stretch of unchanged lines is drawn as one row that counts itself (`… 412 lines hidden`) in the muted color the `───` rule above it uses, because a row that stands in for lines has to say how many. That is also what an argument pair too large to diff gets: one such row saying so (`… 3512 lines hidden, too large to diff`) instead of every line being drawn as removed and added, which would claim a change nobody compared. A blank line is a row like any other, and only its marker can say what happened to it: a removed blank line and an unchanged one are the same text, so the `- ` (or `+ `) with nothing after the marker is the whole evidence that a change happened — which is why the block's own rows are never trimmed away. A folded window summarizes the tool name and argument block without the annotation — for shell, the command flattened to one line with its breaks written `\n` and its tabs `\t` — so the `workdir = …` annotation and `edit`'s diff rows appear when the window is unfolded. While an overlay (model selector, help overlay, confirm dialog, …) is open, all this body text dims to the theme's `dim` color — see [configuration.md](configuration.md).
+Tool windows separate the tool call's arguments from their result with a muted `───` rule. An unfolded tool window's own line is the shared label column and timestamp (`- TOOL CALL ⠋ … 09/14 16:32:07`); the body opens with a muted line naming the tool and its single-line parameters, then the argument block, `───`, result. `read` inlines its path and range (`read /path, start = 1, count = 80`), `write` and `edit` inline their path (`write /path`, `edit /path`), a generic tool inlines the first line of its JSON (`name {"foo":1}`), and `shell` keeps its command in the body — it may span lines — putting its `workdir` annotation beside its name instead (`shell workdir = /home/me/skills/weather`; plain `shell` when there is none). The block is `lscpu | grep …` — the call's own command text, so a command written over several lines is shown over several lines when the window is unfolded — and the workdir annotation is not command text but the parameter the call named — the directory as the model sent it, which may be relative — so it is drawn muted with the name line (the register the `───` rule below it and the `… N lines hidden` rows already take) while the command stays plain, and it dims with the body under an overlay. It is the handler's own field of the display, not a line the renderer has to find in the block: nothing is matched in the text, so a command that merely contains the same `workdir = …` text (an `echo` of those words, say) is never taken for the annotation, and a multi-line command cannot push the annotation off its row. `write` shows the raw file content being written below the name line — plain, never diff-colored (`- `/`+ ` lines there are literal content). Only `edit`'s body is a real diff: below the `edit /path` name line, the removed rows (`- `) render in the theme's removed color and the added rows (`+ `) in the added color (each wrapped continuation row stays self-contained); context rows stay plain; a hunk keeps three rows of context on either side of a change, and every longer stretch of unchanged lines is drawn as one row that counts itself (`… 412 lines hidden`) in the muted color the `───` rule above it uses, because a row that stands in for lines has to say how many. That is also what an argument pair too large to diff gets: one such row saying so (`… 3512 lines hidden, too large to diff`) instead of every line being drawn as removed and added, which would claim a change nobody compared. A blank line is a row like any other, and only its marker can say what happened to it: a removed blank line and an unchanged one are the same text, so the `- ` (or `+ `) with nothing after the marker is the whole evidence that a change happened — which is why the block's own rows are never trimmed away. A folded window summarizes the tool name and argument block without the annotation — for shell, the command flattened to one line with its breaks written `\n` and its tabs `\t` — so the `workdir = …` annotation and `edit`'s diff rows appear when the window is unfolded. While an overlay (model selector, help overlay, confirm dialog, …) is open, all this body text dims to the theme's `dim` color — see [configuration.md](configuration.md).
 
 #### Malformed tool frames
 
@@ -828,7 +828,7 @@ its body is still visible below. Reading the middle of a long answer, you keep
 seeing whose answer it is, and how far into it you are:
 
 ```
-- ASSISTANT                  14 lines hidden | 2026/09/14 16:32:07   ← pinned
+- ASSISTANT                       14 lines hidden | 09/14 16:32:07   ← pinned
 …the part of the answer you have scrolled to…
 ```
 
@@ -982,7 +982,7 @@ the next session event (`TestLiveEdgeReadsStateAtRenderTime`).
 
 Windows arrive unfolded when they are the conversation (assistant answers and the user's own prompts) and folded when they are the machinery around it (reasoning steps, tool calls, system messages), so a step's scaffolding does not push the conversation off the screen.
 
-Press `Space` on any window to fold it — the window becomes one line: the fold marker `+`, the label (`TOOL CALL` + status indicator, `REASONING`, `ASSISTANT`, `USER PROMPT`, `SYS NOTICE` for system notifications, or `SYS ERROR`), a content summary, and — when the label leaves room for it — the timestamp right-aligned at the window edge. Labels are left-justified to a fixed column so summaries align across window types (tool windows show `TOOL CALL` + indicator followed by the tool name + arguments — the name and arguments are the summary, not part of the label). The label comes first, then the timestamp, then the summary: the summary gets only the cells left past the label column and the timestamp, and a pane narrower than 36 cells shows the label column plus the widen marker instead ([The timestamp](#the-timestamp)). The marker marks the state — `+` folded, `-` unfolded — and the label lands in the same column either way, so folding never shifts the text the eye is scanning down. An unrecognized frame tag still gets a window, labeled `UNKNOWN <tag>` (the tag is the two ASCII letters the frame carried), so a row always names itself even when this adapter does not know the type.
+Press `Space` on any window to fold it — the window becomes one line: the fold marker `+`, the label (`TOOL CALL` + status indicator, `REASONING`, `ASSISTANT`, `USER PROMPT`, `SYS NOTICE` for system notifications, or `SYS ERROR`), a content summary, and — when the label leaves room for it — the timestamp right-aligned at the window edge. Labels are left-justified to a fixed column so summaries align across window types (tool windows show `TOOL CALL` + indicator followed by the tool name + arguments — the name and arguments are the summary, not part of the label). The label comes first, then the timestamp, then the summary: the summary gets only the cells left past the label column and the timestamp, and a pane narrower than 31 cells shows the label column plus the widen marker instead ([The timestamp](#the-timestamp)). The marker marks the state — `+` folded, `-` unfolded — and the label lands in the same column either way, so folding never shifts the text the eye is scanning down. An unrecognized frame tag still gets a window, labeled `UNKNOWN <tag>` (the tag is the two ASCII letters the frame carried), so a row always names itself even when this adapter does not know the type.
 
 **Folding does not move the viewport.** A fold changes only a window's body, so the line that names it — the row the cursor highlight sits on — keeps its document position, and the window reads as folding in place. Only a line above the viewport top moves: the [sticky window line](#sticky-window-line) — a message taller than the viewport, scrolled until its own line is pinned to the screen top — would otherwise fold to the viewport's bottom edge, and `DisplayModel.anchorWindowCursor` instead pulls the offset up to the window's own line so the header, and the cursor on it, return to row 0 (the same rule applies to a window scrolled entirely past the top). At or below the top the offset is untouched; near the transcript's end its own clamp still decides how high the header can settle; and under [auto-follow](#auto-follow) the live edge wins — the viewport re-seats to the new bottom. `r` uses the same anchor, because a markdown table's cell padding can shrink a pinned message the same way ([Markdown Rendering](#markdown-rendering)). `fold_anchor_test.go` pins the cases.
 
@@ -1010,8 +1010,8 @@ carries it. Every line above the prompt is a record.)
 The style exception is a tool window's **name**, which is payload rather than chrome: in the folded row it takes `toolNameStyle` (the tool-content color, bold), and in the unfolded body's first line it is muted (`System`) along with the parameters beside it. In the normal register the folded name is the same color the line is drawn in; it parts company with it only under the cursor, where the highlight covers the `TOOL CALL` label and leaves the name and the arguments in the content color. The **status indicator** beside it is a mark, not text: it takes the chrome register (`chromeStyle`) in both fold states, like the fold marker. The other thing on the line that is *not* chrome is a folded window's content summary: it stays muted, and stays muted under the cursor too. The cursor register is the same object with the label's color swapped for the accent color and an underline put on the name styles (`Styles.Selected()`), which is why the text's highlight needs no per-glyph logic; the marker, the pinned row's ` | ` and its `N lines hidden` are structure and measurement rather than text, and take the chrome register instead ([Cursor highlight](#cursor-highlight)).
 
 ```
-+ REASONING     The user says "my os" — unclear. Perhaps they w… running.   2026/09/14 16:32:07
-- REASONING                                                                 2026/09/14 16:32:07
++ REASONING     The user says "my os" — unclear. Perhaps they w… running.        09/14 16:32:07
+- REASONING                                                                      09/14 16:32:07
 The user says "my os" — unclear. Perhaps they want to know what OS they are on.
 ```
 
@@ -1021,7 +1021,7 @@ An unfolded window's line is `- LABEL`, the timestamp right-aligned to the windo
 
 #### The timestamp
 
-Every window's own line carries `2026/09/14 16:32:07` at its right edge — folded
+Every window's own line carries `09/14 16:32:07` at its right edge — folded
 and unfolded alike. It is the message's time: the `time` field carried by the
 authoritative frame and persisted on the part in the session file (RFC 3339, in
 whatever offset the writing process had). A frame without one — a delta, or a
@@ -1033,9 +1033,15 @@ boundary.
 
 It is rendered in the reader's local zone with **no zone suffix**: the machine
 opening the session is in the zone the header is read in, so an offset would
-spend six cells on every row repeating what the clock already implies. The
-column is a fixed 19 cells (`timeStampLayout`, one form only — there is no
-shorter fallback) and right-aligned. The priority is the **label column, then
+spend six cells on every row repeating what the clock already implies. It
+carries **no year** either: the transcript is read top to bottom, so the
+order of the rows is the ordering, and a session that crosses New Year
+still reads in order (`12/31 23:59`, then `01/01 00:00`). Nothing here
+looks a row up by its year, so the four digits and their slash spend five
+cells of every row on a fact no one reads — five cells back to the
+summary, and five cells off `minTimedRowWidth`. The column is a fixed 14
+cells (`timeStampLayout`, one form only — there is no shorter fallback)
+and right-aligned. The priority is the **label column, then
 the timestamp, then the payload** — the folded summary or the pinned row's
 `N lines hidden`. (An unfolded tool window's name is body content, not part
 of its own line.) The label is the fixed
@@ -1045,9 +1051,9 @@ the timestamp are never shortened to fit: a summary gets only the cells left
 past them, so **narrowing a row never makes a summary appear** — and the payload
 is the first thing sacrificed.
 
-A window line needs at least `minTimedRowWidth` cells — 36 — to hold the label
+A window line needs at least `minTimedRowWidth` cells — 31 — to hold the label
 column and the timestamp together: the marker and its space (2), the label
-column (14), one separating cell, and the timestamp column (19). On a narrower
+column (14), one separating cell, and the timestamp column (14). On a narrower
 pane there is no juggling: a window that has a timestamp to show draws its
 label column and then the truncation marker at the right edge — the same
 "drag it wider" instruction every truncated chrome row gives — and neither the
@@ -1061,8 +1067,8 @@ because the timestamp is the anchor that places it: a label too wide leaves
 room for the timestamp alone, and the count then drops out (a count without its
 timestamp would be unanchored chrome). Label, then timestamp, then count: the
 count costs 16 cells at its narrowest (`1 line hidden` plus its ` | ` separator)
-and grows with the number, so it first fits at width 47 on an `ASSISTANT` row
-(2 + 9 + 1 + 16 + 19) and at 52 on a tool row (2 + 14 + 1 + 16 + 19) —
+and grows with the number, so it first fits at width 42 on an `ASSISTANT` row
+(2 + 9 + 1 + 16 + 14) and at 47 on a tool row (2 + 14 + 1 + 16 + 14) —
 comfortable at 80 columns, out of reach on a 40-column terminal, which keeps
 the label and the timestamp.
 
@@ -1097,15 +1103,15 @@ Each part fills its column exactly, because a cut keeps whole grapheme clusters 
 |---|---|---|
 | the marker `…` | 1 | taken first: a row that cut its content always says so |
 | head | min(⌊0.4 · N⌋, N − 1) | floor of 1 |
-| tail | N − ⌊0.4 · N⌋ − 2 | may be empty: at N = 2 the head and the marker are the row, at N = 1 the marker is |
+| tail | N − ⌊0.4 · N⌋ − 1 | may be empty: at N = 2 the head and the marker are the row, at N = 1 the marker is |
 
 At N = 63 that is 25 + 1 + 37, and the marker occupies the 26th cell of the summary on every such row. Every truncated row adds up to exactly N, marker included, which is why the marker's column and the summary's right edge hold on every row. What a column loses to a whole-cluster cut is drawn as spaces — at the END of the head and at the START of the tail, so both pads land beside the marker rather than at the summary's end, which is what keeps the summary's right edge fixed instead of leaving it short. That loss is 0 cells on ASCII text and at most 1 on text of two-cell characters such as CJK and emoji, a cluster being drawn whole or not at all, so a row shows at most two spaces of padding.
 
 For a window with a time, a summary exists only on a pane at least
 `minTimedRowWidth` wide, and only in the cells past the fixed label column and
-the timestamp: `width − 36` for the built-in rows (the marker, its space, the
-label column, the separating cell and the timestamp column take the first 36).
-That remainder is the N in the table above; below 36 the row is the degraded
+the timestamp: `width − 31` for the built-in rows (the marker, its space, the
+label column, the separating cell and the timestamp column take the first 31).
+That remainder is the N in the table above; below 31 the row is the degraded
 label column plus the widen marker ([The timestamp](#the-timestamp)), not a
 summary. A window with no time known has no timestamp to reserve and keeps its
 ordinary summary at any width. On a narrower pane still the label column itself

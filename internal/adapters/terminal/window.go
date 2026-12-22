@@ -630,7 +630,7 @@ func (w *Window) cursorLine0() string {
 // the marker, the renderer's label and content summary, and the timestamp
 // right-aligned to the window edge —
 //
-//   - REASONING     the head of the message…its tail       2026/09/14 16:32:07
+//   - REASONING     the head of the message…its tail            09/14 16:32:07
 //
 // The arithmetic is the window "narrowed by the timestamp": when a time is
 // known (Window.CreatedAt), BuildFolded is handed the row minus the separating
@@ -828,7 +828,7 @@ func labelForTag(tag string) string {
 // while the row is pinned, the count of the window's own hidden lines sits
 // left of the timestamp.
 //
-//   - REASONING                              2026/09/14 16:32:07
+//   - REASONING                                   09/14 16:32:07
 //
 // Every unfolded window row has this same shape — a tool window's name lives
 // in its body's first line (toolRenderer.BuildInner), not here. The label
@@ -923,8 +923,8 @@ func (w *Window) unfoldedFullTitle(styles *Styles) (plain, styled string) {
 
 // timeStamp returns the message time this window carries, formatted for the
 // header's fixed-width column. See timeStampLayout (constants.go) for the
-// format, the width and why it is rendered in the reader's local zone with no
-// zone suffix.
+// format, the width, and why it is rendered in the reader's local zone with
+// no zone suffix and no year.
 func (w *Window) timeStamp() string {
 	return w.CreatedAt.Local().Format(timeStampLayout)
 }
