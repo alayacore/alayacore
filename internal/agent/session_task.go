@@ -143,19 +143,21 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 			// pointers out immediately and never retains the view (see
 			// stepFinishEvent docs).
 			//
-			// Stamp the fields a part cannot know about itself — its message
-			// time, and a video's session default — HERE, in the task goroutine,
-			// before the parts are handed over.
+			// Finish the parts HERE, in the task goroutine, before they are
+			// handed over: a video takes the session's current default, if the
+			// part carries none. Their times are already on them — each block's
+			// time was set where the block opened, the same value its frames
+			// carried — so nothing here reads a clock.
 			//
 			// After the handoff both goroutines hold these parts: run() echoes
 			// them and appends them to Contents, while this goroutine reads them
 			// back for the next step's request and for a mid-task session save. A
 			// write from either side after that point is a data race on the part
-			// (a summarize that saves the history while run() stamps it, for
-			// one). Stamping once, on the near side, is what keeps the part
+			// (a summarize that saves the history while run() finishes it, for
+			// one). Finishing once, on the near side, is what keeps the part
 			// immutable to everyone else.
 			ev.NewParts = newParts
-			s.stampParts(newParts)
+			s.applyVideoDefaults(newParts)
 		}
 		s.sendEvent(ev)
 		outputTokens += usage.OutputTokens
@@ -189,10 +191,6 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// happened inside summarizeContents. What arrives is permanent or exhausted,
 	// and the next step's context would only be larger.
 	onBeforeSend := func(contents []llm.ContentPart) ([]llm.ContentPart, error) {
-		// The step's clock, captured before anything else this step does. Both
-		// the echo helpers and stampParts read it, so what the adapter is shown
-		// live is the value that ends up in the record.
-		s.stepStartedAt = time.Now()
 		// Compaction first, steering second — never the other way round. A
 		// compaction replaces the history wholesale, so a steering part
 		// appended before it would vanish from Contents while the adapter kept
@@ -256,23 +254,17 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 		OnRetry:             s.handleRetry,
 		OnStepFinish:        onStepFinish,
 		IDGen:               s.histIncAndGet,
+		Now:                 s.now,
 	}
 
 	// The hooks a call gets follow from kind — this is the whole of that
 	// decision, in one place. A summarize gets no step-boundary events and no
 	// OnBeforeSend: that hook is "rewrite the history the next request is built
-	// from", which a summarize has no business doing (see promptKind). It does
-	// get a step clock, because its frames carry the message time all the same:
-	// a block's start AX and its completion AX must agree, and providing
-	// OnBeforeSend to a summarize to set it would also make its cut steps
-	// resumable, which a summarize must not be. The step's start is the one
-	// boundary every kind has.
+	// from", which a summarize has no business doing (see promptKind).
 	if kind == userPrompt {
 		callbacks.OnStepStart = s.handleStepStart
 		callbacks.OnStepStats = s.handleStepStats
 		callbacks.OnBeforeSend = onBeforeSend
-	} else {
-		callbacks.OnStepStart = stampStepClock(s)
 	}
 
 	if !s.NoDelta {
@@ -355,7 +347,7 @@ func (s *Session) stepUserParts(contents []llm.ContentPart) (parts []llm.Content
 // take back what the model was already sent.
 //
 // The role is set here and not left to the caller: each provider groups the
-// history by role and stamps that role onto its wire messages, so a part whose
+// history by role and attaches that role to its wire messages, so a part whose
 // role is still unset goes out as an empty-role message and the API rejects the
 // whole request.
 func (s *Session) spliceUserParts(parts []llm.ContentPart) []llm.ContentPart {
@@ -367,13 +359,14 @@ func (s *Session) spliceUserParts(parts []llm.ContentPart) []llm.ContentPart {
 }
 
 // finalizeUserPart is the single place a user part is finished and echoed: it
-// assigns the role, stamps the time, resolves the video default (so the part
-// carries its own fps/res and serialization never consults global state),
-// numbers it, and writes the echo frame. Doing all of it here is what keeps the
-// echoed shape and the stored shape from drifting apart.
+// assigns the role, takes its time from the session's clock (the echo frame
+// carries the same value), resolves the video default (so the part carries its
+// own fps/res and serialization never consults global state), numbers it, and
+// writes the echo frame. Doing all of it here is what keeps the echoed shape
+// and the stored shape from drifting apart.
 func (s *Session) finalizeUserPart(part llm.ContentPart) {
 	part.SetRole(llm.RoleUser)
-	part.SetTime(time.Now())
+	part.SetTime(s.now())
 	s.applyVideoDefault(part)
 	id := s.histIncAndGet()
 	part.SetHistoryID(id)
@@ -394,7 +387,7 @@ func (s *Session) applyVideoDefault(part llm.ContentPart) {
 	case *llm.VideoPart:
 		if v.FPS == 0 && v.Res == 0 && s.modelService != nil {
 			// One load for the pair: :video-config-set can land while a task runs,
-			// so the task goroutine can be stamping a video while run() swaps the
+			// so the task goroutine can be filling in a video while run() swaps the
 			// default, and two reads could pair the new fps with the old res.
 			d := s.modelService.VideoConfig()
 			v.FPS, v.Res = d.FPS, d.Res
@@ -406,24 +399,24 @@ func (s *Session) applyVideoDefault(part llm.ContentPart) {
 	}
 }
 
-// stampParts stamps the fields a freshly assembled assistant/tool part cannot
-// know about itself: its time, and (for a video) the session's current default.
+// applyVideoDefaults finishes a freshly assembled set of parts before they are
+// handed to run(): each video that carries no settings of its own takes the
+// session's current default (see applyVideoDefault).
+//
+// Times are not set here: every part already carries its own — a streamed
+// block's from the assembler at its first appearance, a tool result's from
+// newToolOutput at the moment the tool ended, a user part's from
+// finalizeUserPart, the summary's rebuilt parts from summarizeContents — and
+// each is the same value that part's frames carried, so what an adapter was
+// shown live is what the record holds.
 //
 // It must run in the goroutine that OWNS the parts, before they are handed to
-// run() — that is onStepFinish, in the task goroutine (and finalizeUserPart for
-// user parts, and handleToolOutput for a tool result). Stamping after the
+// run() — that is onStepFinish, in the task goroutine. Writing after the
 // handoff would race the other goroutine reading the part back, and every
 // reader below serialization must see a part that is already complete: a later
 // serialization reads only the part and never consults live state.
-func (s *Session) stampParts(parts []llm.ContentPart) {
-	now := s.stepStartedAt
-	if now.IsZero() {
-		now = time.Now()
-	}
+func (s *Session) applyVideoDefaults(parts []llm.ContentPart) {
 	for _, p := range parts {
-		if p.GetTime().IsZero() {
-			p.SetTime(now)
-		}
 		s.applyVideoDefault(p)
 	}
 }
@@ -533,12 +526,16 @@ func (s *Session) handleToolConfirm(req llm.ToolConfirmRequest) <-chan bool {
 	return ch
 }
 
-// handleToolOutput serializes tool results and writes them to the output stream.
-func (s *Session) handleToolOutput(toolCallID string, contents []llm.ContentPart, err error, historyID uint64) error {
+// handleToolOutput serializes tool results and writes them to the output
+// stream. Its time is the moment the result was written (newToolOutput took
+// it when it built the part): a tool result is its own part, produced when
+// the tool ended — later than the call's time, which belongs to the call's
+// window and stays there.
+func (s *Session) handleToolOutput(toolCallID string, contents []llm.ContentPart, err error, historyID uint64, at time.Time) error {
 	for _, part := range contents {
 		s.applyVideoDefault(part)
 	}
-	data, marshalErr := marshalToolOutputBody(s.wireMetaNow(historyID), toolCallID, contents, err != nil)
+	data, marshalErr := marshalToolOutputBody(s.wireMeta(historyID, at), toolCallID, contents, err != nil)
 	if marshalErr != nil {
 		return fmt.Errorf("failed to marshal tool output: %w", marshalErr)
 	}
@@ -548,49 +545,56 @@ func (s *Session) handleToolOutput(toolCallID string, contents []llm.ContentPart
 
 // handleTextStart / handleReasoningStart write the block's opening AX frame:
 // the same authoritative frame the block closes with, carrying the history id,
-// the message time and the content kind, and no text. It is what an adapter
+// the block's time and the content kind, and no text. It is what an adapter
 // builds the block's window from — the content-plane counterpart of the AF
 // start frame — so a window is created by an authoritative frame with a
 // protocol time in every mode, never by a fragment (and never by an adapter's
-// own clock). The closing frame (handleTextComplete) carries the same id and
-// the same time: the step's clock, sampled once.
-func (s *Session) handleTextStart(historyID uint64) error {
-	return s.writeContentFrame(protocol.TypeText, "", historyID)
+// own clock).
+//
+// at is the block's time: the moment the stream opened it, taken with its
+// history ID. The block's closing frame and its part carry the same value, and
+// another block of the same step carries its own — a reasoning block, the text
+// after it and a tool call appear at their own moments.
+func (s *Session) handleTextStart(historyID uint64, at time.Time) error {
+	return s.writeContentFrame(protocol.TypeText, "", historyID, at)
 }
 
-func (s *Session) handleReasoningStart(historyID uint64) error {
-	return s.writeContentFrame(protocol.TypeReasoning, "", historyID)
+func (s *Session) handleReasoningStart(historyID uint64, at time.Time) error {
+	return s.writeContentFrame(protocol.TypeReasoning, "", historyID, at)
 }
 
-// handleTextComplete writes the complete authoritative text to the output.
-// When delta streaming is enabled (default), the content is empty — the
-// text was already delivered via Ax delta frames, so AX serves only as a
-// terminator/flush signal. When --no-delta is set, AX carries the full text.
-func (s *Session) handleTextComplete(text string, historyID uint64) error {
+// handleTextComplete writes the closing AX of a text block. When delta
+// streaming is enabled (default), the content is empty — the text was already
+// delivered via Ax delta frames, so AX serves only as a terminator/flush
+// signal. When --no-delta is set, AX carries the full text. The frame carries
+// the time the block opened (at): one block, one window, one time from start
+// to close.
+func (s *Session) handleTextComplete(text string, historyID uint64, at time.Time) error {
 	content := text
 	if !s.NoDelta {
 		content = "" // deltas already delivered the content
 	}
-	return s.writeContentFrame(protocol.TypeText, content, historyID)
+	return s.writeContentFrame(protocol.TypeText, content, historyID, at)
 }
 
-// handleReasoningComplete writes the complete authoritative reasoning to the output.
-// When delta streaming is enabled (default), the content is empty — the
-// reasoning was already delivered via Ax delta frames. When --no-delta is
-// set, AX carries the full reasoning text.
-func (s *Session) handleReasoningComplete(text string, historyID uint64) error {
+// handleReasoningComplete writes the closing AX of a reasoning block. When
+// delta streaming is enabled (default), the content is empty — the reasoning
+// was already delivered via Ax delta frames. When --no-delta is set, AX
+// carries the full reasoning text. The time is the block's open time, like
+// handleTextComplete's.
+func (s *Session) handleReasoningComplete(text string, historyID uint64, at time.Time) error {
 	content := text
 	if !s.NoDelta {
 		content = "" // deltas already delivered the content
 	}
-	return s.writeContentFrame(protocol.TypeReasoning, content, historyID)
+	return s.writeContentFrame(protocol.TypeReasoning, content, historyID, at)
 }
 
 // writeContentFrame writes an AX content frame: a block's opening frame (no
 // text), its authoritative completion (text when there were no fragments), or,
-// with deltas on, both in their empty form.
-func (s *Session) writeContentFrame(kind, text string, historyID uint64) error {
-	body, err := marshalContentBody(s.wireMetaNow(historyID), protocol.ContentItem{Type: kind, Text: text})
+// with deltas on, both in their empty form. at is the block's time.
+func (s *Session) writeContentFrame(kind, text string, historyID uint64, at time.Time) error {
+	body, err := marshalContentBody(s.wireMeta(historyID, at), protocol.ContentItem{Type: kind, Text: text})
 	if err != nil {
 		return err
 	}
@@ -598,22 +602,10 @@ func (s *Session) writeContentFrame(kind, text string, historyID uint64) error {
 	return nil
 }
 
-// stampStepClock returns the step-start hook a summarize call gets in place of
-// handleStepStart: it only stamps the step's clock, so the frames the summarize
-// streams carry one message time (its start AX and completion AX agree) without
-// publishing the step as task progress. The user prompt's clock is stamped by
-// onBeforeSend, which runs before OnStepStart; a summarize has no OnBeforeSend
-// (see promptKind).
-func stampStepClock(s *Session) func(int) error {
-	return func(int) error {
-		s.stepStartedAt = time.Now()
-		return nil
-	}
-}
-
-// handleToolInputStart marshals and writes a tool call start frame.
-func (s *Session) handleToolInputStart(toolCallID, name string, historyID uint64) error {
-	data, err := marshalToolInputBody(s.wireMetaNow(historyID), toolCallID, name, nil)
+// handleToolInputStart marshals and writes a tool call start frame — the frame
+// that opens the call's window, so the call's time is when it appeared.
+func (s *Session) handleToolInputStart(toolCallID, name string, historyID uint64, at time.Time) error {
+	data, err := marshalToolInputBody(s.wireMeta(historyID, at), toolCallID, name, nil)
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool input start: %w", err)
 	}
@@ -621,9 +613,10 @@ func (s *Session) handleToolInputStart(toolCallID, name string, historyID uint64
 	return nil
 }
 
-// handleToolInputComplete marshals and writes a tool call input frame.
-func (s *Session) handleToolInputComplete(toolCallID string, input json.RawMessage, historyID uint64) error {
-	data, err := marshalToolInputBody(s.wireMetaNow(historyID), toolCallID, "", input)
+// handleToolInputComplete marshals and writes a tool call input frame, with
+// the time the call opened: one call, one time.
+func (s *Session) handleToolInputComplete(toolCallID string, input json.RawMessage, historyID uint64, at time.Time) error {
+	data, err := marshalToolInputBody(s.wireMeta(historyID, at), toolCallID, "", input)
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool input complete: %w", err)
 	}
@@ -818,12 +811,14 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 	// "summarize the conversation", not "continue" — and collided with the
 	// resume task, which is the only other thing that word means here.
 	result := make([]llm.ContentPart, 0, 2)
+	now := s.now()
 	requestID := s.histIncAndGet()
 	result = append(result, &llm.TextPart{
 		Text: "Summarize the conversation so far.",
 		ContentPartMeta: llm.ContentPartMeta{
 			HistoryID: requestID,
 			Role:      llm.RoleUser,
+			Time:      now,
 		},
 	})
 	summaryID := s.histIncAndGet()
@@ -832,15 +827,19 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 		ContentPartMeta: llm.ContentPartMeta{
 			HistoryID: summaryID,
 			Role:      llm.RoleAssistant,
+			Time:      now,
 		},
 	})
 	if outputTokens > 0 {
 		s.sendEvent(setContextTokensEvent{Tokens: outputTokens})
 	}
-	// The compacted parts are new records like any other: stamp their message
-	// time here, in the goroutine that owns them, before they are handed to
-	// run() (see stampParts). Without it a reloaded summary would carry no time.
-	s.stampParts(result)
+	// The compacted parts are new records like any other, and they never went
+	// through a frame (the summarize request was not echoed, and its streamed
+	// text is discarded): their time is taken here, at the moment they are
+	// built, from the session's clock — before they are handed to run() in the
+	// goroutine that owns them. Without it a reloaded summary would carry no
+	// time.
+	s.applyVideoDefaults(result)
 	s.writeNotice("Summarized conversation")
 	return result, nil
 }
@@ -911,7 +910,7 @@ func (s *Session) exceedsAutoSummarizeThreshold(limit, tokens int64) bool {
 // task-start callers pass their own snapshot.
 //
 // The timestamp carries sub-second precision because a single task can now
-// summarize more than once; a seconds-only stamp would make the second backup
+// summarize more than once; a seconds-only timestamp would make the second backup
 // silently overwrite the first.
 func (s *Session) summarizeBackup(contents []llm.ContentPart, contextTokens int64) {
 	if s.SessionFile == "" {
@@ -1063,10 +1062,6 @@ func (s *Session) compactForContinuation(ctx context.Context, contents []llm.Con
 
 // runTaskNormal executes a normal prompt in its own goroutine.
 func (s *Session) runTaskNormal(ctx context.Context, parts []llm.ContentPart) {
-	// This task owns the step clock: clear what the previous task left, so a
-	// task that never sets it (a summarize) cannot timestamp frames with a
-	// stale value.
-	s.stepStartedAt = time.Time{}
 	contents := make([]llm.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 
@@ -1116,7 +1111,6 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []llm.ContentPart) {
 // a normal user message.  If the last message was from the assistant,
 // a "Continue" text is appended; otherwise the last prompt is resent.
 func (s *Session) runTaskContinue(ctx context.Context) {
-	s.stepStartedAt = time.Time{}
 	contents := make([]llm.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 
@@ -1166,7 +1160,6 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 // runTaskSummarize constructs a summarization prompt and processes it.
 // After the LLM responds, the conversation is replaced with a summary.
 func (s *Session) runTaskSummarize(ctx context.Context) {
-	s.stepStartedAt = time.Time{}
 	contents := make([]llm.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 

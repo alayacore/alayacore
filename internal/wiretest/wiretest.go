@@ -18,13 +18,13 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
-// Stamp is the fixed time written onto authoritative frames.
-var Stamp = time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC)
+// Timestamp is the fixed time written onto authoritative frames.
+var Timestamp = time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC)
 
 func meta(id string) protocol.ContentMeta {
 	m := protocol.ContentMeta{ID: id}
 	if id != "" {
-		m.Time = Stamp.Format(time.RFC3339)
+		m.Time = Timestamp.Format(time.RFC3339)
 	}
 	return m
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestStreamOpensContentBlocksBeforeTheirFirstFragment: a text or reasoning
@@ -28,19 +29,25 @@ func TestStreamOpensContentBlocksBeforeTheirFirstFragment(t *testing.T) {
 	next := uint64(10)
 	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1})
 	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen:       func() uint64 { n := next; next++; return n },
-		OnTextStart: func(id uint64) error { events = append(events, fmt.Sprintf("text-start:%d", id)); return nil },
+		IDGen: func() uint64 { n := next; next++; return n },
+		OnTextStart: func(id uint64, _ time.Time) error {
+			events = append(events, fmt.Sprintf("text-start:%d", id))
+			return nil
+		},
 		OnTextDelta: func(d string, id uint64) error {
 			events = append(events, fmt.Sprintf("text-delta:%d:%s", id, d))
 			return nil
 		},
-		OnTextComplete:   func(string, uint64) error { events = append(events, "text-complete"); return nil },
-		OnReasoningStart: func(id uint64) error { events = append(events, fmt.Sprintf("reasoning-start:%d", id)); return nil },
+		OnTextComplete: func(string, uint64, time.Time) error { events = append(events, "text-complete"); return nil },
+		OnReasoningStart: func(id uint64, _ time.Time) error {
+			events = append(events, fmt.Sprintf("reasoning-start:%d", id))
+			return nil
+		},
 		OnReasoningDelta: func(d string, id uint64) error {
 			events = append(events, fmt.Sprintf("reasoning-delta:%d:%s", id, d))
 			return nil
 		},
-		OnReasoningComplete: func(string, uint64) error {
+		OnReasoningComplete: func(string, uint64, time.Time) error {
 			events = append(events, "reasoning-complete")
 			return nil
 		},
@@ -79,8 +86,8 @@ func TestStreamOpensBlocksWithoutDeltaCallbacks(t *testing.T) {
 	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1})
 	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
 		IDGen:          func() uint64 { n := next; next++; return n },
-		OnTextStart:    func(id uint64) error { opened = append(opened, id); return nil },
-		OnTextComplete: func(string, uint64) error { return nil },
+		OnTextStart:    func(id uint64, _ time.Time) error { opened = append(opened, id); return nil },
+		OnTextComplete: func(string, uint64, time.Time) error { return nil },
 	}); err != nil {
 		t.Fatal(err)
 	}

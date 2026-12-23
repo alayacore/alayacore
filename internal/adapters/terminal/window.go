@@ -190,17 +190,19 @@ type Window struct {
 	styles    *Styles
 
 	// CreatedAt is the time this window's message carries: the protocol's
-	// message time — the "time" field of the frame that created the window
+	// block time — the "time" field of the frame that created the window
 	// (the AX that opens a block, the AF start of a tool call, the UX echo).
 	// The adapter never reads its own clock for it: a window's time is the
-	// message's time or it is unknown. Zero means unknown → no timestamp is
+	// block's time or it is unknown. Zero means unknown → no timestamp is
 	// rendered, which is what a window created by a frame that carries no time
 	// (an older session file, a system notice) gets, and what a Window built
 	// outside the adapter (tests) gets unless it sets one.
 	//
-	// It is set once, from the frame that opened the window, and never changes
-	// afterwards: the opening and closing frames of one block carry the same
-	// time, so re-applying it is a no-op (see outputWriter.applyWireTime).
+	// Set once, by the frame that opened the window, and never changed
+	// afterwards (WindowBuffer.SetCreatedAt ignores a window that already has
+	// one): a block's closing frame carries the same time, while a tool result
+	// carries the later time the tool ended, which belongs to the result part,
+	// not to the call's row.
 	CreatedAt time.Time
 
 	renderer WindowRendering
@@ -212,7 +214,7 @@ type Window struct {
 }
 
 // NewWindow creates a window with the appropriate renderer for the given tag.
-// Its CreatedAt stays zero until a frame stamps the protocol's message time
+// Its CreatedAt stays zero until a frame timestamps it with the protocol's message time
 // (applyWireTime): the adapter has no clock of its own to offer.
 func NewWindow(id string, tag string, styles *Styles) *Window {
 	w := &Window{
@@ -462,8 +464,8 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 	}
 
 	// Validate cache. createdAt is part of the key: row 0 prints it, and a
-	// window whose message time is set after its first render (tests stamp a
-	// window they did not build through the adapter) must not keep a stale
+	// window whose message time is set after its first render (tests set a time
+	// on a window they did not build through the adapter) must not keep a stale
 	// header. Equal rather than == — time.Time carries a monotonic
 	// reading and a location pointer, and only the instant matters here.
 	if w.cache.valid && w.cache.width == width && w.cache.folded == w.Folded &&
@@ -667,16 +669,16 @@ func (w *Window) buildFoldedHeader(width int, styles *Styles) (string, int) {
 		return w.tooNarrowRow(width, styles)
 	}
 	innerWidth := width
-	showStamp := !w.CreatedAt.IsZero()
-	if showStamp {
-		innerWidth = width - timeStampGap - timeStampWidth
+	showTimestamp := !w.CreatedAt.IsZero()
+	if showTimestamp {
+		innerWidth = width - timestampGap - timestampWidth
 	}
 	inner, cells := w.renderer.BuildFolded(innerWidth, styles)
 	row := marker + " " + inner
 	total := foldedPrefixWidth + cells
-	if showStamp {
-		gap := width - total - timeStampWidth
-		row += strings.Repeat(" ", gap) + w.lineStyle(styles).Render(w.timeStamp())
+	if showTimestamp {
+		gap := width - total - timestampWidth
+		row += strings.Repeat(" ", gap) + w.lineStyle(styles).Render(w.timestamp())
 		total = width
 	}
 	return row, total
@@ -898,18 +900,18 @@ func (w *Window) buildUnfoldedHeader(width int, styles *Styles, annotation strin
 		// without taking the timestamp with it.
 		if annotation != "" {
 			fullPlain, fullStyled := w.unfoldedFullTitle(styles)
-			if cellwidth.Width(fullPlain)+annCells <= budget-timeStampGap-timeStampWidth {
-				gap := budget - cellwidth.Width(fullPlain) - annCells - timeStampWidth
+			if cellwidth.Width(fullPlain)+annCells <= budget-timestampGap-timestampWidth {
+				gap := budget - cellwidth.Width(fullPlain) - annCells - timestampWidth
 				return marker + " " + fullStyled + strings.Repeat(" ", gap) +
 					chrome.Render(annotation) + " " + chrome.Render("|") + " " +
-					lineStyle.Render(w.timeStamp()), width
+					lineStyle.Render(w.timestamp()), width
 			}
 		}
 		// The label column and the timestamp — the platform every unfolded
 		// window row shares; a tool window's name lives in its body now.
 		labelPlain, labelStyled := w.labelColumn(styles)
-		gap := budget - cellwidth.Width(labelPlain) - timeStampWidth
-		return marker + " " + labelStyled + strings.Repeat(" ", gap) + lineStyle.Render(w.timeStamp()), width
+		gap := budget - cellwidth.Width(labelPlain) - timestampWidth
+		return marker + " " + labelStyled + strings.Repeat(" ", gap) + lineStyle.Render(w.timestamp()), width
 	}
 	// No time known: the ordinary label, cut to the pane.
 	fullPlain, fullStyled := w.unfoldedFullTitle(styles)
@@ -933,12 +935,12 @@ func (w *Window) unfoldedFullTitle(styles *Styles) (plain, styled string) {
 	return label, lineStyleForTag(w.Tag(), styles).Render(label)
 }
 
-// timeStamp returns the message time this window carries, formatted for the
-// header's fixed-width column. See timeStampLayout (constants.go) for the
+// timestamp returns the message time this window carries, formatted for the
+// header's fixed-width column. See timestampLayout (constants.go) for the
 // format, the width, and why it is rendered in the reader's local zone with
 // no zone suffix and no year.
-func (w *Window) timeStamp() string {
-	return w.CreatedAt.Local().Format(timeStampLayout)
+func (w *Window) timestamp() string {
+	return w.CreatedAt.Local().Format(timestampLayout)
 }
 
 // lineStyleForTag returns the style the text of a window's own line is drawn

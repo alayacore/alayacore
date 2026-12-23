@@ -298,16 +298,13 @@ func wireID(id uint64) string {
 	return strconv.FormatUint(id, 10)
 }
 
-// wireMetaNow is the frame metadata for a wire frame carrying a history id,
-// stamped with the time of the step it belongs to (Session.stepStartedAt), so
-// the frame's time is the record's — including a block's opening AX and its
-// completion, which carry the same value. Every step stamps the clock:
-// onBeforeSend for a user prompt, stampStepClock for a summarize. The fallback
-// (the moment of use) is for a caller with no step in flight at all.
-func (s *Session) wireMetaNow(id uint64) protocol.ContentMeta {
-	t := s.stepStartedAt
-	if t.IsZero() {
-		t = time.Now()
-	}
-	return protocol.ContentMeta{ID: wireID(id), Time: rfc3339(t)}
+// wireMeta is the frame metadata for a wire frame carrying a history id,
+// timestamped with the block's time: the value the block opened with (or, for a
+// tool result, the moment the result was written), so the frame's time is the
+// record's. at is passed in rather than read here — the caller already holds
+// the block's time from the assembler or from newToolOutput — because sampling
+// a clock again is how two frames of one block (or a frame and its part) would
+// come to disagree.
+func (s *Session) wireMeta(id uint64, at time.Time) protocol.ContentMeta {
+	return protocol.ContentMeta{ID: wireID(id), Time: rfc3339(at)}
 }

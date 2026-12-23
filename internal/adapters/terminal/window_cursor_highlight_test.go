@@ -68,11 +68,11 @@ func TestWindowLineIsOneStyle(t *testing.T) {
 	idx := wb.AppendOrUpdate(tagAssistantText, "at-1", "hello there")
 	pinCreatedAt(wb)
 
-	label, stamp := "ASSISTANT", pinnedTime.Format(timeStampLayout)
-	gap := strings.Repeat(" ", width-foldedPrefixWidth-len(label)-timeStampWidth)
+	label, timestamp := "ASSISTANT", pinnedTime.Format(timestampLayout)
+	gap := strings.Repeat(" ", width-foldedPrefixWidth-len(label)-timestampWidth)
 
 	rowWith := func(marker, text Style) string {
-		return marker.Render(unfoldArrow) + " " + text.Render(label) + gap + text.Render(stamp)
+		return marker.Render(unfoldArrow) + " " + text.Render(label) + gap + text.Render(timestamp)
 	}
 	line := lineStyle(styles)
 	if got, want := firstRow(wb.GetAll(-1, false)), rowWith(chromeLine(styles), line); got != want {
@@ -120,11 +120,11 @@ func TestWindowLineFoldedIsOneStyle(t *testing.T) {
 	wb.ToggleFold(idx)
 
 	const summary = "hello there"
-	stamp := pinnedTime.Format(timeStampLayout)
-	gap := strings.Repeat(" ", width-foldedPrefixWidth-FoldedLabelWidth-len(summary)-timeStampWidth)
+	timestamp := pinnedTime.Format(timestampLayout)
+	gap := strings.Repeat(" ", width-foldedPrefixWidth-FoldedLabelWidth-len(summary)-timestampWidth)
 	rowWith := func(marker, text Style) string {
 		return marker.Render(foldArrow) + " " + columnLabel(text, "ASSISTANT") +
-			styles.System.Render(summary) + gap + text.Render(stamp)
+			styles.System.Render(summary) + gap + text.Render(timestamp)
 	}
 	line := lineStyle(styles)
 	if got, want := firstRow(wb.GetAll(-1, false)), rowWith(chromeLine(styles), line); got != want {
@@ -185,9 +185,9 @@ func TestFocusedErrorRowKeepsTheErrorColor(t *testing.T) {
 		t.Fatal("fixture: a system error window should arrive folded")
 	}
 	check("folded", firstRow(wb.GetAll(idx, false)), foldArrow)
-	stamp := pinnedTime.Format(timeStampLayout)
+	timestamp := pinnedTime.Format(timestampLayout)
 	foldedRow := firstRow(wb.GetAll(idx, false))
-	if got, want := styleRun(foldedRow, stamp), focused.Render(stamp); got != want {
+	if got, want := styleRun(foldedRow, timestamp), focused.Render(timestamp); got != want {
 		t.Errorf("the focused error timestamp should take the same register:\n  got:  %q\n  want: %q", got, want)
 	}
 	if plain := firstRow(wb.GetAll(-1, false)); !strings.Contains(plain, errorText.Render(label)) {
@@ -198,7 +198,7 @@ func TestFocusedErrorRowKeepsTheErrorColor(t *testing.T) {
 	wb.ToggleFold(idx)
 	row := firstRow(wb.GetAll(idx, false))
 	check("unfolded", row, unfoldArrow)
-	if got, want := styleRun(row, stamp), focused.Render(stamp); got != want {
+	if got, want := styleRun(row, timestamp), focused.Render(timestamp); got != want {
 		t.Errorf("the focused error timestamp should take the same register:\n  got:  %q\n  want: %q", got, want)
 	}
 }
@@ -315,11 +315,11 @@ func TestToolNameFoldedHeaderAndUnfoldedBody(t *testing.T) {
 		t.Errorf("unfolded body should carry the command: %q", unfoldedPlain)
 	}
 
-	stamp := pinnedTime.Format(timeStampLayout)
+	timestamp := pinnedTime.Format(timestampLayout)
 	unfoldedCursorHeader := toolRow(unfoldedCursor)
-	if got := styleRun(unfoldedCursorHeader, stamp); got != cursorLineStyle(styles).Render(stamp) {
+	if got := styleRun(unfoldedCursorHeader, timestamp); got != cursorLineStyle(styles).Render(timestamp) {
 		t.Errorf("unfolded, cursor: the timestamp should take the line's cursor style:\n  got:  %q\n"+
-			"  want: %q", got, cursorLineStyle(styles).Render(stamp))
+			"  want: %q", got, cursorLineStyle(styles).Render(timestamp))
 	}
 	if got := styleRun(unfoldedCursorHeader, name); got != "" {
 		t.Errorf("unfolded, cursor: the tool name is not on the header row: %q", got)
@@ -338,9 +338,9 @@ func TestWindowCursorHighlightBlockedIsDim(t *testing.T) {
 	pinCreatedAt(wb)
 
 	dimLine := styles.Dimmed().Label.Bold(true)
-	label, stamp := "ASSISTANT", pinnedTime.Format(timeStampLayout)
-	gap := strings.Repeat(" ", width-foldedPrefixWidth-len(label)-timeStampWidth)
-	want := chromeLine(styles).Render(unfoldArrow) + " " + dimLine.Render(label) + gap + dimLine.Render(stamp)
+	label, timestamp := "ASSISTANT", pinnedTime.Format(timestampLayout)
+	gap := strings.Repeat(" ", width-foldedPrefixWidth-len(label)-timestampWidth)
+	want := chromeLine(styles).Render(unfoldArrow) + " " + dimLine.Render(label) + gap + dimLine.Render(timestamp)
 	if got := firstRow(wb.GetAll(idx, true)); got != want {
 		t.Errorf("blocked window line:\n  got:  %q\n  want: %q", got, want)
 	}
@@ -348,8 +348,8 @@ func TestWindowCursorHighlightBlockedIsDim(t *testing.T) {
 	wb.ToggleFold(idx)
 	wantFolded := chromeLine(styles).Render(foldArrow) + " " + columnLabel(dimLine, "ASSISTANT") +
 		styles.System.Foreground(styles.ColorDim).Render("hello there") +
-		strings.Repeat(" ", width-foldedPrefixWidth-FoldedLabelWidth-len("hello there")-timeStampWidth) +
-		dimLine.Render(stamp)
+		strings.Repeat(" ", width-foldedPrefixWidth-FoldedLabelWidth-len("hello there")-timestampWidth) +
+		dimLine.Render(timestamp)
 	if got := firstRow(wb.GetAll(idx, true)); got != wantFolded {
 		t.Errorf("blocked folded line:\n  got:  %q\n  want: %q", got, wantFolded)
 	}

@@ -106,7 +106,7 @@ func TestRenderVirtualFragmentOutput(t *testing.T) {
 	if !strings.HasPrefix(arRow, foldArrow+" REASONING     ") {
 		t.Errorf("AR folded line missing its label column: %q", arRow)
 	}
-	if !strings.HasSuffix(arRow, pinnedTime.Format(timeStampLayout)) {
+	if !strings.HasSuffix(arRow, pinnedTime.Format(timestampLayout)) {
 		t.Errorf("AR folded line should end with the timestamp: %q", arRow)
 	}
 }

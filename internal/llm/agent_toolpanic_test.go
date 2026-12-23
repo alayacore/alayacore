@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // panickingProvider asks for one call of "boom" after saying something, so the
@@ -69,7 +70,7 @@ func TestToolPanicEndsTheStepNotTheProcess(t *testing.T) {
 					finished = contents
 					return nil
 				},
-				OnToolOutput: func(_ string, contents []ContentPart, _ error, _ uint64) error {
+				OnToolOutput: func(_ string, contents []ContentPart, _ error, _ uint64, _ time.Time) error {
 					var text strings.Builder
 					for _, p := range contents {
 						if tp, ok := p.(*TextPart); ok {

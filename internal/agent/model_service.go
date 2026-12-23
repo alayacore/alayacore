@@ -76,7 +76,7 @@ type modelService struct {
 	// holding a second copy that every provider construction had to be told about.
 	// videoDefault has no second reader — nothing pushes it anywhere — so it is a
 	// plain swapped snapshot; the pair travels together because applyVideoDefault
-	// stamps fps and res at once (see videoConfig).
+	// sets fps and res at once (see videoConfig).
 	reasoningLevel llm.ReasoningLevel
 	videoDefault   atomic.Pointer[videoConfig]
 
@@ -316,7 +316,7 @@ func (ms *modelService) ReasoningLevel() int {
 // videoConfig is one snapshot of the session's video default.
 //
 // A struct rather than two fields because fps and res are read together — by
-// applyVideoDefault, which stamps them onto a VideoPart — and two independent
+// applyVideoDefault, which fills them in on a VideoPart — and two independent
 // reads could pair the new fps with the old res, a setting that never existed.
 // One pointer, swapped whole, makes the pair indivisible.
 type videoConfig struct {
@@ -331,8 +331,8 @@ type videoConfig struct {
 // there is no global video state to push (see llm.VideoPart).
 //
 // Callable from run() while a task runs (:video-config-set can arrive mid-task): the task
-// goroutine stamps the video it is producing with whichever snapshot it loads,
-// and the next video stamped gets this one.
+// goroutine fills the video it is producing from whichever snapshot it loads,
+// and the next video gets this one.
 func (ms *modelService) SetVideoConfig(fps float64, resolution int) {
 	ms.videoDefault.Store(&videoConfig{FPS: fps, Res: resolution})
 }
@@ -340,7 +340,7 @@ func (ms *modelService) SetVideoConfig(fps float64, resolution int) {
 // VideoConfig returns the video default as it was at one instant.
 //
 // Safe from the task goroutine. Unset (never configured) and 0/0 are the same
-// thing: a part with no settings of its own is stamped 0/0, which is how "let
+// thing: a part with no settings of its own carries 0/0, which is how "let
 // the provider decide" travels (see llm.VideoPart).
 func (ms *modelService) VideoConfig() videoConfig {
 	if d := ms.videoDefault.Load(); d != nil {

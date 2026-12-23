@@ -72,7 +72,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 			close(confirmRequested)
 			return make(chan bool) // never answered
 		},
-		OnToolOutput: func(id string, _ []ContentPart, err error, _ uint64) error {
+		OnToolOutput: func(id string, _ []ContentPart, err error, _ uint64, _ time.Time) error {
 			outputMu.Lock()
 			defer outputMu.Unlock()
 			outputEvents = append(outputEvents, struct {
@@ -206,7 +206,7 @@ func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 	var started []string
 	var finished []ContentPart
 	callbacks := StreamCallbacks{
-		OnToolInputStart: func(id, _ string, _ uint64) error {
+		OnToolInputStart: func(id, _ string, _ uint64, _ time.Time) error {
 			started = append(started, id)
 			return nil
 		},

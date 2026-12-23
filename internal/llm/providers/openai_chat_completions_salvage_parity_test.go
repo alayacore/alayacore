@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -63,12 +64,12 @@ func runOpenAIStep(t *testing.T, body func(io.Writer)) (record []string, ranTool
 		llm.StreamCallbacks{
 			IDGen:               func() uint64 { n := next; next++; return n },
 			OnReasoningDelta:    func(string, uint64) error { return nil },
-			OnReasoningComplete: func(string, uint64) error { return nil },
+			OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
 			OnTextDelta:         func(string, uint64) error { return nil },
-			OnTextComplete:      func(string, uint64) error { return nil },
-			OnToolInputStart:    func(_, _ string, _ uint64) error { return nil },
+			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
+			OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
 			OnToolInputDelta:    func(_, _ string, _ uint64) error { return nil },
-			OnToolInputComplete: func(string, json.RawMessage, uint64) error { return nil },
+			OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
 			OnStepFinish: func(contents []llm.ContentPart, _ llm.Usage) error {
 				for _, p := range contents {
 					if p.GetRole() == llm.RoleUser {

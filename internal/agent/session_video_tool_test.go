@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 )
@@ -31,7 +32,7 @@ func TestToolResultVideoTakesSessionDefaultAtReadTime(t *testing.T) {
 	}
 
 	video := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA"}
-	if err := s.handleToolOutput("call_1", []llm.ContentPart{video}, nil, 7); err != nil {
+	if err := s.handleToolOutput("call_1", []llm.ContentPart{video}, nil, 7, time.Now()); err != nil {
 		t.Fatalf("handleToolOutput: %v", err)
 	}
 	if video.FPS != 5 || video.Res != 1 {
@@ -64,7 +65,7 @@ func TestToolResultVideoWithOwnSettingsIsNotOverwritten(t *testing.T) {
 	}
 
 	video := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 8, Res: 0}
-	if err := s.handleToolOutput("call_1", []llm.ContentPart{video}, nil, 7); err != nil {
+	if err := s.handleToolOutput("call_1", []llm.ContentPart{video}, nil, 7, time.Now()); err != nil {
 		t.Fatalf("handleToolOutput: %v", err)
 	}
 	if video.FPS != 8 || video.Res != 0 {

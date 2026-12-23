@@ -302,11 +302,11 @@ func TestPinnedAnnotationYieldsToTheTimestamp(t *testing.T) {
 			t.Fatalf("width %d: the label must always survive: %q", width, row)
 		}
 		hasCount := strings.Contains(row, count)
-		hasStamp := strings.HasSuffix(strings.TrimRight(row, " "), pinnedTime.Format(timeStampLayout))
+		hasTimestamp := strings.HasSuffix(strings.TrimRight(row, " "), pinnedTime.Format(timestampLayout))
 		switch {
-		case hasCount && !hasStamp:
+		case hasCount && !hasTimestamp:
 			t.Errorf("width %d: the count was drawn without its anchor, the timestamp: %q", width, row)
-		case hasStamp && !hasCount && firstWithCount == 0:
+		case hasTimestamp && !hasCount && firstWithCount == 0:
 			sawTimestamp = true
 		case hasCount && firstWithCount == 0:
 			firstWithCount = width
@@ -314,7 +314,7 @@ func TestPinnedAnnotationYieldsToTheTimestamp(t *testing.T) {
 		// The two fields are separated by the UI's field separator, one
 		// space each side — never glued to the count, never doubled.
 		if hasCount {
-			want := count + " | " + pinnedTime.Format(timeStampLayout)
+			want := count + " | " + pinnedTime.Format(timestampLayout)
 			if !strings.HasSuffix(strings.TrimRight(row, " "), want) {
 				t.Errorf("width %d: the pinned row should end with %q, got %q", width, want, row)
 			}
@@ -322,7 +322,7 @@ func TestPinnedAnnotationYieldsToTheTimestamp(t *testing.T) {
 		if cellwidth.Width(row) > width {
 			t.Errorf("width %d: row = %d cells: %q", width, cellwidth.Width(row), row)
 		}
-		if hasStamp && cellwidth.Width(row) != width {
+		if hasTimestamp && cellwidth.Width(row) != width {
 			t.Errorf("width %d: a row with a timestamp is right-aligned to the edge, got %d cells: %q",
 				width, cellwidth.Width(row), row)
 		}
@@ -360,8 +360,8 @@ func TestPinnedCountIgnoresTheWindowCursor(t *testing.T) {
 	if got, want := styleRun(row, "ASSISTANT"), cursorLineStyle(styles).Render("ASSISTANT"); got != want {
 		t.Errorf("the label should take the cursor's register:\n  got:  %q\n  want: %q", got, want)
 	}
-	stamp := pinnedTime.Format(timeStampLayout)
-	if got, want := styleRun(row, stamp), cursorLineStyle(styles).Render(stamp); got != want {
+	timestamp := pinnedTime.Format(timestampLayout)
+	if got, want := styleRun(row, timestamp), cursorLineStyle(styles).Render(timestamp); got != want {
 		t.Errorf("the timestamp should take the cursor's register:\n  got:  %q\n  want: %q", got, want)
 	}
 	if got, want := styleRun(row, "|"), chromeLine(styles).Render("|"); got != want {

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // callIDRecorder collects the call ids a step's callbacks were given.
@@ -33,7 +34,7 @@ func (r *callIDRecorder) ids(hook string) []string {
 // callbacks wires every tool hook to the recorder.
 func (r *callIDRecorder) callbacks(onStepFinish func(contents []ContentPart)) StreamCallbacks {
 	return StreamCallbacks{
-		OnToolInputStart: func(id, _ string, _ uint64) error {
+		OnToolInputStart: func(id, _ string, _ uint64, _ time.Time) error {
 			r.add("start", id)
 			return nil
 		},
@@ -41,11 +42,11 @@ func (r *callIDRecorder) callbacks(onStepFinish func(contents []ContentPart)) St
 			r.add("delta", id)
 			return nil
 		},
-		OnToolInputComplete: func(id string, _ json.RawMessage, _ uint64) error {
+		OnToolInputComplete: func(id string, _ json.RawMessage, _ uint64, _ time.Time) error {
 			r.add("complete", id)
 			return nil
 		},
-		OnToolOutput: func(id string, _ []ContentPart, _ error, _ uint64) error {
+		OnToolOutput: func(id string, _ []ContentPart, _ error, _ uint64, _ time.Time) error {
 			r.add("output", id)
 			return nil
 		},

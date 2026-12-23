@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -50,8 +51,8 @@ func TestOpenAIChatCompletionsHistoryIDsMonotonicWithContentPositions(t *testing
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		llm.StreamCallbacks{
 			IDGen:               func() uint64 { n := next; next++; return n },
-			OnTextComplete:      func(string, uint64) error { return nil },
-			OnReasoningComplete: func(string, uint64) error { return nil },
+			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
+			OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
 		})
 	if err != nil {
 		t.Fatalf("agent stream: %v", err)
@@ -110,9 +111,9 @@ func TestOpenAIChatCompletionsNonContiguousToolIndicesAllGetIDs(t *testing.T) {
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		llm.StreamCallbacks{
 			IDGen:               func() uint64 { n := next; next++; return n },
-			OnTextComplete:      func(string, uint64) error { return nil },
-			OnToolInputStart:    func(_, _ string, _ uint64) error { return nil },
-			OnToolInputComplete: func(string, json.RawMessage, uint64) error { return nil },
+			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
+			OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
+			OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
 			OnStepFinish: func(contents []llm.ContentPart, _ llm.Usage) error {
 				got = contents
 				return fmt.Errorf("stop after first step")

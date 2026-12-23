@@ -65,6 +65,22 @@ type sessionConfig struct {
 	SessionConfig
 
 	toolConfirmSet map[string]struct{}
+
+	// clock is the session's clock: every message time the core writes (a part's
+	// time, the frame that carries it) is read from here — the block's birth in the
+	// assembler is handed this function (StreamCallbacks.Now), not the wall
+	// clock. Nil means time.Now; a test that pins times sets it instead of
+	// sleeping. See Session.now.
+	clock func() time.Time
+}
+
+// now reads the session's clock: the one set on the session when there is one,
+// the wall clock otherwise. It is the single source of "now" for message times.
+func (s *Session) now() time.Time {
+	if s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
 }
 
 // taskHandle encapsulates the mutable state of a currently running task.
@@ -138,18 +154,6 @@ type sharedState struct {
 	ContextTokens int64 // last-known context token count; updated by run() from task events
 
 	histCounter uint64
-
-	// stepStartedAt is the wall clock of the step whose request is in flight,
-	// captured in OnBeforeSend (userPrompt only) and read both by the echo helpers
-	// and by stampParts — so a message's live timestamp is the same value that
-	// gets persisted, instead of two time.Now() calls that differ by however
-	// long the step's tools ran.
-	//
-	// Written and read only by the task goroutine. Zero means no step set it: a
-	// summarize task never runs OnBeforeSend, so its echoes fall back to the
-	// clock at the moment of use (nothing a summarize streams is persisted, so
-	// there is no record for it to disagree with).
-	stepStartedAt time.Time
 
 	// sessionCtx lives as long as the Session does — same lifetime, which is the
 	// first half of what makes holding a context defensible here. The second half

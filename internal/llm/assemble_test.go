@@ -41,7 +41,7 @@ func render(parts []ContentPart) string {
 // display windows are keyed by), while its position in the record is where the
 // provider closed it (which is what gets persisted and replayed).
 func TestAssemblerNumbersByArrivalAndLaysOutByClose(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	a.text(0, "text", "Answer.")            // arrives first, so takes the lower ID
 	a.reasoning(0, "reasoning", "thinking") // arrives second
 	a.close(0, "reasoning")                 // closed first, so leads the record
@@ -59,7 +59,7 @@ func TestAssemblerNumbersByArrivalAndLaysOutByClose(t *testing.T) {
 // and after the blocks that did close, so a partial tail can never shuffle a
 // finished head.
 func TestAssemblerAppendsUnclosedAfterClosed(t *testing.T) {
-	a := newStreamAssembler(nil, nil)
+	a := newStreamAssembler(nil, nil, nil)
 	a.reasoning(0, "r1", "first thought")
 	a.close(0, "r1")
 	a.text(0, "t1", "second, never closed")
@@ -77,7 +77,7 @@ func TestAssemblerAppendsUnclosedAfterClosed(t *testing.T) {
 // assembled: with one assembler and content arriving through one channel there
 // is nothing to reject, because the record is built from what was streamed.
 func TestAssemblerCannotBeToldContentItNeverReceived(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	a.text(0, "text", "real")
 	a.close(0, "text")
 	a.close(0, "ghost") // a provider naming a block it never streamed
@@ -95,7 +95,7 @@ func TestAssemblerCannotBeToldContentItNeverReceived(t *testing.T) {
 // freezes at the boundary is the same object the record emits — so a tool cannot
 // run with one input and be stored with another.
 func TestAssemblerJoinsToolArgsAndFreezesOnePart(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	a.toolStart(0, "tool:0", "c1", "read")
 	a.toolArgs(0, "tool:0", `{"path":`)
 	a.toolArgs(0, "tool:0", `"README.md"}`)
@@ -136,7 +136,7 @@ func TestAssemblerJoinsToolArgsAndFreezesOnePart(t *testing.T) {
 // A call whose arguments never completed must stay out of the record: an
 // assistant tool_use without its tool_result is an unloadable conversation.
 func TestAssemblerDropsToolWithoutPart(t *testing.T) {
-	a := newStreamAssembler(nil, nil)
+	a := newStreamAssembler(nil, nil, nil)
 	a.toolStart(0, "tool:0", "c1", "read")
 	a.toolArgs(0, "tool:0", `{"path":`) // cut before the arguments finished
 	if got := len(a.parts()); got != 0 {
@@ -148,7 +148,7 @@ func TestAssemblerDropsToolWithoutPart(t *testing.T) {
 // every task, and the one that was never used must not be saved as an empty part
 // the model then sees.
 func TestAssemblerSkipsEmptyBlocks(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	a.reasoning(0, "reasoning", "")
 	a.close(0, "reasoning")
 	a.text(0, "text", "hi")
@@ -165,7 +165,7 @@ func TestAssemblerSkipsEmptyBlocks(t *testing.T) {
 // A caller with no numbering configured still gets its content; nothing is
 // invented for it.
 func TestAssemblerToleratesNoNumbering(t *testing.T) {
-	a := newStreamAssembler(nil, nil)
+	a := newStreamAssembler(nil, nil, nil)
 	a.reasoning(0, "r", "thought")
 	a.text(0, "t", "answer")
 	a.close(0, "r")
@@ -188,7 +188,7 @@ func TestAssemblerToleratesNoNumbering(t *testing.T) {
 // Closing twice must not place a block twice, and a key reused across kinds
 // keeps the kind the stream opened it as.
 func TestAssemblerIsIdempotentOnCloseAndKind(t *testing.T) {
-	a := newStreamAssembler(counter(7), nil)
+	a := newStreamAssembler(counter(7), nil, nil)
 	a.text(0, "t", "one")
 	a.close(0, "t")
 	a.close(0, "t")
@@ -204,7 +204,7 @@ func TestAssemblerIsIdempotentOnCloseAndKind(t *testing.T) {
 // arrive in the wrong order — the case that left the persisted record inverted
 // against the protocol's shape for an assistant message, and replayed that way.
 func TestDeclaredPositionOrdersBlocksThatNeverClosed(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	a.text(2, "text", "ANSWER")          // arrives first, declared second
 	a.reasoning(1, "reasoning", "THINK") // arrives second, declared first
 
@@ -219,7 +219,7 @@ func TestDeclaredPositionOrdersBlocksThatNeverClosed(t *testing.T) {
 // these ever coincide again in the implementation, one of the two has stopped
 // being what it is for.
 func TestPositionDoesNotReorderIDs(t *testing.T) {
-	a := newStreamAssembler(counter(10), nil)
+	a := newStreamAssembler(counter(10), nil, nil)
 	a.toolStart(3, "tool:0", "c1", "noop")
 	a.reasoning(1, "reasoning", "think")
 	a.text(2, "text", "answer")
@@ -236,7 +236,7 @@ func TestPositionDoesNotReorderIDs(t *testing.T) {
 // their slots, the undeclared ones fall back to arrival behind them — the fallback
 // is per block, and an absent claim never drags a declared one around.
 func TestUndeclaredBlocksLandAfterDeclaredOnes(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	a.text(0, "mystery", "surprise") // no declaration
 	a.text(1, "text", "answer")
 	a.close(0, "text")
@@ -255,7 +255,7 @@ func TestUndeclaredBlocksLandAfterDeclaredOnes(t *testing.T) {
 // assembler ignored a closure's position, these two would land in closure order
 // and the test could not tell the difference. That is the point.
 func TestClosureCanDeclarePositionWhenDeltasDidNot(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	a.text(0, "text", "ANSWER")          // no declaration on the content
 	a.reasoning(0, "reasoning", "THINK") // no declaration on the content
 	a.close(2, "text")                   // closes FIRST but belongs second
@@ -274,7 +274,7 @@ func TestClosureCanDeclarePositionWhenDeltasDidNot(t *testing.T) {
 // provider closes the wrong-order block first while the content carried the true
 // layout, which is the shape of a transport that finishes blocks out of order.
 func TestDeclaredPositionOutranksClosureOrder(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	a.text(2, "text", "ANSWER")
 	a.reasoning(1, "reasoning", "THINK")
 	a.close(2, "text")      // closed first
@@ -291,7 +291,7 @@ func TestDeclaredPositionOutranksClosureOrder(t *testing.T) {
 // pairing are keyed by. Without it the tool ran under an empty id and the step
 // failed when its result could not be paired with the call.
 func TestAssemblerMintsAnIDTheProviderOmitted(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	id := a.toolStart(1, "tool:0", "", "read")
 	if id == "" {
 		t.Fatal("a call the provider left unnamed got no id")
@@ -316,7 +316,7 @@ func TestAssemblerMintsAnIDTheProviderOmitted(t *testing.T) {
 // holds two calls each result can be paired with rather than one id the pairing
 // would have to guess at.
 func TestAssemblerRenamesARepeatedCallID(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	first := a.toolStart(1, "tool:0", "c1", "a")
 	second := a.toolStart(2, "tool:1", "c1", "b")
 	if first != "c1" {
@@ -336,7 +336,7 @@ func TestAssemblerRenamesARepeatedCallID(t *testing.T) {
 // A repeated start for one block keeps the id it has: the adapter is holding a
 // window for that id already, so a second event cannot rename the call.
 func TestAssemblerKeepsTheFirstIDOnARepeatedStart(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil)
+	a := newStreamAssembler(counter(1), nil, nil)
 	first := a.toolStart(0, "tool:0", "", "t")
 	if again := a.toolStart(0, "tool:0", "late", "t"); again != first {
 		t.Errorf("id = %q on the repeated start, want the first one (%q)", again, first)
@@ -356,7 +356,7 @@ func TestAssemblerSkipsAMintedIDTheStepAlreadyUses(t *testing.T) {
 		next++
 		return id
 	}
-	a := newStreamAssembler(counter(1), gen)
+	a := newStreamAssembler(counter(1), gen, nil)
 	a.toolStart(1, "tool:0", "taken", "a") // the server's own id
 	if got := a.toolStart(2, "tool:1", "", "b"); got != "call_gen_1" {
 		t.Errorf("minted id = %q, want call_gen_1 (the generator's first answer is already used)", got)

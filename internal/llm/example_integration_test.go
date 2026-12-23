@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/factory"
@@ -86,7 +87,7 @@ func TestFullIntegration(t *testing.T) {
 			fmt.Printf("[Thinking] %s", delta)
 			return nil
 		},
-		OnToolInputComplete: func(_ string, _ json.RawMessage, _ uint64) error {
+		OnToolInputComplete: func(_ string, _ json.RawMessage, _ uint64, _ time.Time) error {
 			fmt.Printf("\n[Calling tool]\n")
 			return nil
 		},

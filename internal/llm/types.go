@@ -77,9 +77,12 @@ type ProtocolState struct {
 // Embedded in each concrete ContentPart to avoid duplicating
 // the field accessors.
 //
-// Time is when the part entered the conversation record (stamped by the
-// session, persisted, and replayed). It is never consulted when serializing a
-// request to a provider — serialization is a pure function of the record.
+// Time is when the block appeared: the moment the stream opened the part's
+// block (a tool result: when the tool ended), timestamped where the block is
+// assembled — the assembler for a streamed block, newToolOutput for a result —
+// with the value the block's frames carry (persisted, and replayed). It is
+// never consulted when serializing a request to a provider — serialization is
+// a pure function of the record.
 //
 // State is the one exception to that rule, and only in appearance: it is
 // replayed because that is what the protocol asked for, and what it carries is

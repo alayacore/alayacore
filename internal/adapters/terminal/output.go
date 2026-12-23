@@ -792,15 +792,17 @@ func userTag(tag string) bool {
 	return tag == wire.TagUserX || tag == wire.TagUserEnd
 }
 
-// applyWireTime stamps a window's CreatedAt from a frame's "time" field, when
-// one is present and parses. The message time rides the frames that create
-// windows — the AX that opens a content block (and the AF/UX that open a tool
-// call or a user echo) — so this is the one source of a window's timestamp:
-// the adapter never reads its own clock for it. A frame without a time leaves
-// CreatedAt as it was (zero for a window no timed frame opened → no timestamp
-// rendered). A block's opening and closing frames carry the same time, so the
-// second write is a no-op in value. id is the window's id — the history id for
-// content, the call-id for a tool window.
+// applyWireTime timestamps a window's CreatedAt from a frame's "time" field, when
+// one is present and parses. A window's time is the protocol's: the "time"
+// field of the frame that opened the window — the AX that starts a content
+// block (and the AF/UX that open a tool call or a user echo) — so the adapter
+// never reads a clock of its own. The timestamp is set-once
+// (WindowBuffer.SetCreatedAt): later frames of the same window — the block's
+// closing AX, a tool's result UF — never move it, so a row's timestamp is
+// fixed the moment the row appears. A frame without a time leaves CreatedAt as
+// it was (zero for a window no timed frame opened → no timestamp rendered). id
+// is the window's id — the history id for content, the call-id for a tool
+// window.
 func (to *outputWriter) applyWireTime(id, wireTime string) {
 	if wireTime == "" {
 		return

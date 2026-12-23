@@ -81,13 +81,13 @@ const (
 	foldedPrefixWidth = arrowCellWidth + 1
 )
 
-// timeStampLayout is the wall clock a window's own line carries on the
-// right, and timeStampWidth is its exact cell width.
+// timestampLayout is the wall clock a window's own line carries on the
+// right, and timestampWidth is its exact cell width.
 //
 // The column is right-aligned to the window edge, so a format whose width
 // drifted would move every timestamp on screen and misalign the whole
 // transcript: the layout is pinned, and a test asserts that a formatted
-// timestamp measures exactly timeStampWidth cells — every zone, every month,
+// timestamp measures exactly timestampWidth cells — every zone, every month,
 // every day. The shape is "09/14 18:30:07": seconds, and no zone suffix.
 // No year either: the transcript is read top to bottom, so the order of the
 // rows is the ordering, and a session that crosses New Year still reads in
@@ -110,14 +110,14 @@ const (
 // than the gaps this transcript is read for (a command that ran 40 seconds
 // and the answer that follows it land in the same minute), while everything
 // one delta flush delivers still shares one second — 400 windows are created,
-// stamped and rendered in about a millisecond — so the finer resolution
+// timestamped and rendered in about a millisecond — so the finer resolution
 // separates what a reader is looking at without fragmenting what arrived
 // together. It costs 3 cells of every row.
 //
 // The timestamp is drawn on every window row, in both fold states, at the
 // right edge beside the fixed label column: the label column comes first, then
 // the timestamp, and the summary gets only the cells left past both. There is
-// one form only — month/day and time, timeStampLayout — and no shorter
+// one form only — month/day and time, timestampLayout — and no shorter
 // fallback; it is never truncated or shortened to fit.
 //
 // A window line narrower than minTimedRowWidth cannot hold the label column and
@@ -128,11 +128,11 @@ const (
 // timestamp nor a summary is drawn. (A window with no time known has nothing
 // to prioritize and keeps its ordinary summary.)
 const (
-	timeStampLayout = "01/02 15:04:05"
-	timeStampWidth  = 14
-	// timeStampGap is the separating cell kept between whatever the row shows
+	timestampLayout = "01/02 15:04:05"
+	timestampWidth  = 14
+	// timestampGap is the separating cell kept between whatever the row shows
 	// (label, summary, annotation) and the right-aligned timestamp.
-	timeStampGap = 1
+	timestampGap = 1
 )
 
 // minTimedRowWidth is the narrowest a window's own line can be and still
@@ -140,7 +140,7 @@ const (
 // space, the label column, the separating cell, and the timestamp. Below it a
 // row with a timestamp degrades to its label column plus the truncation marker
 // (Window.tooNarrowRow).
-const minTimedRowWidth = foldedPrefixWidth + FoldedLabelWidth + timeStampGap + timeStampWidth
+const minTimedRowWidth = foldedPrefixWidth + FoldedLabelWidth + timestampGap + timestampWidth
 
 // statusIdleGlyph is the marker the status bar draws in its indicator column
 // when no task runs, at the very first cell of a row that is truncated to

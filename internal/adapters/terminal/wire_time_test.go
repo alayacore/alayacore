@@ -4,16 +4,17 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
 )
 
-// TestWireTimeStampsTheWindow pins the adapter half of the message time: the
+// TestWireTimestampsTheWindow pins the adapter half of the message time: the
 // "time" on the frame that opens a window becomes its CreatedAt — the mirror
 // of the record's part time — so a window shows when its message was sent.
-func TestWireTimeStampsTheWindow(t *testing.T) {
+func TestWireTimestampsTheWindow(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	out.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("7", "hello")))
 
@@ -21,14 +22,14 @@ func TestWireTimeStampsTheWindow(t *testing.T) {
 	if len(ws) != 1 {
 		t.Fatalf("windows = %d, want 1", len(ws))
 	}
-	if !ws[0].CreatedAt.Equal(wiretest.Stamp) {
-		t.Errorf("CreatedAt = %v, want the wire time %v", ws[0].CreatedAt, wiretest.Stamp)
+	if !ws[0].CreatedAt.Equal(wiretest.Timestamp) {
+		t.Errorf("CreatedAt = %v, want the wire time %v", ws[0].CreatedAt, wiretest.Timestamp)
 	}
 }
 
-// TestWireTimeStampsAUserEcho checks the same for a user echo, whose window is
+// TestWireTimestampsAUserEcho checks the same for a user echo, whose window is
 // keyed by the first content item's id.
-func TestWireTimeStampsAUserEcho(t *testing.T) {
+func TestWireTimestampsAUserEcho(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
 	out.Write(frameBytes(wire.TagUserX, wiretest.UserText("3", "hi")))
 	out.FlushPendingDeltas()
@@ -37,8 +38,8 @@ func TestWireTimeStampsAUserEcho(t *testing.T) {
 	if len(ws) != 1 {
 		t.Fatalf("windows = %d, want 1", len(ws))
 	}
-	if !ws[0].CreatedAt.Equal(wiretest.Stamp) {
-		t.Errorf("CreatedAt = %v, want the wire time %v", ws[0].CreatedAt, wiretest.Stamp)
+	if !ws[0].CreatedAt.Equal(wiretest.Timestamp) {
+		t.Errorf("CreatedAt = %v, want the wire time %v", ws[0].CreatedAt, wiretest.Timestamp)
 	}
 }
 
@@ -66,12 +67,12 @@ func TestDeltaDoesNotCreateAWindow(t *testing.T) {
 		t.Fatalf("windows = %d after the start frame, want 1", len(ws))
 	}
 	w := ws[0]
-	if !w.CreatedAt.Equal(wiretest.Stamp) {
-		t.Errorf("CreatedAt = %v, want the wire time %v", w.CreatedAt, wiretest.Stamp)
+	if !w.CreatedAt.Equal(wiretest.Timestamp) {
+		t.Errorf("CreatedAt = %v, want the wire time %v", w.CreatedAt, wiretest.Timestamp)
 	}
 
 	// Fragments fill the window; the closing frame carries the same time and
-	// is the same stamp — the timestamp stays put.
+	// is the same timestamp — the timestamp stays put.
 	out.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("7", "he")))
 	out.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("7", "llo")))
 	out.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("7", "")))
@@ -80,8 +81,8 @@ func TestDeltaDoesNotCreateAWindow(t *testing.T) {
 	if w.RawContent() != "hello" {
 		t.Errorf("content = %q, want %q", w.RawContent(), "hello")
 	}
-	if !w.CreatedAt.Equal(wiretest.Stamp) {
-		t.Errorf("CreatedAt moved to %v on the closing frame, want %v", w.CreatedAt, wiretest.Stamp)
+	if !w.CreatedAt.Equal(wiretest.Timestamp) {
+		t.Errorf("CreatedAt moved to %v on the closing frame, want %v", w.CreatedAt, wiretest.Timestamp)
 	}
 }
 
@@ -110,8 +111,8 @@ func TestNoDeltaBlockFillsTheWindowItsStartFrameOpened(t *testing.T) {
 	if !w.Visible {
 		t.Error("the window should be visible once its content landed")
 	}
-	if !w.CreatedAt.Equal(wiretest.Stamp) {
-		t.Errorf("CreatedAt = %v, want the wire time %v", w.CreatedAt, wiretest.Stamp)
+	if !w.CreatedAt.Equal(wiretest.Timestamp) {
+		t.Errorf("CreatedAt = %v, want the wire time %v", w.CreatedAt, wiretest.Timestamp)
 	}
 }
 
@@ -139,8 +140,47 @@ func TestWindowWithoutWireTimeHasNoTimestamp(t *testing.T) {
 		t.Errorf("CreatedAt = %v, want zero for a frame with no time", ws[0].CreatedAt)
 	}
 	row := firstRow(stripANSI(out.windowBuffer.GetAll(-1, false)))
-	if strings.HasSuffix(strings.TrimRight(row, " "), timeStampLayout) ||
-		strings.Contains(row, pinnedTime.Format(timeStampLayout)) {
+	if strings.HasSuffix(strings.TrimRight(row, " "), timestampLayout) ||
+		strings.Contains(row, pinnedTime.Format(timestampLayout)) {
 		t.Errorf("a window with no known time must draw no timestamp: %q", row)
+	}
+}
+
+// TestToolResultDoesNotMoveTheCallWindowTime: the AF start opens a tool window
+// with the call's time; the UF carries the moment the tool ended — later,
+// and its own part's time in the record. The window's timestamp stays the
+// call's: a row's time is fixed the moment the row appears.
+func TestToolResultDoesNotMoveTheCallWindowTime(t *testing.T) {
+	out := NewTerminalOutput(DefaultStyles())
+	callAt := wiretest.Timestamp
+	resultAt := callAt.Add(90 * time.Second)
+
+	afStart, err := json.Marshal(protocol.ToolInputData{
+		CallID:      "t1",
+		Name:        "shell",
+		ContentMeta: protocol.ContentMeta{ID: "8", Time: callAt.Format(time.RFC3339)},
+	})
+	if err != nil {
+		t.Fatalf("marshal AF: %v", err)
+	}
+	out.Write(frameBytes(wire.TagAssistantF, string(afStart)))
+
+	uf, err := json.Marshal(protocol.ToolOutputData{
+		CallID:      "t1",
+		Output:      []protocol.ContentItem{{Type: protocol.TypeText, Text: "done"}},
+		ContentMeta: protocol.ContentMeta{ID: "9", Time: resultAt.Format(time.RFC3339)},
+	})
+	if err != nil {
+		t.Fatalf("marshal UF: %v", err)
+	}
+	out.Write(frameBytes(wire.TagUserF, string(uf)))
+
+	ws := out.windowBuffer.AllWindows()
+	if len(ws) != 1 {
+		t.Fatalf("windows = %d, want 1", len(ws))
+	}
+	if !ws[0].CreatedAt.Equal(callAt) {
+		t.Errorf("tool window CreatedAt = %v, want the call's time %v (a result's later time must not move it)",
+			ws[0].CreatedAt, callAt)
 	}
 }

@@ -28,16 +28,16 @@ func newSaveSession() *Session {
 // session file never carries a history id (loading re-issues it), and a part's
 // message time survives save + load.
 func TestSessionFileOmitsHistoryIDAndRoundTripsTime(t *testing.T) {
-	stamp := time.Date(2026, 10, 14, 9, 30, 0, 0, time.UTC)
+	timestamp := time.Date(2026, 10, 14, 9, 30, 0, 0, time.UTC)
 	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 7, Time: stamp}},
-		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 8, Time: stamp}},
+		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 7, Time: timestamp}},
+		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 8, Time: timestamp}},
 		// A call for the result below: the loader accepts a tool record only in
 		// its pair (invalidToolPair), and this test is about ids and times.
 		&llm.ToolInputPart{ID: "call_1", Name: "read", Input: []byte("{}"),
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 9, Time: stamp}},
+			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 9, Time: timestamp}},
 		&llm.ToolOutputPart{ID: "call_1", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, HistoryID: 10, Time: stamp}},
+			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, HistoryID: 10, Time: timestamp}},
 	}
 
 	s := newSaveSession()
@@ -59,8 +59,8 @@ func TestSessionFileOmitsHistoryIDAndRoundTripsTime(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 	for i, p := range loaded.Contents {
-		if !p.GetTime().Equal(stamp) {
-			t.Errorf("part %d time = %v, want %v", i, p.GetTime(), stamp)
+		if !p.GetTime().Equal(timestamp) {
+			t.Errorf("part %d time = %v, want %v", i, p.GetTime(), timestamp)
 		}
 	}
 }
@@ -86,7 +86,7 @@ func TestVideoSettingsSnapshotPerPart(t *testing.T) {
 		t.Fatalf("video with its own fps was overwritten to %g", explicit.FPS)
 	}
 
-	// Changing the default does not touch a part already stamped: this is the
+	// Changing the default does not touch a part that already carries its settings: this is the
 	// property that stops :video-config-set from rewriting earlier messages.
 	s.modelService.SetVideoConfig(2, 0)
 	_, body, err := contentPartJSON(explicit, "")

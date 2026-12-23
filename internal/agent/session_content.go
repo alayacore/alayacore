@@ -32,7 +32,7 @@ func contentItemFromPart(part llm.ContentPart) (protocol.ContentItem, error) {
 }
 
 // partFromContentItem is the inverse of contentItemFromPart. The returned part
-// has no role or time set; the caller stamps those.
+// has no role or time set; the caller sets those.
 func partFromContentItem(item protocol.ContentItem) (llm.ContentPart, error) {
 	if err := validateContentItem(item); err != nil {
 		return nil, err

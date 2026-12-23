@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Why the step's content is held by llm.Agent rather than by the provider that
@@ -35,7 +36,7 @@ func TestProviderCannotHandBackItsBufferAfterAbandonment(t *testing.T) {
 		IDGen:               func() uint64 { return 1 },
 		OnReasoningDelta:    func(string, uint64) error { return nil },
 		OnTextDelta:         func(string, uint64) error { return nil },
-		OnReasoningComplete: func(text string, _ uint64) error { sawComplete = text; return nil },
+		OnReasoningComplete: func(text string, _ uint64, _ time.Time) error { sawComplete = text; return nil },
 	}); err == nil {
 		t.Fatal("want the stream error to reach the caller")
 	}
@@ -72,8 +73,8 @@ func TestYieldAfterAbandonmentDeliversNothing(t *testing.T) {
 		IDGen:               func() uint64 { return 1 },
 		OnReasoningDelta:    func(string, uint64) error { return nil },
 		OnTextDelta:         func(string, uint64) error { return nil },
-		OnTextComplete:      func(text string, _ uint64) error { delivered = text; return nil },
-		OnReasoningComplete: func(string, uint64) error { return nil },
+		OnTextComplete:      func(text string, _ uint64, _ time.Time) error { delivered = text; return nil },
+		OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
 	})
 
 	if err == nil {

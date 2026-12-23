@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -434,12 +435,12 @@ func recordOfStepWithTools(t *testing.T, provider llm.Provider, tools ...llm.Too
 		llm.StreamCallbacks{
 			IDGen:               func() uint64 { n := next; next++; return n },
 			OnReasoningDelta:    func(string, uint64) error { return nil },
-			OnReasoningComplete: func(string, uint64) error { return nil },
+			OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
 			OnTextDelta:         func(string, uint64) error { return nil },
-			OnTextComplete:      func(string, uint64) error { return nil },
-			OnToolInputStart:    func(_, _ string, _ uint64) error { return nil },
+			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
+			OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
 			OnToolInputDelta:    func(_, _ string, _ uint64) error { return nil },
-			OnToolInputComplete: func(string, json.RawMessage, uint64) error { return nil },
+			OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
 			OnStepFinish: func(c []llm.ContentPart, _ llm.Usage) error {
 				published = append([]llm.ContentPart{}, c...)
 				return nil

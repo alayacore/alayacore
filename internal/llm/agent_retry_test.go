@@ -727,7 +727,7 @@ func TestAgentResumeLeavesAnUnfinishedToolCallOut(t *testing.T) {
 	starts := 0
 	result, err := agent.Stream(context.Background(), userText(), StreamCallbacks{
 		OnRetry:          p.onRetry,
-		OnToolInputStart: func(string, string, uint64) error { starts++; return nil },
+		OnToolInputStart: func(string, string, uint64, time.Time) error { starts++; return nil },
 		OnBeforeSend:     caller.onBeforeSend,
 	})
 	if err != nil {
@@ -1017,7 +1017,7 @@ func TestAgentDoesNotRetryStreamThatDiedWithAnOpenToolCall(t *testing.T) {
 	starts := 0
 	_, err := agent.Stream(context.Background(), userText(), StreamCallbacks{
 		OnRetry:          p.onRetry,
-		OnToolInputStart: func(string, string, uint64) error { starts++; return nil },
+		OnToolInputStart: func(string, string, uint64, time.Time) error { starts++; return nil },
 	})
 	if err == nil {
 		t.Fatal("Stream error = nil, want the stream failure surfaced")

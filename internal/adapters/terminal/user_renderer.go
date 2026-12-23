@@ -23,7 +23,7 @@ import (
 // media part carries ("🎬 Video"), and the settings the part itself carries
 // ("5 fps, max") when it carries any.
 //
-// The detail is the part's own. A video's fps/res are stamped onto it when the
+// The detail is the part's own. A video's fps/res are set on it when the
 // video enters the record (llm.VideoPart), so two videos in one message can
 // carry different ones and a later :video-config-set never changes what an
 // earlier badge says — it only sets the default for videos ingested after it.
@@ -111,7 +111,7 @@ func (r *userRenderer) ToolInfo() *ToolInfo { return nil }
 
 // AppendFromFrame feeds one frame to the message. For a media tag, value is the
 // detail the badge draws in parentheses — the video's own fps/res as the core
-// stamped them on the part, "" for the kinds that carry none — and the label
+// set them on the part, "" for the kinds that carry none — and the label
 // comes from the tag.
 func (r *userRenderer) AppendFromFrame(tag string, value string) {
 	value = text.SanitizeUTF8(value)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -49,10 +50,10 @@ func TestOpenAIChatCompletionsKeepsToolOrderFromProtocolIndexNotArrival(t *testi
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		llm.StreamCallbacks{
 			IDGen:               func() uint64 { n := next; next++; return n },
-			OnTextComplete:      func(string, uint64) error { return nil },
-			OnToolInputStart:    func(_, _ string, _ uint64) error { return nil },
-			OnToolInputComplete: func(string, json.RawMessage, uint64) error { return nil },
-			OnToolOutput:        func(string, []llm.ContentPart, error, uint64) error { return nil },
+			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
+			OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
+			OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
+			OnToolOutput:        func(string, []llm.ContentPart, error, uint64, time.Time) error { return nil },
 			OnStepFinish: func(contents []llm.ContentPart, _ llm.Usage) error {
 				var inputs, outputs []string
 				seenID := map[uint64]bool{}

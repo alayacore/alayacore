@@ -576,7 +576,7 @@ func writeAT(out *outputWriter, id, content string) {
 }
 
 // openAT / openAR write the empty AX a text / reasoning block opens with (its
-// start frame): the frame that creates the window and stamps its time.
+// start frame): the frame that creates the window and carries its time.
 func openAT(out *outputWriter, id string) {
 	writeAT(out, id, "")
 }

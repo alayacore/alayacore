@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A canceled or failed step must still contribute what it produced. The
@@ -40,11 +41,11 @@ func TestFailedStepKeepsReasoningAndText(t *testing.T) {
 	_, err := agent.Stream(context.Background(), nil, StreamCallbacks{
 		IDGen:               func() uint64 { n := next; next++; return n },
 		OnReasoningDelta:    func(string, uint64) error { return nil },
-		OnReasoningComplete: func(string, uint64) error { return nil },
+		OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
 		OnTextDelta:         func(string, uint64) error { return nil },
-		OnTextComplete:      func(string, uint64) error { return nil },
-		OnToolInputStart:    func(_, _ string, _ uint64) error { return nil },
-		OnToolInputComplete: func(string, json.RawMessage, uint64) error { return nil },
+		OnTextComplete:      func(string, uint64, time.Time) error { return nil },
+		OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
+		OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
 		OnStepFinish: func(contents []ContentPart, _ Usage) error {
 			published = append([]ContentPart{}, contents...)
 			return nil

@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -48,9 +49,9 @@ func streamAnthropic(t *testing.T, body func(io.Writer)) ([]llm.ContentPart, err
 		llm.StreamCallbacks{
 			IDGen:               func() uint64 { n := next; next++; return n },
 			OnReasoningDelta:    func(string, uint64) error { return nil },
-			OnReasoningComplete: func(string, uint64) error { return nil },
+			OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
 			OnTextDelta:         func(string, uint64) error { return nil },
-			OnTextComplete:      func(string, uint64) error { return nil },
+			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
 			OnStepFinish: func(c []llm.ContentPart, _ llm.Usage) error {
 				published = append([]llm.ContentPart{}, c...)
 				return nil

@@ -182,8 +182,8 @@ func TestFoldedToolDeltaPreviewTailEllipsis(t *testing.T) {
 		t.Fatalf("long delta should be truncated with an ellipsis, got %q", plain)
 	}
 	// The timestamp is right-aligned; the content ends at the gap before it.
-	stamp := pinnedTime.Format(timeStampLayout)
-	content := strings.TrimRight(strings.TrimSuffix(strings.TrimRight(plain, " "), stamp), " ")
+	timestamp := pinnedTime.Format(timestampLayout)
+	content := strings.TrimRight(strings.TrimSuffix(strings.TrimRight(plain, " "), timestamp), " ")
 	if content == plain {
 		t.Fatalf("folded tool line should end with the timestamp, got %q", plain)
 	}
@@ -319,8 +319,8 @@ func TestUserPromptFolded(t *testing.T) {
 				// The timestamp is right-aligned after the summary; the
 				// summary's own invariants are about the part before it.
 				body := plain
-				if stamp := pinnedTime.Format(timeStampLayout); strings.HasSuffix(body, stamp) {
-					body = strings.TrimRight(strings.TrimSuffix(body, stamp), " ")
+				if timestamp := pinnedTime.Format(timestampLayout); strings.HasSuffix(body, timestamp) {
+					body = strings.TrimRight(strings.TrimSuffix(body, timestamp), " ")
 				}
 
 				// Single visual line.
@@ -367,7 +367,7 @@ func TestUserPromptLabel(t *testing.T) {
 		t.Errorf("window line should carry the 'USER PROMPT' label, got %q", plain)
 	}
 
-	// Folded (Space): "+ USER PROMPT   what is lisp?  <stamp>".
+	// Folded (Space): "+ USER PROMPT   what is lisp?  <timestamp>".
 	wb.ToggleFold(0)
 	plain = stripANSI(wb.GetAll(-1, false))
 	if !strings.HasPrefix(plain, foldArrow+" USER PROMPT   what is lisp?") {

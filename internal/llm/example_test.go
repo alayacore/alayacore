@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 )
@@ -74,7 +75,7 @@ func Example_usage() {
 				fmt.Print(delta)
 				return nil
 			},
-			OnToolOutput: func(_ string, contents []llm.ContentPart, err error, _ uint64) error {
+			OnToolOutput: func(_ string, contents []llm.ContentPart, err error, _ uint64, _ time.Time) error {
 				if err != nil {
 					fmt.Println("[tool error]", err)
 					return nil

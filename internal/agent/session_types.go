@@ -91,7 +91,7 @@ func (s SessionState) String() string {
 // nothing but that one number.
 //
 // A video's fps/res is not session metadata: it travels on the content item that
-// carries the video (protocol.ContentItem), stamped when the video entered the
+// carries the video (protocol.ContentItem), set when the video entered the
 // record.
 type sessionMeta struct {
 	CreatedAt      time.Time `config:"created-at"`

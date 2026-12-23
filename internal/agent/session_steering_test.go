@@ -73,7 +73,7 @@ type steeringStep struct {
 // history slice (whose elements are the live part pointers, so a field some
 // later step mutates reads back at its new value), while rolesAtSend captures
 // each part's role at the instant the call was issued — the moment a real
-// provider serializes its wire messages. A role stamped after the request had
+// provider serializes its wire messages. A role set after the request had
 // gone would be invisible in calls alone.
 type steeringProvider struct {
 	mu    sync.Mutex
@@ -143,7 +143,7 @@ func (p *steeringProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 //
 // Its elements are the live part pointers, so a field a later step mutates reads
 // back at its new value rather than the value it was sent with. That is why the
-// role assertion reads rolesAtSend: a role stamped after the request had gone
+// role assertion reads rolesAtSend: a role set after the request had gone
 // would be hidden here.
 func (p *steeringProvider) request(n int) []llm.ContentPart {
 	p.mu.Lock()
@@ -153,7 +153,7 @@ func (p *steeringProvider) request(n int) []llm.ContentPart {
 
 // rolesAtSend returns each part's role as it was when the n-th call (0-based)
 // was issued — the moment a real provider serializes its wire messages, and the
-// only moment a role stamped late can be told apart from one stamped in time.
+// only moment a role set late can be told apart from one set in time.
 func (p *steeringProvider) rolesAtSend(n int) []llm.MessageRole {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -505,7 +505,7 @@ func TestSteeringPublishedBeforeItsStepFinishes(t *testing.T) {
 // The role is therefore given at the splice (onBeforeSend), before the request
 // is built — the same place the part is numbered and echoed. This test reads the
 // roles captured at send time; request(n) holds the same part pointers, so a
-// role stamped after the request would be hidden there.
+// role set after the request would be hidden there.
 func TestSteeringSplicedPartIsAUserMessage(t *testing.T) {
 	output := &syncOutput{}
 	toolStarted := make(chan struct{})

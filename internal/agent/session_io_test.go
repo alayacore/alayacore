@@ -882,7 +882,7 @@ func newSettingsSession() *Session {
 // The four commands a running task may not be told to wait for.
 //
 // :reasoning-level-set and :video-config-set change a default that the task's next
-// request, or the next video it stamps, picks up — a well-defined thing to ask
+// request, or the next video it ingests, picks up — a well-defined thing to ask
 // mid-task, and the same "from now on" the commands were documented to have.
 // :mcp-authorize and :mcp-decline hand an answer to the goroutine waiting for it,
 // and there is never a pending authorization while a task runs (Ready is what

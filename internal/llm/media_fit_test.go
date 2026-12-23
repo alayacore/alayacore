@@ -44,7 +44,7 @@ func mustPNGDataURI(w, h int) string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
 }
 
-// asUserParts stamps the user role on each part, the way the session does
+// asUserParts sets the user role on each part, the way the session does
 // before storing them.
 func asUserParts(parts ...llm.ContentPart) []llm.ContentPart {
 	for _, p := range parts {

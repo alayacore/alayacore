@@ -75,7 +75,7 @@ func (m PromptInput) Update(msg elm.Msg) (PromptInput, []Result) {
 // bracket both — a "───" row between them would draw a line the reader
 // cannot type, and a selection copied out of the box would return it as a
 // phantom row. The labels stay bare here: an attachment is a path the draft
-// carries, and a video's fps/res are stamped on the part by the core when the
+// carries, and a video's fps/res are set on the part by the core when the
 // message is ingested, so there is nothing to say yet (see userRenderer.mediaBadge).
 //
 // When blocked is true, content is dimmed (overlay active).

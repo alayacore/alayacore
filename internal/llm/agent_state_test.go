@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // Protocol state is not content and not display: it is the one thing a provider
@@ -26,9 +27,9 @@ func stepRecord(t *testing.T, seq func(yield func(StreamEvent, error) bool), too
 	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
 		IDGen:               func() uint64 { n := next; next++; return n },
 		OnReasoningDelta:    func(string, uint64) error { return nil },
-		OnReasoningComplete: func(string, uint64) error { return nil },
+		OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
 		OnTextDelta:         func(string, uint64) error { return nil },
-		OnTextComplete:      func(string, uint64) error { return nil },
+		OnTextComplete:      func(string, uint64, time.Time) error { return nil },
 		OnStepFinish: func(c []ContentPart, _ Usage) error {
 			got = append([]ContentPart{}, c...)
 			return nil

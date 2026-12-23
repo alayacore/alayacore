@@ -396,8 +396,13 @@ func newToolOutput(callbacks StreamCallbacks, id string, contents []ContentPart,
 	// image this client cannot decode is still stored as itself; the send gate
 	// turns it into the note where that substitution belongs. See media_fit.go.
 	contents = ShrinkImages(contents)
+	// The result is its own part with its own time: the moment the tool ended —
+	// not the moment the step that asked for it began, which can be minutes
+	// earlier (thinking, then a long command, then a confirmation wait). The UF
+	// frame and the stored part carry this one value, read from the run's clock.
+	at := callbacks.clock()
 	if callbacks.OnToolOutput != nil {
-		_ = callbacks.OnToolOutput(id, contents, err, historyID)
+		_ = callbacks.OnToolOutput(id, contents, err, historyID, at)
 	}
-	return &ToolOutputPart{ID: id, Output: contents, IsError: isError, ContentPartMeta: ContentPartMeta{HistoryID: historyID, Role: RoleTool}}
+	return &ToolOutputPart{ID: id, Output: contents, IsError: isError, ContentPartMeta: ContentPartMeta{HistoryID: historyID, Role: RoleTool, Time: at}}
 }

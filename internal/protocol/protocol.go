@@ -185,12 +185,15 @@ const (
 //     absent on input (the core assigns it) and in the session file (loading
 //     re-issues it in record order, so a file carries no id — see
 //     docs/architecture.md, "History IDs are not in the file").
-//   - Time is the message time (RFC3339). It rides the authoritative frames and
-//     the session file; deltas (ephemeral) and input do not carry it. "The
-//     authoritative frames" includes the empty AX that opens a content block
-//     (its start frame): the window an adapter builds from that frame takes its
-//     timestamp from this field, which is why the frame carrying it must open
-//     the block — an adapter has no clock of its own to fill the gap with.
+//   - Time is the block's time (RFC3339): when the core opened the block whose
+//     frame this is — for a tool result, when the tool ended. It rides the
+//     authoritative frames and the session file; deltas (ephemeral) and input
+//     do not carry it. "The authoritative frames" includes the empty AX that
+//     opens a content block (its start frame): the window an adapter builds
+//     from that frame takes its timestamp from this field, which is why the
+//     frame carrying it must open the block — an adapter has no clock of its
+//     own to fill the gap with. One block, one time: its opening and closing
+//     frames and its part in the file carry the same value.
 //   - State is the protocol state the part must be replayed with (a signature, an
 //     encrypted reasoning item). It rides the session file only. A frame is
 //     display, and an adapter has no use for a signature — so the rule that keeps

@@ -190,7 +190,7 @@ func TestSerialToolCallsKeepArrivalOrderHistoryIDs(t *testing.T) {
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, StreamCallbacks{
 		IDGen: func() uint64 { next++; return next },
-		OnToolOutput: func(_ string, _ []ContentPart, _ error, historyID uint64) error {
+		OnToolOutput: func(_ string, _ []ContentPart, _ error, historyID uint64, _ time.Time) error {
 			mu.Lock()
 			ids = append(ids, historyID)
 			mu.Unlock()

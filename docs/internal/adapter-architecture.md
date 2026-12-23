@@ -188,8 +188,8 @@ User types prompt
               → Tool output callbacks emit frame(UF)
               → Tool preview callbacks emit frame(Uf) (ephemeral snapshots; ignored by non-TUI adapters)
                 → OutputWriter parses frames
-                  → WindowBuffer (the authoritative frames open windows and stamp
-                    the protocol time; ApplyAnswerText / handleToolCall / AppendDelta)
+                  → WindowBuffer (the authoritative frames open windows and
+                    timestamp them with the protocol's time; ApplyAnswerText / handleToolCall / AppendDelta)
                     → DisplayModel.View()
                       → Terminal renders output
 ```

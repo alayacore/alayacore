@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fitFixturePNG(t *testing.T, w, h int) string {
@@ -48,7 +49,7 @@ func TestNewToolOutputFitsOversizeImages(t *testing.T) {
 
 	var seen []ContentPart
 	callbacks := StreamCallbacks{
-		OnToolOutput: func(_ string, contents []ContentPart, _ error, _ uint64) error {
+		OnToolOutput: func(_ string, contents []ContentPart, _ error, _ uint64, _ time.Time) error {
 			seen = contents
 			return nil
 		},

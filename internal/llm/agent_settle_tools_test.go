@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 )
 
 // settledCall is one tool window the agent closed for a call it never answered.
@@ -31,7 +32,7 @@ type settleRecorder struct {
 	outputs []settledCall
 }
 
-func (r *settleRecorder) onToolOutput(id string, contents []ContentPart, err error, historyID uint64) error {
+func (r *settleRecorder) onToolOutput(id string, contents []ContentPart, err error, historyID uint64, _ time.Time) error {
 	text := ""
 	for _, p := range contents {
 		if tp, ok := p.(*TextPart); ok {
@@ -83,7 +84,7 @@ func TestCutStreamSettlesTheHalfStreamedToolCall(t *testing.T) {
 	result, err := agent.Stream(context.Background(), userText(), StreamCallbacks{
 		OnRetry:      p.onRetry,
 		OnBeforeSend: (&resumeCaller{}).onBeforeSend,
-		OnToolInputStart: func(_ string, _ string, historyID uint64) error {
+		OnToolInputStart: func(_ string, _ string, historyID uint64, _ time.Time) error {
 			openedWith = historyID
 			return nil
 		},

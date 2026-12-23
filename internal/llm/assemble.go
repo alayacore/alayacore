@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // streamAssembler tasks one step's event stream into that step's content parts.
@@ -34,6 +35,9 @@ type streamAssembler struct {
 	// nextCallID names a tool call the provider left without a usable id (see
 	// claimCallID), or is nil when the assembler mints from its own counter.
 	nextCallID func() string
+	// now reads the clock a block's time is taken from: StreamCallbacks.Now,
+	// or time.Now when the caller gave none (newStreamAssembler defaults it).
+	now func() time.Time
 	// callIDs holds the tool call ids this step already gave out, so a second
 	// call claiming one is named something else instead of becoming a pair no
 	// result can be matched to.
@@ -65,6 +69,14 @@ type assembledBlock struct {
 	name   string // tool name; empty for text and reasoning
 	body   strings.Builder
 	histID uint64
+	// at is the block's time: the moment the stream opened it, taken with the
+	// history ID from the run's clock (StreamCallbacks.Now; time.Now when none
+	// was given). It is the one time the block carries — the frames that open
+	// and close it and the part it becomes all read this value — so a row on
+	// screen and the part in the record cannot disagree, and a step's blocks do
+	// not share one time: a reasoning block, the text after it and a tool call
+	// appear at their own moments, which can be minutes apart.
+	at     time.Time
 	closed bool
 	// position is the block's declared slot in the record: 1-based, 0 when the
 	// provider declared nothing. closeSeq is its rank in closure order. Both
@@ -83,11 +95,15 @@ type assembledBlock struct {
 	state *ProtocolState
 }
 
-func newStreamAssembler(nextID func() uint64, nextCallID func() string) *streamAssembler {
+func newStreamAssembler(nextID func() uint64, nextCallID func() string, now func() time.Time) *streamAssembler {
+	if now == nil {
+		now = time.Now
+	}
 	return &streamAssembler{
 		byKey:      map[string]*assembledBlock{},
 		nextID:     nextID,
 		nextCallID: nextCallID,
+		now:        now,
 		callIDs:    map[string]bool{},
 	}
 }
@@ -105,7 +121,7 @@ func (a *streamAssembler) block(key string, kind assembledKind) (*assembledBlock
 	if existing, ok := a.byKey[key]; ok {
 		return existing, false
 	}
-	b := &assembledBlock{key: key, kind: kind}
+	b := &assembledBlock{key: key, kind: kind, at: a.now()}
 	if a.nextID != nil {
 		b.histID = a.nextID()
 	}
@@ -120,6 +136,15 @@ func (a *streamAssembler) historyID(key string) uint64 {
 		return b.histID
 	}
 	return 0
+}
+
+// openedAt reports the time the block for key opened — the value its frames
+// and its part carry — or the zero time for a key that never appeared.
+func (a *streamAssembler) openedAt(key string) time.Time {
+	if b, ok := a.byKey[key]; ok {
+		return b.at
+	}
+	return time.Time{}
 }
 
 // text appends a text delta and reports whether it opened the block.
@@ -321,6 +346,7 @@ func (a *streamAssembler) beginToolCall(key string, input json.RawMessage) (*Too
 		ContentPartMeta: ContentPartMeta{
 			HistoryID: b.histID,
 			Role:      RoleAssistant,
+			Time:      b.at,
 			State:     b.state,
 		},
 	}
@@ -474,6 +500,7 @@ func (a *streamAssembler) parts() []ContentPart {
 		}
 		part.SetRole(RoleAssistant)
 		part.SetHistoryID(b.histID)
+		part.SetTime(b.at)
 		part.SetState(b.state)
 		out = append(out, part)
 	}

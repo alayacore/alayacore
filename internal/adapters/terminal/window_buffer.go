@@ -203,7 +203,7 @@ func (wb *WindowBuffer) appendOrUpdateLocked(tag string, id string, content stri
 // present ⟺ fragments absent"), so text arriving at a non-empty window is a
 // malformed duplicate, and what the reader watched stream in stays on screen.
 //
-// The frame's time is stamped separately (outputWriter.applyWireTime), from
+// The frame's time is applied separately (outputWriter.applyWireTime), from
 // the same frame: the opening and closing AX of one block carry one time.
 func (wb *WindowBuffer) ApplyAnswerText(tag, id, text string) {
 	wb.mu.Lock()
@@ -542,11 +542,14 @@ func (wb *WindowBuffer) SetHistoryID(id string, historyID uint64) {
 	}
 }
 
-// SetCreatedAt stamps a window's CreatedAt from a frame's "time" field. The
-// message time rides the frames that create windows (an AX opening a content
-// block, an AF opening a tool call, a UX echo), which is what makes this the
-// only source of a timestamp — the adapter never reads a clock of its own. A
-// zero time (a frame without one, an older file) leaves CreatedAt as it was.
+// SetCreatedAt timestamps a window's CreatedAt from a frame's "time" field — but
+// only on a window that has no time yet. A window's timestamp is fixed by the
+// frame that opened it: the AX that starts a content block, the AF that starts
+// a tool call, the UX echo. Later frames of the same window never move it —
+// the block's closing AX carries the same time anyway, and a tool result
+// carries its own, later time (the moment the tool ended), which belongs to
+// the result part in the record, not to the call's row on screen. A zero time
+// (a frame without one, an older file) leaves CreatedAt as it was.
 func (wb *WindowBuffer) SetCreatedAt(id string, t time.Time) {
 	if t.IsZero() {
 		return
@@ -555,6 +558,9 @@ func (wb *WindowBuffer) SetCreatedAt(id string, t time.Time) {
 	defer wb.mu.Unlock()
 	idx, ok := wb.idIndex[id]
 	if !ok {
+		return
+	}
+	if !wb.windows[idx].CreatedAt.IsZero() {
 		return
 	}
 	wb.windows[idx].CreatedAt = t

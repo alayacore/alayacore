@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 // History IDs are minted when a block first appears in the stream, and the
@@ -32,8 +33,8 @@ func TestStreamNumbersBlocksAtDeltasEvenWithNoDeltaCallbacks(t *testing.T) {
 	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
 		IDGen: func() uint64 { n := next; next++; return n },
 		// Complete handlers only: exactly what --no-delta wires up.
-		OnReasoningComplete: func(_ string, id uint64) error { ids["reasoning"] = id; return nil },
-		OnTextComplete:      func(_ string, id uint64) error { ids["text"] = id; return nil },
+		OnReasoningComplete: func(_ string, id uint64, _ time.Time) error { ids["reasoning"] = id; return nil },
+		OnTextComplete:      func(_ string, id uint64, _ time.Time) error { ids["text"] = id; return nil },
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -67,9 +68,9 @@ func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
 	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
 		IDGen:               func() uint64 { n := next; next++; return n },
 		OnTextDelta:         func(string, uint64) error { return nil },
-		OnTextComplete:      func(string, uint64) error { frames++; return nil },
-		OnReasoningComplete: func(string, uint64) error { frames++; return nil },
-		OnToolInputComplete: func(string, json.RawMessage, uint64) error { frames++; return nil },
+		OnTextComplete:      func(string, uint64, time.Time) error { frames++; return nil },
+		OnReasoningComplete: func(string, uint64, time.Time) error { frames++; return nil },
+		OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { frames++; return nil },
 		OnStepFinish: func(contents []ContentPart, _ Usage) error {
 			published = append([]ContentPart{}, contents...)
 			return nil
@@ -107,7 +108,7 @@ func TestStreamWithoutIDGenStillAssemblesContent(t *testing.T) {
 	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1})
 	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
 		OnReasoningDelta:    func(string, uint64) error { return nil },
-		OnReasoningComplete: func(string, uint64) error { return nil },
+		OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
 		OnTextDelta:         func(string, uint64) error { return nil },
 		OnStepFinish: func(contents []ContentPart, _ Usage) error {
 			published = append([]ContentPart{}, contents...)

@@ -128,12 +128,16 @@ draw, or show a placeholder, so an unrecognized kind never breaks the stream.
 
 **History id and time.** Output content and function frames carry the history id
 as the JSON top-level `"id"`, and authoritative frames — every `AX`, `AF`, `UF`
-and the `UX` echo — also carry `"time"` (RFC3339, the message time). That
-includes the empty `AX` that opens a content block: a block's window is built
-from it, so the time an adapter draws is the message's own time from the start.
-Deltas (`Ax`, `Af`, `Uf`) carry `"id"` but not `"time"`. Input frames
-carry neither — the core assigns the id and stamps the time on ingest. There is
-no NUL-delimited prefix any more: `"id"` is an ordinary field.
+and the `UX` echo — also carry `"time"` (RFC3339, the block's time: when the
+core opened the block whose frame this is; for a `UF`, when the tool ended).
+That includes the empty `AX` that opens a content block: a block's window is
+built from it, so the time an adapter draws is the block's own time from the
+start. Every block has its own time — a reasoning block, the text after it and
+a tool call in one step carry their own times — and a block's opening and closing
+frames carry the same value. Deltas (`Ax`, `Af`, `Uf`) carry `"id"` but not
+`"time"`. Input frames carry neither — the core assigns the id and sets the
+time on ingest. There is no NUL-delimited prefix any more: `"id"` is an
+ordinary field.
 
 ## Tag Naming Convention
 
@@ -158,7 +162,7 @@ Each tag is two characters: **side** + **kind**.
 lowercase tags carry provisional content — the streaming deltas, and the `Uf`
 preview snapshot, which is a snapshot rather than a continuation:
 - `Ax` — assistant content delta (text or reasoning, per the item's `"type"`), appended to the window per chunk. A delta never opens a window: the block's empty `AX` start frame has already done that.
-- `AX` — the block's authoritative frame. A text or reasoning block opens with an empty `AX` carrying its id, kind and message time (the start frame — the content-plane counterpart of the `AF` start), and closes with one: empty when fragments carried the content (the terminator), the full text when none did (`--no-delta`, or replay, where it is the one `AX` of the block)
+- `AX` — the block's authoritative frame. A text or reasoning block opens with an empty `AX` carrying its id, kind and block's time (the start frame — the content-plane counterpart of the `AF` start), and closes with one: empty when fragments carried the content (the terminator), the full text when none did (`--no-delta`, or replay, where it is the one `AX` of the block)
 - `Af` — tool argument delta, a partial JSON chunk during streaming
 - `Uf` — tool result preview snapshot (ephemeral, display-only; the
   authoritative result always arrives via `UF`, which overwrites it)
@@ -212,7 +216,7 @@ continuation (delta) of that content block. The adapter concatenates them.
 
 **Authoritative frames** use **uppercase** tags (`AX`). A content block is
 opened by an empty `AX` — its start frame, carrying the history id, the item's
-`"type"` and the message time — and closed by another `AX`: empty in delta mode
+`"type"` and the block's time — and closed by another `AX`: empty in delta mode
 (the fragments already carried the content), or carrying the full text when
 there were none (`--no-delta`). So an empty `AX` is a marker (the start, or the
 terminator) and a non-empty `AX` is the block's content.
@@ -222,7 +226,10 @@ How an adapter draws a block:
 - **An `AX` opens the window.** Create it from the frame — the history id is its
   key, the `"type"` picks text or reasoning — and take the row's timestamp from
   the frame's `"time"`. Never read a clock of your own: the frame that opens the
-  window is the one carrying the message time, in every mode.
+  window is the one carrying the block's time, in every mode. The row's
+  timestamp is set once, by the frame that opened the window: a later frame of
+  the same window never moves it (a tool result's `UF` carries its own, later
+  time, which belongs to the result part in the record, not to the call's row).
 - **An empty `AX` draws nothing.** It is the block's start (which opened the
   window above) or its terminator.
 - **A non-empty `AX` carries the block's content.** Write it into the window the
@@ -336,7 +343,7 @@ Session writes → stdout:      UX{"id":"1","time":"...","type":"text","text":"R
                                AF{"id":"2","time":"...","call-id":"t1","input":{"path":"main.go"}}    ← complete args
                                Uf{"id":"2","call-id":"t1","text":"reading main.go..."}                ← ephemeral result preview (optional)
                                UF{"id":"3","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
-                               AX{"id":"4","time":"...","type":"text"}                                ← block opens (start frame: empty, carries the message time)
+                               AX{"id":"4","time":"...","type":"text"}                                ← block opens (start frame: empty, carries the block's time)
                                Ax{"id":"4","type":"text","text":"Here's what main.go does..."}        ← streaming text delta
                                AX{"id":"4","time":"...","type":"text"}                                ← block closes (terminator: empty)
                                SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}
@@ -390,7 +397,7 @@ can be combined in any order. The adapter accumulates them all until the first
 non-`UX` tag. A video's `fps`/`res` are its own settings when it gives either
 one — both are kept exactly as given, and an omitted `fps` leaves the rate to
 the provider. Only a video that gives neither takes the session default pair,
-stamped by the core (from `:video-config-set`) when the video is ingested. `res`
+set by the core (from `:video-config-set`) when the video is ingested. `res`
 is 0 (default) or 1 (max), and `fps` must not be negative; any other value is
 refused as a malformed content frame. `fps`/`res` belong to the video alone — a
 content item of any other kind that carries one is refused the same way. A value

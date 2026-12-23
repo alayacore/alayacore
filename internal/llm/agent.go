@@ -158,6 +158,15 @@ func (a *Agent) nextCallID() string {
 }
 
 // StreamCallbacks receives streaming events
+//
+// at is a block's time: the moment the stream opened it, taken with its history
+// ID and carried on every callback that writes one of the block's frames
+// (OnTextStart/OnTextComplete, OnReasoningStart/OnReasoningComplete,
+// OnToolInputStart/OnToolInputComplete). The part the block becomes carries the
+// same value (assembledBlock.at), so what an adapter is shown and what the
+// record stores cannot disagree. Deltas carry no time: they neither open a
+// block nor move its timestamp. OnToolOutput's at is its own moment — the tool
+// ended — because a tool result is its own part, later than the call's time.
 type StreamCallbacks struct {
 	// OnTextStart / OnReasoningStart fire once per block, when the stream
 	// opens it — the moment its history ID is minted and before any fragment
@@ -167,16 +176,16 @@ type StreamCallbacks struct {
 	// from. They fire whether or not any delta callback is registered, because
 	// a block is announced in every mode; what differs is whether content
 	// follows as deltas or rides the completion frame.
-	OnTextStart         func(historyID uint64) error
-	OnReasoningStart    func(historyID uint64) error
+	OnTextStart         func(historyID uint64, at time.Time) error
+	OnReasoningStart    func(historyID uint64, at time.Time) error
 	OnTextDelta         func(delta string, historyID uint64) error
-	OnTextComplete      func(text string, historyID uint64) error
+	OnTextComplete      func(text string, historyID uint64, at time.Time) error
 	OnReasoningDelta    func(delta string, historyID uint64) error
-	OnReasoningComplete func(text string, historyID uint64) error
-	OnToolInputStart    func(toolCallID, name string, historyID uint64) error
+	OnReasoningComplete func(text string, historyID uint64, at time.Time) error
+	OnToolInputStart    func(toolCallID, name string, historyID uint64, at time.Time) error
 	OnToolInputDelta    func(toolCallID, delta string, historyID uint64) error
-	OnToolInputComplete func(toolCallID string, input json.RawMessage, historyID uint64) error
-	OnToolOutput        func(toolCallID string, contents []ContentPart, err error, historyID uint64) error
+	OnToolInputComplete func(toolCallID string, input json.RawMessage, historyID uint64, at time.Time) error
+	OnToolOutput        func(toolCallID string, contents []ContentPart, err error, historyID uint64, at time.Time) error
 	OnToolOutputDelta   func(toolCallID, text string, historyID uint64) error
 
 	// OnToolConfirm is called for each tool that requires user confirmation.
@@ -227,6 +236,22 @@ type StreamCallbacks struct {
 	// (first delta for Ax, once for each AF/UF). The returned ID is
 	// passed to callbacks and stored on the ContentPart.
 	IDGen func() uint64
+
+	// Now is the clock block times are read from (the `at` above, and the
+	// time a tool result is timestamped with). Nil means time.Now; the session
+	// passes its own clock here so every message time — a block's, a tool
+	// result's, a user part's — comes from one source, and a test can pin it
+	// instead of sleeping. See StreamCallbacks.clock and streamAssembler.now.
+	Now func() time.Time
+}
+
+// clock reads the run's clock: the caller's when it supplied one (Now), the
+// wall clock otherwise.
+func (c StreamCallbacks) clock() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
 }
 
 // ToolConfirmRequest represents a single tool call awaiting user confirmation.
@@ -580,7 +605,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// no numbering, and the blocks still carry their content. Tool call ids are
 	// the assembler's own: a call the provider did not name is minted one there,
 	// so no step reaches execution with an id that cannot pair its result.
-	assembler := newStreamAssembler(callbacks.IDGen, a.nextCallID)
+	assembler := newStreamAssembler(callbacks.IDGen, a.nextCallID, callbacks.Now)
 
 	var toolWg sync.WaitGroup
 
@@ -671,7 +696,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			stats.setFirstToken(stepStart)
 			opened := assembler.text(e.Position, e.Key, e.Delta)
 			if opened && callbacks.OnTextStart != nil {
-				if err := callbacks.OnTextStart(assembler.historyID(e.Key)); err != nil {
+				if err := callbacks.OnTextStart(assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
 					return nil, Usage{}, false, err
 				}
 			}
@@ -686,7 +711,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			// and at the assembler: no content, no ID, no empty window.
 			exists := assembler.close(e.Position, e.Key)
 			if exists && callbacks.OnTextComplete != nil {
-				if err := callbacks.OnTextComplete(assembler.body(e.Key), assembler.historyID(e.Key)); err != nil {
+				if err := callbacks.OnTextComplete(assembler.body(e.Key), assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
 					return nil, Usage{}, false, err
 				}
 			}
@@ -695,7 +720,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			stats.setFirstToken(stepStart)
 			opened := assembler.reasoning(e.Position, e.Key, e.Delta)
 			if opened && callbacks.OnReasoningStart != nil {
-				if err := callbacks.OnReasoningStart(assembler.historyID(e.Key)); err != nil {
+				if err := callbacks.OnReasoningStart(assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
 					return nil, Usage{}, false, err
 				}
 			}
@@ -708,7 +733,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 		case ReasoningCompleteEvent:
 			exists := assembler.close(e.Position, e.Key)
 			if exists && callbacks.OnReasoningComplete != nil {
-				if err := callbacks.OnReasoningComplete(assembler.body(e.Key), assembler.historyID(e.Key)); err != nil {
+				if err := callbacks.OnReasoningComplete(assembler.body(e.Key), assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
 					return nil, Usage{}, false, err
 				}
 			}
@@ -719,7 +744,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			// provider named none (or named one another call holds).
 			id := assembler.toolStart(e.Position, e.Key, e.ID, e.Name)
 			if callbacks.OnToolInputStart != nil {
-				if err := callbacks.OnToolInputStart(id, e.Name, assembler.historyID(e.Key)); err != nil {
+				if err := callbacks.OnToolInputStart(id, e.Name, assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
 					return nil, Usage{}, false, err
 				}
 			}
@@ -779,7 +804,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			}
 
 			if callbacks.OnToolInputComplete != nil {
-				if err := callbacks.OnToolInputComplete(tc.ID, tc.Input, tc.HistoryID); err != nil {
+				if err := callbacks.OnToolInputComplete(tc.ID, tc.Input, tc.HistoryID, tc.Time); err != nil {
 					return nil, Usage{}, false, err
 				}
 			}

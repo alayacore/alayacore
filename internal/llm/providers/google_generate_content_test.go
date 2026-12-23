@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -617,8 +618,8 @@ func TestGoogleGenerateContentInventedCallIDsAreUniqueAcrossSteps(t *testing.T) 
 		var started, completed string
 		agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
 		_, err := agent.Stream(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), llm.StreamCallbacks{
-			OnToolInputStart:    func(id, _ string, _ uint64) error { started = id; return nil },
-			OnToolInputComplete: func(id string, _ json.RawMessage, _ uint64) error { completed = id; return nil },
+			OnToolInputStart:    func(id, _ string, _ uint64, _ time.Time) error { started = id; return nil },
+			OnToolInputComplete: func(id string, _ json.RawMessage, _ uint64, _ time.Time) error { completed = id; return nil },
 		})
 		if err != nil && !errors.Is(err, llm.ErrMaxStepsExceeded) {
 			t.Fatalf("agent step over this stream failed: %v", err)

@@ -39,7 +39,7 @@ func TestFoldedTextRowFillsThePane(t *testing.T) {
 		{tagAssistantText, "short", "短。"},
 	}
 	styles := DefaultStyles()
-	stamp := pinnedTime.Format(timeStampLayout)
+	timestamp := pinnedTime.Format(timestampLayout)
 
 	for width := 17; width <= 120; width++ {
 		markerColumns := map[int]bool{}
@@ -66,7 +66,7 @@ func TestFoldedTextRowFillsThePane(t *testing.T) {
 					t.Errorf("pane %d, %s: too-narrow row measures %d cells, want the pane's: %q",
 						width, c.id, cells, plain)
 				}
-				if strings.Contains(plain, stamp) {
+				if strings.Contains(plain, timestamp) {
 					t.Errorf("pane %d, %s: no timestamp fits below %d: %q", width, c.id, minTimedRowWidth, plain)
 				}
 				continue
@@ -76,7 +76,7 @@ func TestFoldedTextRowFillsThePane(t *testing.T) {
 				t.Errorf("pane %d, %s: a row with a timestamp fills the pane (%d cells): %q",
 					width, c.id, cells, plain)
 			}
-			if !strings.HasSuffix(plain, stamp) {
+			if !strings.HasSuffix(plain, timestamp) {
 				t.Errorf("pane %d, %s: the timestamp must end the row (right-aligned): %q",
 					width, c.id, plain)
 			}

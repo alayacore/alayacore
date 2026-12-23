@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestExecuteToolStreamingVariant verifies that a tool with an
@@ -36,7 +37,7 @@ func TestExecuteToolStreamingVariant(t *testing.T) {
 			gotDeltas = append(gotDeltas, text)
 			return nil
 		},
-		OnToolOutput: func(toolCallID string, contents []ContentPart, err error, historyID uint64) error {
+		OnToolOutput: func(toolCallID string, contents []ContentPart, err error, historyID uint64, _ time.Time) error {
 			return nil
 		},
 	}
@@ -79,7 +80,7 @@ func TestExecuteToolFallsBackToExecute(t *testing.T) {
 			deltaCalls++
 			return nil
 		},
-		OnToolOutput: func(toolCallID string, contents []ContentPart, err error, historyID uint64) error {
+		OnToolOutput: func(toolCallID string, contents []ContentPart, err error, historyID uint64, _ time.Time) error {
 			return nil
 		},
 	}
@@ -149,7 +150,7 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 
 	var sawError bool
 	callbacks := StreamCallbacks{
-		OnToolOutput: func(_ string, _ []ContentPart, err error, _ uint64) error {
+		OnToolOutput: func(_ string, _ []ContentPart, err error, _ uint64, _ time.Time) error {
 			sawError = err != nil
 			return nil
 		},

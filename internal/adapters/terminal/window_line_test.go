@@ -37,7 +37,7 @@ import (
 // depend on when it runs.
 var pinnedTime = time.Date(2026, 9, 14, 16, 32, 0, 0, time.Local)
 
-// pinCreatedAt stamps every window in the buffer, the way the adapter does
+// pinCreatedAt gives every window in the buffer its time, the way the adapter does
 // when it receives a frame.
 func pinCreatedAt(wb *WindowBuffer) {
 	for i := 0; i < wb.WindowCount(); i++ {
@@ -45,7 +45,7 @@ func pinCreatedAt(wb *WindowBuffer) {
 	}
 }
 
-// TestTimeStampWidthIsPinned verifies the header's timestamp column against
+// TestTimestampWidthIsPinned verifies the header's timestamp column against
 // the layout constant: the row is right-aligned to the window edge, so a
 // format whose formatted width drifted by a cell would move every timestamp
 // on screen (and misalign the transcript) without any other test failing.
@@ -56,7 +56,7 @@ func pinCreatedAt(wb *WindowBuffer) {
 // display runs in). The cases below cover a positive offset, a negative one,
 // UTC and single-digit fields: the layout ignores the zone, so every one
 // measures the same.
-func TestTimeStampWidthIsPinned(t *testing.T) {
+func TestTimestampWidthIsPinned(t *testing.T) {
 	shape := regexp.MustCompile(`^\d{2}/\d{2} \d{2}:\d{2}:\d{2}$`)
 	for _, tm := range []time.Time{
 		pinnedTime,
@@ -64,9 +64,9 @@ func TestTimeStampWidthIsPinned(t *testing.T) {
 		time.Date(2026, 12, 31, 23, 59, 0, 0, time.UTC),                     // last minute of a year, UTC
 		time.Date(2026, 12, 31, 23, 59, 0, 0, time.FixedZone("X", -5*3600)), // west of Greenwich
 	} {
-		got := tm.Format(timeStampLayout)
-		if cellwidth.Width(got) != timeStampWidth {
-			t.Errorf("%q formats to %d cells, layout reserves %d", got, cellwidth.Width(got), timeStampWidth)
+		got := tm.Format(timestampLayout)
+		if cellwidth.Width(got) != timestampWidth {
+			t.Errorf("%q formats to %d cells, layout reserves %d", got, cellwidth.Width(got), timestampWidth)
 		}
 		if !shape.MatchString(got) {
 			t.Errorf("%q is not the layout's shape %s: seconds, no year, no zone", got, shape)
@@ -79,7 +79,7 @@ func TestTimeStampWidthIsPinned(t *testing.T) {
 // at minTimedRowWidth and wider it fills the width and ends with the
 // timestamp; below that it is the degraded label column plus the widen marker.
 func TestWindowLineNeverExceedsWidth(t *testing.T) {
-	stamp := pinnedTime.Format(timeStampLayout)
+	timestamp := pinnedTime.Format(timestampLayout)
 	for _, width := range []int{1, 2, 5, 12, 20, 40, 129} {
 		styles := DefaultStyles()
 		w := NewWindow("at-1", tagAssistantText, styles)
@@ -129,12 +129,12 @@ func TestWindowLineNeverExceedsWidth(t *testing.T) {
 			if got != width {
 				t.Errorf("width %d: degraded row measures %d cells, want the pane's: %q", width, got, plain)
 			}
-			if strings.HasSuffix(plain, stamp) {
+			if strings.HasSuffix(plain, timestamp) {
 				t.Errorf("width %d: no timestamp fits below %d: %q", width, minTimedRowWidth, plain)
 			}
 			continue
 		}
-		if !strings.HasSuffix(plain, stamp) {
+		if !strings.HasSuffix(plain, timestamp) {
 			t.Errorf("width %d: the timestamp must end the row (right-aligned): %q", width, plain)
 		}
 		if got != width {
@@ -150,7 +150,7 @@ func TestWindowLineNeverExceedsWidth(t *testing.T) {
 // the label column plus the widen marker.
 func TestWindowLineToolHeaderIsLabelAndTimestamp(t *testing.T) {
 	styles := DefaultStyles()
-	stamp := pinnedTime.Format(timeStampLayout)
+	timestamp := pinnedTime.Format(timestampLayout)
 
 	open := func(width int) string {
 		wb := NewWindowBuffer(width, styles)
@@ -170,7 +170,7 @@ func TestWindowLineToolHeaderIsLabelAndTimestamp(t *testing.T) {
 	if !strings.HasPrefix(firstRow(plain), unfoldArrow+" TOOL CALL") {
 		t.Errorf("the label must survive: %q", firstRow(plain))
 	}
-	if strings.HasSuffix(firstRow(plain), stamp) || !strings.HasSuffix(firstRow(plain), "…") {
+	if strings.HasSuffix(firstRow(plain), timestamp) || !strings.HasSuffix(firstRow(plain), "…") {
 		t.Errorf("the degraded header should end in the widen marker, not the timestamp: %q", firstRow(plain))
 	}
 	if !strings.Contains(plain, "\nshell\n") || !strings.Contains(plain, "lscpu") {
@@ -183,7 +183,7 @@ func TestWindowLineToolHeaderIsLabelAndTimestamp(t *testing.T) {
 	if strings.Contains(firstRow(plain), "shell") {
 		t.Errorf("the unfolded header must not carry the tool name: %q", firstRow(plain))
 	}
-	if !strings.HasPrefix(firstRow(plain), unfoldArrow+" TOOL CALL") || !strings.HasSuffix(firstRow(plain), stamp) {
+	if !strings.HasPrefix(firstRow(plain), unfoldArrow+" TOOL CALL") || !strings.HasSuffix(firstRow(plain), timestamp) {
 		t.Errorf("pane %d: header should be the label column + timestamp: %q", minTimedRowWidth, firstRow(plain))
 	}
 	if got := cellwidth.Width(firstRow(plain)); got != minTimedRowWidth {
@@ -195,7 +195,7 @@ func TestWindowLineToolHeaderIsLabelAndTimestamp(t *testing.T) {
 
 	// Wider panes keep the same uniform header.
 	plain = open(minTimedRowWidth + 8)
-	if !strings.HasSuffix(firstRow(plain), stamp) || strings.Contains(firstRow(plain), "shell") {
+	if !strings.HasSuffix(firstRow(plain), timestamp) || strings.Contains(firstRow(plain), "shell") {
 		t.Errorf("pane %d: header should stay label + timestamp: %q", minTimedRowWidth+8, firstRow(plain))
 	}
 }
@@ -225,7 +225,7 @@ func TestUnknownTagGetsAFallbackLabel(t *testing.T) {
 	if got, want := stripANSI(unfolded), unfoldArrow+" UNKNOWN ZZ"; !strings.HasPrefix(got, want) {
 		t.Fatalf("unfolded unknown row = %q, want prefix %q", got, want)
 	}
-	if !strings.Contains(unfolded, pinnedTime.Format(timeStampLayout)) {
+	if !strings.Contains(unfolded, pinnedTime.Format(timestampLayout)) {
 		t.Errorf("unfolded unknown row should carry the timestamp: %q", unfolded)
 	}
 }
@@ -314,7 +314,7 @@ func TestWindowLineColorIsTheDefaultExceptErrors(t *testing.T) {
 				t.Fatalf("row = %q, want it to carry %q", stripANSI(row), tc.label)
 			}
 			st := tc.style(styles)
-			for _, glyph := range []string{tc.label, pinnedTime.Format(timeStampLayout)} {
+			for _, glyph := range []string{tc.label, pinnedTime.Format(timestampLayout)} {
 				if !strings.Contains(row, st.Render(glyph)) {
 					t.Errorf("%q should be painted in the line's style: %q", glyph, row)
 				}
