@@ -64,6 +64,25 @@ func TestDeltaCompleteFrameSkipped(t *testing.T) {
 	}
 }
 
+// TestStartFrameIsSilent: v26 opens a content block with an empty AX (id, time,
+// kind). It prints nothing — and it opens the stream group, so the fragments
+// that follow print without a spurious separator.
+func TestStartFrameIsSilent(t *testing.T) {
+	var buf bytes.Buffer
+	o := &stdoutOutput{
+		writer:    &buf,
+		seenDelta: make(map[string]bool),
+	}
+
+	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
+	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "hello")))
+	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
+
+	if got := buf.String(); got != "hello" {
+		t.Errorf("output = %q, want %q (the empty start frame must not print or split the group)", got, "hello")
+	}
+}
+
 func TestSeenDeltaBounded(t *testing.T) {
 	var buf bytes.Buffer
 	o := &stdoutOutput{

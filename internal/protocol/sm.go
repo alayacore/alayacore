@@ -161,7 +161,7 @@ func (SteeringMsg) SystemMsgType() string { return string(MsgTypeSteering) }
 // that the newer one exists. What moved at each generation, and whether
 // converting a session file takes more than editing that line, is
 // docs/message-versions.md.
-const MessageVersion = 25
+const MessageVersion = 26
 
 // MessageVersionMsg carries the adapter protocol version and the alayacore
 // application version (type "version"). It is the first TagSystemMsg frame of a

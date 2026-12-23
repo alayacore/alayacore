@@ -97,6 +97,7 @@ func TestUnfoldedWindowHasHeaderAndBox(t *testing.T) {
 
 	// Assistant window (unfolded by default)
 	wb.AppendOrUpdate("AT", "assistant-1", "All edits are in place.")
+	pinCreatedAt(wb)
 
 	rendered := wb.GetAll(-1, false)
 	lines := strings.Split(rendered, "\n")
@@ -668,6 +669,7 @@ func TestTruncationMarkerIsDim(t *testing.T) {
 			wb.HandleToolInputEvent(protocol.ToolInputData{
 				CallID: "c1", Name: "a_very_long_tool_name_here", Input: json.RawMessage(`{}`),
 			}, 0)
+			pinCreatedAt(wb)
 			wb.ToggleFold(0) // unfolded: its own line is the degraded header
 			return wb.GetAll(-1, false)
 		}},

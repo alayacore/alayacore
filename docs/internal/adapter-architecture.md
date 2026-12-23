@@ -177,12 +177,19 @@ User types prompt
         → runTaskNormal() (task goroutine)
           → processPrompt()
             → Agent.Stream()
-              → Delta callbacks emit frame(Ax), frame(Af) (streaming deltas)
-              → Complete callbacks emit frame(AX), frame(AF) (authoritative)
+              → Start callbacks emit frame(AF, call-id + name) for a tool call and
+                frame(AX, no text: id + kind + time) for a content block — the
+                authoritative frame an adapter builds the window from, and the
+                only source of the row's timestamp
+              → Delta callbacks emit frame(Ax), frame(Af) (streaming deltas; they
+                only append to the window the start frame opened)
+              → Complete callbacks emit frame(AX), frame(AF) (authoritative: the
+                block's text when there were no deltas, else an empty terminator)
               → Tool output callbacks emit frame(UF)
               → Tool preview callbacks emit frame(Uf) (ephemeral snapshots; ignored by non-TUI adapters)
                 → OutputWriter parses frames
-                  → WindowBuffer.AppendOrUpdate()
+                  → WindowBuffer (the authoritative frames open windows and stamp
+                    the protocol time; ApplyAnswerText / handleToolCall / AppendDelta)
                     → DisplayModel.View()
                       → Terminal renders output
 ```

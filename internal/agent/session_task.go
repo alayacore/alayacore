@@ -244,6 +244,8 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	dw := &deltaWriter{output: s.Output}
 
 	callbacks := llm.StreamCallbacks{
+		OnTextStart:         s.handleTextStart,
+		OnReasoningStart:    s.handleReasoningStart,
 		OnTextComplete:      s.handleTextComplete,
 		OnReasoningComplete: s.handleReasoningComplete,
 		OnToolInputStart:    s.handleToolInputStart,
@@ -259,11 +261,18 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// The hooks a call gets follow from kind — this is the whole of that
 	// decision, in one place. A summarize gets no step-boundary events and no
 	// OnBeforeSend: that hook is "rewrite the history the next request is built
-	// from", which a summarize has no business doing (see promptKind).
+	// from", which a summarize has no business doing (see promptKind). It does
+	// get a step clock, because its frames carry the message time all the same:
+	// a block's start AX and its completion AX must agree, and providing
+	// OnBeforeSend to a summarize to set it would also make its cut steps
+	// resumable, which a summarize must not be. The step's start is the one
+	// boundary every kind has.
 	if kind == userPrompt {
 		callbacks.OnStepStart = s.handleStepStart
 		callbacks.OnStepStats = s.handleStepStats
 		callbacks.OnBeforeSend = onBeforeSend
+	} else {
+		callbacks.OnStepStart = stampStepClock(s)
 	}
 
 	if !s.NoDelta {
@@ -537,6 +546,22 @@ func (s *Session) handleToolOutput(toolCallID string, contents []llm.ContentPart
 	return nil
 }
 
+// handleTextStart / handleReasoningStart write the block's opening AX frame:
+// the same authoritative frame the block closes with, carrying the history id,
+// the message time and the content kind, and no text. It is what an adapter
+// builds the block's window from — the content-plane counterpart of the AF
+// start frame — so a window is created by an authoritative frame with a
+// protocol time in every mode, never by a fragment (and never by an adapter's
+// own clock). The closing frame (handleTextComplete) carries the same id and
+// the same time: the step's clock, sampled once.
+func (s *Session) handleTextStart(historyID uint64) error {
+	return s.writeContentFrame(protocol.TypeText, "", historyID)
+}
+
+func (s *Session) handleReasoningStart(historyID uint64) error {
+	return s.writeContentFrame(protocol.TypeReasoning, "", historyID)
+}
+
 // handleTextComplete writes the complete authoritative text to the output.
 // When delta streaming is enabled (default), the content is empty — the
 // text was already delivered via Ax delta frames, so AX serves only as a
@@ -561,7 +586,9 @@ func (s *Session) handleReasoningComplete(text string, historyID uint64) error {
 	return s.writeContentFrame(protocol.TypeReasoning, content, historyID)
 }
 
-// writeContentFrame writes a complete AX content frame.
+// writeContentFrame writes an AX content frame: a block's opening frame (no
+// text), its authoritative completion (text when there were no fragments), or,
+// with deltas on, both in their empty form.
 func (s *Session) writeContentFrame(kind, text string, historyID uint64) error {
 	body, err := marshalContentBody(s.wireMetaNow(historyID), protocol.ContentItem{Type: kind, Text: text})
 	if err != nil {
@@ -569,6 +596,19 @@ func (s *Session) writeContentFrame(kind, text string, historyID uint64) error {
 	}
 	s.writeFrame(wire.TagAssistantX, body)
 	return nil
+}
+
+// stampStepClock returns the step-start hook a summarize call gets in place of
+// handleStepStart: it only stamps the step's clock, so the frames the summarize
+// streams carry one message time (its start AX and completion AX agree) without
+// publishing the step as task progress. The user prompt's clock is stamped by
+// onBeforeSend, which runs before OnStepStart; a summarize has no OnBeforeSend
+// (see promptKind).
+func stampStepClock(s *Session) func(int) error {
+	return func(int) error {
+		s.stepStartedAt = time.Now()
+		return nil
+	}
 }
 
 // handleToolInputStart marshals and writes a tool call start frame.

@@ -159,6 +159,16 @@ func (a *Agent) nextCallID() string {
 
 // StreamCallbacks receives streaming events
 type StreamCallbacks struct {
+	// OnTextStart / OnReasoningStart fire once per block, when the stream
+	// opens it — the moment its history ID is minted and before any fragment
+	// of it is delivered. They are the content-plane counterpart of
+	// OnToolInputStart: the one hook that can announce a block whose
+	// authoritative frame (the empty AX) is what an adapter builds its window
+	// from. They fire whether or not any delta callback is registered, because
+	// a block is announced in every mode; what differs is whether content
+	// follows as deltas or rides the completion frame.
+	OnTextStart         func(historyID uint64) error
+	OnReasoningStart    func(historyID uint64) error
 	OnTextDelta         func(delta string, historyID uint64) error
 	OnTextComplete      func(text string, historyID uint64) error
 	OnReasoningDelta    func(delta string, historyID uint64) error
@@ -659,7 +669,12 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 		switch e := event.(type) {
 		case TextDeltaEvent:
 			stats.setFirstToken(stepStart)
-			assembler.text(e.Position, e.Key, e.Delta)
+			opened := assembler.text(e.Position, e.Key, e.Delta)
+			if opened && callbacks.OnTextStart != nil {
+				if err := callbacks.OnTextStart(assembler.historyID(e.Key)); err != nil {
+					return nil, Usage{}, false, err
+				}
+			}
 			if callbacks.OnTextDelta != nil {
 				if err := callbacks.OnTextDelta(e.Delta, assembler.historyID(e.Key)); err != nil {
 					return nil, Usage{}, false, err
@@ -678,7 +693,12 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 
 		case ReasoningDeltaEvent:
 			stats.setFirstToken(stepStart)
-			assembler.reasoning(e.Position, e.Key, e.Delta)
+			opened := assembler.reasoning(e.Position, e.Key, e.Delta)
+			if opened && callbacks.OnReasoningStart != nil {
+				if err := callbacks.OnReasoningStart(assembler.historyID(e.Key)); err != nil {
+					return nil, Usage{}, false, err
+				}
+			}
 			if callbacks.OnReasoningDelta != nil {
 				if err := callbacks.OnReasoningDelta(e.Delta, assembler.historyID(e.Key)); err != nil {
 					return nil, Usage{}, false, err

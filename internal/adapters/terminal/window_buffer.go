@@ -141,13 +141,19 @@ func (wb *WindowBuffer) WithStyles(styles *Styles) {
 }
 
 // AppendOrUpdate adds content to an existing window or creates a new one.
-// Used for text content (UT, AT, AR, SE, SN).
-// Tool windows use handleToolCall and HandleToolOutput instead.
+// Used for text content (UT, SE, SN) and for the frames that open a content
+// window (see ApplyAnswerText). Tool windows use handleToolCall and
+// HandleToolOutput instead.
 // Returns the index of the window in the buffer.
 func (wb *WindowBuffer) AppendOrUpdate(tag string, id string, content string) int {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
+	return wb.appendOrUpdateLocked(tag, id, content)
+}
 
+// appendOrUpdateLocked is AppendOrUpdate's body, for callers already holding
+// the buffer's lock.
+func (wb *WindowBuffer) appendOrUpdateLocked(tag string, id string, content string) int {
 	if idx, ok := wb.idIndex[id]; ok {
 		w := wb.windows[idx]
 		w.AppendContent(content)
@@ -177,6 +183,66 @@ func (wb *WindowBuffer) AppendOrUpdate(tag string, id string, content string) in
 	wb.idIndex[id] = idx
 	wb.markDirty(idx)
 	return idx
+}
+
+// ApplyAnswerText applies an AX content frame's text to its block's window.
+// The frame is the block's authoritative frame, and its shape says what it
+// does:
+//
+//   - no window yet: the frame opens it — the block's start frame (empty
+//     text; the window stays invisible until content arrives), or the single
+//     frame that carries the content (replay, or a stream whose start frame
+//     was lost);
+//   - empty text, window present: the block's terminator — nothing to draw,
+//     the fragments already filled the window;
+//   - non-empty text, window opened empty by the start frame: --no-delta's
+//     completion carries the block's content — it fills the window.
+//
+// A window that already holds content keeps it: in a conforming stream the
+// fragments and the authoritative text are mutually exclusive ("content
+// present ⟺ fragments absent"), so text arriving at a non-empty window is a
+// malformed duplicate, and what the reader watched stream in stays on screen.
+//
+// The frame's time is stamped separately (outputWriter.applyWireTime), from
+// the same frame: the opening and closing AX of one block carry one time.
+func (wb *WindowBuffer) ApplyAnswerText(tag, id, text string) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	idx, ok := wb.idIndex[id]
+	if !ok {
+		wb.appendOrUpdateLocked(tag, id, text)
+		return
+	}
+	if text == "" {
+		return
+	}
+	w := wb.windows[idx]
+	if !w.BodyEmpty() {
+		return
+	}
+	w.AppendContent(text)
+	w.EnsureVisibleContent(text)
+	wb.markDirty(idx)
+}
+
+// AppendDelta appends a text delta (Ax) to an existing window. A delta for a
+// window no frame has opened is dropped: a block's window is created by its
+// opening AX — the start frame, which carries the protocol time — so a fragment
+// never creates one. That is the same rule HandleToolInputDelta applies to an
+// Af whose opening AF never came.
+func (wb *WindowBuffer) AppendDelta(id, content string) {
+	wb.mu.Lock()
+	defer wb.mu.Unlock()
+
+	idx, ok := wb.idIndex[id]
+	if !ok {
+		return
+	}
+	w := wb.windows[idx]
+	w.AppendContent(content)
+	w.EnsureVisibleContent(content)
+	wb.markDirty(idx)
 }
 
 // HandleToolInputEvent applies one tool call's display block, with no
@@ -476,11 +542,11 @@ func (wb *WindowBuffer) SetHistoryID(id string, historyID uint64) {
 	}
 }
 
-// SetCreatedAt stamps a window's CreatedAt from a frame's "time" field. v14
-// carries the message time on authoritative content/function frames, so a
-// replayed message shows when it was actually sent rather than when this run
-// received it. A zero time (deltas never carry one, and an older file gives a
-// part none) leaves the window's receipt clock in place.
+// SetCreatedAt stamps a window's CreatedAt from a frame's "time" field. The
+// message time rides the frames that create windows (an AX opening a content
+// block, an AF opening a tool call, a UX echo), which is what makes this the
+// only source of a timestamp — the adapter never reads a clock of its own. A
+// zero time (a frame without one, an older file) leaves CreatedAt as it was.
 func (wb *WindowBuffer) SetCreatedAt(id string, t time.Time) {
 	if t.IsZero() {
 		return

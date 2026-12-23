@@ -105,7 +105,7 @@ const (
 	TagAssistantF = "AF" // JSON: call-id, name, input (function arguments, complete)
 	TagUserF      = "UF" // JSON: call-id, output, is-error (function result)
 	TagUserX      = "UX" // User content — JSON content item (type + text/uri/…)
-	TagAssistantX = "AX" // Assistant content — JSON content item (type + text)
+	TagAssistantX = "AX" // Assistant content, authoritative: JSON content item; an empty text is the block's start or close, text is its content
 
 	TagUserEnd = "UE" // User message end — flushes staged content as one message
 

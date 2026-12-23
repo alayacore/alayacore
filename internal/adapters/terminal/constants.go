@@ -100,7 +100,8 @@ const (
 // Local time, no zone: the reader's own clock is in the zone the display runs
 // in, so an offset would repeat what the machine already knows and spend six
 // cells on every window row. The instant each window carries
-// (Window.CreatedAt, from the message's wire time or else the receipt clock)
+// (Window.CreatedAt, the protocol's message time — the "time" field of the
+// frame that opened the window; the adapter has no clock of its own to offer)
 // is an absolute time — session records carry it as RFC 3339 with whatever
 // offset they were written in — and the header renders it with .Local(), so
 // a session written in one zone reads on the clock of the machine opening it.

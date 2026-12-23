@@ -97,9 +97,13 @@ func newStreamAssembler(nextID func() uint64, nextCallID func() string) *streamA
 // the caller's display wiring does with it. Reusing a key for a second kind of
 // content is a provider mislabeling its own stream: the kind was decided at the
 // first touch, so the later content is folded into the block the stream opened.
-func (a *streamAssembler) block(key string, kind assembledKind) *assembledBlock {
-	if b, ok := a.byKey[key]; ok {
-		return b
+//
+// opened reports that this call created the block — the one moment the caller
+// can announce it (the empty AX a text/reasoning block opens with, like the AF
+// start of a tool call) before its first fragment goes out.
+func (a *streamAssembler) block(key string, kind assembledKind) (*assembledBlock, bool) {
+	if existing, ok := a.byKey[key]; ok {
+		return existing, false
 	}
 	b := &assembledBlock{key: key, kind: kind}
 	if a.nextID != nil {
@@ -107,7 +111,7 @@ func (a *streamAssembler) block(key string, kind assembledKind) *assembledBlock 
 	}
 	a.byKey[key] = b
 	a.touched = append(a.touched, b)
-	return b
+	return b, true
 }
 
 // historyID reports the ID minted for a block, or 0 if it never appeared.
@@ -118,12 +122,18 @@ func (a *streamAssembler) historyID(key string) uint64 {
 	return 0
 }
 
-func (a *streamAssembler) text(position int, key, delta string) {
-	a.declare(a.block(key, textBlockKind), position).body.WriteString(delta)
+// text appends a text delta and reports whether it opened the block.
+func (a *streamAssembler) text(position int, key, delta string) bool {
+	b, opened := a.block(key, textBlockKind)
+	a.declare(b, position).body.WriteString(delta)
+	return opened
 }
 
-func (a *streamAssembler) reasoning(position int, key, delta string) {
-	a.declare(a.block(key, reasoningBlockKind), position).body.WriteString(delta)
+// reasoning appends a reasoning delta and reports whether it opened the block.
+func (a *streamAssembler) reasoning(position int, key, delta string) bool {
+	b, opened := a.block(key, reasoningBlockKind)
+	a.declare(b, position).body.WriteString(delta)
+	return opened
 }
 
 // toolStart names a tool call. OpenAI sends the ID and name once and then
@@ -144,7 +154,8 @@ func (a *streamAssembler) reasoning(position int, key, delta string) {
 // adapter about it would leave the window and the record describing different
 // calls.
 func (a *streamAssembler) toolStart(position int, key, id, name string) string {
-	b := a.declare(a.block(key, toolBlockKind), position)
+	b, _ := a.block(key, toolBlockKind)
+	b = a.declare(b, position)
 	if b.id == "" {
 		b.id = a.claimCallID(id)
 	}
@@ -202,7 +213,8 @@ func (a *streamAssembler) callID(key string) string {
 }
 
 func (a *streamAssembler) toolArgs(position int, key, delta string) {
-	a.declare(a.block(key, toolBlockKind), position).body.WriteString(delta)
+	b, _ := a.block(key, toolBlockKind)
+	a.declare(b, position).body.WriteString(delta)
 }
 
 // close records that the provider declared this block finished and reports

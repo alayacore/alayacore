@@ -81,11 +81,10 @@ type outputWriter struct {
 }
 
 // pendingTextDelta accumulates "At" / "Ar" frames for the same window.
-// Flushed as a single AppendOrUpdate call.
+// Flushed as a single AppendDelta call.
 type pendingTextDelta struct {
-	content    strings.Builder
-	historyID  uint64
-	displayTag string // "AT" or "AR" — used only if window doesn't exist yet
+	content   strings.Builder
+	historyID uint64
 }
 
 // pendingToolDelta accumulates "Af" frames for the same tool call.
@@ -190,20 +189,35 @@ func (to *outputWriter) writeColored(tag string, value string) {
 	// Streaming content delta — incremental content appended to an existing
 	// window. Instead of writing directly to WindowBuffer, accumulate for
 	// coalescing. The content kind (text vs reasoning) rides in the JSON.
+	// A block's window is created by its opening AX (the start frame), so a
+	// delta never creates one: flushPendingDeltas appends to an existing window
+	// and drops a fragment whose block no frame has opened.
 	case wire.TagAssistantXDelta:
 		d, ok := protocol.DecodeContent(value)
 		if !ok {
 			return
 		}
-		displayTag, ok := contentDisplayTag(wire.TagAssistantX, d.Type)
-		if !ok {
+		if _, ok := contentDisplayTag(wire.TagAssistantX, d.Type); !ok {
 			return
 		}
-		to.pendTextDelta(d.ID, displayTag, d.Text)
+		to.pendTextDelta(d.ID, d.Text)
 
-	// Live streaming already delivered this through deltas; the complete frame
-	// carries the authoritative content during replay, and is only displayed
-	// when no window exists yet.
+	// The block's authoritative frame, carrying the history id, the message
+	// time and the content kind. It is the only frame that creates a content
+	// window (and the only source of its timestamp), in every mode:
+	//
+	//   - live, deltas on: the block opens with an empty AX (the start frame)
+	//     and closes with an empty AX (the terminator); the content arrives as
+	//     Ax fragments;
+	//   - live, --no-delta: the block opens with an empty AX and closes with an
+	//     AX carrying the full text;
+	//   - replay: one AX carrying the full text, opening the window.
+	//
+	// So an empty AX is a marker (open, or close) and a non-empty AX is the
+	// block's authoritative content: applied to the window whenever it is not
+	// already there, whether the window was opened by this frame or by the
+	// block's start frame. A fragment never creates the window, so the time on
+	// the row is the message's time from the moment the row exists.
 	case wire.TagAssistantX:
 		d, ok := protocol.DecodeContent(value)
 		if !ok {
@@ -213,9 +227,7 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		if !ok {
 			return
 		}
-		if !to.windowBuffer.HasWindow(d.ID) {
-			to.windowBuffer.AppendOrUpdate(displayTag, d.ID, d.Text)
-		}
+		to.windowBuffer.ApplyAnswerText(displayTag, d.ID, d.Text)
 		to.applyWireTime(d.ID, d.Time)
 
 	// User content — accumulated until the next non-user tag triggers flush.
@@ -360,12 +372,12 @@ var tagsThatSetDirty = map[string]bool{
 
 // pendTextDelta accumulates a text delta ("Ax") for coalescing.
 // Multiple deltas for the same window are merged into a single
-// AppendOrUpdate call when flushPendingDeltas is called.
+// AppendDelta call when flushPendingDeltas is called.
 // Must be called under outputWriter.mu.
-func (to *outputWriter) pendTextDelta(id, displayTag, content string) {
+func (to *outputWriter) pendTextDelta(id, content string) {
 	pd, ok := to.pendingTextDeltas[id]
 	if !ok {
-		pd = &pendingTextDelta{displayTag: displayTag}
+		pd = &pendingTextDelta{}
 		to.pendingTextDeltas[id] = pd
 	}
 	pd.content.WriteString(content)
@@ -402,35 +414,24 @@ func (to *outputWriter) flushPendingDeltas() {
 
 	// Flush in historyID order, not map order.
 	//
-	// A window's display position is fixed at creation: AppendOrUpdate only
-	// ever appends, and HistoryID is stored for navigation, never consulted
-	// for ordering. Text/reasoning deltas accumulate in pendingTextDeltas
-	// keyed by historyID and are written out together, so when a reasoning
-	// window and an assistant text window are pending in the same flush their
-	// relative order used to be decided by Go's randomized map iteration —
-	// REASONING could land below the ASSISTANT window it preceded, for the
-	// rest of the session. Flushing sorted by historyID removes the coin flip.
+	// Nothing here creates a window any more: a content window is opened by its
+	// block's AX start frame and a tool window by the AF start, both in the
+	// order the stream wrote them, so the display order is settled before a
+	// flush runs. What is left to flush is appending: each pending entry adds
+	// its fragments to the window its history id names, and a fragment whose
+	// window does not exist is dropped (AppendDelta / HandleToolInputDelta).
+	// Sorting by historyID keeps the sequence of buffer writes deterministic —
+	// the same stream flushes the same way on every run — at a cost not worth
+	// saving.
 	//
-	// Note what this does and does not decide. historyIDs are handed out on
-	// first touch of each block key, and the first touch is always a delta:
-	// --no-delta only suppresses the frames sent to *this* adapter, the
-	// response still streams, so numbering follows delta arrival in every mode
-	// and this sort merely emits, deterministically, the order the stream
-	// already established. It is not an independent source of ordering, and it
-	// must not be read as "reasoning always renders above text": a provider
-	// that really streams its answer before its reasoning numbers the answer
-	// lower and renders it first.
-	//
-	// Providers must still emit their complete events in content-array order,
-	// but for what those events are here for — display, not numbering. In
-	// --no-delta no Ax frame ever reaches this writer, so nothing is pending and
-	// flushPendingDeltas does not run: the authoritative AX frames create the
-	// AT/AR windows themselves, in the order they arrive. Out of
-	// array order, that put ASSISTANT above its own REASONING. Pinned by
-	// openai_chat_completions_event_order_test.go,
-	// openai_chat_completions_history_id_order_test.go, and
-	// TestStreamNumbersBlocksAtDeltasEvenWithNoDeltaCallbacks for the
-	// numbering half (docs/providers.md → "Complete-event order").
+	// historyIDs are handed out on first touch of each block key — the first
+	// delta event, the same moment the start frame is written — so the order is
+	// arrival's, never a ranking of kinds: a provider that streams its answer
+	// before its reasoning numbers the answer lower. Providers emit their
+	// complete events in content-array order and declare a block's position
+	// with its content (docs/providers.md → "Complete-event order"); with
+	// --no-delta no fragment is sent at all, so nothing is pending and this
+	// flush does not run.
 	type pendingFlush struct {
 		id        string
 		historyID uint64
@@ -464,7 +465,7 @@ func (to *outputWriter) flushPendingDeltas() {
 			continue
 		}
 		pd := to.pendingTextDeltas[f.id]
-		to.windowBuffer.AppendOrUpdate(pd.displayTag, f.id, pd.content.String())
+		to.windowBuffer.AppendDelta(f.id, pd.content.String())
 	}
 
 	// Allocate fresh maps to avoid retaining references and
@@ -792,11 +793,14 @@ func userTag(tag string) bool {
 }
 
 // applyWireTime stamps a window's CreatedAt from a frame's "time" field, when
-// one is present and parses. v14 puts the message time on authoritative
-// content/function frames, so a replayed message renders when it was actually
-// sent; frames without one (deltas; a part from an older file) keep the
-// receipt clock. id is the window's id — the history id for content, the
-// call-id for a tool window.
+// one is present and parses. The message time rides the frames that create
+// windows — the AX that opens a content block (and the AF/UX that open a tool
+// call or a user echo) — so this is the one source of a window's timestamp:
+// the adapter never reads its own clock for it. A frame without a time leaves
+// CreatedAt as it was (zero for a window no timed frame opened → no timestamp
+// rendered). A block's opening and closing frames carry the same time, so the
+// second write is a no-op in value. id is the window's id — the history id for
+// content, the call-id for a tool window.
 func (to *outputWriter) applyWireTime(id, wireTime string) {
 	if wireTime == "" {
 		return

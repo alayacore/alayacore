@@ -60,6 +60,7 @@ func TestTerminalResizeUpdatesDisplayContent(t *testing.T) {
 
 	longContent := "This is a long line of text that will wrap differently depending on the terminal width"
 	output.windowBuffer.AppendOrUpdate(tagAssistantText, "window-1", longContent)
+	pinCreatedAt(output.windowBuffer)
 
 	terminal.display = terminal.display.updateContent()
 	initialView := terminal.display.View()

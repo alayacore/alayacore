@@ -110,6 +110,31 @@ func TestTerseOutput_NoDeltaCompleteFrames(t *testing.T) {
 	}
 }
 
+// TestTerseOutput_StartFrameIsSilent: v26 opens a content block with an empty
+// AX; it neither prints nor displaces the text its block carries — whether the
+// fragments follow (delta mode) or the closing frame carries the text
+// (--no-delta).
+func TestTerseOutput_StartFrameIsSilent(t *testing.T) {
+	o, out, _ := newTestOutput()
+	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
+	o.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "final answer")))
+	o.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
+	o.Write(taskMsg(true))
+	o.Write(taskMsg(false))
+	if got := out.String(); got != "final answer\n" {
+		t.Errorf("delta mode: output = %q, want %q", got, "final answer\n")
+	}
+
+	o2, out2, _ := newTestOutput()
+	o2.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("2", "")))
+	o2.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("2", "no delta answer")))
+	o2.Write(taskMsg(true))
+	o2.Write(taskMsg(false))
+	if got := out2.String(); got != "no delta answer\n" {
+		t.Errorf("--no-delta: output = %q, want %q", got, "no delta answer\n")
+	}
+}
+
 func TestTerseOutput_ReasoningAndNoiseSuppressed(t *testing.T) {
 	o, out, errBuf := newTestOutput()
 

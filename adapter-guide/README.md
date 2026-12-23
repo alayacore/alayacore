@@ -59,7 +59,7 @@ be read as a complete one.
 The first `SM` frame of a session is the version frame:
 
 ```
-SM{"type":"version","data":{"message-version":25,"core-version":"<build-time version>"}}
+SM{"type":"version","data":{"message-version":26,"core-version":"<build-time version>"}}
 ```
 
 `message-version` identifies the wire format described in this document — the
@@ -87,7 +87,7 @@ The vocabulary is a 2x2 over {into the model (`U`), out of the model (`A`)} x
 
 ```
 UX  ↔   content    User content: JSON content item {"type":"..."} (both directions)
-AX  ←   content    Assistant content: JSON content item, complete/authoritative
+AX  ←   content    Assistant content: JSON content item, authoritative (block frame: start, close, and the text when there are no deltas)
 Ax  ←   content    Assistant content delta: JSON content item, fragment
 AF  ←   function   Function/tool call (JSON: {"call-id":...,"name":...,"input":...})
 Af  ←   function   Function/tool argument delta (JSON: {"call-id":...,"delta":...})
@@ -127,8 +127,11 @@ part type to hold one. An adapter should degrade instead: skip a kind it cannot
 draw, or show a placeholder, so an unrecognized kind never breaks the stream.
 
 **History id and time.** Output content and function frames carry the history id
-as the JSON top-level `"id"`, and authoritative frames also carry `"time"`
-(RFC3339, the message time). Deltas carry `"id"` but not `"time"`. Input frames
+as the JSON top-level `"id"`, and authoritative frames — every `AX`, `AF`, `UF`
+and the `UX` echo — also carry `"time"` (RFC3339, the message time). That
+includes the empty `AX` that opens a content block: a block's window is built
+from it, so the time an adapter draws is the message's own time from the start.
+Deltas (`Ax`, `Af`, `Uf`) carry `"id"` but not `"time"`. Input frames
 carry neither — the core assigns the id and stamps the time on ingest. There is
 no NUL-delimited prefix any more: `"id"` is an ordinary field.
 
@@ -154,8 +157,8 @@ Each tag is two characters: **side** + **kind**.
 **Case convention:** Uppercase tags carry complete, authoritative content;
 lowercase tags carry provisional content — the streaming deltas, and the `Uf`
 preview snapshot, which is a snapshot rather than a continuation:
-- `Ax` — assistant content delta (text or reasoning, per the item's `"type"`), appended to the window per chunk
-- `AX` — complete assistant content, sent after all deltas for that block (content is empty in delta mode; it carries the full text during replay or `--no-delta` mode)
+- `Ax` — assistant content delta (text or reasoning, per the item's `"type"`), appended to the window per chunk. A delta never opens a window: the block's empty `AX` start frame has already done that.
+- `AX` — the block's authoritative frame. A text or reasoning block opens with an empty `AX` carrying its id, kind and message time (the start frame — the content-plane counterpart of the `AF` start), and closes with one: empty when fragments carried the content (the terminator), the full text when none did (`--no-delta`, or replay, where it is the one `AX` of the block)
 - `Af` — tool argument delta, a partial JSON chunk during streaming
 - `Uf` — tool result preview snapshot (ephemeral, display-only; the
   authoritative result always arrives via `UF`, which overwrites it)
@@ -207,27 +210,43 @@ continuation (delta) of that content block. The adapter concatenates them.
 > (`Uf`) is a **snapshot**, not a delta — each frame replaces the previous
 > preview and frames are never concatenated. See [Function Lifecycle](#function-lifecycle-af-uf).
 
-**Complete/authoritative frames** use **uppercase** tags (`AX`). These are
-sent after all deltas for a content block have been received. The adapter may
-choose either approach:
-- If it has accumulated deltas (`Ax`), it can **ignore** the uppercase frame
-  (deltas already represent the complete content).
-- Alternatively, it can **use** the uppercase frame as the authoritative source,
-  replacing any delta-accumulated content.
+**Authoritative frames** use **uppercase** tags (`AX`). A content block is
+opened by an empty `AX` — its start frame, carrying the history id, the item's
+`"type"` and the message time — and closed by another `AX`: empty in delta mode
+(the fragments already carried the content), or carrying the full text when
+there were none (`--no-delta`). So an empty `AX` is a marker (the start, or the
+terminator) and a non-empty `AX` is the block's content.
 
-During replay (session load) only the uppercase frames are sent; no deltas
-precede them — the adapter must use the uppercase frame to display the content.
+How an adapter draws a block:
+
+- **An `AX` opens the window.** Create it from the frame — the history id is its
+  key, the `"type"` picks text or reasoning — and take the row's timestamp from
+  the frame's `"time"`. Never read a clock of your own: the frame that opens the
+  window is the one carrying the message time, in every mode.
+- **An empty `AX` draws nothing.** It is the block's start (which opened the
+  window above) or its terminator.
+- **A non-empty `AX` carries the block's content.** Write it into the window the
+  start frame opened (`--no-delta`), or open the window with it (replay, where a
+  file has one `AX` per block and no start frame).
+- **An `Ax` fragment appends to the window its id names.** A fragment whose
+  window does not exist (a malformed stream) is dropped: the `AX` frames are
+  what create windows.
+
+During replay (session load) only the content-bearing `AX` frames are sent; no
+deltas and no start frame precede them — the adapter displays the frame's own
+content.
 
 **`--no-delta` mode:** When the `--no-delta` flag is set, no lowercase delta
-frames (`Ax`, `Af`, `Uf`) are sent. Instead, the uppercase frames (`AX`, `AF`)
-carry the complete content directly. This mode is useful for adapters that
-prefer batch delivery over streaming, or for environments where the overhead
-of many small frames is undesirable.
+frames (`Ax`, `Af`, `Uf`) are sent. An `AX` block still arrives as two frames —
+the empty start, then the completion carrying the full text — and a tool call's
+`AF` frames are sent as always (start and input). This mode is useful for
+adapters that prefer batch delivery over streaming, or for environments where
+the overhead of many small frames is undesirable.
 
 | Mode | Ax | Af | Uf | AX content | AF content |
 |------|-------|----|----|---------------|------------|
-| Default (deltas on) | Sent | Sent | Sent (ephemeral preview) | Empty (terminator only) | Repaired JSON (always complete) |
-| `--no-delta` | Not sent | Not sent | Not sent | Full text | Repaired JSON (always complete) |
+| Default (deltas on) | Sent | Sent | Sent (ephemeral preview) | Empty (start, then terminator) | Repaired JSON (always complete) |
+| `--no-delta` | Not sent | Not sent | Not sent | Empty start, then full text | Repaired JSON (always complete) |
 
 **History id format:** a flat monotonic counter, rendered as a JSON string (e.g.
 `"1"`, `"2"`, `"3"`). Each content block (text, reasoning, tool call, user
@@ -247,6 +266,7 @@ single user message. Other tag types use different grouping mechanisms:
 | Tags | Grouping mechanism |
 |------|-------------------|
 | UX (stdout) | **Position** — consecutive frames belong to one message; a non-`UX` tag starts the next |
+| AX | **History id** — one block's frames (start, close, and the text when there are no fragments) share one id |
 | Ax | **History id** — same id = same stream (delta concatenation) |
 | Af | **JSON `"call-id"`** — partial JSON chunk for the named tool call |
 | AF | **History id** (start+input share the same id) + **JSON `"call-id"`** — start announces name, input carries arguments |
@@ -316,8 +336,9 @@ Session writes → stdout:      UX{"id":"1","time":"...","type":"text","text":"R
                                AF{"id":"2","time":"...","call-id":"t1","input":{"path":"main.go"}}    ← complete args
                                Uf{"id":"2","call-id":"t1","text":"reading main.go..."}                ← ephemeral result preview (optional)
                                UF{"id":"3","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
+                               AX{"id":"4","time":"...","type":"text"}                                ← block opens (start frame: empty, carries the message time)
                                Ax{"id":"4","type":"text","text":"Here's what main.go does..."}        ← streaming text delta
-                               AX{"id":"4","time":"...","type":"text"}                                ← authoritative complete (empty terminator)
+                               AX{"id":"4","time":"...","type":"text"}                                ← block closes (terminator: empty)
                                SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}
 ```
 
@@ -493,6 +514,7 @@ The **semantics** of the history ID differ by tag type:
 
 | Tag | Same history id means | Grouping / matching |
 |-----|-----------------------|---------------------|
+| AX | **Same block** — the empty start frame that opens the window, the empty terminator, and (when there are no fragments) the text share one id | History id |
 | Ax | **Content continuation** (delta) — concatenate frames with the same id into one block | History id |
 | AF (start + input) | **Same tool call** — start frame announces the name, input frame carries arguments (not concatenated) | JSON `"call-id"` + history id |
 | UF | **Same tool result** (matched to AF by `call-id`, not by history id) | JSON `"call-id"` |
@@ -512,7 +534,7 @@ Compaction replaces the conversation, and no frame announces the replacement, so
 after one the transcript an adapter has accumulated is not the session's
 `Contents`. Three things to know:
 
-- **The summary arrives as ordinary assistant text** (Ax deltas, then AX), like
+- **The summary arrives as ordinary assistant text** (an empty AX start, Ax deltas, an empty AX terminator), like
   any other model output — it is produced by an ordinary request.
 - **Its frame's history ID is not the stored part's ID.** The ID is assigned
   while streaming, and the compacted history then carries the summary as a fresh
@@ -691,6 +713,7 @@ UX-echo-read.txt               UX{"id":"5","time":"...","type":"text","text":"Re
 UX-echo-image.txt              UX{"id":"2","time":"...","type":"image","uri":"data:image/jpeg;..."}
 UX-echo-audio-url.txt          UX{"id":"3","time":"...","type":"audio","uri":"https://..."}
 UX-echo-video-url.txt          UX{"id":"4","time":"...","type":"video","uri":"https://..."}
+AX-start.txt                   AX{"id":"4","time":"...","type":"text"}   (the start frame: empty, opens the block's window)
 Ax-hello.txt                   Ax{"id":"1","type":"text","text":"Hello"}
 Ax-world.txt                   Ax{"id":"1","type":"text","text":" world"} (same stream)
 Ax-new-step.txt                Ax{"id":"2","type":"text","text":"Next step"} (new stream)
@@ -750,7 +773,7 @@ The system-message samples follow with their schema.
 Complete wire values:
 
 ```
-SM-message-version.txt         {"type":"version","data":{"message-version":25,"core-version":"(set at build time)"}}
+SM-message-version.txt         {"type":"version","data":{"message-version":26,"core-version":"(set at build time)"}}
 SM-model.txt                   {"type":"model","data":{"active-id":4,"active-name":"DeepSeek / DeepSeek-V4 Flash","context-limit":1000000}}
 SM-model-list.txt              {"type":"model-list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol-type":"anthropic-messages","base-url":"https://api.anthropic.com","api-key":"sk-ant-...","model-id":"claude-haiku-4-20260515","context-limit":200000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol-type":"openai-chat-completions","base-url":"https://api.deepseek.com/v1","api-key":"sk-ds-...","model-id":"deepseek-v4-flash","context-limit":1000000,"max-tokens":0,"serial-tool-calls":false,"input-modalities":null}]}}
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}

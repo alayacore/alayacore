@@ -109,6 +109,9 @@ func TestSessionClosedFrameEndsTheProgram(t *testing.T) {
 	// itself an authoritative frame, so the outputWriter flushed the delta when
 	// the frame arrived — this pins that the session's last words are in the
 	// WindowBuffer by the time the program leaves.
+	if _, err := m.out.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", ""))); err != nil {
+		t.Fatalf("write block start frame: %v", err)
+	}
 	if _, err := m.out.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "bye"))); err != nil {
 		t.Fatalf("write delta frame: %v", err)
 	}

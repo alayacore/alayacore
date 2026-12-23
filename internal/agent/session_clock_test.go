@@ -1,11 +1,16 @@
 package agent
 
 import (
+	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
+	"github.com/alayacore/alayacore/internal/wiretest"
 )
 
 // TestStepClockIsSharedByEchoAndRecord pins the reason Session.stepStartedAt
@@ -28,9 +33,10 @@ func TestStepClockIsSharedByEchoAndRecord(t *testing.T) {
 	}
 }
 
-// TestStepClockFallsBackWhenUnset: a task that never runs OnBeforeSend (a
-// summarize) has no step clock, so both sides fall back to the clock at the
-// moment of use rather than producing a zero time.
+// TestStepClockFallsBackWhenUnset: a Session with no step in flight has no
+// step clock, so both sides fall back to the clock at the moment of use rather
+// than producing a zero time. (A real step always stamps one: onBeforeSend for
+// a user prompt, stampStepClock for a summarize.)
 func TestStepClockFallsBackWhenUnset(t *testing.T) {
 	s := &Session{sessionConfig: sessionConfig{modelService: &modelService{}}}
 
@@ -41,6 +47,46 @@ func TestStepClockFallsBackWhenUnset(t *testing.T) {
 	s.stampParts([]llm.ContentPart{part})
 	if part.GetTime().IsZero() {
 		t.Error("recorded time is zero with no step clock; want a fallback timestamp")
+	}
+}
+
+// TestSummarizeFramesShareOneStepTime: a summarize has no OnBeforeSend (that
+// hook is the user prompt's history rewrite, and providing it would make a cut
+// summarize resumable), but its frames still carry one message time: the step
+// clock is stamped at the step's start. So the AX that opens the summary's
+// block and the AX that closes it agree — the window the start frame opened
+// does not have its timestamp moved when the block ends.
+func TestSummarizeFramesShareOneStepTime(t *testing.T) {
+	s := summarizeShapeSession(textAndReasoningProvider{})
+	out := &syncOutput{}
+	s.Output = out
+	s.NoDelta = false
+
+	if _, _, ok, err := s.summarizeAnswer(context.Background(), summarizeInput()); err != nil || !ok {
+		t.Fatalf("summarizeAnswer: ok=%v err=%v", ok, err)
+	}
+
+	var times []string
+	rest := strings.NewReader(out.String())
+	for {
+		tag, value, err := wiretest.NextFrame(rest)
+		if err != nil {
+			break
+		}
+		if tag != wire.TagAssistantX {
+			continue
+		}
+		var d protocol.ContentData
+		if json.Unmarshal([]byte(value), &d) != nil || d.Type != protocol.TypeText {
+			continue
+		}
+		times = append(times, d.Time)
+	}
+	if len(times) != 2 {
+		t.Fatalf("AX text frames = %d, want 2 (start and close): %v", len(times), times)
+	}
+	if times[0] == "" || times[0] != times[1] {
+		t.Errorf("summary block times = %v, want one non-empty time on both frames", times)
 	}
 }
 

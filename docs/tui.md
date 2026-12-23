@@ -728,9 +728,9 @@ That help bar is the overlay's bottom rule with the hints inset at its left: `�
 
 A window's position in the list is fixed at creation time: `WindowBuffer` only ever appends, and `HistoryID` is stored for navigation, never used to re-sort. So the display order is the order in which windows were *first created*.
 
-Streaming text deltas (`Ax`) do not touch the buffer as they arrive — they accumulate in `pendingTextDeltas` and are written in one batch by `flushPendingDeltas`, which runs when an authoritative frame arrives or on a UI tick. A short reasoning and the answer that follows it are therefore often pending together, and because the flush used to iterate a Go map (randomized order per run), the `REASONING` window could be created below the `ASSISTANT` window it preceded — for the rest of the session. `flushPendingDeltas` now sorts the pending entries by `historyID` first, tool deltas included, so a step's windows are created in one deterministic order instead of one coin flip per pending entry. `delta_flush_order_test.go` pins it for both frame orders.
+A content window is created by the block's opening `AX` — the empty start frame, which carries the history id, the kind and the message time (see [message-versions.md](message-versions.md), v26) — so the display order is the order the stream opens its blocks: a reasoning block and the answer that follows it are two start frames, in the order the model streamed them. Streaming text deltas (`Ax`) do not touch the buffer as they arrive — they accumulate in `pendingTextDeltas` and are written in one batch by `flushPendingDeltas`, which runs when an authoritative frame arrives or on a UI tick — and they only append to the window their history id names; a fragment whose window does not exist is dropped, because a fragment never creates one. `flushPendingDeltas` still sorts the pending entries by `historyID` first, tool deltas included, so a flush writes its windows in one deterministic order, though the windows the fragments name already exist by then. `delta_flush_order_test.go` pins both halves: the start frames decide the order, the fragments land in their own windows.
 
-The sort reproduces *arrival* order, not a ranking of block kinds: in delta mode `historyID` is handed out on first delta touch, so a provider that genuinely streams its answer before its reasoning numbers the answer lower and renders it first. It is not "reasoning always above text". Elsewhere in the tree `historyID` is never compared across records — the numeric uses are per-window max-tracking and a `> 0` validity guard, and `handleFork` resolves an ID to an index and slices positionally — so this flush is the only place treating ID magnitude as an ordering signal, and it depends on providers numbering blocks in the order they are persisted. That obligation, and the one arrival-order case no provider-side ordering can satisfy, are in [providers.md](providers.md) → "Complete-event order".
+The order is *arrival* order, not a ranking of block kinds: `historyID` is handed out on first touch of a block (the first delta event, when the start frame is written), so a provider that genuinely streams its answer before its reasoning numbers the answer lower and renders it first. It is not "reasoning always above text". Elsewhere in the tree `historyID` is never compared across records — the numeric uses are per-window max-tracking and a `> 0` validity guard, and `handleFork` resolves an ID to an index and slices positionally — so the flush's sort is the only place treating ID magnitude as an ordering signal, and it depends on providers numbering blocks in the order they are persisted. That obligation, and the one arrival-order case no provider-side ordering can satisfy, are in [providers.md](providers.md) → "Complete-event order".
 
 ### Tool Status Indicator
 
@@ -1022,14 +1022,18 @@ An unfolded window's line is `- LABEL`, the timestamp right-aligned to the windo
 #### The timestamp
 
 Every window's own line carries `09/14 16:32:07` at its right edge — folded
-and unfolded alike. It is the message's time: the `time` field carried by the
-authoritative frame and persisted on the part in the session file (RFC 3339, in
-whatever offset the writing process had). A frame without one — a delta, or a
-part from an older file — falls back to the adapter's receipt clock when the
-window is created. Either way the instant is read once onto `Window.CreatedAt`
-and never read again while rendering: rendering stays a pure function of the
-window's state (cacheable, testable), and the clock is touched at exactly one
-boundary.
+and unfolded alike. It is the message's time: the `time` field of the frame
+that opened the window — the `AX` that starts a text or reasoning block, the
+`AF` that starts a tool call, the `UX` echo — which is the time the core also
+persists on the message's part in the session file (RFC 3339, in whatever
+offset the writing process had). The adapter never reads a clock of its own
+for it: a frame without a time (a part from an older file, a system notice)
+leaves the window with none, and the row draws no timestamp. The instant is
+set once onto `Window.CreatedAt` and never read again while rendering:
+rendering stays a pure function of the window's state (cacheable, testable),
+and nothing in the renderer touches the clock. A block's opening and closing
+`AX` frames carry the same step time, so the row's timestamp never changes
+once the row exists.
 
 It is rendered in the reader's local zone with **no zone suffix**: the machine
 opening the session is in the zone the header is read in, so an offset would

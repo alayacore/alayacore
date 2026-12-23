@@ -29,6 +29,10 @@ func TestTextDeltaCoalescing(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	// The block opens with its empty AX (the start frame); the fragments
+	// fill the window it created.
+	openAT(out, "5")
+
 	// Simulate three text deltas for window "5".
 	writeAt(out, "5", "he")
 	writeAt(out, "5", "llo wor")
@@ -56,6 +60,8 @@ func TestTextDeltaCoalescingMultipleWindows(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	openAT(out, "5")
+	openAR(out, "3")
 	writeAt(out, "5", "Hello")
 	writeAr(out, "3", "Reasoning...")
 	writeAt(out, "5", " World")
@@ -103,9 +109,11 @@ func TestTextDeltaCoalescingMultipleWindows(t *testing.T) {
 	}
 }
 
-func TestTextDeltaCreatesWindowOnFirstDelta(t *testing.T) {
-	// The first "At" delta for a new window ID should create the window
-	// (via AppendOrUpdate) when flushed.
+func TestDeltaWithoutStartIsDropped(t *testing.T) {
+	// A fragment never creates a window: the block's window comes from its
+	// authoritative AX (the empty start frame), which is also the only source
+	// of the row's timestamp. An Ax whose start never arrived is a malformed
+	// stream and is dropped.
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
@@ -115,11 +123,19 @@ func TestTextDeltaCreatesWindowOnFirstDelta(t *testing.T) {
 	out.flushPendingDeltas()
 	out.mu.Unlock()
 
+	if wb := out.WindowBuffer(); wb.WindowCount() != 0 {
+		t.Fatalf("expected no window from a fragment without a start frame, got %d", wb.WindowCount())
+	}
+
+	// With the start frame first, the same fragments fill the window.
+	openAT(out, "42")
+	writeAt(out, "42", "first chunk")
+	out.FlushPendingDeltas()
+
 	wb := out.WindowBuffer()
 	if wb.WindowCount() != 1 {
 		t.Fatalf("expected 1 window, got %d", wb.WindowCount())
 	}
-
 	if !wb.HasWindow("42") {
 		t.Error("window with ID '42' should exist")
 	}
@@ -206,26 +222,25 @@ func TestToolDeltaWithNameResolution(t *testing.T) {
 
 func TestDeltaFlushOnCompleteFrame(t *testing.T) {
 	// When an authoritative AX frame arrives after Ax deltas,
-	// the deltas should be flushed before the AT is processed.
+	// the deltas should be flushed before the AX is processed.
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	openAT(out, "5")
 	writeAt(out, "5", "stream")
 	writeAt(out, "5", "ing ")
-	writeAT(out, "5", "streaming complete") // authoritative frame
+	writeAT(out, "5", "streaming complete") // authoritative frame carrying text
 
-	// The writeColored handler for AT first calls flushPendingDeltas(),
-	// so the window should have the authoritative content (since AT
-	// replaces it only if window didn't exist — but window was created
-	// by the flush, so AT is skipped). The accumulated deltas should
-	// be "streaming " (the merged deltas).
+	// The writeColored handler for AX first calls flushPendingDeltas(), so the
+	// window's content is the merged deltas. A conforming stream never sends
+	// authoritative text as well as fragments ("content present ⟺ fragments
+	// absent"), so the text on this frame is a malformed duplicate: the window
+	// already has content, and what streamed stays on screen.
 	wb := out.WindowBuffer()
 	if wb.WindowCount() != 1 {
 		t.Fatalf("expected 1 window, got %d", wb.WindowCount())
 	}
 	got := wb.WindowAt(0).RawContent()
-	// The AT frame is skipped because the window already exists
-	// (created by flush). So content is the merged deltas.
 	if got != "streaming " {
 		t.Errorf("expected content %q, got %q", "streaming ", got)
 	}
@@ -236,6 +251,7 @@ func TestDeltaCoalescingPreservesOrder(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	openAT(out, "7")
 	writeAt(out, "7", "a")
 	writeAt(out, "7", "b")
 	writeAt(out, "7", "c")
@@ -288,6 +304,8 @@ func TestTextAndToolDeltaInterleaving(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	openAT(out, "5")
+	openAR(out, "3")
 	writeAt(out, "5", "Hello")
 	writeAFStart(out, "5", "call_111", "shell")
 	writeAf(out, "5", "call_111", `{"x":`)
@@ -364,10 +382,11 @@ func TestFlushWithNoPendingDeltas(t *testing.T) {
 }
 
 func TestEmptyDeltaContent(t *testing.T) {
-	// Empty delta content should not create visible windows.
+	// Empty delta content should not make the window visible.
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	openAT(out, "5")
 	writeAt(out, "5", "")
 	writeAt(out, "5", "")
 
@@ -393,6 +412,7 @@ func TestFlushThenDrainDirty(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
+	openAT(out, "5")
 	writeAt(out, "5", "pending content")
 
 	// FlushPendingDeltas moves accumulated content to WindowBuffer.
@@ -462,11 +482,14 @@ func TestDeltaCoalescingThroughWrite(t *testing.T) {
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 
-	// Single write with multiple frames.
+	// Single write with multiple frames: each block opens with its empty AX,
+	// then its fragments follow.
 	var buf strings.Builder
+	buf.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
 	buf.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "A")))
 	buf.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "B")))
 	buf.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "C")))
+	buf.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantReasoning("2", "")))
 	buf.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantReasoningDelta("2", "think")))
 	buf.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantReasoningDelta("2", "ing")))
 
@@ -511,6 +534,7 @@ func TestDeltaFlushViaNonDeltaTag(t *testing.T) {
 
 	fd, _ := json.Marshal(protocol.ToolInputData{CallID: "call_1", Name: "shell"})
 	var buf strings.Builder
+	buf.Write(frameBytes(wire.TagAssistantX, wiretest.AssistantText("1", "")))
 	buf.Write(frameBytes(wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "some text")))
 	buf.Write(frameBytes(wire.TagAssistantF, wiretest.ToolInputLegacy("1", string(fd))))
 
@@ -548,6 +572,17 @@ func writeAr(out *outputWriter, id, content string) {
 // writeAT writes an authoritative assistant text (AX) frame through the output pipeline.
 func writeAT(out *outputWriter, id, content string) {
 	data := frameBytes(wire.TagAssistantX, wiretest.AssistantText(id, content))
+	_, _ = out.Write(data)
+}
+
+// openAT / openAR write the empty AX a text / reasoning block opens with (its
+// start frame): the frame that creates the window and stamps its time.
+func openAT(out *outputWriter, id string) {
+	writeAT(out, id, "")
+}
+
+func openAR(out *outputWriter, id string) {
+	data := frameBytes(wire.TagAssistantX, wiretest.AssistantReasoning(id, ""))
 	_, _ = out.Write(data)
 }
 

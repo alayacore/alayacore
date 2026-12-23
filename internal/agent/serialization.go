@@ -300,8 +300,10 @@ func wireID(id uint64) string {
 
 // wireMetaNow is the frame metadata for a wire frame carrying a history id,
 // stamped with the time of the step it belongs to (Session.stepStartedAt), so
-// the frame's time is the record's. A task with no step clock (a summarize)
-// falls back to the moment of use.
+// the frame's time is the record's — including a block's opening AX and its
+// completion, which carry the same value. Every step stamps the clock:
+// onBeforeSend for a user prompt, stampStepClock for a summarize. The fallback
+// (the moment of use) is for a caller with no step in flight at all.
 func (s *Session) wireMetaNow(id uint64) protocol.ContentMeta {
 	t := s.stepStartedAt
 	if t.IsZero() {

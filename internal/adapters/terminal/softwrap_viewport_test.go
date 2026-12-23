@@ -119,6 +119,7 @@ func TestRenderVirtualFragmentOutput(t *testing.T) {
 func TestRenderVirtualScrolledIntoWindowPinsItsLine(t *testing.T) {
 	wb := NewWindowBuffer(40, DefaultStyles())
 	wb.AppendOrUpdate(tagAssistantText, "at-1", strings.Repeat("word ", 25))
+	pinCreatedAt(wb)
 
 	// Window visual lines: [0]=own line, [1..4]=content (one long line's
 	// four soft-wrap rows). Viewport [1,4): the own line is cut off, so it

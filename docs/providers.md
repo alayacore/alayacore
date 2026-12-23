@@ -205,7 +205,7 @@ The adapter's `pendingTextDeltas` is a third buffer and unrelated to any of this
 
 ## Complete-event order
 
-`parseStream()` closes the step's blocks after the stream ends (OpenAI has no per-block terminator, so all of them arrive here; Anthropic delivers each as its block closes, in declared index order). The closure order still matters — under `--no-delta` it is the order that creates each TUI window — but it is **no longer what places blocks in the record**. That is `Position`.
+`parseStream()` closes the step's blocks after the stream ends (OpenAI has no per-block terminator, so all of them arrive here; Anthropic delivers each as its block closes, in declared index order). The closure order is **not what places blocks in the record** — that is `Position` — and since v26 it does not create or move a TUI window either: a content window is opened by the block's `AX` start frame, written when the block first appears.
 
 ### Position: the record's layout, declared with the content
 
@@ -240,9 +240,9 @@ Both swaps are applied: `ReasoningCompleteEvent` precedes `TextCompleteEvent`, a
 | reasoning, text, tool | `--no-delta` | 102 / 103 / **100** ❌ | 100 / 101 / 102 ✅ |
 | tool_calls first | delta | 101 / 102 / **100** ❌ | 101 / 102 / **100** ❌ |
 
-Row 2's numbering did not move because of the frame reorder. It moved because numbering happens at a block's first streamed event whatever the caller's callbacks are, so a block is numbered even when no delta frame is emitted for it — which makes numbering arrival-based in *every* mode, `--no-delta` included (measured identical with and without). The frame reorder is what fixes row 2's *display*: with no deltas pending, `flushPendingDeltas` never runs and the authoritative frames alone decide window order.
+Row 2's numbering did not move because of the frame reorder. It moved because numbering happens at a block's first streamed event whatever the caller's callbacks are, so a block is numbered even when no delta frame is emitted for it — which makes numbering arrival-based in *every* mode, `--no-delta` included (measured identical with and without). The frame reorder is what fixed row 2's *display*: under `--no-delta` the TUI used to create a window from each block's complete frame, so with tools emitted first, `TOOL CALL` landed *above* the `REASONING` that produced it. Since v26 a content window comes from the block's `AX` start frame, written when the block first appears (its first streamed event, whatever the mode), so the display order is the block-open order in `--no-delta` too.
 
-**What the move fixes** (`--no-delta`): no deltas are ever pending in that mode, so `flushPendingDeltas` is a no-op and the TUI creates windows purely in frame order. With tools emitted first, `TOOL CALL` landed *above* the `REASONING` that produced it while the record listed reasoning, text, tool — and reopening the saved session re-laid the same conversation as reasoning, text, tool, so live and reopened disagreed. `--plainio` printed in the same inverted order. Emission now equals array order, so all three agree.
+**What the move fixes** (`--no-delta`): no deltas are ever pending in that mode, so `flushPendingDeltas` is a no-op and the TUI's windows come from the frames in the order the stream writes them. With tools emitted first, `TOOL CALL` landed *above* the `REASONING` that produced it while the record listed reasoning, text, tool — and reopening the saved session re-laid the same conversation as reasoning, text, tool, so live and reopened disagreed. `--plainio` printed in the same inverted order. Emission now equals array order, so all three agree.
 
 **What it cannot fix** (row 3): a provider that *streams* its `tool_calls` delta before its reasoning/text deltas takes the tool's ID at that first delta, long before the trailing block runs — reordering the trailing block doesn't reach it.
 

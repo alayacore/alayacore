@@ -232,6 +232,7 @@ func stickyWideFixtureWith(body int, before []string) *WindowBuffer {
 		fmt.Fprintf(&b, "row%03d\n", i)
 	}
 	wb.AppendOrUpdate(tagAssistantText, "tall", strings.TrimSuffix(b.String(), "\n"))
+	pinCreatedAt(wb)
 	return wb
 }
 

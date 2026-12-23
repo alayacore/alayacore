@@ -675,7 +675,7 @@ entire table, about **51μs per delta**, or 0.021% of a tick.
 |-------|----------|----------|---------------|
 | Renderer lines | `textRenderer.wrappedLines` | Wrapped plain-text lines (AT/AR) | Resize, theme change |
 | Body-colored lines | `textRenderer.colored` | Dim-colored copy of `wrappedLines`, materialized only while an overlay is active (`styles.Body` carries a foreground) | Content append (`coloredDirty`), resize, theme change, blocked switch |
-| Window rows | `Window.cache` | Visual lines (`lines`) each with its display width (`Cells`), the joined string and line count, the memoized cursor row and the memoized pinned row | Content append, resize, theme, receipt time (the pinned row also by the hidden-line count it carries — a scroll, not a content change) |
+| Window rows | `Window.cache` | Visual lines (`lines`) each with its display width (`Cells`), the joined string and line count, the memoized cursor row and the memoized pinned row | Content append, resize, theme, message time (the pinned row also by the hidden-line count it carries — a scroll, not a content change) |
 
 Renderer lines are **updated incrementally** during streaming, not invalidated. The
 render cache is marked invalid on every content change and rebuilt on the next

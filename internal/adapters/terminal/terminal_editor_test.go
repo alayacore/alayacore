@@ -633,6 +633,13 @@ func TestPromptLineEditingKeys(t *testing.T) {
 
 func TestWindowBufferDeltaRouting(t *testing.T) {
 	out := NewTerminalOutput(DefaultStyles())
+	// Each block opens with its empty AX (the start frame); the fragments
+	// then route into the windows those frames created.
+	for _, id := range []string{"1", "2"} {
+		if err := wire.WriteFrame(out, wire.TagAssistantX, wiretest.AssistantText(id, "")); err != nil {
+			t.Fatalf("WriteFrame failed: %v", err)
+		}
+	}
 	err := wire.WriteFrame(out, wire.TagAssistantXDelta, wiretest.AssistantTextDelta("1", "Hello"))
 	if err != nil {
 		t.Fatalf("WriteFrame failed: %v", err)
@@ -645,7 +652,7 @@ func TestWindowBufferDeltaRouting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriteFrame failed: %v", err)
 	}
-	// Flush pending deltas so windows are created in the buffer.
+	// Flush pending deltas into the windows the start frames created.
 	out.FlushPendingDeltas()
 	out.DrainDirty()
 	windows := out.windowBuffer.AllWindows()
@@ -743,7 +750,11 @@ func TestWindowBufferEdgeCases(t *testing.T) {
 		t.Errorf("Expected 0 windows after a refused frame, got %d", len(refused))
 	}
 	// Mixed delta and non-delta messages
-	err := wire.WriteFrame(out, wire.TagAssistantXDelta, wiretest.AssistantTextDelta("3", "Delta"))
+	err := wire.WriteFrame(out, wire.TagAssistantX, wiretest.AssistantText("3", ""))
+	if err != nil {
+		t.Fatalf("WriteFrame failed: %v", err)
+	}
+	err = wire.WriteFrame(out, wire.TagAssistantXDelta, wiretest.AssistantTextDelta("3", "Delta"))
 	if err != nil {
 		t.Fatalf("WriteFrame failed: %v", err)
 	}
@@ -770,6 +781,7 @@ func TestWindowBufferWidth(t *testing.T) {
 	const totalWidth = 50
 	wb := NewWindowBuffer(totalWidth, DefaultStyles())
 	wb.AppendOrUpdate(tagAssistantText, "test", "Hello")
+	pinCreatedAt(wb)
 	rendered := wb.GetAll(-1, false)
 	lines := strings.Split(rendered, "\n")
 	if len(lines) < 2 {
@@ -800,6 +812,7 @@ func TestWindowBufferWidthMatchesInput(t *testing.T) {
 			// Window buffer width should be same as input total width
 			wb := NewWindowBuffer(inputTotalWidth, DefaultStyles())
 			wb.AppendOrUpdate(tagAssistantText, "test", "Content")
+			pinCreatedAt(wb)
 			rendered := wb.GetAll(-1, false)
 			// The opening line is line 0 and the content follows it.
 			lines := strings.Split(rendered, "\n")

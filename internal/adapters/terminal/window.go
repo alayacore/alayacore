@@ -92,7 +92,7 @@ type WindowRendering interface {
 // This is separate from any internal cache inside the renderer
 // (e.g. textRenderer.wrappedLines for streaming optimization); this one is
 // keyed on the window's own display inputs — width, fold state, blocked state
-// and the receipt time row 0 prints.
+// and the message time row 0 prints.
 //
 // rendered is inner: row 0 is the whole of a window's chrome (marker, label,
 // timestamp) and every state of it is built here, so nothing is prefixed to
@@ -152,7 +152,7 @@ type renderCache struct {
 	// the count of THIS window's lines hidden above the viewport. It is the
 	// one part of the row that depends on where the viewport is, so it
 	// cannot live in `lines[0]` (keyed on content, width, theme and the
-	// receipt time) and is memoized here instead, the way line0Cursor is
+	// message time) and is memoized here instead, the way line0Cursor is
 	// memoized on the register: pinnedDone tells "not built yet" from
 	// "built", and pinnedAbove/pinnedCursor are the inputs it was built for.
 	// Render clears it with the rest of the cache, so a rebuilt row is never
@@ -189,17 +189,18 @@ type Window struct {
 	Folded    bool
 	styles    *Styles
 
-	// CreatedAt is the time this window's message carries. v14 puts the
-	// message time on authoritative content/function frames ("time"), so a
-	// replayed message shows when it was actually sent; the window is
-	// stamped from that field when it arrives, and falls back to the
-	// adapter's receipt clock otherwise (deltas never carry a time, and an
-	// older file gives a part none). It is read once when set and
-	// then stored — a clock read inside Render would make the output a
-	// function of the moment, uncacheable and untestable.
+	// CreatedAt is the time this window's message carries: the protocol's
+	// message time — the "time" field of the frame that created the window
+	// (the AX that opens a block, the AF start of a tool call, the UX echo).
+	// The adapter never reads its own clock for it: a window's time is the
+	// message's time or it is unknown. Zero means unknown → no timestamp is
+	// rendered, which is what a window created by a frame that carries no time
+	// (an older session file, a system notice) gets, and what a Window built
+	// outside the adapter (tests) gets unless it sets one.
 	//
-	// Zero means unknown → no timestamp is rendered, which is what a Window
-	// built outside the adapter (tests) gets unless it sets one.
+	// It is set once, from the frame that opened the window, and never changes
+	// afterwards: the opening and closing frames of one block carry the same
+	// time, so re-applying it is a no-op (see outputWriter.applyWireTime).
 	CreatedAt time.Time
 
 	renderer WindowRendering
@@ -211,11 +212,12 @@ type Window struct {
 }
 
 // NewWindow creates a window with the appropriate renderer for the given tag.
+// Its CreatedAt stays zero until a frame stamps the protocol's message time
+// (applyWireTime): the adapter has no clock of its own to offer.
 func NewWindow(id string, tag string, styles *Styles) *Window {
 	w := &Window{
-		ID:        id,
-		styles:    styles,
-		CreatedAt: time.Now(), // the adapter's receipt clock — see Window.CreatedAt
+		ID:     id,
+		styles: styles,
 	}
 	w.setRenderer(tag)
 	return w
@@ -365,6 +367,16 @@ func (w *Window) RawContent() string {
 	return ""
 }
 
+// BodyEmpty reports whether the window's body carries no content yet — true
+// for the content window an AX start frame opens, before its first fragment
+// (or, with --no-delta, its completion frame) arrives.
+func (w *Window) BodyEmpty() bool {
+	if tr, ok := w.renderer.(*textRenderer); ok {
+		return tr.contentLen == 0
+	}
+	return w.RawContent() == ""
+}
+
 // ToggleMarkdownMode toggles markdown rendering for plain-text
 // windows (assistant text AT / reasoning AR). Returns false for windows
 // that never render markdown (user prompts, tools, system messages).
@@ -450,9 +462,9 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 	}
 
 	// Validate cache. createdAt is part of the key: row 0 prints it, and a
-	// window whose receipt time is set after its first render (tests, and
-	// anything that stamps a window it did not construct) must not keep a
-	// stale header. Equal rather than == — time.Time carries a monotonic
+	// window whose message time is set after its first render (tests stamp a
+	// window they did not build through the adapter) must not keep a stale
+	// header. Equal rather than == — time.Time carries a monotonic
 	// reading and a location pointer, and only the instant matters here.
 	if w.cache.valid && w.cache.width == width && w.cache.folded == w.Folded &&
 		w.cache.blocked == blocked && w.cache.createdAt.Equal(w.CreatedAt) {
