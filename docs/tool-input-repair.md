@@ -135,10 +135,8 @@ ToolInputCompleteEvent
     │       └── return fixed JSON
     │
     ├── runner.add()                    → tool receives repaired input
-    │   (toolRunner: parallel launches  (unfixable bytes fail parse → UF ✗)
-    │    here, serial queues until
-    │    finish) — the repaired input is
-    │    what runs either way)
+    │   (the driver launches the call as   (unfixable bytes fail parse → UF ✗)
+    │    soon as its arguments arrive)
     │
     └── OnToolInputComplete()           → streaming callback with repaired input
     │

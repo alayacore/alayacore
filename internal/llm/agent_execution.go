@@ -188,9 +188,9 @@ func (a *Agent) callTool(ctx context.Context, tc *ToolInputPart, historyID uint6
 
 // runToolCall is the whole life of one tool call: ask for confirmation when the
 // tool needs it, execute, and produce the part that answers the call. It is the
-// only implementation of that sequence — the parallel driver runs it in a
-// goroutine per call, the serial driver runs it in a loop — so the two modes
-// cannot disagree about what a denied, failed, or canceled call means.
+// only implementation of that sequence, and the driver decides only when a call
+// may start — so a call's cancellation semantics cannot depend on how it was
+// scheduled.
 //
 // ok=false reports a call that never executed (canceled while awaiting
 // confirmation), and such a call must stay out of history: an assistant

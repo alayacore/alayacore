@@ -1,14 +1,12 @@
 package agent
 
-// End to end for the tool-calling mode: the model.conf line, the parsed model,
-// the request body the provider builds, and the order the tools actually ran
-// in.
+// End to end for how a step's tool calls reach the wire: the request body the
+// provider builds, and the order the tools actually ran in.
 //
 // The hops in between are single lines of wiring in model_service.go, and a
-// dropped one is invisible to the per-layer tests — the option would parse
-// correctly, the provider would send the right field, the agent would order
-// calls, and the three would simply never be connected to each other. That is
-// the failure this file exists to catch.
+// dropped one is invisible to the per-layer tests — the provider would send the
+// right field, the agent would run the calls, and the two would simply never be
+// connected to each other. That is the failure this file exists to catch.
 
 import (
 	"context"
@@ -28,9 +26,9 @@ import (
 // one with text, so the agent loop terminates. It records each request body.
 //
 // The two calls are streamed in the wrong order on purpose — the fragment for
-// `beta` (declared index 1) arrives before the one for `alpha` (index 0). Serial
-// mode must run them in the order the model named, which is not the order the
-// transport happened to deliver.
+// `beta` (declared index 1) arrives before the one for `alpha` (index 0). Both
+// run as soon as their arguments arrive, so the order they reach the provider is
+// not the order the transport happened to deliver.
 type twoCallsServer struct {
 	mu     sync.Mutex
 	bodies []map[string]any

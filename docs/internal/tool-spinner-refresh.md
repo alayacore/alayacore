@@ -109,12 +109,11 @@ display-only `UF` error frame (`tool call did not complete`) for every call the
 step leaves without a result. The part it returns is discarded, so the call never
 enters history — a call that never completed cannot be replayed.
 
-Four shapes arrive there, and they are one rule rather than four fixes:
+Three shapes arrive there, and they are one rule rather than three fixes:
 
 | Shape | Why no result exists |
 |---|---|
 | arguments cut off mid-stream | the call never became a part, so nothing can run |
-| serial mode, stream died before `finish` | the queue never ran |
 | canceled while awaiting confirmation | `runToolCall` runs nothing |
 | the tool panicked | the stack is the step's error, not a result |
 

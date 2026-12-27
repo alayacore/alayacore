@@ -620,9 +620,9 @@ func TestOpenAIResponsesToolOutputCarriesMediaNatively(t *testing.T) {
 }
 
 // The tool declaration is this wire's flat shape, with `strict` stated rather
-// than left to the API's judgment, and parallel_tool_calls follows the same
-// inversion the Chat Completions provider applies.
-func TestOpenAIResponsesToolsAndSerialMode(t *testing.T) {
+// than left to the API's judgment, and parallel_tool_calls sent on every request
+// that carries tools — the same rule the Chat Completions provider follows.
+func TestOpenAIResponsesToolsAndParallelMode(t *testing.T) {
 	tools := []llm.ToolDefinition{{
 		Name:        "read",
 		Description: "read a file",

@@ -32,17 +32,16 @@ package llm
 //    canceled and all goroutines are awaited before streamEvents returns, so no
 //    tool keeps executing (and no side effects happen) after the stream has
 //    errored, and no goroutine leaks. See streamEvents and sendToolResult.
-//    This covers the parallel driver only; the serial driver starts nothing
-//    until the stream has ended, so a stream that fails leaves nothing to
-//    cancel. Both drivers live in agent_execution.go.
+//    A cancel is the one exception, and the reason it is one is that a call
+//    blocked in a file system call cannot be interrupted: waiting for it would
+//    make the cancel a cancel that does not cancel.
 //
-// 5. ONE TOOL LIFECYCLE, TWO DRIVERS: confirm → execute → produce-result lives
-//    in runToolCall alone. The two drivers differ only in when a call may start
-//    (see the toolRunner comment in agent_execution.go), so a call's
-//    cancellation semantics are identical in both modes by construction and
-//    cannot drift apart. Anything that changes what a tool call does belongs in
-//    runToolCall, never in a driver; anything that changes when calls start
-//    belongs in a driver, never in streamEvents — which knows no mode at all.
+// 5. ONE TOOL LIFECYCLE: confirm → execute → produce-result lives in
+//    runToolCall alone. The driver decides when a call may start and nothing
+//    else (see the toolRunner comment in agent_execution.go), so anything that
+//    changes what a tool call does belongs in runToolCall, never in a driver;
+//    anything that changes when calls start belongs in a driver, never in
+//    streamEvents.
 
 import (
 	"context"
@@ -900,11 +899,10 @@ var errToolCallIncomplete = errors.New("tool call did not complete")
 // answers it (UF). However a step ends — a provider stream cut mid-answer, a
 // cancel, a panic in a tool — what it can leave the adapter holding is the same:
 // a window with nothing behind it. The call's arguments never finished streaming,
-// so it never became a part and no result can arrive; or serial mode queued it and
-// never ran it; or it was canceled while awaiting confirmation; or its tool
-// panicked. On screen those are one bug: a spinner turning for a tool that is not
-// running, indistinguishable from one that is, and it keeps turning until the task
-// ends.
+// so it never became a part and no result can arrive; or it was canceled while
+// awaiting confirmation; or its tool panicked. On screen those are one bug: a
+// spinner turning for a tool that is not running, indistinguishable from one that
+// is, and it keeps turning until the task ends.
 //
 // So the obligation is the step's, and it is stated once, here, rather than at
 // each path that can end one: every call a step announced is either answered or

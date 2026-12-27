@@ -334,8 +334,6 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 		t.Fatalf("write UE: %v", err)
 	}
 
-	// Wait until the tool has executed (its result is in flight), then
-	// cancel the task.
 	select {
 	case <-provider.started:
 	case <-time.After(time.Second):
@@ -346,6 +344,28 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("tool never executed")
 	}
+
+	// The result frame is what says the call ANSWERED, and it is written after
+	// Execute returns. Canceling on toolExecuted alone would race the call's
+	// own return: the signal fires inside Execute, so the cancel can land while
+	// the result is still being produced, and a result never produced is
+	// correctly abandoned — the step ended. Waiting for the frame removes that
+	// ambiguity.
+	//
+	// What it does not remove is the gap between the frame and the result
+	// reaching the collector, which is a few statements wide rather than a
+	// synchronization point. It is wide enough that this test has never failed
+	// on it and narrow enough to be worth naming here, so that the next reader
+	// does not take the assertion for a guarantee the design does not make.
+	resultFrame := time.After(2 * time.Second)
+	for !strings.Contains(output.String(), wire.TagUserF) {
+		select {
+		case <-resultFrame:
+			t.Fatalf("no tool result frame after the tool ran; output: %q", output.String())
+		case <-time.After(2 * time.Millisecond):
+		}
+	}
+
 	if !s.CancelTask() {
 		t.Fatal("CancelTask should report the running task was canceled")
 	}
