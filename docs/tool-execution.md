@@ -299,17 +299,17 @@ question decides where a tool puts it: does the tool produce output of its own?
 Both paths deliver the same fact through the same channel — the text — from
 whichever layer knows it. An error surfaces the error string; `shell`, whose
 result is never empty once a command has printed, writes a sentence into its
-header. The limit is spelled the way `shell.FormatDuration` renders
-`--command-timeout` — `30s`, `5m`.
+header. The limit is spelled the way `FormatDuration` renders
+`--tool-timeout` — `30s`, `5m`.
 
-## Where the Command Timeout Is Stated
+## Where the Tool Timeout Is Stated
 
-Not in the tool description. The description is part of the prompt prefix the
-provider caches, so a value a startup flag sets (`--command-timeout`) would be
+Not in a tool description. The description is part of the prompt prefix the
+provider caches, so a value a startup flag sets (`--tool-timeout`) would be
 spelled into the head of every request, and any change to it would cost a full
 re-write of that prefix while buying the model a limit it cannot apply until it
 hits one. It is stated where it is actionable instead: `Command timed out. (30s)`
-in the result of the command it stopped. That result text is paid for only when a
+in the result of the call it stopped. That result text is paid for only when a
 limit is actually reached.
 
 The shell-dependent fragment stays. It varies with the shell the host detected

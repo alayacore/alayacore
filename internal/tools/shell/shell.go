@@ -9,19 +9,6 @@
 //     description so the LLM knows what features are available)
 //   - an invocation builder (how to run "<shell> <flags> <command>")
 //
-// [DefaultCommandTimeout] defines a global limit on tool execution time
-// (0 = no limit); it is referenced by the shell implementation and by
-// [FormatDuration], which renders it for the result text a limit-ending
-// command produces.
-//
-// The value is deliberately absent from the tool description. A description is
-// part of the prompt prefix the provider caches, and a startup flag spelled
-// into it means that any change to the flag — a script passing
-// --command-timeout, a wrapper that sets it for one project — costs a full
-// re-write of that prefix. The limit is stated where it is actionable instead:
-// in the result of the command it stopped, which is the one moment a model
-// needs the number (see FormatDuration).
-//
 // On startup the package probes the OS environment for available shells and
 // selects the best candidate via [Detect]. A miss is not silently swallowed:
 // an ALAYACORE_SHELL value that names an unknown shell, or one whose binary is
@@ -34,19 +21,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
-	"time"
 )
-
-// DefaultCommandTimeout is the maximum duration a shell command may run
-// before being killed. A value of 0 (the default) means no limit — commands
-// run until they finish or are canceled. The shell implementation and
-// [FormatDuration] both reference this value.
-//
-// This is a package-level var so that app.Setup can override it from the
-// --command-timeout CLI flag. Tools created before that assignment would carry
-// the old value into the deadline they install, which is why app.Setup applies
-// it first.
-var DefaultCommandTimeout time.Duration // 0 = no limit
 
 type Shell struct {
 	// Name is a human-readable identifier (e.g. "bash", "PowerShell").
@@ -63,28 +38,6 @@ type Shell struct {
 	// BuildCmd returns an *exec.Cmd that executes the given command string
 	// inside this shell.
 	BuildCmd func(binary, command string) *exec.Cmd
-}
-
-// FormatDuration renders a command timeout for the result text that a limit
-// reports: "300ms", "30s", "5m". It is the only rendering of
-// DefaultCommandTimeout's value, and it is written where the limit was felt —
-// in the header of the command it killed — never into the tool description,
-// which is prompt prefix (see the package comment).
-//
-// The spelling is Go's own duration syntax, shortened: it is compact because
-// this line is paid for on every timeout, and exact because the model weighs it
-// against how long its command had been running.
-func FormatDuration(d time.Duration) string {
-	s := d.String() // "300ms", "30s", "5m0s", "1h30m0s", "1h0m0s"
-	// "5m0s" is how Go spells a whole number of minutes; the zero seconds are
-	// noise, and trimming them is all the shortening this needs.
-	switch {
-	case strings.HasSuffix(s, "h0m0s"):
-		return strings.TrimSuffix(s, "0m0s")
-	case strings.HasSuffix(s, "m0s"):
-		return strings.TrimSuffix(s, "0s")
-	}
-	return s
 }
 
 // detection stores the result of the one-time shell detection.

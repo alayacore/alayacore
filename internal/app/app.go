@@ -13,7 +13,6 @@ import (
 	"github.com/alayacore/alayacore/internal/mcp/auth"
 	"github.com/alayacore/alayacore/internal/skills"
 	"github.com/alayacore/alayacore/internal/tools"
-	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
 // systemPromptBase is the part of the prompt that holds on every machine and
@@ -136,10 +135,9 @@ type Config struct {
 func Setup(cfg *config.Settings) (*Config, error) {
 	skillsManager := skills.NewManager(cfg.Skills)
 
-	// Apply command timeout before tools are created, so that
-	// NewShellTool() picks up the correct value for its
-	// LLM-facing description.
-	shell.DefaultCommandTimeout = time.Duration(cfg.CommandTimeout) * time.Second
+	// Apply the tool timeout before tools are created, so that nothing observes
+	// the default by accident.
+	tools.ToolTimeout = time.Duration(cfg.ToolTimeout) * time.Second
 
 	agentTools, err := tools.DefaultTools(cfg.BuiltinTools)
 	if err != nil {

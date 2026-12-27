@@ -32,7 +32,7 @@ func TestParseReasoningLevelFlag(t *testing.T) {
 	}
 }
 
-func TestParseCommandTimeoutFlag(t *testing.T) {
+func TestParseToolTimeoutFlag(t *testing.T) {
 	// Parse reads os.Args, which is process-global: restore it, or every test
 	// that runs after this one in the same binary sees these flags.
 	origArgs := os.Args
@@ -44,15 +44,15 @@ func TestParseCommandTimeoutFlag(t *testing.T) {
 		want int
 	}{
 		{"absent means no limit", nil, 0},
-		{"explicit no limit", []string{"--command-timeout=0"}, 0},
-		{"explicit 30 seconds", []string{"--command-timeout", "30"}, 30},
+		{"explicit no limit", []string{"--tool-timeout=0"}, 0},
+		{"explicit 30 seconds", []string{"--tool-timeout", "30"}, 30},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			os.Args = append([]string{"alayacore"}, tt.args...)
 			s := Parse()
-			if s.CommandTimeout != tt.want {
-				t.Errorf("CommandTimeout = %d, want %d", s.CommandTimeout, tt.want)
+			if s.ToolTimeout != tt.want {
+				t.Errorf("ToolTimeout = %d, want %d", s.ToolTimeout, tt.want)
 			}
 		})
 	}

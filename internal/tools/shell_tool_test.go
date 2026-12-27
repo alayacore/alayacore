@@ -27,24 +27,24 @@ func TestShellNormalCompletion(t *testing.T) {
 }
 
 // A tool description is prompt prefix — it sits at the head of what the provider
-// caches — so nothing a startup flag sets may be spelled into it. The command
+// caches — so nothing a startup flag sets may be spelled into it. The tool
 // timeout used to be: the description ended with "All commands are killed after
-// N", which meant every run with a different --command-timeout paid for a full
+// N", which meant every run with a different --tool-timeout paid for a full
 // re-write of that prefix. The description is the shell's PromptFragment —
 // syntax plus the stable working-directory sentence — whatever the limit is;
-// the limit itself is stated in the result of a command it stops (see
+// the limit itself is stated in the result of a call it stops (see
 // timeoutSuffix).
 func TestShellDescriptionCarriesNoRuntimeConfig(t *testing.T) {
-	orig := shell.DefaultCommandTimeout
-	defer func() { shell.DefaultCommandTimeout = orig }()
+	orig := ToolTimeout
+	defer func() { ToolTimeout = orig }()
 
-	shell.DefaultCommandTimeout = 0
+	ToolTimeout = 0
 	unlimited := NewShellTool().Definition.Description
-	shell.DefaultCommandTimeout = 30 * time.Second
+	ToolTimeout = 30 * time.Second
 	described := NewShellTool().Definition.Description
 
 	if described != unlimited {
-		t.Errorf("the tool description changed with --command-timeout:\n  limit 0: %q\n  limit 30s: %q", unlimited, described)
+		t.Errorf("the tool description changed with --tool-timeout:\n  limit 0: %q\n  limit 30s: %q", unlimited, described)
 	}
 	if described != shell.Detect().PromptFragment {
 		t.Errorf("the description is not the shell's PromptFragment: %q", described)
@@ -52,6 +52,34 @@ func TestShellDescriptionCarriesNoRuntimeConfig(t *testing.T) {
 	for _, leak := range []string{"30s", "killed after", "without a timeout"} {
 		if strings.Contains(described, leak) {
 			t.Errorf("the description still carries the timeout (%q): %q", leak, described)
+		}
+	}
+}
+
+// TestFormatDuration pins the spelling used where a limit is reported. It is
+// deliberately not Go's "5m0s": this line is paid for on every timeout, and the
+// number is the one that fired, so nothing about it is rounded.
+//
+// Sub-second values are reachable from here and not from the command line:
+// --tool-timeout takes whole seconds, so a production limit is always 0 or a
+// whole number of them. The sub-second cases pin the renderer, which is the
+// one that would have to change if the flag ever took a duration.
+func TestFormatDuration(t *testing.T) {
+	tests := []struct {
+		d    time.Duration
+		want string
+	}{
+		{300 * time.Millisecond, "300ms"},
+		{1 * time.Second, "1s"},
+		{30 * time.Second, "30s"},
+		{90 * time.Second, "1m30s"},
+		{5 * time.Minute, "5m"},
+		{1 * time.Hour, "1h"},
+		{90 * time.Minute, "1h30m"},
+	}
+	for _, tt := range tests {
+		if got := FormatDuration(tt.d); got != tt.want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", tt.d, got, tt.want)
 		}
 	}
 }
@@ -162,19 +190,19 @@ func TestShellTimeout(t *testing.T) {
 }
 
 func TestShellConfiguredTimeoutIsErrTimeout(t *testing.T) {
-	// The timeout a user actually configures is --command-timeout, which lands
+	// The timeout a user actually configures is --tool-timeout, which lands
 	// on the per-command context inside runCommand — not on the caller's ctx.
 	// It must still be classified as ErrTimeout: the exec error alone is a
 	// signal kill ("signal: killed"), indistinguishable from an outward kill.
-	orig := shell.DefaultCommandTimeout
-	defer func() { shell.DefaultCommandTimeout = orig }()
-	shell.DefaultCommandTimeout = 300 * time.Millisecond
+	orig := ToolTimeout
+	defer func() { ToolTimeout = orig }()
+	ToolTimeout = 300 * time.Millisecond
 
 	content, err := executeShell(context.Background(), ShellInput{
 		Command: "sleep 60",
 	})
 	if err == nil {
-		t.Fatal("expected error for a command that outlives --command-timeout")
+		t.Fatal("expected error for a command that outlives --tool-timeout")
 	}
 	if !errors.Is(err, ErrTimeout) {
 		t.Errorf("error = %v, want errors.Is(err, ErrTimeout)", err)
@@ -204,14 +232,14 @@ func TestShellConfiguredTimeoutIsErrTimeout(t *testing.T) {
 	}
 }
 
-// A caller that binds the call tighter than --command-timeout is what stops the
+// A caller that binds the call tighter than --tool-timeout is what stops the
 // command, so the result must not name this tool's limit. The number would be
 // one that never fired, and a model reading it would conclude it had a longer
 // budget than the call allowed — the opposite of what it needs to decide.
 func TestCallerDeadlineIsNotReportedAsTheConfiguredTimeout(t *testing.T) {
-	orig := shell.DefaultCommandTimeout
-	defer func() { shell.DefaultCommandTimeout = orig }()
-	shell.DefaultCommandTimeout = 30 * time.Second
+	orig := ToolTimeout
+	defer func() { ToolTimeout = orig }()
+	ToolTimeout = 30 * time.Second
 
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
@@ -230,11 +258,11 @@ func TestCallerDeadlineIsNotReportedAsTheConfiguredTimeout(t *testing.T) {
 }
 
 func TestShellNoTimeoutByDefault(t *testing.T) {
-	// DefaultCommandTimeout = 0 (no limit) must not impose a zero-duration
+	// ToolTimeout = 0 (no limit) must not impose a zero-duration
 	// deadline; a 1s command should complete normally.
-	orig := shell.DefaultCommandTimeout
-	defer func() { shell.DefaultCommandTimeout = orig }()
-	shell.DefaultCommandTimeout = 0
+	orig := ToolTimeout
+	defer func() { ToolTimeout = orig }()
+	ToolTimeout = 0
 
 	content, err := executeShell(context.Background(), ShellInput{
 		Command: "sleep 1 && echo done",
@@ -373,7 +401,7 @@ func TestHandleCommandOutput(t *testing.T) {
 		{
 			// The reason must not depend on the exit code: Windows reports a
 			// killed command as 1, which on its own is indistinguishable from
-			// an ordinary failure. This is the shape a real --command-timeout
+			// an ordinary failure. This is the shape a real --tool-timeout
 			// expiry takes there.
 			name:     "timed out with the platform's own exit code",
 			stdout:   "",
@@ -466,7 +494,7 @@ func TestCommandHeader(t *testing.T) {
 		},
 		{
 			// A stop at a deadline that is not this tool's — a caller bound the
-			// call tighter than --command-timeout — has no number to state, and
+			// call tighter than --tool-timeout — has no number to state, and
 			// must not claim one: "0s" would read as "killed immediately".
 			name:     "timeout with no limit of this tool's names no number",
 			exitCode: -1,

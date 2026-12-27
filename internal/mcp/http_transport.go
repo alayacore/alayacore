@@ -150,9 +150,13 @@ func NewHTTPTransport(endpointURL string, debugDir string) (*HTTPTransport, erro
 	t := &HTTPTransport{
 		endpointURL: endpointURL,
 		httpClient: &http.Client{
-			// No overall Timeout: a tool call or a subscription stream may run
-			// for as long as the server needs, and cutting it mid-answer is not
-			// a failure this transport could report. The transport itself is the
+			// No Timeout of the transport's own. What bounds a request is the
+			// caller's context, and a second limit here would be one the
+			// transport cannot attribute: a call cut by it is
+			// indistinguishable, on the wire, from a server that stopped
+			// answering. So a tool call is bounded only when --tool-timeout
+			// arrives through that context, and a subscription stream runs
+			// until the cancel that owns it. The transport itself is the
 			// program's one HTTP policy (see internal/httpx): HTTP/1.1 only.
 			Transport: httpx.NewTransport(),
 		},

@@ -244,6 +244,22 @@ retired_video_sm='"type":"video-config"'
 hits=$(grep -rnE "$retired_video_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'the video-config SM is gone — :video-config-set answers with a CO result'
 
+# ── 8. The retired --command-timeout flag ──────────────────────────────────
+# The flag is --tool-timeout: the limit bounds every tool call, and a name that
+# says "command" promised a scope the flag never had — MCP calls were the
+# clearest case of it, being waited on for as long as the session lives however
+# the flag was set. The Go field that carried it went with the rename, so a
+# comment or a doc spelling the old name sends a reader to a flag this build
+# refuses at startup.
+retired_flag='command-timeout|CommandTimeout'
+# -e, not a bare pattern: one beginning with "--" is read as an option, grep
+# refuses it, and a refused grep looks exactly like a clean tree. And no
+# \b: the stale shape that got past a word-boundary version once was a test
+# named TestParseCommandTimeoutFlag, where the retired name has a letter on
+# each side and so is not a word.
+hits=$(grep -rnE -e "$retired_flag" --include=*.go --include=*.md --include=*.sh . 2>/dev/null | grep -v '^\./misc/')
+report "$hits" 'the flag is --tool-timeout — it bounds every tool call, not only the shell'
+
 # ── 6. One spelling for English, everywhere ───────────────────────────────
 # The British form of each pair; the American one is the tree's. Two deliberate
 # absences. "cancelled" is an MCP spec method name (internal/mcp/types.go

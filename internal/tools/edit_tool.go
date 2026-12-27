@@ -287,6 +287,10 @@ func executeEdit(ctx context.Context, args EditInput) ([]llm.ContentPart, error)
 		return nil, err
 	}
 
+	// The deadline this call runs under, and the limit that is in force.
+	callCtx, releaseDeadline, limit := BoundCall(ctx)
+	defer releaseDeadline()
+
 	// Serialize against other in-process file mutations so a model that emits
 	// two edits for the same file in one step cannot lose one to the other's
 	// rename. Held from before the read to after the commit — see
@@ -304,8 +308,8 @@ func executeEdit(ctx context.Context, args EditInput) ([]llm.ContentPart, error)
 
 	for {
 		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("%w: %w", ErrCanceled, ctx.Err())
+		case <-callCtx.Done():
+			return nil, stoppedBy(callCtx, limit)
 		default:
 		}
 

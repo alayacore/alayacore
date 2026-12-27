@@ -59,13 +59,17 @@ func executeWrite(ctx context.Context, args WriteInput) ([]llm.ContentPart, erro
 		return nil, fmt.Errorf("path is required")
 	}
 
+	// The deadline this call runs under, and the limit that is in force.
+	callCtx, releaseDeadline, limit := BoundCall(ctx)
+	defer releaseDeadline()
+
 	// A canceled call writes nothing: the tool is one write, and the caller
 	// asked for it to stop. Checked before anything is resolved or created, and
 	// again once the mutation lock is held — waiting for it is the only step
 	// here that can take long enough for a cancel to arrive in between (an
 	// edit holds it while it does its own read-rewrite-rename).
-	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCanceled, err)
+	if err := stoppedBy(callCtx, limit); err != nil {
+		return nil, err
 	}
 
 	// Serialize against other in-process file mutations (notably edit) so
@@ -73,8 +77,8 @@ func executeWrite(ctx context.Context, args WriteInput) ([]llm.ContentPart, erro
 	// See fileMutationMu.
 	fileMutationMu.Lock()
 	defer fileMutationMu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCanceled, err)
+	if err := stoppedBy(callCtx, limit); err != nil {
+		return nil, err
 	}
 
 	// Made absolute rather than left as the caller wrote it: the temp file this

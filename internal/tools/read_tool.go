@@ -128,6 +128,12 @@ func openFileForRead(path string) (*os.File, error) {
 }
 
 func executeRead(ctx context.Context, args ReadInput) ([]llm.ContentPart, error) {
+	// The deadline this call runs under, and the limit that is in force — the
+	// same one every tool call gets. A read that blocks on a FIFO or a slow
+	// mount is otherwise waited on for as long as the session lives.
+	callCtx, releaseDeadline, limit := BoundCall(ctx)
+	defer releaseDeadline()
+
 	// Serialize against in-process file mutations for the whole read.
 	// edit's commit is a rename, so a reader could skip the lock and
 	// still see a whole file — the old one or the new one. write's
@@ -199,8 +205,11 @@ func executeRead(ctx context.Context, args ReadInput) ([]llm.ContentPart, error)
 		startLine = 1
 	}
 
-	rng, err := readLinesRange(ctx, file, startLine, args.NumLines)
+	rng, err := readLinesRange(callCtx, file, startLine, args.NumLines)
 	if err != nil {
+		if stopped := stoppedBy(callCtx, limit); stopped != nil {
+			return nil, stopped
+		}
 		return nil, err
 	}
 

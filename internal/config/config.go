@@ -143,8 +143,8 @@ type Settings struct {
 	ReasoningLevel    int  // startup reasoning level (0=off, 1=normal, 2=max)
 	ReasoningLevelSet bool // true when --reasoning-level was explicitly provided (CLI wins over session file)
 
-	// Command execution
-	CommandTimeout int // max duration for shell in seconds (0 = no limit)
+	// Tool execution
+	ToolTimeout int // max duration for one tool call in seconds (0 = no limit)
 
 	// Delta streaming
 	NoDelta bool // If true, suppress the delta frames (Ax, Af, Uf); use complete frames only
@@ -165,7 +165,7 @@ type flagValues struct {
 	maxSteps, autoSummarize              *int
 	toolConfirm                          *string
 	noDelta, noMarkdown                  *bool
-	commandTimeout, reasoningLevel       *int
+	toolTimeout, reasoningLevel          *int
 }
 
 // registerFlags registers every flag this program accepts on fs and returns the
@@ -204,8 +204,8 @@ func registerFlags(fs *flag.FlagSet) *flagValues {
 	f.noDelta = fs.Bool("no-delta", false, "Disable the streaming delta frames (Ax, Af, Uf); use complete frames only")
 	f.noMarkdown = fs.Bool("no-markdown", false, "Disable markdown rendering by default (new assistant text windows start raw; 'r' still toggles per window)")
 	fs.String("builtin-tools", "", "Comma-separated built-in tool `names` to enable (empty = no builtin tools, unspecified = all tools)")
-	f.commandTimeout = fs.Int("command-timeout", 0,
-		"Maximum duration in seconds for shell command execution (0 = no limit)")
+	f.toolTimeout = fs.Int("tool-timeout", 0,
+		"Maximum duration in seconds for one tool call (0 = no limit)")
 	f.reasoningLevel = fs.Int("reasoning-level", DefaultReasoningLevel,
 		"Startup reasoning `level` (0=off, 1=normal, 2=max); explicit values override the session file's saved reasoning-level")
 
@@ -277,7 +277,7 @@ func Parse() *Settings {
 		AutoSummarize:  *f.autoSummarize,
 		ToolConfirm:    parseToolConfirm(*f.toolConfirm),
 		BuiltinTools:   builtinToolsFilter,
-		CommandTimeout: *f.commandTimeout,
+		ToolTimeout:    *f.toolTimeout,
 		NoDelta:        *f.noDelta,
 		NoMarkdown:     *f.noMarkdown,
 		ReasoningLevel: *f.reasoningLevel,

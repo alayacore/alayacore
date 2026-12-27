@@ -140,6 +140,14 @@ func runMCPServer() {
 			continue
 		}
 
+		// Hang mode: never answer a request. A server that stops replying is the
+		// case a tool timeout exists for, and the only way to reach it is a
+		// server that accepts the request and goes quiet. The handshake is
+		// answered so the client can reach StateReady and a call can be attempted.
+		if os.Getenv("MCP_TEST_SERVER_HANG_ON_REQUEST") != "" && msg.Method != methodInitialize {
+			select {}
+		}
+
 		// ------------------------------------------------------------------
 		// Special behavior based on method prefix
 		// ------------------------------------------------------------------

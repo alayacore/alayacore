@@ -38,13 +38,13 @@ func TestValidate(t *testing.T) {
 			wantErr: "--auto-summarize",
 		},
 		{
-			name:    "negative command-timeout would mean no limit",
-			cfg:     Settings{CommandTimeout: -1},
-			wantErr: "--command-timeout must be >= 0 (got -1)",
+			name:    "negative tool-timeout would mean no limit",
+			cfg:     Settings{ToolTimeout: -1},
+			wantErr: "--tool-timeout must be >= 0 (got -1)",
 		},
 		{
-			name: "command-timeout zero means no limit",
-			cfg:  Settings{CommandTimeout: 0},
+			name: "tool-timeout zero means no limit",
+			cfg:  Settings{ToolTimeout: 0},
 		},
 		{
 			name: "auto-summarize at the boundaries is valid",

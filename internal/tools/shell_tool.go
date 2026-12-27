@@ -31,8 +31,8 @@ func NewShellTool() llm.Tool {
 		// The description is the shell's PromptFragment — syntax plus the
 		// stable working-directory sentence — and nothing a startup flag sets:
 		// it is prompt prefix, so anything that varies with a startup flag here
-		// would invalidate the provider's cache. The command timeout is stated
-		// in the result of the command it stops — see timeoutSuffix.
+		// would invalidate the provider's cache. The tool timeout is stated
+		// in the result of the call it stops — see timeoutSuffix.
 		shell.Detect().PromptFragment,
 	).
 		WithSchema(llm.MustGenerateSchema(ShellInput{})).
@@ -97,26 +97,11 @@ func runCommand(ctx context.Context, args ShellInput, dir string, stdout, stderr
 
 	detectedShell := shell.Detect()
 
-	// Only wrap the context with a deadline when a timeout is configured;
-	// 0 = no limit (commands run until they finish or the surrounding
-	// context is canceled).
-	//
-	// limit records the deadline that is in force, read back from the child:
-	// WithTimeout keeps the earlier of the two, so a caller carrying a tighter
-	// deadline binds instead — and then the limit that stopped the command is
-	// not one this tool set, and there is no number of ours to state.
-	execCtx := ctx
-	var limit time.Duration
-	if d := shell.DefaultCommandTimeout; d > 0 {
-		var cancel context.CancelFunc
-		execCtx, cancel = context.WithTimeout(ctx, d)
-		defer cancel()
-		if inForce, ok := execCtx.Deadline(); ok {
-			if parent, hasParent := ctx.Deadline(); !hasParent || inForce.Before(parent) {
-				limit = d
-			}
-		}
-	}
+	// The deadline this command runs under, and the limit that is in force. The
+	// command context is the authority on why the child stopped, so the limit
+	// has to be known here rather than recovered later — see timeoutSuffix.
+	execCtx, releaseDeadline, limit := BoundCall(ctx)
+	defer releaseDeadline()
 
 	baseCmd := detectedShell.BuildCmd(detectedShell.ResolvedBinary(), args.Command)
 	//nolint:gosec // G204: Command from user input is intentional
@@ -175,13 +160,11 @@ func runCommand(ctx context.Context, args ShellInput, dir string, stdout, stderr
 	// that context is in scope, is what lets a timeout be reported as one; a
 	// caller holding only the parent ctx sees Err()==nil on the timeout path
 	// and cannot tell a timeout from an outward kill.
-	switch {
-	case errors.Is(execCtx.Err(), context.DeadlineExceeded):
-		// The limit travels with the stop it caused, because it is a fact about
-		// this command and not about the configuration as it stands later.
-		execErr = &timeoutError{limit: limit}
-	case errors.Is(execCtx.Err(), context.Canceled):
-		execErr = fmt.Errorf("%w: %w", ErrCanceled, execCtx.Err())
+	//
+	// stoppedBy is the one classification of a stop, shared with the tools that
+	// have no header to render — see timeout.go.
+	if stopped := stoppedBy(execCtx, limit); stopped != nil {
+		execErr = stopped
 	}
 
 	return exitCode, execErr
@@ -446,28 +429,14 @@ func executeShellStreaming(ctx context.Context, args ShellInput, onDelta func(st
 // layer branch with errors.Is, and they are what commandHeader reads to say
 // the reason in the result the model sees — the exit status cannot, so a stop
 // that skips this classification is a stop the model is left to guess at.
+//
+// stoppedBy (timeout.go) is what produces them; shell renders a timeout into
+// its own header, and the tools whose result is the error string take it from
+// there.
 var (
 	ErrCanceled = errors.New("canceled")
 	ErrTimeout  = errors.New("timed out")
 )
-
-// timeoutError is a stop at a deadline this tool installed, carrying the limit
-// that was in force. The limit belongs to the stop rather than to the
-// configuration: a caller may bind the call to something tighter than
-// --command-timeout, and the number the result states has to be the one that
-// actually ended the command. Zero means no limit of this tool's fired, so
-// there is no number to state.
-type timeoutError struct{ limit time.Duration }
-
-func (e *timeoutError) Error() string {
-	return ErrTimeout.Error() + ": " + context.DeadlineExceeded.Error()
-}
-
-// Unwrap keeps errors.Is(err, ErrTimeout) and the deadline's own identity
-// working for every caller that classifies the stop.
-func (e *timeoutError) Unwrap() []error {
-	return []error{ErrTimeout, context.DeadlineExceeded}
-}
 
 // commandHeader returns the lines that explain why the command stopped: the
 // child's own exit status when it left one, followed by the reason when this
@@ -483,7 +452,7 @@ func (e *timeoutError) Unwrap() []error {
 // A timeout's line also carries the limit that fired — "Command timed out.
 // (30s)" — because the tool description no longer states it; why it is stated
 // here and not there is
-// docs/tool-execution.md#where-the-command-timeout-is-stated.
+// docs/tool-execution.md#where-the-tool-timeout-is-stated.
 //
 // An empty header means the streams speak for themselves: a clean exit, or a
 // failure this tool did not classify — where the error text is what
@@ -513,7 +482,7 @@ func timeoutSuffix(execErr error) string {
 	if !errors.As(execErr, &te) || te.limit <= 0 {
 		return ""
 	}
-	return fmt.Sprintf(" (%s)", shell.FormatDuration(te.limit))
+	return fmt.Sprintf(" (%s)", FormatDuration(te.limit))
 }
 
 func handleCommandOutput(stdout, stderr *capture, exitCode int, execErr error) ([]llm.ContentPart, error) {

@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/tools"
@@ -371,11 +373,33 @@ func sanitizeName(name string) string {
 // corpus is otherwise deciding how much context this session spends.
 const maxToolResultText = 64 * 1024
 
+// toolTimeoutNote returns err with the limit that fired appended, when the
+// deadline this client installed is what ended the call — and err unchanged
+// for any other failure, so a server's own refusal is left exactly as it
+// arrived.
+//
+// It is one sentence for all five MCP executors because the deadline and the
+// sentence reporting it are one fact. Spelling that out per executor is how
+// four of them came to install no deadline at all.
+func toolTimeoutNote(callCtx context.Context, limit time.Duration, err error) error {
+	if err == nil || limit <= 0 || !errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	return fmt.Errorf("%w (limit %s)", err, tools.FormatDuration(limit))
+}
+
 // executeMCPTool calls a tool and bounds what it may contribute.
 func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName string, input json.RawMessage) ([]llm.ContentPart, error) {
-	result, err := manager.CallTool(ctx, serverName, toolName, input)
+	// The same deadline every tool call runs under. A server that stops answering
+	// is otherwise waited on for as long as the session lives, and the client
+	// tells it to stand down when the deadline fires (methodNotificationsCanceled,
+	// reason "timeout").
+	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
+	defer releaseDeadline()
+
+	result, err := manager.CallTool(callCtx, serverName, toolName, input)
 	if err != nil {
-		return nil, err // already wrapped by client.CallTool
+		return nil, toolTimeoutNote(callCtx, limit, err)
 	}
 
 	parts := make([]llm.ContentPart, 0, len(result.Content))
@@ -603,11 +627,14 @@ func newListResourcesTool(serverName string, manager *Manager) llm.Tool {
 
 // executeListResources renders a server's catalog for the model.
 func executeListResources(ctx context.Context, manager *Manager, serverName string) ([]llm.ContentPart, error) {
-	resources, err := manager.ListResources(ctx, serverName)
+	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
+	defer releaseDeadline()
+
+	resources, err := manager.ListResources(callCtx, serverName)
 	if err != nil {
-		return nil, err
+		return nil, toolTimeoutNote(callCtx, limit, err)
 	}
-	templates, err := manager.ListResourceTemplates(ctx, serverName)
+	templates, err := manager.ListResourceTemplates(callCtx, serverName)
 	if err != nil {
 		// The resources already listed are real; the templates are the rest of
 		// the catalog, and losing them is worth a line rather than the answer.
@@ -660,13 +687,21 @@ func newListPromptsTool(serverName string, manager *Manager) llm.Tool {
 	return llm.NewTool(name, description).
 		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
 		WithExecute(func(ctx context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-			prompts, err := manager.ListPrompts(ctx, serverName)
-			if err != nil {
-				return nil, err
-			}
-			return []llm.ContentPart{&llm.TextPart{Text: renderPromptCatalog(prompts)}}, nil
+			return executeListPrompts(ctx, manager, serverName)
 		}).
 		Build()
+}
+
+// executeListPrompts renders a server's prompt catalog for the model.
+func executeListPrompts(ctx context.Context, manager *Manager, serverName string) ([]llm.ContentPart, error) {
+	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
+	defer releaseDeadline()
+
+	prompts, err := manager.ListPrompts(callCtx, serverName)
+	if err != nil {
+		return nil, toolTimeoutNote(callCtx, limit, err)
+	}
+	return []llm.ContentPart{&llm.TextPart{Text: renderPromptCatalog(prompts)}}, nil
 }
 
 // renderPromptCatalog writes one entry per prompt, then says how many were left.
@@ -754,9 +789,12 @@ func boundMCPTextParts(parts []llm.ContentPart) []llm.ContentPart {
 
 // executeReadResource reads a resource and converts the result to content parts.
 func executeReadResource(ctx context.Context, manager *Manager, serverName, uri string) ([]llm.ContentPart, error) {
-	result, err := manager.ReadResource(ctx, serverName, uri)
+	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
+	defer releaseDeadline()
+
+	result, err := manager.ReadResource(callCtx, serverName, uri)
 	if err != nil {
-		return nil, err
+		return nil, toolTimeoutNote(callCtx, limit, err)
 	}
 
 	parts := make([]llm.ContentPart, 0, len(result.Contents))
@@ -802,9 +840,12 @@ func newGetPromptTool(serverName string, manager *Manager) llm.Tool {
 
 // executeGetPrompt fetches a prompt and converts the messages to content parts.
 func executeGetPrompt(ctx context.Context, manager *Manager, serverName, name string, args map[string]string) ([]llm.ContentPart, error) {
-	result, err := manager.GetPrompt(ctx, serverName, name, args)
+	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
+	defer releaseDeadline()
+
+	result, err := manager.GetPrompt(callCtx, serverName, name, args)
 	if err != nil {
-		return nil, err
+		return nil, toolTimeoutNote(callCtx, limit, err)
 	}
 
 	var parts []llm.ContentPart
