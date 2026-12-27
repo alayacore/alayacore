@@ -371,30 +371,32 @@ func collectResults(collected []ContentPart, queue <-chan ContentPart) []Content
 }
 
 // attachToolResults pairs each recorded tool call with the result that answers
-// it, appending the results in call order after the step's other content.
+// it, appending the results in call order after the step's other content. It
+// also reports the calls it could not answer, and what it did about each:
+//
+//   - A call with no result is recorded as one that did not complete, with a
+//     result carrying that sentence. Its ID is reported, because whether that is
+//     acceptable is the caller's to decide: a step the provider finished should
+//     have answered every call, and a step that was cut legitimately has not.
+//   - A call whose ID appears more than once cannot be paired with either
+//     result, so it is left out and reported. A record assembled from a stream
+//     cannot hold an ID twice, so this is a malformed record, not an early end.
+//
+// The function decides neither. It pairs, settles what it can, and hands back
+// what it could not — the policy lives with the two callers, which are the only
+// ones that know how the step ended.
 //
 // This is the second half of the record, and it is shared by every path a step
 // can end by — which is the point. It used to be two functions: one for the path
 // that finished and one for salvage, agreeing on the pairing rules only because
 // both were written from the same idea.
 //
-// The two paths still differ in what a missing result means, and that difference
-// is the whole of the dropUnanswered flag. A step the provider finished must have
-// an answer for every call it recorded, so a missing one is a defect worth
-// failing on. A step that was cut mid-flight legitimately has calls that never
-// completed, and the only safe thing to do with them is leave them out: a
-// tool_use without its tool_result is a conversation the next request cannot
-// build and a session file that refuses to load.
-//
-// A call ID appearing more than once is ambiguous either way — two calls, one
-// result each, cannot be told apart — so the strict path errors on it and the
-// forgiving path drops both. A record assembled from a stream cannot hold one
-// twice (claimCallID names a second call differently), so this is the pairing's
-// own rule rather than a state a provider can put a step in.
+// settledAt is when the pairing happened, and the time a settled result carries:
+// the moment the step gave up on the call, not the moment the call was announced.
 //
 // Results naming no recorded call are discarded: they answer something the
 // record does not contain, and attaching them would invent a call.
-func attachToolResults(record, results []ContentPart, dropUnanswered bool) ([]ContentPart, error) {
+func attachToolResults(record, results []ContentPart, settledAt time.Time) ([]ContentPart, []string) {
 	occurrences := make(map[string]int)
 	var callIDs []string
 	for _, p := range record {
@@ -412,6 +414,7 @@ func attachToolResults(record, results []ContentPart, dropUnanswered bool) ([]Co
 
 	kept := make([]ContentPart, 0, len(record))
 	answered := make([]ContentPart, 0, len(callIDs))
+	var incomplete []string
 	for _, p := range record {
 		tc, isCall := p.(*ToolInputPart)
 		if !isCall {
@@ -420,21 +423,37 @@ func attachToolResults(record, results []ContentPart, dropUnanswered bool) ([]Co
 		}
 		r, ok := answer[tc.ID]
 		if occurrences[tc.ID] > 1 {
-			if !dropUnanswered {
-				return nil, fmt.Errorf("tool call ID %q appears more than once; cannot pair its result", tc.ID)
-			}
-			continue // ambiguous: drop the call rather than guess a pairing
+			// Two calls, one ID: no pairing is safe, so neither is recorded and
+			// the ID is reported. A record assembled from a stream cannot hold one
+			// twice (claimCallID names a second call differently), so this is a
+			// malformed record rather than a step that ended early.
+			incomplete = append(incomplete, tc.ID)
+			continue
 		}
 		if !ok {
-			if !dropUnanswered {
-				return nil, fmt.Errorf("tool result missing for tool call %q", tc.ID)
-			}
+			// The call stayed and the interruption is its result. Settled this way
+			// rather than dropped so the record and the window agree: the window is
+			// closed with this same sentence by settleUnansweredToolCalls. Reported
+			// all the same — settling it is not the same as answering it, and the
+			// caller is the one that knows whether an unanswered call was allowed.
+			incomplete = append(incomplete, tc.ID)
+			kept = append(kept, tc)
+			answered = append(answered, &ToolOutputPart{
+				ID:      tc.ID,
+				Output:  []ContentPart{&TextPart{Text: errToolCallIncomplete.Error()}},
+				IsError: true,
+				ContentPartMeta: ContentPartMeta{
+					HistoryID: tc.HistoryID,
+					Role:      RoleTool,
+					Time:      settledAt,
+				},
+			})
 			continue
 		}
 		kept = append(kept, tc)
 		answered = append(answered, r)
 	}
-	return append(kept, answered...), nil
+	return append(kept, answered...), incomplete
 }
 
 // parts renders the step's blocks into content parts, ordered by lessForRecord:

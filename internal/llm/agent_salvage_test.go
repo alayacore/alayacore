@@ -37,9 +37,11 @@ func fastTool(executed chan struct{}) Tool {
 // TestStreamSalvagesExecutedToolsOnCancel verifies that when the task is
 // canceled while results are being collected, the tools that already
 // executed keep their [tool_use, tool_result] pairs in history — their
-// side effects happened and must stay visible. A second tool still
-// awaiting user confirmation never executed, so it must not appear (it
-// would look as if it ran and failed).
+// side effects happened and must stay visible. A second tool still awaiting
+// user confirmation never executed, and is recorded as one that did not
+// complete: the sentence says it never ran, which is not the same claim as
+// "it ran and failed", and leaving it out entirely would put a tool call on
+// screen that the reopened session has never heard of.
 func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	fastExecuted := make(chan struct{})
 	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
@@ -127,22 +129,39 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	if finishCalled != 1 {
 		t.Fatalf("OnStepFinish called %d times, want 1 (the salvage fold)", finishCalled)
 	}
-	if len(gotContents) != 2 {
-		t.Fatalf("salvaged contents = %d parts, want 2 (c1 pair only): %#v", len(gotContents), gotContents)
+	// Both calls, then both results: c1's real one and c2's settlement.
+	if len(gotContents) != 4 {
+		t.Fatalf("salvaged contents = %d parts, want 4 (c1 pair + c2 pair): %#v", len(gotContents), gotContents)
 	}
 	tc, ok := gotContents[0].(*ToolInputPart)
 	if !ok || tc.ID != "c1" || tc.GetRole() != RoleAssistant {
 		t.Errorf("gotContents[0] = %#v, want ToolInputPart c1 with assistant role", gotContents[0])
 	}
-	tr, ok := gotContents[1].(*ToolOutputPart)
+	tr, ok := gotContents[2].(*ToolOutputPart)
 	if !ok || tr.ID != "c1" || tr.GetRole() != RoleTool {
-		t.Errorf("gotContents[1] = %#v, want ToolOutputPart c1 with tool role", gotContents[1])
+		t.Errorf("gotContents[2] = %#v, want ToolOutputPart c1 with tool role", gotContents[2])
+	}
+	c2Call, ok := gotContents[1].(*ToolInputPart)
+	if !ok || c2Call.ID != "c2" {
+		t.Errorf("gotContents[1] = %#v, want ToolInputPart c2 kept and paired", gotContents[1])
+	}
+	c2Settled, ok := gotContents[3].(*ToolOutputPart)
+	if !ok || c2Settled.ID != "c2" || !c2Settled.IsError {
+		t.Fatalf("gotContents[3] = %#v, want an error result settling c2", gotContents[3])
+	}
+	settledText := ""
+	if len(c2Settled.Output) > 0 {
+		if tp, ok := c2Settled.Output[0].(*TextPart); ok {
+			settledText = tp.Text
+		}
+	}
+	if !strings.Contains(settledText, "did not complete") {
+		t.Errorf("c2's recorded result says %q, want the settlement sentence — the record has to say it never ran", settledText)
 	}
 
-	// c2 never ran, so it stays out of the salvaged history (asserted above: 2
-	// parts, c1 pair only) — and its window does not spin either: the step
-	// settles it on the way out, with the explanation it gives every call it
-	// leaves without a result. c1's normal result frame is also recorded.
+	// c2's window does not spin: the step settles it on the way out with the
+	// same sentence the record now carries. c1's normal result frame is also
+	// recorded.
 	if len(outputEvents) != 2 {
 		t.Fatalf("OnToolOutput fired %d times, want 2 (c1 result + c2 settlement)", len(outputEvents))
 	}

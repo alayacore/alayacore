@@ -96,12 +96,36 @@ func TestToolPanicEndsTheStepNotTheProcess(t *testing.T) {
 		if countText(finished, "thinking out loud") != 1 {
 			t.Errorf("finished history = %v, want the streamed text kept", finished)
 		}
-		// The call it answered never produced a result, so it must not be
-		// replayed as an assistant tool_use without one.
+		// The call is in the record, paired with a result that says it did not
+		// complete. What must not be replayed is the call WITHOUT one, and what
+		// must not enter history at all is the stack: the result carries the
+		// settlement sentence, so a later request re-sends that and never the
+		// panic. Dropping the call instead would leave the screen showing a tool
+		// call the reopened session has never heard of.
+		paired := map[string]bool{}
 		for _, p := range finished {
-			if tip, ok := p.(*ToolInputPart); ok {
-				t.Errorf("finished history holds tool call %q with no result", tip.ID)
+			switch v := p.(type) {
+			case *ToolInputPart:
+				paired[v.ID] = true
+			case *ToolOutputPart:
+				if !paired[v.ID] {
+					t.Errorf("result %q in history with no call before it", v.ID)
+				}
+				if v.IsError {
+					got := ""
+					if len(v.Output) > 0 {
+						if tp, ok := v.Output[0].(*TextPart); ok {
+							got = tp.Text
+						}
+					}
+					if got != errToolCallIncomplete.Error() {
+						t.Errorf("settled result text = %q, want the settlement sentence — a stack in it would be re-sent by every later request", got)
+					}
+				}
 			}
+		}
+		if len(paired) == 0 {
+			t.Errorf("finished history = %v, want the panicked call recorded", finished)
 		}
 	})
 }

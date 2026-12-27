@@ -3,6 +3,7 @@ package llm
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // toolInputHelper builds a ToolInputPart with the given ID and role.
@@ -41,9 +42,9 @@ func TestAttachToolResultsOrdersByCallNotExecution(t *testing.T) {
 	record := []ContentPart{toolInputHelper("a"), toolInputHelper("b"), toolInputHelper("c")}
 	results := []ContentPart{toolResultHelper("c"), toolResultHelper("a"), toolResultHelper("b")}
 
-	out, err := attachToolResults(record, results, false)
-	if err != nil {
-		t.Fatalf("attachToolResults() error = %v", err)
+	out, incomplete := attachToolResults(record, results, time.Time{})
+	if len(incomplete) != 0 {
+		t.Errorf("incomplete = %v, want none — every call was answered", incomplete)
 	}
 	if len(out) != 6 {
 		t.Fatalf("len(out) = %d, want 6", len(out))
@@ -64,35 +65,20 @@ func TestAttachToolResultsDropsUnmatchedResult(t *testing.T) {
 	record := []ContentPart{toolInputHelper("a")}
 	results := []ContentPart{toolResultHelper("a"), toolResultHelper("ghost")}
 
-	out, err := attachToolResults(record, results, false)
-	if err != nil {
-		t.Fatalf("attachToolResults() error = %v", err)
+	out, incomplete := attachToolResults(record, results, time.Time{})
+	if len(incomplete) != 0 {
+		t.Errorf("incomplete = %v, want none", incomplete)
 	}
 	if len(out) != 2 {
 		t.Fatalf("len(out) = %d, want 2 (input + matched result)", len(out))
 	}
 }
 
-// A step that declares itself finished must have an answer for every call it
-// recorded. A missing one is a defect to fail on, not content to drop.
-func TestAttachToolResultsStrictOnMissingResult(t *testing.T) {
-	record := []ContentPart{toolInputHelper("a"), toolInputHelper("b")}
-	results := []ContentPart{toolResultHelper("a")}
-
-	_, err := attachToolResults(record, results, false)
-	if err == nil {
-		t.Fatal("expected an error for the call with no result, got nil")
-	}
-	if !strings.Contains(err.Error(), `"b"`) {
-		t.Errorf("error = %q, want it to name the unanswered call", err)
-	}
-}
-
-// The same missing result on a step that was cut means the call simply never
-// finished. The forgiving policy drops the call: leaving a tool_use in the record
-// without its tool_result produces a conversation the next request cannot build
-// and a session file that refuses to load.
-func TestAttachToolResultsForgivingDropsUnansweredCalls(t *testing.T) {
+// A call with no result is settled and reported. Settling it keeps the record
+// agreeing with the window that was closed with the same sentence; reporting it
+// leaves the judgment to the caller, which is the only one that knows whether a
+// step was supposed to answer every call.
+func TestAttachToolResultsSettlesAndReportsAnUnansweredCall(t *testing.T) {
 	record := []ContentPart{
 		&TextPart{Text: "answer", ContentPartMeta: ContentPartMeta{Role: RoleAssistant}},
 		toolInputHelper("a"),
@@ -100,36 +86,41 @@ func TestAttachToolResultsForgivingDropsUnansweredCalls(t *testing.T) {
 	}
 	results := []ContentPart{toolResultHelper("a")}
 
-	out, err := attachToolResults(record, results, true)
-	if err != nil {
-		t.Fatalf("forgiving policy must not error: %v", err)
+	out, incomplete := attachToolResults(record, results, time.Time{})
+	if len(incomplete) != 1 || incomplete[0] != "never-answered" {
+		t.Fatalf("incomplete = %v, want [never-answered]", incomplete)
 	}
-	if len(out) != 3 {
-		t.Fatalf("len(out) = %d, want 3 (text, call a, its result): %#v", len(out), out)
+	// Text, both calls, then both results.
+	if len(out) != 5 {
+		t.Fatalf("len(out) = %d, want 5 (text, call a, call b, result a, result b): %#v", len(out), out)
 	}
-	if _, isCall := out[2].(*ToolInputPart); isCall {
-		t.Errorf("out[2] = %T, want the result: an orphan tool_use must not survive", out[2])
+	if call, ok := out[2].(*ToolInputPart); !ok || call.ID != "never-answered" {
+		t.Errorf("out[2] = %#v, want the unanswered call kept — it is paired now", out[2])
+	}
+	settled, ok := out[4].(*ToolOutputPart)
+	if !ok {
+		t.Fatalf("out[4] = %T, want the settled result", out[4])
+	}
+	if settled.ID != "never-answered" || !settled.IsError {
+		t.Errorf("settled = %+v, want an error result for never-answered", settled)
+	}
+	if len(settled.Output) == 0 {
+		t.Fatal("the settled result carries no text; the record would not say why")
 	}
 }
 
-// Two calls sharing an ID cannot be told apart, so no pairing is safe. Strict
-// fails; forgiving leaves both out rather than guess.
+// Two calls sharing an ID cannot be told apart, so neither is recorded and the
+// ID is reported. Settling one of them would mean guessing which result is whose.
 func TestAttachToolResultsAmbiguousID(t *testing.T) {
 	record := []ContentPart{toolInputHelper("dup"), toolInputHelper("dup")}
 	results := []ContentPart{toolResultHelper("dup"), toolResultHelper("dup")}
 
-	if _, err := attachToolResults(record, results, false); err == nil {
-		t.Error("strict policy accepted an ambiguous pairing")
-	} else if !strings.Contains(err.Error(), "more than once") {
-		t.Errorf("error = %q, want it to name the ambiguity", err)
-	}
-
-	out, err := attachToolResults(record, results, true)
-	if err != nil {
-		t.Fatalf("forgiving policy errored: %v", err)
-	}
+	out, incomplete := attachToolResults(record, results, time.Time{})
 	if len(out) != 0 {
-		t.Errorf("forgiving policy kept %d parts, want 0", len(out))
+		t.Errorf("kept %d parts, want 0 — no safe pairing exists", len(out))
+	}
+	if len(incomplete) == 0 {
+		t.Error("incomplete is empty; the ambiguity must be reported, not swallowed")
 	}
 }
 
@@ -137,9 +128,9 @@ func TestAttachToolResultsAmbiguousID(t *testing.T) {
 func TestAttachToolResultsNoCalls(t *testing.T) {
 	record := []ContentPart{&TextPart{Text: "hi", ContentPartMeta: ContentPartMeta{Role: RoleAssistant}}}
 
-	out, err := attachToolResults(record, nil, false)
-	if err != nil {
-		t.Fatalf("attachToolResults() error = %v", err)
+	out, incomplete := attachToolResults(record, nil, time.Time{})
+	if len(incomplete) != 0 {
+		t.Errorf("incomplete = %v, want none", incomplete)
 	}
 	if len(out) != 1 {
 		t.Fatalf("len(out) = %d, want 1", len(out))

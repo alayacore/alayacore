@@ -645,16 +645,13 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 		if err == nil && !panicked {
 			return
 		}
-		// A cut step keeps what it streamed. Calls whose results never arrived
-		// are left out by the forgiving policy below, because an assistant
-		// tool_use without its tool_result is a conversation the next request
-		// cannot build.
+		// A cut step keeps what it streamed. A call whose result never arrived is
+		// recorded as one that did not complete, and the reported IDs are ignored
+		// here on purpose: a step that was cut is expected to have calls it never
+		// answered, and settling them is what keeps the record agreeing with the
+		// window that was closed with the same sentence.
 		results = collectResults(results, resultCh)
-		contributed, pairErr := attachToolResults(assembler.parts(), results, true)
-		if pairErr != nil {
-			return
-		}
-		if len(contributed) > 0 {
+		if contributed, _ := attachToolResults(assembler.parts(), results, callbacks.clock()); len(contributed) > 0 {
 			stepContents = contributed
 		}
 	}()
@@ -873,12 +870,12 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	}
 
 	// Attach each result to the call it answers, in the order the model made
-	// them. A step that claims it finished must have an answer for every call it
-	// recorded, so this is the strict path: a missing or ambiguous pairing is a
-	// defect to fail on, not content to drop.
-	reordered, reorderErr := attachToolResults(stepContents, results, false)
-	if reorderErr != nil {
-		return nil, Usage{}, false, reorderErr
+	// them. A step that claims it finished must have answered every call it
+	// recorded, so anything it could not answer is a defect to fail on rather
+	// than content to drop.
+	reordered, incomplete := attachToolResults(stepContents, results, time.Time{})
+	if len(incomplete) > 0 {
+		return nil, Usage{}, false, fmt.Errorf("tool call %q has no result in a step that finished", incomplete[0])
 	}
 	stepContents = reordered
 
