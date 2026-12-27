@@ -22,6 +22,14 @@ import (
 // are built, so the assignment may come after tool construction; app.Setup
 // still applies it first, so that nothing observes the default by accident.
 //
+// One writer, and not while a call is in flight. Nothing synchronizes a call's
+// read with a later write, so writing while a call runs is a data race rather
+// than a change of policy: the running call keeps the value it read. app.Setup
+// is the program's only writer, and a test that changes the limit has to end
+// and join any call it left running before restoring the old value — the race
+// detector caught exactly that shape in the MCP timeout tests, where a hanging
+// call was still reading while the test put the default back.
+//
 // The value is deliberately absent from every tool description. A description
 // is part of the prompt prefix the provider caches, and a startup flag spelled
 // into it means that any change to the flag — a script passing --tool-timeout,

@@ -127,13 +127,18 @@ func TestMCPToolsHonorTheToolTimeout(t *testing.T) {
 func TestMCPToolsWaitWithoutALimit(t *testing.T) {
 	m := newHangingManager(t)
 
+	// The call runs on a context this test owns, so the test — not the
+	// configured limit, which is the thing under test — is what ends it.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	orig := tools.ToolTimeout
 	defer func() { tools.ToolTimeout = orig }()
 	tools.ToolTimeout = 0
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := executeMCPTool(context.Background(), m, "hangy", "anything", json.RawMessage(`{}`))
+		_, err := executeMCPTool(ctx, m, "hangy", "anything", json.RawMessage(`{}`))
 		done <- err
 	}()
 	select {
@@ -141,5 +146,23 @@ func TestMCPToolsWaitWithoutALimit(t *testing.T) {
 		t.Fatalf("call ended with %v although no limit is configured", err)
 	case <-time.After(500 * time.Millisecond):
 		// Still waiting: the default imposes nothing.
+	}
+
+	// The call is in flight, and it read the limit above as it started; the
+	// restore deferred here writes the same var. Joining before returning is
+	// what puts an edge between the read and that write: without it the two
+	// are unsynchronized and -race reports a data race on ToolTimeout — which
+	// is exactly what it reported while this test simply walked away from a
+	// call it had left hanging.
+	//
+	// Cancellation is the only end available here. No limit is configured, so
+	// there is no deadline, and the server has stopped answering; waiting for
+	// the cleanup to close the client would end the call too, but on a budget
+	// this test does not control.
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("canceled context did not end the call")
 	}
 }
