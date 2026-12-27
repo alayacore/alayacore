@@ -256,6 +256,38 @@ result is never empty once a command has printed, writes a sentence into its
 header. The limit is spelled the way `FormatDuration` renders
 `--tool-timeout` — `30s`, `5m`.
 
+## What the Tool Timeout Does Not Do
+
+`--tool-timeout` ends a call that **exits when its context is done**. Some do,
+unconditionally: `shell` kills its child, and the MCP transport stops waiting on
+its server. Others do at the points where they look — a write checks before it
+begins and again once it holds the mutation lock, a read checks between the lines
+it reads, an edit between the chunks it processes.
+
+What none of them can do is exit **from inside** a file system call. Go has no
+cancellable form of `open`, `stat` or `write` on a regular file, so a call parked
+in one does not return when the limit passes: the limit has fired and nothing is
+left to observe it, and the step waiting for that call stays open.
+
+`fileMutationMu` behaves the same way for a different reason. It is a plain
+`RWMutex`, and a cancellable lock is possible — a channel-based one could select
+on the context — but nothing here needs it: a cancel now ends the step, so a call
+parked on the lock costs a goroutine until the lock is released rather than the
+session. Building the lock would be buying back something the cancel already
+gives.
+
+Two of those places are worth naming because neither looks like one. `read` opens
+the path before reading anything, so a stalled mount or a FIFO with no writer
+holds the call in `open`. `shell` resolves `workdir` — a stat on the path the
+model named — before the limit is installed at all, so there is no deadline for
+it to fire; the default path names no directory and does not stat. The outcome is
+the same in both: the step waits, and cancel ends it.
+
+This is why cancel is the way out and the limit is not. Cancel ends the step
+whatever is running and reports how many calls it left behind (see
+[Error Handling](#error-handling)), so a stuck call costs a step, not the
+session.
+
 ## Where the Tool Timeout Is Stated
 
 Not in a tool description. The description is part of the prompt prefix the
