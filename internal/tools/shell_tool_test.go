@@ -204,6 +204,31 @@ func TestShellConfiguredTimeoutIsErrTimeout(t *testing.T) {
 	}
 }
 
+// A caller that binds the call tighter than --command-timeout is what stops the
+// command, so the result must not name this tool's limit. The number would be
+// one that never fired, and a model reading it would conclude it had a longer
+// budget than the call allowed — the opposite of what it needs to decide.
+func TestCallerDeadlineIsNotReportedAsTheConfiguredTimeout(t *testing.T) {
+	orig := shell.DefaultCommandTimeout
+	defer func() { shell.DefaultCommandTimeout = orig }()
+	shell.DefaultCommandTimeout = 30 * time.Second
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+
+	content, err := executeShell(ctx, ShellInput{Command: "sleep 60"})
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("error = %v, want the stop still classified as a timeout", err)
+	}
+	text := extractText(content)
+	if !strings.Contains(text, "Command timed out.") {
+		t.Fatalf("the model is not told the command timed out: %q", text)
+	}
+	if strings.Contains(text, "Command timed out. (") {
+		t.Errorf("the result names a limit that did not stop the command: %q", text)
+	}
+}
+
 func TestShellNoTimeoutByDefault(t *testing.T) {
 	// DefaultCommandTimeout = 0 (no limit) must not impose a zero-duration
 	// deadline; a 1s command should complete normally.
@@ -245,12 +270,6 @@ func TestShellWorkingDir(t *testing.T) {
 }
 
 func TestHandleCommandOutput(t *testing.T) {
-	// A timeout result presupposes a limit, so the fixture states the one a
-	// real --command-timeout would have installed: the header names it.
-	orig := shell.DefaultCommandTimeout
-	defer func() { shell.DefaultCommandTimeout = orig }()
-	shell.DefaultCommandTimeout = 30 * time.Second
-
 	tests := []struct {
 		name        string
 		stdout      string
@@ -338,7 +357,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stdout:   "",
 			stderr:   "",
 			exitCode: -1,
-			execErr:  fmt.Errorf("%w: %w", ErrTimeout, context.DeadlineExceeded),
+			execErr:  &timeoutError{limit: 30 * time.Second},
 			wantText: "Command timed out. (30s)\n",
 			wantErr:  true,
 		},
@@ -347,7 +366,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stdout:   "partial",
 			stderr:   "",
 			exitCode: -1,
-			execErr:  fmt.Errorf("%w: %w", ErrTimeout, context.DeadlineExceeded),
+			execErr:  &timeoutError{limit: 30 * time.Second},
 			wantText: "Command timed out. (30s)\nSTDOUT:\npartial\n",
 			wantErr:  true,
 		},
@@ -360,7 +379,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stdout:   "",
 			stderr:   "",
 			exitCode: 1,
-			execErr:  fmt.Errorf("%w: %w", ErrTimeout, context.DeadlineExceeded),
+			execErr:  &timeoutError{limit: 30 * time.Second},
 			wantText: "Exit Code: 1\nCommand timed out. (30s)\n",
 			wantErr:  true,
 		},
@@ -411,7 +430,6 @@ func TestCommandHeader(t *testing.T) {
 		name     string
 		exitCode int
 		execErr  error
-		limit    time.Duration // the configured timeout, 0 = none
 		want     string
 	}{
 		{
@@ -429,8 +447,7 @@ func TestCommandHeader(t *testing.T) {
 		{
 			name:     "timeout names the timeout and its limit",
 			exitCode: 130,
-			execErr:  fmt.Errorf("%w: %w", ErrTimeout, context.DeadlineExceeded),
-			limit:    30 * time.Second,
+			execErr:  &timeoutError{limit: 30 * time.Second},
 			want:     "Exit Code: 130\nCommand timed out. (30s)\n",
 		},
 		{
@@ -444,18 +461,16 @@ func TestCommandHeader(t *testing.T) {
 			// reason still has to be stated.
 			name:     "timeout with no exit status still names the timeout",
 			exitCode: -1,
-			execErr:  fmt.Errorf("%w: %w", ErrTimeout, context.DeadlineExceeded),
-			limit:    5 * time.Minute,
+			execErr:  &timeoutError{limit: 5 * time.Minute},
 			want:     "Command timed out. (5m)\n",
 		},
 		{
-			// No limit configured means no deadline to name. runCommand installs
-			// one only when the limit is positive, so this shape is unreachable
-			// in production; the header must still not claim "0s", which would
-			// read as "killed immediately".
-			name:     "timeout with no limit configured names no number",
+			// A stop at a deadline that is not this tool's — a caller bound the
+			// call tighter than --command-timeout — has no number to state, and
+			// must not claim one: "0s" would read as "killed immediately".
+			name:     "timeout with no limit of this tool's names no number",
 			exitCode: -1,
-			execErr:  fmt.Errorf("%w: %w", ErrTimeout, context.DeadlineExceeded),
+			execErr:  &timeoutError{},
 			want:     "Command timed out.\n",
 		},
 		{
@@ -468,12 +483,8 @@ func TestCommandHeader(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			orig := shell.DefaultCommandTimeout
-			defer func() { shell.DefaultCommandTimeout = orig }()
-			shell.DefaultCommandTimeout = tt.limit
-
 			if got := commandHeader(tt.exitCode, tt.execErr); got != tt.want {
-				t.Errorf("commandHeader(%d, %v) with limit %v:\n  expected: %q\n  got:      %q", tt.exitCode, tt.execErr, tt.limit, tt.want, got)
+				t.Errorf("commandHeader(%d, %v):\n  expected: %q\n  got:      %q", tt.exitCode, tt.execErr, tt.want, got)
 			}
 		})
 	}
@@ -569,16 +580,12 @@ func TestFormatCommandOutput(t *testing.T) {
 // gives — otherwise the explanation exists only for commands small enough not
 // to need the file, which is the wrong way round.
 func TestLargeCommandOutputFileCarriesTheStopReason(t *testing.T) {
-	orig := shell.DefaultCommandTimeout
-	defer func() { shell.DefaultCommandTimeout = orig }()
-	shell.DefaultCommandTimeout = 30 * time.Second
-
 	stdout := newTestCapture(t, strings.Repeat("L\n", 40000)) // 80KB > 64KB budget
 	defer stdout.Close()
 	stderr := newTestCapture(t, "")
 	defer stderr.Close()
 
-	execErr := fmt.Errorf("%w: %w", ErrTimeout, context.DeadlineExceeded)
+	execErr := &timeoutError{limit: 30 * time.Second}
 	content, err := handleCommandOutput(stdout, stderr, 130, execErr)
 	if !errors.Is(err, ErrTimeout) {
 		t.Fatalf("error = %v, want the stop to stay classified for callers", err)

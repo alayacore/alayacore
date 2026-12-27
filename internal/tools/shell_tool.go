@@ -100,11 +100,22 @@ func runCommand(ctx context.Context, args ShellInput, dir string, stdout, stderr
 	// Only wrap the context with a deadline when a timeout is configured;
 	// 0 = no limit (commands run until they finish or the surrounding
 	// context is canceled).
+	//
+	// limit records the deadline that is in force, read back from the child:
+	// WithTimeout keeps the earlier of the two, so a caller carrying a tighter
+	// deadline binds instead — and then the limit that stopped the command is
+	// not one this tool set, and there is no number of ours to state.
 	execCtx := ctx
-	if shell.DefaultCommandTimeout > 0 {
+	var limit time.Duration
+	if d := shell.DefaultCommandTimeout; d > 0 {
 		var cancel context.CancelFunc
-		execCtx, cancel = context.WithTimeout(ctx, shell.DefaultCommandTimeout)
+		execCtx, cancel = context.WithTimeout(ctx, d)
 		defer cancel()
+		if inForce, ok := execCtx.Deadline(); ok {
+			if parent, hasParent := ctx.Deadline(); !hasParent || inForce.Before(parent) {
+				limit = d
+			}
+		}
 	}
 
 	baseCmd := detectedShell.BuildCmd(detectedShell.ResolvedBinary(), args.Command)
@@ -166,7 +177,9 @@ func runCommand(ctx context.Context, args ShellInput, dir string, stdout, stderr
 	// and cannot tell a timeout from an outward kill.
 	switch {
 	case errors.Is(execCtx.Err(), context.DeadlineExceeded):
-		execErr = fmt.Errorf("%w: %w", ErrTimeout, context.DeadlineExceeded)
+		// The limit travels with the stop it caused, because it is a fact about
+		// this command and not about the configuration as it stands later.
+		execErr = &timeoutError{limit: limit}
 	case errors.Is(execCtx.Err(), context.Canceled):
 		execErr = fmt.Errorf("%w: %w", ErrCanceled, execCtx.Err())
 	}
@@ -438,6 +451,24 @@ var (
 	ErrTimeout  = errors.New("timed out")
 )
 
+// timeoutError is a stop at a deadline this tool installed, carrying the limit
+// that was in force. The limit belongs to the stop rather than to the
+// configuration: a caller may bind the call to something tighter than
+// --command-timeout, and the number the result states has to be the one that
+// actually ended the command. Zero means no limit of this tool's fired, so
+// there is no number to state.
+type timeoutError struct{ limit time.Duration }
+
+func (e *timeoutError) Error() string {
+	return ErrTimeout.Error() + ": " + context.DeadlineExceeded.Error()
+}
+
+// Unwrap keeps errors.Is(err, ErrTimeout) and the deadline's own identity
+// working for every caller that classifies the stop.
+func (e *timeoutError) Unwrap() []error {
+	return []error{ErrTimeout, context.DeadlineExceeded}
+}
+
 // commandHeader returns the lines that explain why the command stopped: the
 // child's own exit status when it left one, followed by the reason when this
 // tool is the one that ended it.
@@ -450,7 +481,9 @@ var (
 // classification instead of leaving it to be reconstructed from a number.
 //
 // A timeout's line also carries the limit that fired — "Command timed out.
-// (30s)" — because the tool description no longer states it (see timeoutSuffix).
+// (30s)" — because the tool description no longer states it; why it is stated
+// here and not there is
+// docs/tool-execution.md#where-the-command-timeout-is-stated.
 //
 // An empty header means the streams speak for themselves: a clean exit, or a
 // failure this tool did not classify — where the error text is what
@@ -463,7 +496,7 @@ func commandHeader(exitCode int, execErr error) string {
 	}
 	switch {
 	case errors.Is(execErr, ErrTimeout):
-		b.WriteString("Command timed out." + timeoutSuffix() + "\n")
+		b.WriteString("Command timed out." + timeoutSuffix(execErr) + "\n")
 	case errors.Is(execErr, ErrCanceled):
 		b.WriteString("Command canceled.\n")
 	}
@@ -471,26 +504,16 @@ func commandHeader(exitCode int, execErr error) string {
 }
 
 // timeoutSuffix states the limit that ended a command, appended to the reason:
-// " (30s)". It is empty when no limit is configured — a timeout sentinel cannot
-// legitimately arrive then, since runCommand installs a deadline only when
-// DefaultCommandTimeout > 0, and "no limit" is not a duration to report.
-//
-// Reading the package var is what makes the number the right one: a tool's
-// context carries no other deadline (nothing in the agent, the session or the
-// adapters installs one — only the MCP client bounds its own requests), so a
-// DeadlineExceeded reaching this point is the limit this variable set.
-//
-// The number lives here, in the result, rather than in the tool description
-// because the description is prompt prefix: a startup flag spelled there cost
-// the provider's cached prefix a full re-write whenever it changed, and bought
-// the model a limit it could not yet apply. Stated at the stop, it is exactly
-// what the model needs to decide its next move — retry smaller, or accept the
-// limit.
-func timeoutSuffix() string {
-	if shell.DefaultCommandTimeout <= 0 {
+// " (30s)". It reads the limit off the stop rather than off the configuration,
+// so the number is the one that fired even when the caller bound the call to
+// something else. Empty when no limit of this tool's fired — a deadline the
+// caller installed is not this tool's to name.
+func timeoutSuffix(execErr error) string {
+	var te *timeoutError
+	if !errors.As(execErr, &te) || te.limit <= 0 {
 		return ""
 	}
-	return fmt.Sprintf(" (%s)", shell.FormatDuration(shell.DefaultCommandTimeout))
+	return fmt.Sprintf(" (%s)", shell.FormatDuration(te.limit))
 }
 
 func handleCommandOutput(stdout, stderr *capture, exitCode int, execErr error) ([]llm.ContentPart, error) {
