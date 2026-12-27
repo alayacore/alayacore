@@ -52,9 +52,10 @@ type toolRunner interface {
 // newToolRunner returns the driver for a step's tool calls.
 //
 // The result channel and WaitGroup are passed in rather than owned: their
-// deferred cancellation and wait are what guarantee no tool outlives the stream,
-// and the salvage drain reads the channel directly, so both have to stay visible
-// to streamEvents.
+// deferred cancellation and wait are what keep a tool from outliving the
+// stream on every way out of it but a cancel — a cancel ends the step without
+// the wait, on purpose (see streamEvents) — and the salvage drain reads the
+// channel directly, so both have to stay visible to streamEvents.
 //
 // The channel is bidirectional, not send-only, because the driver both sends
 // results into it and drains it in finish. sendToolResult still takes a
@@ -226,11 +227,12 @@ func (a *Agent) runToolCall(ctx context.Context, tc *ToolInputPart, historyID ui
 //  1. Room available (common case, ≤16 in-flight results): the first
 //     non-blocking send delivers immediately — even if the stream context
 //     is already canceled. This is what makes the salvage drain
-//     deterministic: salvage runs after all tool goroutines settle, so
+//     deterministic where the step waits for its calls before draining, so
 //     every result that had room lands in resultCh and is recovered. A
-//     single select between send and ctx.Done here would randomly drop
-//     results when cancellation raced a just-completed tool — the bug
-//     this two-step design replaces.
+//     single select between send and ctx.Done would drop results whenever
+//     cancellation raced a just-completed tool. Under a cancel the drain
+//     runs while the calls are still running, so a result that lands
+//     afterwards reaches the screen and not the record.
 //
 //  2. Channel full (more in-flight results than the 16-slot buffer): the
 //     sender must WAIT rather than drop. On the normal path the collector
@@ -241,7 +243,8 @@ func (a *Agent) runToolCall(ctx context.Context, tc *ToolInputPart, historyID ui
 //     with it toolWg.Wait and Stream — forever; cancellation releases it.
 //
 // Net effect: never blocks when delivery is possible, never leaks when it
-// isn't, and the salvage drain always sees whatever could be delivered.
+// isn't, and the salvage drain sees whatever could be delivered before it
+// runs.
 func sendToolResult(ctx context.Context, resultCh chan<- ContentPart, result ContentPart) {
 	// Room available — deliver unconditionally (cancel or not). On error
 	// paths the salvage drain, which runs after all tool goroutines

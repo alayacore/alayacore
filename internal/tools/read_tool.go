@@ -152,9 +152,11 @@ func executeRead(ctx context.Context, args ReadInput) ([]llm.ContentPart, error)
 	// The price is that a read which blocks — a FIFO, a slow network mount —
 	// holds the read lock for as long as it blocks, and every in-process file
 	// mutation queues behind it (other reads do not). Accepted: such a read
-	// already keeps the step from finishing at all (the runner waits for its
-	// tool goroutines), so nothing is lost that could otherwise have run. See
-	// docs/tool-execution.md.
+	// holds its step open too, on every way out of that step but a cancel —
+	// the runner waits for its tool goroutines, and a blocked read is one of
+	// them. A cancel ends the step without waiting, so the lock outlives the
+	// step and the mutation behind it waits on a read nobody is waiting for
+	// any more. See docs/tool-execution.md.
 	fileMutationMu.RLock()
 	defer fileMutationMu.RUnlock()
 

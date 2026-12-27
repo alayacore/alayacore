@@ -638,8 +638,10 @@ func executeListResources(ctx context.Context, manager *Manager, serverName stri
 	if err != nil {
 		// The resources already listed are real; the templates are the rest of
 		// the catalog, and losing them is worth a line rather than the answer.
+		// The line is where the limit is named when the limit is what lost
+		// them, as everywhere else a stop is reported (see toolTimeoutNote).
 		return []llm.ContentPart{&llm.TextPart{Text: renderResourceCatalog(resources, nil) +
-			fmt.Sprintf("\n\n[templates unavailable: %v]", err)}}, nil
+			fmt.Sprintf("\n\n[templates unavailable: %v]", toolTimeoutNote(callCtx, limit, err))}}, nil
 	}
 	return []llm.ContentPart{&llm.TextPart{Text: renderResourceCatalog(resources, templates)}}, nil
 }

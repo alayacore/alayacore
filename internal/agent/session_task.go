@@ -664,18 +664,22 @@ func (s *Session) handleRetry(n llm.RetryNotice) error {
 	return nil
 }
 
-// handleUnfinishedToolCalls tells the user what a cancel left running.
+// handleUnfinishedToolCalls tells the user what a cancel left unanswered.
 //
 // It is worth saying because the alternative is silence about a possible change
 // to their files: the step ended because they asked it to, but a tool call that
 // cannot be interrupted may still be finishing — and may still write. The count
 // is what they would otherwise have to go and check.
+//
+// The wording follows the count: "left without a result", not "were still
+// running" — llm.OnUnfinishedToolCalls says what the count covers.
 func (s *Session) handleUnfinishedToolCalls(count int) error {
-	word := "call"
+	word, verb := "call", "was"
 	if count != 1 {
-		word = "calls"
+		word, verb = "calls", "were"
 	}
-	s.writeNoticef("%d tool %s were still running when you canceled; they may still complete", count, word)
+	s.writeNoticef("%d tool %s %s left without a result when you canceled; "+
+		"any still running may still complete and write", count, word, verb)
 	return nil
 }
 

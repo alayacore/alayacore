@@ -616,9 +616,8 @@ func (to *outputWriter) handleSystemTask(m protocol.TaskMsg) {
 		// abnormal paths (malformed frames, a dropped or never-written
 		// UF). A step settles the calls it left unanswered itself, before
 		// the task can even be done; what reaches this edge is the frame
-		// that never arrived. Normal tools already settled via their UF
-		// frames before this frame arrived (toolWg.Wait precedes
-		// handleTaskDone), so only genuine stragglers are affected.
+		// that never arrived — or, after a cancel, one not written yet
+		// that may still be (docs/tool-execution.md → "Error Handling").
 		to.windowBuffer.SettleUnfinishedTools()
 	}
 }

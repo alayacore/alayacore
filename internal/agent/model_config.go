@@ -100,9 +100,6 @@ func toModelInfos(models []modelConfig) []protocol.ModelInfo {
 			Reasoning1:     m.Reasoning1,
 			Reasoning2:     m.Reasoning2,
 			ReasoningField: m.ReasoningField,
-			// Carried straight across, no inversion: both types spell the option
-			// the same negative way, so the one place that has to flip it is the
-			// Chat Completions body.
 			// nil stays nil and an empty list stays empty: the two mean different
 			// things ("not declared" vs "no media at all") and the wire keeps
 			// them apart — see the json tag on modelConfig.InputModalities.

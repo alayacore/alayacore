@@ -16,16 +16,13 @@ package llm
 //    next API request to prevent errors.
 //
 // 3. TOOL RESULTS MUST MATCH TOOL CALLS 1:1: attachToolResults pairs each result
-//    with its tool call by ID. Identity is the assembler's
-//    (streamAssembler.claimCallID): a call the provider left unnamed is minted
-//    an id and a repeated one is renamed, so a step never reaches execution
-//    holding two calls that one result cannot be told apart by. What is left is
-//    a call whose result never arrived — a tool that never returned — which
-//    would leave a nil ContentPart in the step history and panic later in
-//    GroupByRole: the strict mode used by a finished step returns an error for
-//    any unmatched slot instead of appending nil, and the forgiving mode used by
-//    a cut step drops the call entirely — an assistant tool_use must never be
-//    recorded without the tool_result that answers it.
+//    with its tool call by ID, and leaves no call without its answer — a nil
+//    part in the step history panics later in GroupByRole. Identity is the
+//    assembler's (streamAssembler.claimCallID): a call the provider left unnamed
+//    is minted an id and a repeated one is renamed, so a step never reaches
+//    execution holding two calls that one result cannot be told apart by. What
+//    is left is a call whose result never arrived, and attachToolResults says
+//    what it does with one and why the policy is the caller's.
 //
 // 4. TOOL GOROUTINES NEVER OUTLIVE STREAM: tool goroutines run under a per-stream
 //    context tracked by a WaitGroup. On any error or early return the context is
@@ -195,9 +192,9 @@ type StreamCallbacks struct {
 	// handled instead of after the fact. Optional.
 	OnRetry func(RetryNotice) error
 
-	// OnUnfinishedToolCalls reports how many of a step's tool calls were still
-	// running when the user canceled it, and the step did not wait for them.
-	// Optional.
+	// OnUnfinishedToolCalls reports how many of a step's tool calls were left
+	// without a result when the user canceled it, and the step did not wait for
+	// them. Optional.
 	//
 	// The wait is what normally guarantees no call outlives the step. A cancel
 	// gives that up on purpose: a call blocked in a file system call cannot be
@@ -205,6 +202,11 @@ type StreamCallbacks struct {
 	// does not cancel. So the step ends, and this says what it left behind —
 	// the count is the honest answer to "did my file change?", which nothing
 	// else can tell.
+	//
+	// The count is calls with no result, not calls known to be executing: which
+	// calls are inside their tool is a fact only those calls' own goroutines
+	// hold, and this is reported at the end of a step that is ending. A call
+	// canceled at its confirmation prompt is among them, having never run.
 	OnUnfinishedToolCalls func(count int) error
 
 	OnStepStart  func(step int) error
@@ -920,14 +922,10 @@ func settleUnansweredToolCalls(callbacks StreamCallbacks, assembler *streamAssem
 	}
 }
 
-// reportUnfinishedToolCalls says how many of a step's calls were left running by
-// a cancel, and only then: for any other way out of the step the wait ran, so
-// every call had finished and there is nothing to report.
-//
-// The count is calls with no result after the salvage drain, which is the number
-// a user asking "did my file change?" needs. It is not a claim about what those
-// calls will do — a call that cannot be interrupted may still complete, and may
-// still write.
+// reportUnfinishedToolCalls says how many of a step's calls a cancel left
+// without a result, and only then: for any other way out of the step the wait
+// ran, so every call had finished and there is nothing to report. What the
+// count does and does not claim is OnUnfinishedToolCalls' to say.
 func reportUnfinishedToolCalls(ctx context.Context, callbacks StreamCallbacks, assembler *streamAssembler, results []ContentPart) {
 	if ctx.Err() == nil || callbacks.OnUnfinishedToolCalls == nil {
 		return

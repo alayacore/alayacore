@@ -157,10 +157,10 @@ The TUI adapter processes confirmations sequentially (one dialog at a time). Oth
 All results (from both confirmed and unconfirmed tools) flow through a single shared channel, which is what turns a set of senders finishing in arbitrary order into one list. That list feeds the pairing step:
 
 ```go
-stepContents = attachToolResults(stepContents, results, strict)
+stepContents, incomplete := attachToolResults(stepContents, results, settledAt)
 ```
 
-`attachToolResults` matches each `ToolOutputPart` to its `ToolInputPart` by ID and appends the results in call order, so the record matches the sequence the model asked for. On a step that ended early it runs in forgiving mode and drops calls whose results never arrived, rather than recording a `tool_use` no one answered.
+`attachToolResults` matches each `ToolOutputPart` to its `ToolInputPart` by ID and appends the results in call order, so the record matches the sequence the model asked for. It pairs and settles, and decides nothing: a call whose result never arrived keeps its `tool_use` and gains a `tool_result` saying it did not complete — the interruption *is* an answer, so the pairing is intact and the record agrees with the window the step closed with the same sentence. The IDs it could not answer come back to the caller, which is the only thing that knows how the step ended: a step the provider reports as finished fails on any of them, a cut step records them settled.
 
 ## Error Handling
 
@@ -181,23 +181,25 @@ for all in-flight tool goroutines to terminate before returning**:
   `OnStepFinish`) before returning the error, so the request that follows —
   a cut step's automatic continuation, or the user's own `:continue` — sees a
   state consistent with the side effects that happened. A tool
-  that never completed (still running when the stream died, dropped by a
-  racing result send, or never confirmed) produces no history entry — an
-  assistant `tool_use` never appears without its `tool_result`. See
-  `attachToolResults` in forgiving mode.
+  that never completed (still running when the stream died, or never
+  confirmed) is recorded as such: its `tool_use` stays and is answered by a
+  `tool_result` saying the call did not complete, the same sentence the
+  window on screen is closed with. See `attachToolResults`.
 
-This guarantees `Stream()` never returns while a tool goroutine is still
-alive, preventing goroutine leaks and post-error side effects.
+So on these paths `Stream()` returns only once every tool goroutine has
+finished, preventing goroutine leaks and post-error side effects.
 
 **A cancel is the one exception, and it is deliberate.** When the cancellation
 is the user's, `streamEvents` does not wait: a tool call blocked in a file
 system call cannot be interrupted — Go has no cancellable form for one — so
 waiting would mean a cancel that does not cancel, with the step, the task and
 `:quit` all held open by a call nobody can stop. The step ends instead, and
-`OnUnfinishedToolCalls` reports how many calls it left running, because the
-question that follows a cancel is whether a file may still change. Every other
-way out of a step — a provider error, a panic — still waits, and the guarantee
-above holds for all of them.
+`OnUnfinishedToolCalls` reports how many calls it left without a result,
+because the question that follows a cancel is whether a file may still change.
+The count is calls with no result rather than calls still executing, and the
+callback's own doc says why it cannot be the other. Every
+other way out of a step — a provider error, a panic — still waits, and the
+guarantee above holds for all of them.
 
 **A panic in a tool ends the step, not the process.** A call
 runs on a goroutine of its own, where the recover in `streamEvents` — the one
