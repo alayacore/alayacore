@@ -37,8 +37,8 @@ func collectTextCallback(dest *strings.Builder) func(string, uint64) error {
 
 // collectToolCallsCallback returns an OnToolInputComplete callback that records
 // each tool call input as "tool(<json>)" strings.
-func collectToolCallsCallback(dest *[]string) func(string, json.RawMessage, uint64) error {
-	return func(_ string, input json.RawMessage, _ uint64) error {
+func collectToolCallsCallback(dest *[]string) func(string, json.RawMessage, uint64, time.Time) error {
+	return func(_ string, input json.RawMessage, _ uint64, _ time.Time) error {
 		*dest = append(*dest, fmt.Sprintf("tool(%s)", string(input)))
 		return nil
 	}

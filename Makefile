@@ -1,4 +1,4 @@
-.PHONY: all build test test-race check-test-tools lint lint-windows tools fmt clean install run release release-all \
+.PHONY: all build test test-race test-integration check-test-tools lint lint-windows tools fmt clean install run release release-all \
        build-windows build-darwin build-linux check check-gitattributes check-shell-style check-docs check-terms
 
 # Go parameters
@@ -103,6 +103,15 @@ test: check-test-tools
 test-race: check-test-tools
 	$(GOTEST) -race -shuffle=on ./...
 
+# The suite that reaches real provider APIs. It needs credentials no CI holds, so
+# a hand runs it and each test skips when its own provider's keys are absent —
+# which is the normal case, and must not read as a pass. What keeps it alive
+# between runs is `vet` above: the tag is what makes the compiler read the file,
+# and a suite that does not compile is worse than one that skips.
+## test-integration: The provider suite against real APIs (needs its own keys; each test skips without them)
+test-integration:
+	$(GOTEST) -tags=integration -v ./internal/llm/providers/
+
 ## bench: Run every benchmark once, comparing nothing (the CI smoke check)
 bench:
 	$(GOTEST) -run='^$$' -bench=. -benchtime=1x ./...
@@ -134,17 +143,23 @@ lint-windows:
 fmt:
 	$(GOFMT) ./...
 
-## vet: Run go vet
+# A build tag only adds files, so vetting with the tag type-checks strictly more
+# than vetting without. The providers' integration suite sits behind `integration`
+# and no other gate here passed the tag, so a callback signature change left it
+# uncompilable with every gate green.
+## vet: Run go vet, the build-tagged files included
 vet:
-	$(GOCMD) vet ./...
+	$(GOCMD) vet -tags=integration ./...
 
 ## vet-windows: Type-check every package, test files included, for GOOS=windows
 ##
 ## `go vet` on this host reads no Windows file, and `GOOS=windows go build` reads
 ## only the non-test ones — so a mistake in a `*_windows_test.go` reaches CI's
-## windows job and nowhere earlier. This is the check that compiles them.
+## windows job and nowhere earlier. This is the check that compiles them, and it
+## carries the same tag CI's windows job does: a local half that reads less than
+## the job it stands in for is a green local run and a red build.
 vet-windows:
-	GOOS=windows $(GOCMD) vet ./...
+	GOOS=windows $(GOCMD) vet -tags=integration ./...
 
 ## clean: Clean build artifacts
 clean:

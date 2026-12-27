@@ -117,7 +117,10 @@ jobs:
         uses: ./.github/actions/test-deps
 
       - name: Vet
-        run: go vet ./...
+        # -tags=integration: a build tag only adds files, so this type-checks
+        # strictly more than plain `go vet ./...`. The providers' integration
+        # suite is behind that tag and no other step here reads it.
+        run: go vet -tags=integration ./...
 
       # -shuffle: test order is not a contract anyone wrote down, and the tree
       # already had one order-dependent pair — a test that changed the process
@@ -159,7 +162,9 @@ jobs:
       # file like console_windows.go — which no Linux build ever reads — has to
       # compile here or the job says so.
       - name: Vet (GOOS=windows)
-        run: go vet ./...
+        # The tag as well as the GOOS: this job exists for the files no other job
+        # reads, and the integration-tagged suite is one of them.
+        run: go vet -tags=integration ./...
 
       # The suite that runs here is the terminal adapter: it owns the
       # windows_*.go files this job exists to protect, and it is written against

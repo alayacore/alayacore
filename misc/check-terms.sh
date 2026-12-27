@@ -143,7 +143,13 @@ report "$hits" 'a wire value spelled as a literal outside an adapter — use the
 # noticed, because a comment is not a link. check-docs.sh cannot see these
 # (`internal/adapters/terminal`'s own comments are not prose), so the names are
 # retired here, and the next rename adds its old name to this list.
-retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go|cursor_probe_test\.go|read_file[a-z_]*\.go|write_file[a-z_]*\.go|edit_file[a-z_]*\.go|execute_command[a-z_]*\.go|search_content[a-z_]*\.go|search_tool[a-z_]*\.go)\b'
+#
+# The bare verb is on the list too — read.go, write.go, edit.go, search.go —
+# because a comment that drops the suffix names a file that never existed under
+# either spelling, which is what three citations in internal/atomicfile wrote.
+# shell.go is deliberately absent: internal/tools/shell/shell.go is a file that
+# exists, so the word there would be a false positive.
+retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go|cursor_probe_test\.go|read_file[a-z_]*\.go|write_file[a-z_]*\.go|edit_file[a-z_]*\.go|execute_command[a-z_]*\.go|search_content[a-z_]*\.go|search_tool[a-z_]*\.go|read\.go|write\.go|edit\.go|search\.go)\b'
 hits=$(grep -rnE "$retired_files" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'a file name that no longer exists — say what it is called now'
 
