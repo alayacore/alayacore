@@ -111,9 +111,10 @@ func TestParseConfigPathExpandsTilde(t *testing.T) {
 
 // TestParseBuiltinToolsFlag pins the tool list each spelling of the flag
 // produces, the unwritten one included. It goes through DefaultTools rather than
-// reading the filter back: what a run gets is the tool list, and a default naming
-// a tool the registry lacks would otherwise reach the user as
-// "invalid --builtin-tools" on a start that passed no such flag.
+// reading the filter back: what a run gets is the tool list, in the registry's
+// order however the filter listed them, and a default naming a tool the registry
+// lacks would otherwise reach the user as "invalid --builtin-tools" on a start
+// that passed no such flag.
 func TestParseBuiltinToolsFlag(t *testing.T) {
 	// Parse reads os.Args, which is process-global: restore it, or every test
 	// that runs after this one in the same binary sees these flags.
@@ -125,8 +126,8 @@ func TestParseBuiltinToolsFlag(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"absent means shell alone", nil, []string{"shell"}},
-		{"explicit list", []string{"--builtin-tools=read,write"}, []string{"read", "write"}},
+		{"absent means shell and read", nil, []string{"read", "shell"}},
+		{"explicit list", []string{"--builtin-tools=shell,read"}, []string{"read", "shell"}},
 		{"empty means no built-in tools", []string{"--builtin-tools="}, nil},
 	}
 	for _, tt := range tests {

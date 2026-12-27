@@ -29,10 +29,11 @@ const (
 )
 
 // defaultBuiltinTools is the built-in set alayacore enables when
-// --builtin-tools is not given. Shell alone: a current model reaches for a shell
-// command instead of a purpose-built tool, so read, edit and write are prompt
-// prefix on every request that a run rarely spends them on.
-var defaultBuiltinTools = []string{"shell"}
+// --builtin-tools is not given. Shell does the work; read is here because it is
+// the only built-in tool that returns media, and the search-before-read rule
+// ends in it. edit and write are not: a current model reaches for a shell
+// command instead, and their schemas ride on every request.
+var defaultBuiltinTools = []string{"shell", "read"}
 
 // defaultConfigDir returns the default configuration directory (~/.alayacore).
 func defaultConfigDir() string {
@@ -209,7 +210,7 @@ func registerFlags(fs *flag.FlagSet) *flagValues {
 	f.toolConfirm = fs.String("tool-confirm", "", "Comma-separated tool `names` requiring user confirmation (e.g. shell,write)")
 	f.noDelta = fs.Bool("no-delta", false, "Disable the streaming delta frames (Ax, Af, Uf); use complete frames only")
 	f.noMarkdown = fs.Bool("no-markdown", false, "Disable markdown rendering by default (new assistant text windows start raw; 'r' still toggles per window)")
-	fs.String("builtin-tools", "", "Comma-separated built-in tool `names` to enable (unspecified = shell only, empty = no builtin tools)")
+	fs.String("builtin-tools", "", "Comma-separated built-in tool `names` to enable (unspecified = shell and read, empty = no builtin tools)")
 	f.toolTimeout = fs.Int("tool-timeout", 0,
 		"Maximum duration in seconds for one tool call (0 = no limit)")
 	f.reasoningLevel = fs.Int("reasoning-level", DefaultReasoningLevel,

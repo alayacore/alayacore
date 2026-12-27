@@ -13,8 +13,8 @@ import (
 // a session that saved successfully could not be loaded back: a tool result
 // whose serialized frame exceeds the old private 10MiB cap (for example
 // read returning an 8-9MB image as a base64 data URI) was rejected by the
-// persistence reader with "invalid length", even though wire.Encodeframe happily
-// wrote it (MaxMessageSize ≈ 2GiB).
+// persistence reader with "invalid length", even though wire.Encode happily
+// wrote it (MaxFrameSize is 64MB).
 //
 // The persistence reader must not impose a tighter bound than the writer.
 func TestLoadSessionLargeToolResultFrame(t *testing.T) {
