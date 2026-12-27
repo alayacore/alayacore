@@ -101,7 +101,10 @@ func newEditSession(path string) (*editSession, error) {
 	tempFile, err := os.CreateTemp(dir, tempFilePattern(filepath.Base(target), "edit"))
 	if err != nil {
 		srcFile.Close()
-		return nil, fmt.Errorf("failed to create temp file: %w", err)
+		// Same shape as atomicfile's: the directory is what this is about. The
+		// source file is open and readable — the edit cannot be staged beside it,
+		// and none of it has been applied.
+		return nil, fmt.Errorf("cannot edit %s: cannot create a temporary file in its directory: %w", target, err)
 	}
 
 	return &editSession{

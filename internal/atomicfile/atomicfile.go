@@ -128,7 +128,12 @@ func write(path string, data []byte, perm os.FileMode, inPlaceFallback bool) (bo
 		if inPlaceFallback && existing {
 			return true, writeInPlace(target, data)
 		}
-		return false, fmt.Errorf("create temp file for %s: %w", target, err)
+		// Names the directory, because that is what this is about: the failure is
+		// not that the target cannot be written, it is that nothing could be
+		// staged beside it. A reader who checks the file's own permissions finds
+		// them fine and is left guessing. Why a temp file is needed at all is the
+		// package comment's, not this line's.
+		return false, fmt.Errorf("cannot write %s: cannot create a temporary file in its directory: %w", target, err)
 	}
 	tmpPath := tmp.Name()
 
