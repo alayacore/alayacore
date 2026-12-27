@@ -102,8 +102,8 @@ sees (`misc/check-terms.sh` fails on one).
 
 Three layer-local shortcuts are allowed because the file owns the word:
 
-- inside the screen package and `program.go`, `cursor` is the **screen cursor** (the
-  terminal's own term — `DECSCUSR` is "cursor style");
+- inside the screen package, `cursor` is the **screen cursor** (the terminal's own
+  term — `DECSCUSR` is "cursor style");
 - inside `display.go` / `window.go` / `window_buffer.go`, `cursor` is the
   **window cursor**;
 - inside `input_field.go` / `prompt_input.go`, `caret` is the **caret**.

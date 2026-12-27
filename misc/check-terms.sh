@@ -59,15 +59,15 @@ hits=$(grep -rnE '\bscrollback' --include=*.go --include=*.md . 2>/dev/null |
 report "$hits" 'the document the display shows is the transcript'
 
 # ── 2. New declarations of the owned words, outside the files that own them ─
-# the screen package (screen/) and program.go own the terminal's cursor,
-# display.go/window.go/window_buffer.go the window cursor,
+# the screen package (screen/) owns the terminal's cursor,
+# display.go/window.go/window_buffer.go the window cursor, and
 # input_field.go/prompt_input.go the caret.
 # A *declaration* somewhere else is the failure this catches — prose is out of
 # reach of a grep, which is why this class is declarations only.
 decls=$(grep -rnE '^[[:space:]]*(cursor|caret)[[:space:]]+[*\[]?[A-Za-z]|\)[[:space:]]+(cursor|caret)\(' \
 	--include=*.go "$pkg" 2>/dev/null)
 hits=$(printf '%s\n' "$decls" |
-	grep -vE '^'"$pkg"'/(screen|program|display|window|window_buffer|console_windows|input_field|prompt_input)\.go:' |
+	grep -vE '^'"$pkg"'/(display|window|window_buffer|input_field|prompt_input)\.go:' |
 	grep -vE '^'"$pkg"'/screen/[a-z0-9_]*\.go:' |
 	grep -vE '^'"$pkg"'/[a-z0-9_]*_test\.go:' |
 	grep -v '^$')
@@ -84,7 +84,7 @@ turnnoun='\b(mid|multi|per|three|two)-turn\b|\b(assistant|user) turns?\b|\buserT
 hits=$(grep -rnE "$turnnoun" --include=*.go --include=*.md . 2>/dev/null)
 report "$hits" 'a run is a task — say the kind (userPrompt/summarizeCall) when it matters'
 
-# ── 3. Docs, for the states whose two names this page settles ──────────────
+# ── 3b. Docs, for the states whose two names this page settles ──────────────
 hits=$(grep -rniE '\bcollaps' docs/tui.md docs/internal/virtual-rendering-performance.md 2>/dev/null)
 report "$hits" 'the folded state is folded/unfolded'
 
@@ -100,7 +100,7 @@ report "$hits" 'the folded state is folded/unfolded'
 hits=$(grep -rn '"usage: :' --include=*.go internal/agent internal/adapters 2>/dev/null)
 report "$hits" 'a usage line spelled in a handler — render it with commands.UsageLine'
 
-# ── 4. …and the same line in prose ─────────────────────────────────────────
+# ── 4b. …and the same line in prose ─────────────────────────────────────────
 # The scan above reads Go. The two words it names are also the two a doc gets
 # wrong, and a doc is what a user acts on: `:tool-confirm <id>` stood in three
 # pages while the wire said call-id, and the adapter that read the frame agreed
@@ -112,18 +112,22 @@ hits=$(grep -rnE ':(tool-confirm|tool-decline) <id>' \
 	--include=*.md docs adapter-guide README.md README.zh-CN.md 2>/dev/null)
 report "$hits" 'a tool call is <call-id>'
 
-# ── 4. Wire values that have a name ────────────────────────────────────────
+# ── 5. Wire values that have a name ────────────────────────────────────────
 # A status or state string means one thing because it is written once, in
 # protocol: the producer returns the constant and the adapter compares it. A
 # literal comparison in an adapter is a second home for the same word, and the
 # copy the producer changes is the one nobody sees. Exact quoted values only —
 # a message that merely contains the word ("connecting %q") is not a comparison.
-wires='"(ready|closed|starting|initializing|connecting|connected|failed|auth-required|auth-running|done|queued|delivered|dropped|refused|canceled)"'
+#
+# The session's two phases before ready are not on the list: they never ride the
+# wire, which SessionState.String says, so there is no constant for an adapter to
+# reach for and no rule here to break.
+wires='"(ready|closed|connecting|connected|failed|auth-required|auth-running|done|queued|delivered|dropped|refused|canceled)"'
 hits=$(grep -rnE "$wires" --include=*.go internal/adapters 2>/dev/null |
 	grep -vE '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
 report "$hits" 'a wire value spelled as a literal in an adapter — use the protocol constant'
 
-# ── 5. …and where the value is produced ───────────────────────────────────
+# ── 5b. …and where the value is produced ───────────────────────────────────
 # The rule is not about adapters; it is about any code that names a wire value.
 # Five literals lived in the session and the MCP client — one of them a `case`
 # for a value that never reaches the wire — because this scan stopped at
@@ -135,7 +139,7 @@ hits=$(grep -rnE "$wire_use" --include=*.go internal/agent internal/mcp 2>/dev/n
 	grep -vE '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
 report "$hits" 'a wire value spelled as a literal outside an adapter — use the constant'
 
-# ── 5. Retired file names ──────────────────────────────────────────────────
+# ── 6. Retired file names ──────────────────────────────────────────────────
 # A rename in the vocabulary pass (0d1134ce) moved program_input*.go to
 # program_keys*.go, attachment_window.go to attachment_overlay.go and
 # help_window.go to help_overlay.go, and left 39 mentions of the old names in
@@ -153,23 +157,23 @@ retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go
 hits=$(grep -rnE "$retired_files" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'a file name that no longer exists — say what it is called now'
 
-# ── 6. Retired CO error codes ──────────────────────────────────────────────
+# ── 7. Retired CO error codes ──────────────────────────────────────────────
 # Protocol v17 replaced twenty codes with eighteen, in five classes named by what
 # a caller can do about them. docs/commands.md's table is checked against
 # protocol.CmdErrorCodes by TestCommandsDocErrorCodesMatchTheProtocol; this is the
 # copy that test cannot see — a literal in Go, and a name in prose anywhere else.
 # `ERROR` is left out: it is also part of the UI label of the error window (the
-# `SYS ERROR` row), so a word grep cannot tell the code from the label. Its successor,
-# INTERNAL_UNCLASSIFIED, is
-# in the list, which is what a reintroduction of the old fallback would have to
-# spell.
+# `SYS ERROR` row), so a word grep cannot tell the code from the label. The list's
+# UNCLASSIFIED is the retired code, not what replaced it: the successor is
+# protocol.ErrCodeInternalUnclassified, `internal-unclassified` since v22, which
+# this uppercase list does not match and should not.
 old_codes='INVALID_ARGS|UNKNOWN_COMMAND|NOT_FOUND|MODEL_NOT_FOUND|INVALID_STATE|NOT_CONFIGURED|MODEL_VALIDATION|MODEL_ERROR|UNAVAILABLE|BUSY|SHUTTING_DOWN|MCP_NOT_READY|NOT_IN_PROGRESS|NOTHING_TO_CANCEL|LOAD_FAILED|THEME_ERROR|IO_ERROR|PERSIST_FAILED|NOT_INITIALIZED|UNCLASSIFIED|BAD_FRAME'
 hits=$(grep -rnE "\"($old_codes)\"" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'a retired CO error code spelled as a literal — use protocol.ErrCode*'
 hits=$(grep -rnE "\b($old_codes)\b" --include=*.md docs adapter-guide README.md README.zh-CN.md 2>/dev/null)
 report "$hits" 'a retired CO error code in prose — docs/commands.md has the table'
 
-# ── 7. Retired command names ───────────────────────────────────────────────
+# ── 8. Retired command names ───────────────────────────────────────────────
 # Protocol v20 renamed :mcp_confirm to :mcp-authorize: the command carries the
 # authorization code the browser produced, and "confirm" in this vocabulary
 # already means answering a pending tool call (:tool-confirm). Protocol v21
@@ -177,7 +181,7 @@ report "$hits" 'a retired CO error code in prose — docs/commands.md has the ta
 # Nothing should spell either old name — a literal sends a command the core
 # answers with request-unknown-command, and a comment teaches a name the wire
 # no longer has. The colon form is matched because that is how a command is
-# invoked; a bare snake_case `video_config` is 7c's.
+# invoked; a bare snake_case `video_config` is 8c's.
 # docs/message-versions.md is exempt because its version history is where a retired
 # name belongs: it is the record of the rename, not a reader's instruction.
 retired_cmds='\bmcp_confirm\b|:video_config\b'
@@ -187,7 +191,7 @@ hits=$(grep -rnE "$retired_cmds" --include=*.md docs adapter-guide README.md REA
 	grep -v '^docs/message-versions.md:')
 report "$hits" 'a command name retired by protocol v20/v21 — say :mcp-authorize or :video-config-set'
 
-# ── 7b. Retired SM type literals ───────────────────────────────────────────
+# ── 8b. Retired SM type literals ───────────────────────────────────────────
 # Protocol v21 renamed two SM types: notify is notice, and tool_confirm is
 # tool-confirm-request (the request; a tool-confirm *command* answers it). The
 # old spellings are matched as the envelope literal, the only shape they could
@@ -197,7 +201,7 @@ retired_sm='"type":"notify"|"type":"tool_confirm"'
 hits=$(grep -rnE "$retired_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/' | grep -v '^docs/message-versions.md:')
 report "$hits" 'a retired SM type literal from protocol v21 — say notice or tool-confirm-request'
 
-# ── 7c. v22 retirements: the names this generation respelled ───────────────
+# ── 8c. v22 retirements: the names this generation respelled ───────────────
 # v22 moved every name this project invents to kebab-case — the config keys, the
 # fields of the frames and command payloads, the value vocabularies, the tool
 # names and their arguments (docs/message-versions.md). The
@@ -211,7 +215,7 @@ hits=$(grep -rnE "$retired_v22" --include=*.go . 2>/dev/null |
 	grep -v '^\./misc/' | grep -v '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
 report "$hits" 'a v22-retired snake_case spelling in a Go literal — the kebab-case name is the one this build reads'
 
-# ── 7d. v24 retirements: the five built-in tools renamed ───────────────────
+# ── 8d. v24 retirements: the five built-in tools renamed ───────────────────
 # v24 shortened the five built-in tools to read, edit, write, shell and search
 # (docs/message-versions.md). A Go literal spelling an old
 # name is a --builtin-tools or --tool-confirm value that answers to nothing, or
@@ -223,7 +227,7 @@ hits=$(grep -rnE "$retired_v24" --include=*.go --include=*.md --include=*.txt . 
 	grep -v '^\./misc/' | grep -v '^\./docs/message-versions\.md:')
 report "$hits" 'a built-in tool name retired by protocol v24 — say read, write, edit, shell or search'
 
-# ── 7e. v25 retirements: the search tool is gone ───────────────────────────
+# ── 8e. v25 retirements: the search tool is gone ───────────────────────────
 # v25 removed the search tool (docs/message-versions.md):
 # code search is rg through the shell now, and the tool's names, its file and
 # its temp prefix went with it. The word "search" is English and stays
@@ -238,7 +242,7 @@ hits=$(grep -rnE "$retired_v25_tmp" --include=*.go --include=*.md --include=*.tx
 	grep -v '^\./misc/' | grep -v '^\./docs/message-versions\.md:')
 report "$hits" 'the search tool is gone — a large search is the shell cap and cmd-*.txt now'
 
-# ── 7f. The video-config SM type ───────────────────────────────────────────
+# ── 8f. The video-config SM type ───────────────────────────────────────────
 # The session's video default has one writer (:video-config-set, sent by the
 # adapter that would have received the frame) and no reader in any adapter: a
 # video carries its own fps/res, and the command's CO result reports the value
@@ -250,7 +254,7 @@ retired_video_sm='"type":"video-config"'
 hits=$(grep -rnE "$retired_video_sm" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'the video-config SM is gone — :video-config-set answers with a CO result'
 
-# ── 8. The retired --command-timeout flag ──────────────────────────────────
+# ── 9. The retired --command-timeout flag ──────────────────────────────────
 # The flag is --tool-timeout: the limit bounds every tool call, and a name that
 # says "command" promised a scope the flag never had — MCP calls were the
 # clearest case of it, being waited on for as long as the session lives however
@@ -266,7 +270,7 @@ retired_flag='command-timeout|CommandTimeout'
 hits=$(grep -rnE -e "$retired_flag" --include=*.go --include=*.md --include=*.sh . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'the flag is --tool-timeout — it bounds every tool call, not only the shell'
 
-# ── 6. One spelling for English, everywhere ───────────────────────────────
+# ── 10. One spelling for English, everywhere ───────────────────────────────
 # The British form of each pair; the American one is the tree's. Two deliberate
 # absences. "cancelled" is an MCP spec method name (internal/mcp/types.go
 # carries the same exemption for misspell). And "analyses" is the plural of
