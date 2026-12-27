@@ -33,28 +33,6 @@ type modelConfig struct {
 	// Empty means providers.DefaultReasoningField ("reasoning_content").
 	ReasoningField string `json:"reasoning-field,omitempty" config:"reasoning-field,omitempty"`
 
-	// SerialToolCalls runs a step's tool calls one at a time, in the order the
-	// model made them, instead of overlapping them — for models and servers
-	// with no notion of parallel tool calling.
-	//
-	// Named and defaulted negative on purpose. The behavior it turns off is the
-	// one alayacore has always had, so false (Go's zero value, and what every
-	// model.conf written so far means) must be that old behavior — which a bool
-	// can express only when the option is spelled negatively. The positive
-	// spelling would have needed a *bool to keep "the user wrote nothing" apart
-	// from "the user wrote false".
-	//
-	// The OpenAI request field it drives is spelled the other way round, since
-	// that is Chat Completions' name for it: the inversion lives in
-	// providers/openai_chat_completions.go and providers/openai_responses.go,
-	// and nowhere else.
-	//
-	// The json tag has no omitempty so every JSON the domain takes part in —
-	// the :model-list broadcast — states the mode rather than leaving a
-	// consumer to infer it; the config tag does, so an unchanged model.conf
-	// stays free of a line saying nothing.
-	SerialToolCalls bool `json:"serial-tool-calls" config:"serial-tool-calls,omitempty"`
-
 	// InputModalities declares the complete set of input modalities this model
 	// accepts, drawn from protocol.PlaneKinds(protocol.PlaneUser). It narrows
 	// and never widens: what the protocol cannot encode stays degraded by the
@@ -125,7 +103,6 @@ func toModelInfos(models []modelConfig) []protocol.ModelInfo {
 			// Carried straight across, no inversion: both types spell the option
 			// the same negative way, so the one place that has to flip it is the
 			// Chat Completions body.
-			SerialToolCalls: m.SerialToolCalls,
 			// nil stays nil and an empty list stays empty: the two mean different
 			// things ("not declared" vs "no media at all") and the wire keeps
 			// them apart — see the json tag on modelConfig.InputModalities.

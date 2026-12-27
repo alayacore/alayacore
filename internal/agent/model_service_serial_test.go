@@ -159,28 +159,9 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 	return server.firstBody(t), tracer
 }
 
-// Configuring `serial-tool-calls: true` must reach both places the option means:
-// the request states it (in Chat Completions' own positive spelling, the single
-// inversion point), and the calls run one at a time in the order the model named
-// them — which is `alpha` first even though `beta` streamed first.
-func TestSerialToolCallsWiredFromConfigThroughToExecution(t *testing.T) {
-	body, tracer := runTurn(t, "name: \"m\"\nprotocol-type: \"openai-chat-completions\"\napi-key: \"k\"\nmodel-id: \"model-a\"\nserial-tool-calls: true")
-
-	if got := body["parallel_tool_calls"]; got != false {
-		t.Errorf(`request parallel_tool_calls = %#v, want false — serial-tool-calls parsed but never reached the provider`, got)
-	}
-	if want := "enter:alpha exit:alpha enter:beta exit:beta"; tracer.trace() != want {
-		t.Errorf("execution trace:\n got %q\nwant %q", tracer.trace(), want)
-	}
-	if got := tracer.peakConcurrency(); got != 1 {
-		t.Errorf("peak concurrent tools = %d, want 1", got)
-	}
-}
-
-// The same path unconfigured must keep the behavior every existing model.conf
-// has: the request says parallel out loud, and the calls still overlap. Without
-// this case the serial test above could pass because everything went serial.
-func TestParallelToolCallsStayParallelWhenNotConfigured(t *testing.T) {
+// The request states the mode out loud, and the calls overlap. Both halves of
+// what alayacore promises a step's tool calls.
+func TestParallelToolCallsStayParallel(t *testing.T) {
 	body, tracer := runTurn(t, "name: \"m\"\nprotocol-type: \"openai-chat-completions\"\napi-key: \"k\"\nmodel-id: \"model-a\"")
 
 	if got := body["parallel_tool_calls"]; got != true {

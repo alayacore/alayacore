@@ -126,7 +126,7 @@ func captureAnthropicMessages(t *testing.T, contents []llm.ContentPart) []map[st
 // the provider built. The response is a plain text task: only the request is
 // under test here. The two system prompts are parameters because callers differ
 // in whether they send them.
-func postOpenAI(t *testing.T, cfg providers.BaseConfig, tools []llm.ToolDefinition, systemPrompt, extraSystemPrompt string) map[string]any {
+func postOpenAI(t *testing.T, tools []llm.ToolDefinition, systemPrompt, extraSystemPrompt string) map[string]any {
 	t.Helper()
 
 	bodyCh := make(chan map[string]any, 1)
@@ -145,8 +145,7 @@ func postOpenAI(t *testing.T, cfg providers.BaseConfig, tools []llm.ToolDefiniti
 	}))
 	defer server.Close()
 
-	cfg.APIKey = "test-key"
-	cfg.BaseURL = server.URL
+	cfg := providers.BaseConfig{APIKey: "test-key", BaseURL: server.URL}
 	provider, err := providers.NewOpenAIChatCompletions(cfg)
 	if err != nil {
 		t.Fatal(err)

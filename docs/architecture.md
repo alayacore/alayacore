@@ -313,10 +313,9 @@ Pinned by `TestSystemPromptStatesTheVerifyRule`.
 
 The default prompt states one rule about tool calls: calls made together may run
 concurrently and in any order, so a call that needs another call's result belongs
-in a later step. It is stated without naming a mode, because there is only one
-prompt string for every `model.conf` and it is not rebuilt when the user switches
-models — a promise written for `serial-tool-calls: true` would be false the
-moment the session moved to a model that does not set it. See
+in a later step. It is the weakest promise that holds for every model, and the
+prompt is one string for all of them — not rebuilt when the user switches models,
+so it cannot promise more than every model satisfies. See
 [tool-execution.md](tool-execution.md#writes-exclude-all-access-and-order-nothing).
 
 The search-before-read instruction is unconditional and names no tool: it sits

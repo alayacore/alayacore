@@ -24,8 +24,7 @@
 #      protocol_type → protocol-type, base_url → base-url, api_key → api-key,
 #      model_id → model-id, context_limit → context-limit, max_tokens →
 #      max-tokens, reasoning_0/1/2 → reasoning-0/1/2, reasoning_field →
-#      reasoning-field, serial_tool_calls → serial-tool-calls, input_modalities →
-#      input-modalities.
+#      reasoning-field, input_modalities → input-modalities.
 #
 # Nothing else in the file is read or rewritten — not another line, not a
 # comment, and not the quoting style: a value that was quoted stays quoted. The
@@ -67,7 +66,6 @@ rewrite() {
 		-e 's|^max_tokens([[:space:]]*:)|max-tokens\1|' \
 		-e 's|^reasoning_([012])([[:space:]]*:)|reasoning-\1\2|' \
 		-e 's|^reasoning_field([[:space:]]*:)|reasoning-field\1|' \
-		-e 's|^serial_tool_calls([[:space:]]*:)|serial-tool-calls\1|' \
 		-e 's|^input_modalities([[:space:]]*:)|input-modalities\1|' \
 		-e 's|^(protocol-type[[:space:]]*:[[:space:]]*)"openai"([[:space:]]*)$|\1"openai-chat-completions"\2|' \
 		-e 's|^(protocol-type[[:space:]]*:[[:space:]]*)openai([[:space:]]*)$|\1openai-chat-completions\2|' \

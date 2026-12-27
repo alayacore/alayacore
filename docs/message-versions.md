@@ -22,7 +22,7 @@ may ship a script for — v22 renamed its keys and
   Every name this format invents is spelled with hyphens, not underscores: the
   keys of `model.conf` and the `model-list` object that mirrors them
   (`protocol-type`, `base-url`, `api-key`, `model-id`, `context-limit`,
-  `max-tokens`, `reasoning-0/1/2`, `reasoning-field`, `serial-tool-calls`,
+  `max-tokens`, `reasoning-0/1/2`, `reasoning-field`,
   `input-modalities`), those of `runtime.conf` (`active-model`, `active-theme`),
   the session file's frontmatter (`created-at`, `updated-at`, `active-model`,
   `message-version`, `reasoning-level`, `context-tokens`), and the fields of the

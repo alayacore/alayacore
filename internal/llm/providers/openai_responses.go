@@ -237,10 +237,10 @@ func (p *OpenAIResponsesProvider) StreamMessages(
 			})
 		}
 		body["tools"] = apiTools
-		// Same field and same inversion as Chat Completions: the config spells
-		// the option negatively so its absent form is the old behavior, and this
-		// wire names it positively. Sent whenever tools are, never omitted.
-		body["parallel_tool_calls"] = !p.serialToolCalls
+		// Same field as Chat Completions, sent for the same reason: the servers
+		// disagree about their own defaults, and alayacore runs every call as
+		// soon as its arguments arrive. Never omitted.
+		body["parallel_tool_calls"] = true
 	}
 
 	req, err := p.buildRequest(ctx, "/responses", body)

@@ -17,11 +17,10 @@ import (
 )
 
 // samplePath is the adapter-guide's model-list export. Nothing regenerated it
-// automatically, so when ModelInfo gained SerialToolCalls (a field with no
-// omitempty) the committed sample silently stopped matching what the binary
-// broadcasts — and the guide's schema table omitted the field with it. This
-// check ties the sample back to the type: the sample must round-trip through
-// protocol.ModelInfo byte for byte.
+// automatically, so a change to ModelInfo — a field gained or dropped, either
+// way — leaves the committed sample silently mismatching what the binary
+// broadcasts. This check ties the sample back to the type: the sample must
+// round-trip through protocol.ModelInfo byte for byte.
 //
 // To update the sample deliberately, change ModelInfo, then re-emit it with the
 // same models the sample documents and replace the file; this test failing is

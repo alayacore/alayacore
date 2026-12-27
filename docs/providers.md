@@ -334,24 +334,19 @@ an array of text blocks and Gemini's `systemInstruction` takes an array of parts
 still travel separately there, and the interface keeps both parameters for that reason. The joining
 is the OpenAI protocols', not the domain layer's.
 
-## `parallel_tool_calls` / `serial-tool-calls`: always sent, on the OpenAI protocols only
+## `parallel_tool_calls`: always sent, on the OpenAI protocols only
 
-`model.conf`'s `serial-tool-calls` reaches the request body of an OpenAI-protocol
-endpoint — Chat Completions and Responses alike — as `parallel_tool_calls`, and
-it is sent on **every request that carries tools** — there is no configuration
-that leaves it out. A default is
+An OpenAI-protocol endpoint — Chat Completions and Responses alike — receives
+`"parallel_tool_calls": true` on **every request that carries tools**. There is
+no configuration that leaves it out, and no mode that sends `false`.
+
+A default is
 not a sufficient answer here: whatever default a deployment holds is invisible
 from the client — an omitted field and an explicit `true` arrive as the same
 request — so leaving it out would let a server-side setting nobody can read decide
-the mode.
-
-The two names run in opposite directions, which is a trap worth stating plainly:
-`serial-tool-calls: true` is the same request as `"parallel_tool_calls": false`.
-The config is spelled negatively so that omitting it keeps the behavior alayacore
-has always had (an omitted key is `false` in this format); the request keeps the
-API's own positive name. `providers/openai_chat_completions.go` and
-`providers/openai_responses.go` hold
-the one `!` each, and no other layer may have one.
+the mode. Asking for batching is what the client does anyway: every call a step
+makes is confirmed and executed as soon as its arguments arrive, so the request
+and the execution ask for the same thing.
 
 Sending it is safe on this protocol because unknown top-level fields are recorded
 here as passing unnoticed — see the note under "Common shapes" below, the same
@@ -360,10 +355,6 @@ property the `reasoning-*` escape hatch already relies on.
 Anthropic's Messages API and Gemini's generateContent define no such field, so
 nothing is sent there: doing so would be alayacore inventing a parameter that
 protocol has no meaning for.
-The setting still reaches an Anthropic or Gemini model, because the half of it
-that matters most — running the calls one at a time in the order the model made
-them — lives in `llm.Agent`, not in the protocol. See
-[tool-execution.md](tool-execution.md#tool-execution-concurrent-or-serial-with-per-tool-confirmation).
 
 One precedence rule worth knowing, because two mechanisms write the same body:
 the field is assigned **after** `mergeReasoningConfig`, so a `parallel_tool_calls`

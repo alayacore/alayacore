@@ -78,57 +78,23 @@ reasoning-2: {"thinking":{"type":"enabled"},"reasoning_effort":"xhigh"}
 | `reasoning-1` | No | Same as `reasoning-0` but for reasoning level **1** (normal). |
 | `reasoning-2` | No | Same as `reasoning-0` but for reasoning level **2** (max). |
 | `reasoning-field` | No | **Chat Completions only.** Which key this endpoint uses for reasoning text — read from responses and used again when replaying reasoning. Omitted (or empty) → `reasoning_content`. See below. |
-| `serial-tool-calls` | No | `false` (default) or `true`. When `true`, alayacore runs a step's tool calls one at a time in the order the model made them, and the OpenAI-protocol request (Chat Completions or Responses) asks for the same. See below. |
 | `input-modalities` | No | JSON array of the input modalities this model accepts, from `text`, `image`, `video`, `audio`, `document` — e.g. `["text","image"]`. Omitted → the protocol decides (Chat Completions: image/audio/video; Responses: image/document/audio; Anthropic: image/document; Gemini: all four media kinds). `[]` → no media (the same as `["text"]`). See below. |
 
-### Tool-calling mode (`serial-tool-calls`)
+### Tool calls run concurrently
 
-Many models and servers have no notion of parallel tool calls. This option is
-for them. It decides two things at once:
+There is no setting for this. Every call a step makes is confirmed and executed
+as soon as its arguments finish streaming, so the calls overlap each other.
 
-| | `false` — omitted (default) | `true` |
-|---|---|---|
-| **Execution** | Each call starts as soon as its arguments finish streaming, so several run at once | One at a time, in the order the model made them |
-| **Chat Completions request** | `"parallel_tool_calls": true` | `"parallel_tool_calls": false` |
-
-**Why the name is negative.** Omitting the line must mean what alayacore has
-always done, and in this format an omitted key is a `false`. So the option is
-spelled for the new behavior, not the old one: `serial-tool-calls: true` is the
-thing you are opting into. The positive spelling (`parallel_tool_calls: false`)
-would have described the same setting but could not have been defaulted — an
-absent line would have read as `false`, and every existing `model.conf` would
-have silently switched modes.
-
-The request field keeps Chat Completions' own name, which is positive, so the
-request body says the opposite word from the config line. That inversion happens
-once per OpenAI protocol — in `openai_chat_completions.go` and in `openai_responses.go`, and nowhere
-else.
-
-The request field is sent on **every** request that carries tools — never
-omitted. What default a given endpoint would have applied is not something
-alayacore can observe — an unstated field and an explicit `true` arrive as the
-same request from here — so relying on it would let a server-side setting nobody
-can read decide which mode this client is in. Stating it makes the request say
-what the client is doing.
+The OpenAI-protocol request says the same thing: `"parallel_tool_calls": true`
+goes on **every** request that carries tools, never omitted. What default a given
+endpoint would have applied is not something alayacore can observe — an unstated
+field and an explicit `true` arrive as the same request from here — so relying on
+it would let a server-side setting nobody can read decide what this client does.
+Stating it makes the request say what the client is doing.
 
 The field exists only on the two OpenAI protocols. `anthropic-messages` and
 `google-generate-content` have no equivalent, and nothing is invented onto those
-wires — but the **execution order still applies**, since that part lives in the
-agent rather than in the protocol. Setting `serial-tool-calls: true` on an
-Anthropic or Gemini model is therefore meaningful, not a no-op.
-
-Ordering is by the index the model declared, not by the order argument fragments
-happened to arrive in. A model that asks for three things gets them run in the
-sequence it asked for.
-
-Two consequences worth knowing:
-
-- **A serial task is slower** when the model asks for several things at once,
-  because the calls queue instead of overlapping. The option is a correctness
-  setting, not a performance one.
-- **Tool confirmations become one-at-a-time by construction.** A confirmation is
-  requested when its own task comes, so a later call will not have its window
-  appear before an earlier one is answered.
+wires.
 
 ### Input modalities (`input-modalities`)
 

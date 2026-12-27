@@ -119,49 +119,6 @@ func TestCutStreamSettlesTheHalfStreamedToolCall(t *testing.T) {
 	}
 }
 
-// Serial mode queues every call until the stream ends, so a step that dies first
-// runs none of them — and each one is a window with a spinner that has nothing
-// behind it. They are settled too, and the tool itself never runs.
-func TestSerialStepSettlesTheCallsItNeverRan(t *testing.T) {
-	fastRetries(t)
-	var ran int
-	p := &streamScriptProvider{script: []streamScript{{
-		events: []StreamEvent{
-			ToolInputStartEvent{ID: "call_1", Name: "write", Key: "tool:0", Position: 1},
-			ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/x"}`, Key: "tool:0"},
-			ToolInputCompleteEvent{ID: "call_1", Key: "tool:0", Position: 1},
-		},
-		err: errors.New("stream vanished after the arguments"),
-	}}}
-	agent := NewAgent(AgentConfig{
-		Provider:        p,
-		MaxSteps:        3,
-		SerialToolCalls: true,
-		Tools: []Tool{{
-			Definition: ToolDefinition{Name: "write"},
-			Execute: func(context.Context, json.RawMessage) ([]ContentPart, error) {
-				ran++
-				return nil, nil
-			},
-		}},
-	})
-	rec := &settleRecorder{}
-
-	if _, err := agent.Stream(context.Background(), userText(), StreamCallbacks{
-		OnRetry:      p.onRetry,
-		OnBeforeSend: (&resumeCaller{}).onBeforeSend,
-		OnToolOutput: rec.onToolOutput,
-	}); err != nil {
-		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
-	}
-	if ran != 0 {
-		t.Errorf("the tool ran %d times, want 0: serial mode starts calls after the stream ends", ran)
-	}
-	if got := rec.only(t); got.id != "call_1" || got.text != errToolCallIncomplete.Error() {
-		t.Errorf("settled call = %+v, want call_1 with the interruption explanation", got)
-	}
-}
-
 // The other side of the rule: a call whose result did arrive is answered, not
 // settled. Its window must keep the result it got.
 func TestAnsweredToolCallIsNotSettled(t *testing.T) {

@@ -3,8 +3,6 @@ package agent
 import (
 	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,22 +15,18 @@ func TestToModelInfosWireCompatible(t *testing.T) {
 	// The wire format for model-list must serialize to exactly the same
 	// JSON bytes as modelConfig, so the frame protocol stays compatible.
 	//
-	// Every field is mirrored, so setting serial-tool-calls here is what makes
-	// this comparison catch a forgotten line in toModelInfos: the domain would
-	// say true while the wire, left at bool's zero value, said false. The case
-	// where the domain carries no line at all is TestToModelInfos_SerialToolCalls
-	// AlwaysOnTheWire, and a field added to only one of the two types is caught
+	// Every field is mirrored, so this comparison catches a forgotten line in
+	// toModelInfos. A field added to only one of the two types is caught
 	// generically by TestModelInfoAndModelConfigJSONKeysMatch.
 	m := modelConfig{
-		ID:              3,
-		Name:            "Test",
-		ProtocolType:    "openai-chat-completions",
-		BaseURL:         "http://x",
-		APIKey:          "k",
-		ModelID:         "model-a",
-		ContextLimit:    200000,
-		MaxTokens:       0, // zero value must still appear in the wire bytes
-		SerialToolCalls: true,
+		ID:           3,
+		Name:         "Test",
+		ProtocolType: "openai-chat-completions",
+		BaseURL:      "http://x",
+		APIKey:       "k",
+		ModelID:      "model-a",
+		ContextLimit: 200000,
+		MaxTokens:    0, // zero value must still appear in the wire bytes
 	}
 
 	domainJSON, err := json.Marshal([]modelConfig{m})
@@ -432,71 +426,6 @@ reasoning-field: "reasoning"
 	}
 }
 
-// ============================================================================
-// parallel_tool_calls
-// ============================================================================
-
-// The option is spelled negatively so that its absent form — every model.conf
-// written before it existed, and every struct literal since — is the behavior
-// alayacore has always had. A positive spelling could not have said that with a
-// bool, whose zero value would have made all of them serial.
-func TestSerialToolCallsAbsentMeansTheHistoricalBehavior(t *testing.T) {
-	var fromAFile modelConfig // as parseModelList leaves an unmentioned option
-	if fromAFile.SerialToolCalls {
-		t.Error("an unmentioned serial-tool-calls came through as serial")
-	}
-
-	set := modelConfig{SerialToolCalls: true}
-	if !set.SerialToolCalls {
-		t.Error("serial-tool-calls: true did not stick")
-	}
-}
-
-// model-list is what a protocol consumer renders, and it is the only thing such
-// a consumer sees: nothing on the wire can replace the model list, so the
-// broadcast has to state the mode explicitly even where the config file wrote no
-// line at all. A consumer is never asked to reconstruct a default it was not
-// given.
-//
-// The "configured true" case is what catches a forgotten toModelInfos line: the
-// wire would carry bool's zero value while the domain carried true.
-func TestToModelInfosSerialToolCallsAlwaysOnTheWire(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		set  bool
-	}{
-		{"not configured", false},
-		{"configured true", true},
-		{"configured false", false},
-	} {
-		m := modelConfig{
-			Name: "m", ProtocolType: "openai-chat-completions", BaseURL: "http://x",
-			APIKey: "k", ModelID: "model-a", SerialToolCalls: tc.set,
-		}
-		wireJSON, err := json.Marshal(toModelInfos([]modelConfig{m}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var models []map[string]any
-		if err := json.Unmarshal(wireJSON, &models); err != nil {
-			t.Fatalf("%s: unmarshal wire: %v", tc.name, err)
-		}
-		got, ok := models[0]["serial-tool-calls"]
-		if !ok {
-			t.Errorf("%s: key absent from the broadcast (%s); a consumer must never infer it", tc.name, wireJSON)
-			continue
-		}
-		asBool, isBool := got.(bool)
-		if !isBool {
-			t.Errorf("%s: serial-tool-calls = %#v, want a JSON bool", tc.name, got)
-			continue
-		}
-		if asBool != tc.set {
-			t.Errorf("%s: serial-tool-calls = %v, want %v", tc.name, asBool, tc.set)
-		}
-	}
-}
-
 // TestToModelInfosWireCompatible compares bytes for the fields one test case
 // happens to fill. This compares the types, so the general mistake — a field
 // added on one side only — fails here rather than quietly dropping a user's
@@ -541,111 +470,4 @@ func jsonFieldNames(typ reflect.Type) map[string]bool {
 		names[key] = true
 	}
 	return names
-}
-
-// What a consumer of model-list actually reads, end to end: the option is
-// written in model.conf, loaded into the domain, and broadcast. Three different
-// functions, so a value dropped anywhere shows up here rather than as a model
-// list that quietly disagrees with the file the user edited.
-//
-// The broadcast states the mode even when the file wrote no line at all, because
-// a consumer rendering this list has no way to reconstruct a default it was
-// never given. (The come-back half of this loop — a consumer posting the edited
-// array back — went away with :model_sync; model.conf is now the only writer.)
-func TestModelListBroadcastCarriesTheModeFromTheFile(t *testing.T) {
-	const head = "name: \"m\"\nprotocol-type: openai-chat-completions\nbase-url: http://x\napi-key: k\nmodel-id: model-a\n"
-
-	for _, tc := range []struct {
-		name string
-		line string // the model.conf line, "" meaning "write no line"
-		want bool
-	}{
-		{"parallel", "", false},
-		{"serial", "serial-tool-calls: true\n", true},
-	} {
-		configPath := filepath.Join(t.TempDir(), "model.conf")
-		if err := os.WriteFile(configPath, []byte(head+tc.line), 0600); err != nil {
-			t.Fatalf("%s: write config: %v", tc.name, err)
-		}
-
-		mm := newModelManager(configPath)
-		if err := mm.loadFromFile(configPath); err != nil {
-			t.Fatalf("%s: load: %v", tc.name, err)
-		}
-		models := mm.getModels()
-		if len(models) != 1 {
-			t.Fatalf("%s: %d models, want 1", tc.name, len(models))
-		}
-
-		// What the session broadcasts: the wire type, not the domain one.
-		broadcast, err := json.Marshal(protocol.ModelListMsg{Models: toModelInfos(models)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var envelope struct {
-			Models []map[string]any `json:"models"`
-		}
-		if err := json.Unmarshal(broadcast, &envelope); err != nil {
-			t.Fatalf("%s: decode broadcast: %v", tc.name, err)
-		}
-		got, ok := envelope.Models[0]["serial-tool-calls"]
-		if !ok {
-			t.Fatalf("%s: broadcast omitted the mode (%s) — a consumer cannot read what it cannot see",
-				tc.name, broadcast)
-		}
-		if asBool, isBool := got.(bool); !isBool || asBool != tc.want {
-			t.Errorf("%s: serial-tool-calls = %#v, want %v (broadcast %s)", tc.name, got, tc.want, broadcast)
-		}
-	}
-}
-
-// A hand-written file is the other way an option arrives, and it must accept the
-// spellings every other bool in the config format accepts. `false` explicitly
-// written says the same thing as the line being absent — both are the behavior
-// alayacore has always had.
-func TestParseModelList_SerialToolCallsSpellings(t *testing.T) {
-	const head = "name: \"m\"\nprotocol-type: openai-chat-completions\nbase-url: http://x\napi-key: k\nmodel-id: model-a\n"
-	for _, tc := range []struct{ text, want string }{
-		{"true", "serial"}, {"false", "parallel"},
-		{"yes", "serial"}, {"no", "parallel"},
-		{"on", "serial"}, {"off", "parallel"},
-		{"1", "serial"}, {"0", "parallel"},
-		{"", "parallel"},
-	} {
-		text := head + "serial-tool-calls: " + tc.text + "\n"
-		models, errs := parseModelList(text, "model.conf")
-		if len(errs) != 0 {
-			t.Fatalf("%q: unexpected parse errors: %v", tc.text, errs)
-		}
-		got := "parallel"
-		if models[0].SerialToolCalls {
-			got = "serial"
-		}
-		if got != tc.want {
-			t.Errorf("serial-tool-calls: %q -> %s, want %s", tc.text, got, tc.want)
-		}
-	}
-
-	// A value that is not a bool is reported, not quietly taken as false.
-	_, errs := parseModelList(head+"serial-tool-calls: maybe\n", "model.conf")
-	if len(errs) != 1 {
-		t.Fatalf("got %d errors (%v), want 1", len(errs), errs)
-	}
-}
-
-// The option's name is the one thing a user can type wrong in a way the format
-// cannot fix: the positive spelling is what the OpenAI request calls it, so it
-// is exactly what someone reaching for this setting will try first. The config
-// format rejects unknown keys rather than ignoring them, and the message has to
-// be the place that points at the real name — an unknown-key error with no hint
-// here reads as "this option does not exist".
-func TestParseModelList_PositiveSpellingIsRejectedAndNamed(t *testing.T) {
-	const text = "name: \"m\"\nprotocol-type: openai-chat-completions\nbase-url: http://x\napi-key: k\nmodel-id: model-a\nparallel_tool_calls: false\n"
-	_, errs := parseModelList(text, "model.conf")
-	if len(errs) != 1 {
-		t.Fatalf("got %d errors (%v), want the wrong name rejected with 1", len(errs), errs)
-	}
-	if !strings.Contains(errs[0], "parallel_tool_calls") {
-		t.Errorf("error does not name the offending key: %q", errs[0])
-	}
 }

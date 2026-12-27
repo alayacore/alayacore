@@ -17,39 +17,32 @@ import (
 // exactly what the code did — ran the tool a second time, with real side
 // effects.
 func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
-	for _, serial := range []bool{false, true} {
-		name := "parallel"
-		if serial {
-			name = "serial"
-		}
-		t.Run(name, func(t *testing.T) {
-			var runs int32
-			provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-				yield(ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"}, nil)
-				yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
-				yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
-				// The same call's boundary, repeated.
-				yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
-				yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"}, nil)
-			}}
+	t.Run("parallel", func(t *testing.T) {
+		var runs int32
+		provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
+			yield(ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"}, nil)
+			yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
+			yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
+			// The same call's boundary, repeated.
+			yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
+			yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"}, nil)
+		}}
 
-			agent := NewAgent(AgentConfig{
-				Provider: provider,
-				Tools: []Tool{{
-					Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
-					Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
-						atomic.AddInt32(&runs, 1)
-						return []ContentPart{&TextPart{Text: "ok"}}, nil
-					},
-				}},
-				MaxSteps:        1,
-				SerialToolCalls: serial,
-			})
-
-			_, _ = agent.Stream(context.Background(), nil, StreamCallbacks{})
-			if got := atomic.LoadInt32(&runs); got != 1 {
-				t.Errorf("tool executed %d times, want 1: a repeated boundary must not run it again", got)
-			}
+		agent := NewAgent(AgentConfig{
+			Provider: provider,
+			Tools: []Tool{{
+				Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
+				Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
+					atomic.AddInt32(&runs, 1)
+					return []ContentPart{&TextPart{Text: "ok"}}, nil
+				},
+			}},
+			MaxSteps: 1,
 		})
-	}
+
+		_, _ = agent.Stream(context.Background(), nil, StreamCallbacks{})
+		if got := atomic.LoadInt32(&runs); got != 1 {
+			t.Errorf("tool executed %d times, want 1: a repeated boundary must not run it again", got)
+		}
+	})
 }

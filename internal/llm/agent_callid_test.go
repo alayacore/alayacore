@@ -77,81 +77,74 @@ func echoTool(ran *int32) Tool {
 // with the call, and a finished step failed with `tool result missing for tool
 // call ""`.
 func TestStreamMintsACallIDTheProviderOmitted(t *testing.T) {
-	for _, serial := range []bool{false, true} {
-		name := "parallel"
-		if serial {
-			name = "serial"
-		}
-		t.Run(name, func(t *testing.T) {
-			var step int32
-			provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-				if atomic.AddInt32(&step, 1) > 1 {
-					yield(TextDeltaEvent{Delta: "done", Key: "block:0"}, nil)
-					yield(TextCompleteEvent{Key: "block:0"}, nil)
-					yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "stop"}, nil)
-					return
-				}
-				if !yield(ToolInputStartEvent{ID: "", Name: "t", Key: "block:0"}, nil) {
-					return
-				}
-				if !yield(ToolInputDeltaEvent{ID: "", Delta: "{}", Key: "block:0"}, nil) {
-					return
-				}
-				if !yield(ToolInputCompleteEvent{ID: "", Key: "block:0"}, nil) {
-					return
-				}
-				yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"}, nil)
-			}}
+	t.Run("parallel", func(t *testing.T) {
+		var step int32
+		provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
+			if atomic.AddInt32(&step, 1) > 1 {
+				yield(TextDeltaEvent{Delta: "done", Key: "block:0"}, nil)
+				yield(TextCompleteEvent{Key: "block:0"}, nil)
+				yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "stop"}, nil)
+				return
+			}
+			if !yield(ToolInputStartEvent{ID: "", Name: "t", Key: "block:0"}, nil) {
+				return
+			}
+			if !yield(ToolInputDeltaEvent{ID: "", Delta: "{}", Key: "block:0"}, nil) {
+				return
+			}
+			if !yield(ToolInputCompleteEvent{ID: "", Key: "block:0"}, nil) {
+				return
+			}
+			yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"}, nil)
+		}}
 
-			var ran int32
-			rec := &callIDRecorder{}
-			var finished []ContentPart
-			agent := NewAgent(AgentConfig{
-				Provider:        provider,
-				Tools:           []Tool{echoTool(&ran)},
-				MaxSteps:        3,
-				SerialToolCalls: serial,
-			})
-
-			if _, err := agent.Stream(context.Background(), nil, rec.callbacks(func(contents []ContentPart) {
-				finished = append([]ContentPart(nil), contents...)
-			})); err != nil {
-				t.Fatalf("Stream() error = %v, want none", err)
-			}
-			if got := atomic.LoadInt32(&ran); got != 1 {
-				t.Fatalf("the tool ran %d times, want 1", got)
-			}
-
-			started := rec.ids("start")
-			if len(started) != 1 || started[0] == "" {
-				t.Fatalf("OnToolInputStart ids = %q, want one non-empty id", started)
-			}
-			id := started[0]
-			for _, hook := range []string{"delta", "complete", "output"} {
-				got := rec.ids(hook)
-				if len(got) != 1 || got[0] != id {
-					t.Errorf("OnToolInput%s ids = %q, want the minted %q", hook, got, id)
-				}
-			}
-
-			// The record holds the pair under the same id.
-			var calls, results []string
-			for _, p := range finished {
-				switch v := p.(type) {
-				case *ToolInputPart:
-					calls = append(calls, v.ID)
-				case *ToolOutputPart:
-					results = append(results, v.ID)
-				}
-			}
-			if len(calls) != 1 || calls[0] != id {
-				t.Errorf("recorded calls = %v, want one with id %q", calls, id)
-			}
-			if len(results) != 1 || results[0] != id {
-				t.Errorf("recorded results = %v, want one with id %q", results, id)
-			}
+		var ran int32
+		rec := &callIDRecorder{}
+		var finished []ContentPart
+		agent := NewAgent(AgentConfig{
+			Provider: provider,
+			Tools:    []Tool{echoTool(&ran)},
+			MaxSteps: 3,
 		})
-	}
+
+		if _, err := agent.Stream(context.Background(), nil, rec.callbacks(func(contents []ContentPart) {
+			finished = append([]ContentPart(nil), contents...)
+		})); err != nil {
+			t.Fatalf("Stream() error = %v, want none", err)
+		}
+		if got := atomic.LoadInt32(&ran); got != 1 {
+			t.Fatalf("the tool ran %d times, want 1", got)
+		}
+
+		started := rec.ids("start")
+		if len(started) != 1 || started[0] == "" {
+			t.Fatalf("OnToolInputStart ids = %q, want one non-empty id", started)
+		}
+		id := started[0]
+		for _, hook := range []string{"delta", "complete", "output"} {
+			got := rec.ids(hook)
+			if len(got) != 1 || got[0] != id {
+				t.Errorf("OnToolInput%s ids = %q, want the minted %q", hook, got, id)
+			}
+		}
+
+		// The record holds the pair under the same id.
+		var calls, results []string
+		for _, p := range finished {
+			switch v := p.(type) {
+			case *ToolInputPart:
+				calls = append(calls, v.ID)
+			case *ToolOutputPart:
+				results = append(results, v.ID)
+			}
+		}
+		if len(calls) != 1 || calls[0] != id {
+			t.Errorf("recorded calls = %v, want one with id %q", calls, id)
+		}
+		if len(results) != 1 || results[0] != id {
+			t.Errorf("recorded results = %v, want one with id %q", results, id)
+		}
+	})
 }
 
 // An invented id is written into history, so it must not meet one already in

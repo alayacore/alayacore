@@ -10,8 +10,6 @@ package providers_test
 
 import (
 	"testing"
-
-	"github.com/alayacore/alayacore/internal/llm/providers"
 )
 
 // openAIMessages is the request's messages, as objects, checked rather than assumed.
@@ -34,7 +32,7 @@ func openAIMessages(t *testing.T, body map[string]any) []map[string]any {
 }
 
 func TestOpenAIChatCompletionsSystemPromptsTravelAsOneMessage(t *testing.T) {
-	body := postOpenAI(t, providers.BaseConfig{}, nil, "You are the agent.", "You work on a canvas.")
+	body := postOpenAI(t, nil, "You are the agent.", "You work on a canvas.")
 	messages := openAIMessages(t, body)
 
 	if got, want := messages[0]["content"], "You are the agent.\n\nYou work on a canvas."; got != want {
@@ -85,7 +83,7 @@ func TestOpenAIChatCompletionsSystemPromptHalfAlone(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			messages := openAIMessages(t, postOpenAI(t, providers.BaseConfig{}, nil, tt.base, tt.extra))
+			messages := openAIMessages(t, postOpenAI(t, nil, tt.base, tt.extra))
 
 			if tt.want == "user" {
 				if got := countRole(messages, "system"); got != 0 {

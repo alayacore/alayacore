@@ -93,17 +93,6 @@ type AgentConfig struct {
 	ExtraSystemPrompt string // User-provided extra system prompt via --system flag
 	MaxSteps          int
 
-	// SerialToolCalls runs the tool calls of one step one at a time, in the
-	// order the model made them, instead of starting a goroutine per call.
-	// Source: model.conf `serial-tool-calls`, carried through unchanged.
-	//
-	// The field is negative on purpose: its zero value (false) must equal the
-	// historical behavior, because AgentConfig is built as a struct literal all
-	// over the llm tests. A positive `ParallelToolCalls bool` would have made
-	// every one of them silently serial — the same trap the config key avoids,
-	// for the same reason.
-	SerialToolCalls bool
-
 	// InputModalities is the active model's declared input modalities
 	// (model.conf `input-modalities`), applied once per request before the
 	// provider serializes anything — see FitInputModalities.
@@ -293,17 +282,12 @@ func beforeSend(callbacks StreamCallbacks, contents []ContentPart) ([]ContentPar
 
 // Stream executes the agent with streaming callbacks.
 //
-// Tools run in one of two modes, chosen by AgentConfig.SerialToolCalls:
-//   - parallel (default): each is confirmed and executed as soon as its
-//     arguments complete (on ToolInputCompleteEvent), so calls overlap;
-//   - serial: queued as they complete, then run one at a time, in the order
-//     the model made them, after the stream has ended.
-//
-// Whether a call can start while later calls are still streaming is decided by
-// the provider, not here: Anthropic closes a tool block mid-message, while OpenAI
-// delivers every closure together after its stream ends — so on OpenAI the
-// overlap is between the tools, not between a tool and the stream. See
-// docs/providers.md → "Complete-event order".
+// Each tool call is confirmed and executed as soon as its arguments complete (on
+// ToolInputCompleteEvent), so calls overlap. Whether a call can start while later
+// calls are still streaming is decided by the provider, not here: Anthropic
+// closes a tool block mid-message, while OpenAI delivers every closure together
+// after its stream ends — so on OpenAI the overlap is between the tools, not
+// between a tool and the stream. See docs/providers.md → "Complete-event order".
 func (a *Agent) Stream(ctx context.Context, contents []ContentPart, callbacks StreamCallbacks) (*StreamResult, error) {
 	allContents := make([]ContentPart, len(contents))
 	copy(allContents, contents)

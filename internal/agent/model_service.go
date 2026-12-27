@@ -369,10 +369,6 @@ func (ms *modelService) createProviderAndAgent(
 		SystemPrompt:      systemPrompt,
 		ExtraSystemPrompt: extraSystemPrompt,
 		MaxSteps:          maxSteps,
-		// Straight through, no inversion: model.conf spells the option
-		// negatively so its absent form is already the behavior the agent
-		// falls back on.
-		SerialToolCalls: modelConfig.SerialToolCalls,
 		// nil stays nil: "not declared" must reach the agent as the zero value
 		// it already treats as "the protocol decides", and an empty declaration
 		// ("no media") must not be confused with it.
@@ -407,8 +403,5 @@ func (ms *modelService) createProviderFromConfig(modelCfg *modelConfig) (llm.Pro
 		ReasoningLevel:   &ms.reasoningLevel,
 		ReasoningConfigs: modelCfg.ReasoningConfigs(),
 		ReasoningField:   modelCfg.ReasoningField,
-		// The same setting the agent got: the request field and the execution
-		// order are one decision, and neither layer re-derives it.
-		SerialToolCalls: modelCfg.SerialToolCalls,
 	})
 }

@@ -1,12 +1,9 @@
 package providers_test
 
-// `parallel_tool_calls` is a Chat Completions field, and the one place the
-// option is spelled positively: model.conf and every layer of alayacore spell it
-// `serial-tool-calls`, whose absent form is the historical behavior. These tests
-// pin the three rules that decide when the field appears: it is on every request
-// that carries tools (never omitted, so a server never holds the mode by default),
-// it carries the configured mode inverted exactly once, and it never appears on a
-// protocol that has no such field.
+// `parallel_tool_calls` is a Chat Completions field. These tests pin the two
+// rules that decide when it appears: it is on every request that carries tools
+// (never omitted, so a server never holds the mode by default), and it never
+// appears on a protocol that has no such field.
 
 import (
 	"context"
@@ -24,25 +21,18 @@ func oneTool() []llm.ToolDefinition {
 	return []llm.ToolDefinition{{Name: "read", Schema: json.RawMessage(`{"type":"object"}`)}}
 }
 
-// The mode is stated, not left to the endpoint. Unconfigured means parallel,
-// and the request says so out loud rather than relying on a server default that
-// varies between deployments (some OpenAI-compatible servers default this to
-// off, which is invisible from here and reads as "the option does nothing").
+// The mode is stated, not left to the endpoint. The request says so out loud
+// rather than relying on a server default that varies between deployments (some
+// OpenAI-compatible servers default this to off, which is invisible from here
+// and reads as "the request does nothing").
 func TestOpenAIChatCompletionsRequestAlwaysCarriesParallelToolCalls(t *testing.T) {
 	tools := oneTool()
 
-	parallel := postOpenAI(t, providers.BaseConfig{}, tools, "", "")
+	parallel := postOpenAI(t, tools, "", "")
 	if got, ok := parallel["parallel_tool_calls"]; !ok {
 		t.Error("field absent by default; it must be sent on every request with tools")
 	} else if got != true {
 		t.Errorf("default parallel_tool_calls = %#v, want true", got)
-	}
-
-	serial := postOpenAI(t, providers.BaseConfig{SerialToolCalls: true}, tools, "", "")
-	if got, ok := serial["parallel_tool_calls"]; !ok {
-		t.Error("field absent when serial is configured; the server cannot be expected to guess")
-	} else if got != false {
-		t.Errorf("configured parallel_tool_calls = %#v, want false", got)
 	}
 }
 
@@ -51,7 +41,7 @@ func TestOpenAIChatCompletionsRequestAlwaysCarriesParallelToolCalls(t *testing.T
 // tools. It travels with the tools block, which is the only place it can mean
 // something.
 func TestOpenAIChatCompletionsRequestWithoutToolsCarriesNoParallelToolCalls(t *testing.T) {
-	body := postOpenAI(t, providers.BaseConfig{}, nil, "", "")
+	body := postOpenAI(t, nil, "", "")
 
 	if _, ok := body["tools"]; ok {
 		t.Error("tools present for a request with no tool definitions")
@@ -61,63 +51,49 @@ func TestOpenAIChatCompletionsRequestWithoutToolsCarriesNoParallelToolCalls(t *t
 	}
 }
 
-// Also with an explicit serial configuration, so the "no tools" rule is not
-// merely the zero value passing by accident.
-func TestOpenAIChatCompletionsRequestWithoutToolsCarriesNoParallelToolCallsWhenSerial(t *testing.T) {
-	body := postOpenAI(t, providers.BaseConfig{SerialToolCalls: true}, nil, "", "")
-	if _, ok := body["parallel_tool_calls"]; ok {
-		t.Errorf("parallel_tool_calls sent with no tools: %v", body["parallel_tool_calls"])
-	}
-}
-
-// The Messages API has no such field. The setting still reaches that model —
-// through the agent's serial driver, which is protocol-agnostic — but it must
-// not be invented onto this wire, where a strict server would refuse the whole
-// request for a field it does not define.
+// The Messages API has no such field, and it must not be invented onto this
+// wire, where a strict server would refuse the whole request for a field it does
+// not define.
 func TestAnthropicMessagesRequestNeverCarriesParallelToolCalls(t *testing.T) {
-	for _, serial := range []bool{false, true} {
-		bodyCh := make(chan map[string]any, 1)
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var got map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-				bodyCh <- nil
-				return
-			}
-			bodyCh <- got
-			w.Header().Set("Content-Type", "text/event-stream")
-			w.WriteHeader(http.StatusOK)
-		}))
+	bodyCh := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var got map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			bodyCh <- nil
+			return
+		}
+		bodyCh <- got
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+	}))
 
-		provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
-			APIKey:          "test-key",
-			BaseURL:         server.URL,
-			SerialToolCalls: serial,
-		})
-		if err != nil {
-			server.Close()
-			t.Fatal(err)
-		}
-		events, err := provider.StreamMessages(context.Background(),
-			testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), oneTool(), "", "")
-		if err != nil {
-			server.Close()
-			t.Fatalf("StreamMessages: %v", err)
-		}
-		for range events {
-		}
-		body := <-bodyCh
+	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
+		APIKey:  "test-key",
+		BaseURL: server.URL,
+	})
+	if err != nil {
 		server.Close()
+		t.Fatal(err)
+	}
+	events, err := provider.StreamMessages(context.Background(),
+		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), oneTool(), "", "")
+	if err != nil {
+		server.Close()
+		t.Fatalf("StreamMessages: %v", err)
+	}
+	for range events {
+	}
+	body := <-bodyCh
+	server.Close()
 
-		if body == nil {
-			t.Fatalf("serial=%v: no request body captured", serial)
-		}
-		if _, ok := body["parallel_tool_calls"]; ok {
-			t.Errorf("serial=%v: Anthropic request carried parallel_tool_calls", serial)
-		}
-		// The tools themselves must still be offered — the mode orders their
-		// execution, it does not withdraw them.
-		if _, ok := body["tools"]; !ok {
-			t.Errorf("serial=%v: Anthropic request dropped the tools", serial)
-		}
+	if body == nil {
+		t.Fatal("no request body captured")
+	}
+	if _, ok := body["parallel_tool_calls"]; ok {
+		t.Error("Anthropic request carried parallel_tool_calls")
+	}
+	// The tools themselves must still be offered.
+	if _, ok := body["tools"]; !ok {
+		t.Error("Anthropic request dropped the tools")
 	}
 }

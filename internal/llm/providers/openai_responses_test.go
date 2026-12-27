@@ -637,12 +637,7 @@ func TestOpenAIResponsesToolsAndSerialMode(t *testing.T) {
 		t.Errorf("tools = %s, want the flat function shape with strict stated", encodedTools)
 	}
 	if request["parallel_tool_calls"] != true {
-		t.Errorf("parallel_tool_calls = %v, want true when serial-tool-calls is unset", request["parallel_tool_calls"])
-	}
-
-	serial := openAIResponsesRequest(t, providers.BaseConfig{SerialToolCalls: true}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), tools)
-	if serial["parallel_tool_calls"] != false {
-		t.Errorf("parallel_tool_calls = %v, want false when serial-tool-calls is set", serial["parallel_tool_calls"])
+		t.Errorf("parallel_tool_calls = %v, want true", request["parallel_tool_calls"])
 	}
 
 	// With no tools there is nothing to batch, and neither field travels.

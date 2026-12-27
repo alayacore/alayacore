@@ -154,11 +154,6 @@ type ModelInfo struct {
 	Reasoning2     json.RawMessage `json:"reasoning-2,omitempty"`
 	ReasoningField string          `json:"reasoning-field,omitempty"`
 
-	// SerialToolCalls mirrors modelConfig's json tag exactly. No omitempty: a
-	// consumer that renders the model list has nothing to infer a default from,
-	// so the broadcast states the mode rather than leaving it out.
-	SerialToolCalls bool `json:"serial-tool-calls"`
-
 	// InputModalities mirrors modelConfig's json tag for the same reason, and
 	// the omission would be worse here: with omitempty an empty list ("this
 	// model takes no media") would leave as an absent field and read as the
