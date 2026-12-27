@@ -2,6 +2,7 @@ package tools
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,13 +17,23 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func TestDefaultToolsAll(t *testing.T) {
-	tools, err := DefaultTools(ToolFilter{AllBuiltins: true})
+// TestDefaultToolsEveryName pins that the registry's own names, listed, yield
+// the whole registry in the registry's order — the order the request carries.
+func TestDefaultToolsEveryName(t *testing.T) {
+	names := make([]string, 0, len(BuiltinTools))
+	for _, reg := range BuiltinTools {
+		names = append(names, reg.Name)
+	}
+	tools, err := DefaultTools(ToolFilter{Selected: names})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(tools) != len(BuiltinTools) {
-		t.Errorf("expected %d tools, got %d", len(BuiltinTools), len(tools))
+	got := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		got = append(got, tool.Definition.Name)
+	}
+	if !slices.Equal(got, names) {
+		t.Errorf("tools = %v, want %v in registry order", got, names)
 	}
 }
 

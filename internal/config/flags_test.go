@@ -3,7 +3,10 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"github.com/alayacore/alayacore/internal/tools"
 )
 
 func TestParseReasoningLevelFlag(t *testing.T) {
@@ -103,5 +106,43 @@ func TestParseConfigPathExpandsTilde(t *testing.T) {
 		if filepath.Dir(got) != wantDir {
 			t.Errorf("%s path = %q, want it under %q", name, got, wantDir)
 		}
+	}
+}
+
+// TestParseBuiltinToolsFlag pins the tool list each spelling of the flag
+// produces, the unwritten one included. It goes through DefaultTools rather than
+// reading the filter back: what a run gets is the tool list, and a default naming
+// a tool the registry lacks would otherwise reach the user as
+// "invalid --builtin-tools" on a start that passed no such flag.
+func TestParseBuiltinToolsFlag(t *testing.T) {
+	// Parse reads os.Args, which is process-global: restore it, or every test
+	// that runs after this one in the same binary sees these flags.
+	origArgs := os.Args
+	t.Cleanup(func() { os.Args = origArgs })
+
+	tests := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"absent means shell alone", nil, []string{"shell"}},
+		{"explicit list", []string{"--builtin-tools=read,write"}, []string{"read", "write"}},
+		{"empty means no built-in tools", []string{"--builtin-tools="}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			os.Args = append([]string{"alayacore"}, tt.args...)
+			got, err := tools.DefaultTools(Parse().BuiltinTools)
+			if err != nil {
+				t.Fatalf("DefaultTools for %v: %v", tt.args, err)
+			}
+			names := make([]string, 0, len(got))
+			for _, tool := range got {
+				names = append(names, tool.Definition.Name)
+			}
+			if !slices.Equal(names, tt.want) {
+				t.Errorf("built-in tools = %v, want %v", names, tt.want)
+			}
+		})
 	}
 }

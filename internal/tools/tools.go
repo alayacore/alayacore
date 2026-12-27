@@ -33,14 +33,12 @@ var BuiltinTools = []ToolRegistration{
 	{New: NewShellTool, Name: "shell"},
 }
 
-// ToolFilter specifies which built-in tools to enable.
-// The three states are mutually exclusive:
-//   - AllBuiltins = true:  enable all built-in tools
-//   - AllBuiltins = false, Selected = non-empty:  enable only the named tools
-//   - AllBuiltins = false, Selected = nil/empty:  no built-in tools (MCP only)
+// ToolFilter specifies which built-in tools to enable. The two states are
+// mutually exclusive:
+//   - Selected non-empty:  enable only the named tools
+//   - Selected nil/empty:  no built-in tools (MCP only)
 type ToolFilter struct {
-	AllBuiltins bool
-	Selected    []string
+	Selected []string
 }
 
 // DefaultTools returns llm.Tool instances for built-in tools based on the
@@ -49,16 +47,6 @@ type ToolFilter struct {
 // Returns an error if any name in filter.Selected does not match a
 // registered built-in tool.
 func DefaultTools(filter ToolFilter) ([]llm.Tool, error) {
-	// AllBuiltins = true → enable all tools.
-	if filter.AllBuiltins {
-		var result = make([]llm.Tool, 0, len(BuiltinTools))
-		for _, reg := range BuiltinTools {
-			result = append(result, reg.New())
-		}
-		return result, nil
-	}
-
-	// AllBuiltins = false, Selected is empty → no built-in tools.
 	if len(filter.Selected) == 0 {
 		return nil, nil
 	}

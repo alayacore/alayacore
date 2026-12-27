@@ -217,9 +217,9 @@ Messages are appended incrementally in `OnStepFinish` so they're preserved even 
 Each tool is implemented with type-safe input structs and auto-generated JSON schemas. All tools accept a `context.Context` parameter and respect cancellation — `:cancel` will interrupt long-running tool execution. See [schema-improvements.md](internal/schema-improvements.md) for the pattern.
 
 Built-in tools are controlled via the `--builtin-tools` flag:
-- **Not specified** (default): all four built-in tools are available.
+- **Not specified** (default): `shell` alone.
 - **Empty** (`--builtin-tools=`): no built-in tools are available (the agent relies solely on MCP tools).
-- **List** (`--builtin-tools=read,write`): only the specified tools are available.
+- **List** (`--builtin-tools=read,write`): only the specified tools are available — the full set is `read,edit,write,shell`.
 
 The system prompt always states the search-before-read rule — locate code and patterns before reading files in detail — without naming a tool: the means is whatever the model has, whether that is `rg` or `grep` through the `shell` tool, an MCP-provided search tool, or anything else. The rule is about order, not about a tool called `search`, so it holds for every tool set.
 
