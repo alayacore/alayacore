@@ -189,6 +189,16 @@ for all in-flight tool goroutines to terminate before returning**:
 This guarantees `Stream()` never returns while a tool goroutine is still
 alive, preventing goroutine leaks and post-error side effects.
 
+**A cancel is the one exception, and it is deliberate.** When the cancellation
+is the user's, `streamEvents` does not wait: a tool call blocked in a file
+system call cannot be interrupted — Go has no cancellable form for one — so
+waiting would mean a cancel that does not cancel, with the step, the task and
+`:quit` all held open by a call nobody can stop. The step ends instead, and
+`OnUnfinishedToolCalls` reports how many calls it left running, because the
+question that follows a cancel is whether a file may still change. Every other
+way out of a step — a provider error, a panic — still waits, and the guarantee
+above holds for all of them.
+
 **A panic in a tool ends the step, not the process.** A call
 runs on a goroutine of its own, where the recover in `streamEvents` — the one
 that exists so a bug cannot take content the user already watched — cannot see

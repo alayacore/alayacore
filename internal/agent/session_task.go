@@ -242,19 +242,20 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	dw := &deltaWriter{output: s.Output}
 
 	callbacks := llm.StreamCallbacks{
-		OnTextStart:         s.handleTextStart,
-		OnReasoningStart:    s.handleReasoningStart,
-		OnTextComplete:      s.handleTextComplete,
-		OnReasoningComplete: s.handleReasoningComplete,
-		OnToolInputStart:    s.handleToolInputStart,
-		OnToolInputComplete: s.handleToolInputComplete,
-		OnToolOutput:        s.handleToolOutput,
-		OnToolConfirm:       s.handleToolConfirm,
-		ToolNeedsConfirm:    s.needsToolConfirm,
-		OnRetry:             s.handleRetry,
-		OnStepFinish:        onStepFinish,
-		IDGen:               s.histIncAndGet,
-		Now:                 s.now,
+		OnTextStart:           s.handleTextStart,
+		OnReasoningStart:      s.handleReasoningStart,
+		OnTextComplete:        s.handleTextComplete,
+		OnReasoningComplete:   s.handleReasoningComplete,
+		OnToolInputStart:      s.handleToolInputStart,
+		OnToolInputComplete:   s.handleToolInputComplete,
+		OnToolOutput:          s.handleToolOutput,
+		OnToolConfirm:         s.handleToolConfirm,
+		ToolNeedsConfirm:      s.needsToolConfirm,
+		OnRetry:               s.handleRetry,
+		OnUnfinishedToolCalls: s.handleUnfinishedToolCalls,
+		OnStepFinish:          onStepFinish,
+		IDGen:                 s.histIncAndGet,
+		Now:                   s.now,
 	}
 
 	// The hooks a call gets follow from kind — this is the whole of that
@@ -660,6 +661,21 @@ func (s *Session) handleStepStats(stats llm.StepStats) error {
 func (s *Session) handleRetry(n llm.RetryNotice) error {
 	s.writeNoticef("%s — retrying in %s (retry %d/%d)",
 		n.Reason, n.Wait.Round(time.Second), n.Retry, n.MaxRetries)
+	return nil
+}
+
+// handleUnfinishedToolCalls tells the user what a cancel left running.
+//
+// It is worth saying because the alternative is silence about a possible change
+// to their files: the step ended because they asked it to, but a tool call that
+// cannot be interrupted may still be finishing — and may still write. The count
+// is what they would otherwise have to go and check.
+func (s *Session) handleUnfinishedToolCalls(count int) error {
+	word := "call"
+	if count != 1 {
+		word = "calls"
+	}
+	s.writeNoticef("%d tool %s were still running when you canceled; they may still complete", count, word)
 	return nil
 }
 

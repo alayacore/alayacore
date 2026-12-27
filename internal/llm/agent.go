@@ -196,6 +196,18 @@ type StreamCallbacks struct {
 	// handled instead of after the fact. Optional.
 	OnRetry func(RetryNotice) error
 
+	// OnUnfinishedToolCalls reports how many of a step's tool calls were still
+	// running when the user canceled it, and the step did not wait for them.
+	// Optional.
+	//
+	// The wait is what normally guarantees no call outlives the step. A cancel
+	// gives that up on purpose: a call blocked in a file system call cannot be
+	// interrupted, and holding the step open for it would mean a cancel that
+	// does not cancel. So the step ends, and this says what it left behind —
+	// the count is the honest answer to "did my file change?", which nothing
+	// else can tell.
+	OnUnfinishedToolCalls func(count int) error
+
 	OnStepStart  func(step int) error
 	OnStepFinish func(contents []ContentPart, usage Usage) error
 
@@ -563,9 +575,12 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	resultCh := make(chan ContentPart, 16)
 
 	// Tracks in-flight tool goroutines. Deferred cleanup order (LIFO):
-	//   cancelStream → toolWg.Wait → salvage
-	// cancelStream must run before toolWg.Wait so canceled tools terminate;
-	// salvage runs LAST, after every tool goroutine has finished, so all
+	//   cancelStream (+ the wait, unless the user canceled) → salvage → settle
+	//   → report what a cancel left running
+	// cancelStream must run before the wait so canceled tools terminate; the wait
+	// is skipped when the caller canceled, because a call that cannot be
+	// interrupted would otherwise outlast the cancel that asked for it.
+	// salvage runs after them, so all
 	// surviving sends are already in resultCh and the drain is
 	// deterministic (no race with in-flight senders).
 	//
@@ -593,10 +608,16 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 
 	var toolWg sync.WaitGroup
 
-	// The driver for this step's tool calls, chosen from the model's configured
-	// mode. Nothing else in this function knows a mode exists: the event loop
-	// hands calls to it, and the collection below asks it to finish.
+	// The driver for this step's tool calls. Nothing else in this function knows
+	// how they are scheduled: the event loop hands calls to it, and the
+	// collection below asks it to finish.
 	runner := a.newToolRunner(callbacks, resultCh, &toolWg)
+
+	// Report what a cancel left running, after the salvage below has collected
+	// every result that did arrive — so the count is calls with no result, not
+	// calls that had not reported yet. Registered before the settle below, so it
+	// runs last of the three.
+	defer func() { reportUnfinishedToolCalls(ctx, callbacks, assembler, results) }()
 
 	// Settle whatever this step leaves unanswered, on the way out (see
 	// settleUnansweredToolCalls). Registered before the salvage below so it runs
@@ -638,8 +659,24 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			stepContents = contributed
 		}
 	}()
-	defer toolWg.Wait()
-	defer cancelStream()
+	defer func() {
+		cancelStream()
+		// A cancel is the user asking for this to stop, and the wait is what
+		// would keep asking after that. A tool call blocked in a file system
+		// call cannot be interrupted — Go has no way to cancel one — so waiting
+		// here means a cancel that does not cancel: the step never ends, and
+		// neither does the task.
+		//
+		// The ctx checked is the caller's, not streamCtx: cancelStream has just
+		// run, so streamCtx is always done by now, while the caller's is done
+		// only when a person asked. Every other way out of this function — a
+		// provider error, a panic — leaves the caller's ctx live and still waits,
+		// because there the wait is what makes the record complete.
+		if ctx.Err() != nil {
+			return
+		}
+		toolWg.Wait()
+	}()
 
 	for event, err := range events {
 		if err != nil {
@@ -881,18 +918,45 @@ func settleUnansweredToolCalls(callbacks StreamCallbacks, assembler *streamAssem
 	if callbacks.OnToolOutput == nil {
 		return
 	}
-	answered := make(map[string]bool, len(results))
-	for _, r := range results {
-		if tr, ok := r.(*ToolOutputPart); ok {
-			answered[tr.ID] = true
-		}
-	}
 	for _, b := range assembler.toolBlocks() {
-		if answered[b.id] {
-			continue
+		if !resultAnswers(b.id, results) {
+			_ = newToolOutput(callbacks, b.id, nil, errToolCallIncomplete, b.histID)
 		}
-		_ = newToolOutput(callbacks, b.id, nil, errToolCallIncomplete, b.histID)
 	}
+}
+
+// reportUnfinishedToolCalls says how many of a step's calls were left running by
+// a cancel, and only then: for any other way out of the step the wait ran, so
+// every call had finished and there is nothing to report.
+//
+// The count is calls with no result after the salvage drain, which is the number
+// a user asking "did my file change?" needs. It is not a claim about what those
+// calls will do — a call that cannot be interrupted may still complete, and may
+// still write.
+func reportUnfinishedToolCalls(ctx context.Context, callbacks StreamCallbacks, assembler *streamAssembler, results []ContentPart) {
+	if ctx.Err() == nil || callbacks.OnUnfinishedToolCalls == nil {
+		return
+	}
+	n := 0
+	for _, b := range assembler.toolBlocks() {
+		if !resultAnswers(b.id, results) {
+			n++
+		}
+	}
+	if n > 0 {
+		_ = callbacks.OnUnfinishedToolCalls(n)
+	}
+}
+
+// resultAnswers reports whether some result in results answers the call with
+// this id.
+func resultAnswers(id string, results []ContentPart) bool {
+	for _, r := range results {
+		if tr, ok := r.(*ToolOutputPart); ok && tr.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // genHistoryID numbers a part that was not streamed — a tool result, which the
