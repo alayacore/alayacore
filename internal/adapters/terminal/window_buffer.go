@@ -434,21 +434,22 @@ func (wb *WindowBuffer) InvalidateRunningToolSpinners() bool {
 
 // SettleUnfinishedTools marks tool windows that never received a result
 // frame (UF) as errors. Called when the task completion frame arrives:
-// on normal paths every tool settles via its UF frame before the task
-// frame (toolWg.Wait precedes handleTaskDone), so any window still
-// pending/none here was left behind by an abnormal path — a malformed
-// frame, a dropped or never-written UF — and would otherwise spin forever
-// (see docs/internal/tool-spinner-refresh.md).
+// a step settles every call it opened before it returns, and that is
+// before the task frame, so a window still pending/none here was left
+// behind by an abnormal path — a malformed frame, a dropped or
+// never-written UF — and would otherwise spin forever (see
+// docs/internal/tool-spinner-refresh.md).
 //
-// It is the coarse half of the settlement, and the only half this package
-// owns: a step settles the calls it leaves unanswered itself
-// (llm.settleUnansweredToolCalls), so what is left for the task edge is the
-// frame that never arrived at all.
+// It sets the status and nothing else. Explaining why a call has no result
+// is not this package's to do: the frame that answers a call is the frame
+// that explains it, and when that frame never came there is nothing here
+// that knows what it would have said. Inventing the sentence would have
+// the UI describe a protocol anomaly, which is the coupling the frame
+// stream exists to remove — and it cost a second copy of a user-facing
+// string this package cannot share with the one that writes it.
 //
-// The window's status becomes ToolStatusError (✗) and, when it has no
-// output yet, toolCallIncompleteNote is shown so the user knows the tool
-// never ran to completion rather than failed with real output. Returns
-// the number of windows settled.
+// The ✗ still carries the news that matters: this call produced nothing.
+// Returns the number of windows settled.
 func (wb *WindowBuffer) SettleUnfinishedTools() int {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
@@ -462,28 +463,12 @@ func (wb *WindowBuffer) SettleUnfinishedTools() int {
 			continue
 		}
 		tr.status = ToolStatusError
-		if tr.output == "" {
-			tr.setOutput(toolCallIncompleteNote)
-		}
 		w.Invalidate()
 		wb.markDirty(i)
 		settled++
 	}
 	return settled
 }
-
-// toolCallIncompleteNote is what a window settled at the task edge says, and it
-// is deliberately the sentence a step writes for the calls it leaves unanswered
-// (llm.settleUnansweredToolCalls): to a reader those are one event — a window
-// that stopped without a result — so one name, not two.
-//
-// A second copy for a reason of layering, not taste: an adapter may not call
-// agent code (docs/architecture.md), so this package cannot reach the llm
-// constant, and protocol — the vocabulary both sides already speak — is not
-// where the model layer may look for a display sentence. Each copy is spelled
-// out in its own package's test, which is how this tree pins a user-facing
-// sentence; this comment is what a change to either has to see.
-const toolCallIncompleteNote = "tool call did not complete"
 
 // Clear removes all windows.
 // AppendUserContent appends a user content frame to the window identified by id.

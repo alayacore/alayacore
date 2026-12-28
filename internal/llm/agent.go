@@ -619,10 +619,41 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 
 	var toolWg sync.WaitGroup
 
+	// One frame per call. A call takes exactly one result and the record holds
+	// exactly one, so the screen showing two is the screen disagreeing with the
+	// history — and the case that produces two is a cancel: the step settles a
+	// call on its way out, and the tool may still finish afterwards and report.
+	//
+	// First writer wins, which is what makes the two agree. A tool that reports
+	// while the step is still collecting has its result in the record and the
+	// settlement skips it; a tool that reports after the step has gone has its
+	// frame dropped, because the settlement already answered. Either way what a
+	// person reads is what the next request is sent.
+	//
+	// Reached from both goroutines — the step settles, tools report — so the
+	// claim is guarded. A plain map and a mutex rather than sync.Map: every key
+	// is written exactly once and read to test for that write, which is the
+	// write-heavy shape sync.Map is documented not to suit.
+	var claimedMu sync.Mutex
+	claimed := make(map[string]bool)
+	oncePerCall := callbacks
+	if callbacks.OnToolOutput != nil {
+		oncePerCall.OnToolOutput = func(id string, contents []ContentPart, err error, historyID uint64, at time.Time) error {
+			claimedMu.Lock()
+			dup := claimed[id]
+			claimed[id] = true
+			claimedMu.Unlock()
+			if dup {
+				return nil
+			}
+			return callbacks.OnToolOutput(id, contents, err, historyID, at)
+		}
+	}
+
 	// The driver for this step's tool calls. Nothing else in this function knows
 	// how they are scheduled: the event loop hands calls to it, and the
 	// collection below asks it to finish.
-	runner := a.newToolRunner(callbacks, resultCh, &toolWg)
+	runner := a.newToolRunner(oncePerCall, resultCh, &toolWg)
 
 	// Report what a cut left running, after the salvage below has collected
 	// every result that did arrive — so the count is calls with no result, not
@@ -635,7 +666,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// after it — defers are LIFO — because the drain there is what collects the
 	// results a tool goroutine did manage to deliver, and that is the difference
 	// between a call that answered and one that never will.
-	defer func() { settleUnansweredToolCalls(callbacks, assembler, results) }()
+	defer func() { settleUnansweredToolCalls(oncePerCall, assembler, results) }()
 
 	defer func() {
 		// A panic in the loop below is a bug, and a bug is not a reason to take

@@ -42,6 +42,9 @@ func TestUpdateTaskCompletionEdge(t *testing.T) {
 // TestSettleUnfinishedTools: only tool windows still in the running
 // states (args streaming / executing) are settled; finished tools, text
 // windows, and windows with partial output keep their state/content.
+//
+// Settling changes the status and writes no text: the ✗ is this package's to
+// draw, and what a missing result means is the core's to say.
 func TestSettleUnfinishedTools(t *testing.T) {
 	wb := NewWindowBuffer(60, DefaultStyles())
 	// Executing tool with no output yet — the straggler case.
@@ -103,8 +106,8 @@ func TestSettleUnfinishedTools(t *testing.T) {
 	if got := tr("pending").status; got != ToolStatusError {
 		t.Errorf("pending status = %v, want ToolStatusError", got)
 	}
-	if got := tr("pending").output; got != "tool call did not complete" {
-		t.Errorf("pending output = %q, want the settlement explanation", got)
+	if got := tr("pending").output; got != "" {
+		t.Errorf("pending output = %q, want empty — explaining a missing result is the core's sentence to write, not this package's to invent", got)
 	}
 	if got := tr("partial").status; got != ToolStatusError {
 		t.Errorf("partial status = %v, want ToolStatusError", got)

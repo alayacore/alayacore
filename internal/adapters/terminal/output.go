@@ -615,9 +615,11 @@ func (to *outputWriter) handleSystemTask(m protocol.TaskMsg) {
 		// Task completion edge: settle tool windows left pending by
 		// abnormal paths (malformed frames, a dropped or never-written
 		// UF). A step settles the calls it left unanswered itself, before
-		// the task can even be done; what reaches this edge is the frame
-		// that never arrived — or, after a cancel, one not written yet
-		// that may still be (docs/tool-execution.md → "Error Handling").
+		// the task can even be done, so what reaches this edge is the
+		// frame that never arrived at all. A tool still running when the
+		// step went has already had its call answered, and the frame it
+		// would write afterwards is dropped: one frame per call
+		// (docs/tool-execution.md → "Four Results, Side by Side").
 		to.windowBuffer.SettleUnfinishedTools()
 	}
 }

@@ -550,3 +550,119 @@ func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
 		}
 	}
 }
+
+// TestCancelTask_SuppressesTheFrameForAnAnsweredCall pins the invariant that
+// keeps the screen and the history saying one thing: a call takes one frame, and
+// a tool that finishes after the step has gone does not get to write a second.
+//
+// Without it a cancel produces two frames for one call — the settlement's and
+// the tool's late one — and the screen ends up showing something the record never
+// held. The record cannot take the second: a call already answered must not be
+// answered twice, which is a shape no next request can be built from
+// (invalidToolPair). So the frame is dropped instead, and what a person reads is
+// what the model is sent.
+//
+// What that costs is stated rather than hidden: a person is told the call was
+// stopped and is not shown the output it had printed. The notice says a file may
+// still change, and that is the whole of the warning available here.
+func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
+	output := &syncOutput{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r, w := io.Pipe()
+	defer w.Close()
+
+	const late = "LATE-REAL-RESULT"
+	release := make(chan struct{})
+	provider := &toolThenBlockProvider{started: make(chan struct{})}
+	agent := llm.NewAgent(llm.AgentConfig{
+		Provider: provider,
+		MaxSteps: 10,
+		Tools: []llm.Tool{{
+			Definition: llm.ToolDefinition{Name: "exec"},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+				<-release // still running when the cancel lands
+				return []llm.ContentPart{&llm.TextPart{Text: late}}, nil
+			},
+		}},
+	})
+
+	s := &Session{
+		sessionConfig: sessionConfig{
+			modelService: testModelService(agent, provider, 0),
+			SessionConfig: SessionConfig{
+				Input: r, Output: output, NoDelta: true,
+			},
+		},
+		runState: runState{
+			Contents:     make([]llm.ContentPart, 0),
+			taskEventCh:  make(chan taskEvent, 64),
+			taskResultCh: make(chan []llm.ContentPart, 1),
+			cancelReqCh:  make(chan chan bool, 1),
+		},
+		sharedState: sharedState{
+			sessionCtx:    ctx,
+			sessionCancel: cancel,
+			confirmChs:    make(map[string]chan bool),
+		},
+		runDoneCh: make(chan struct{}),
+	}
+	s.mcpService = newMCPService(nil)
+	s.Start()
+
+	if err := wire.WriteFrame(w, wire.TagUserX, wiretest.UserText("1", "hello")); err != nil {
+		t.Fatalf("write UT: %v", err)
+	}
+	if err := wire.WriteFrame(w, wire.TagUserEnd, ""); err != nil {
+		t.Fatalf("write UE: %v", err)
+	}
+	select {
+	case <-provider.started:
+	case <-time.After(time.Second):
+		t.Fatal("task never started")
+	}
+
+	if !s.CancelTask() {
+		t.Fatal("CancelTask should report that a running task was canceled")
+	}
+
+	waitFor := func(needle string, what string) {
+		t.Helper()
+		deadline := time.After(3 * time.Second)
+		for !strings.Contains(output.String(), needle) {
+			select {
+			case <-deadline:
+				t.Fatalf("%s never appeared on the wire; output: %q", what, output.String())
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	waitFor("canceled by the user", "the settlement")
+
+	// The step is over. Let the tool finish anyway: it runs, it returns, and
+	// none of it may put a second frame on the wire.
+	close(release)
+	time.Sleep(300 * time.Millisecond)
+
+	if strings.Contains(output.String(), late) {
+		t.Errorf("the late result reached the wire — a call the settlement already answered must not be answered twice; output: %q", output.String())
+	}
+	if n := strings.Count(output.String(), wire.TagUserF); n != 1 {
+		t.Errorf("%s frames on the wire = %d, want exactly 1 (the settlement); output: %q", wire.TagUserF, n, output.String())
+	}
+
+	for _, p := range s.Contents {
+		tr, ok := p.(*llm.ToolOutputPart)
+		if !ok {
+			continue
+		}
+		for _, o := range tr.Output {
+			if tp, ok := o.(*llm.TextPart); ok && strings.Contains(tp.Text, late) {
+				t.Error("the late result entered history — a call already answered must not be answered twice")
+			}
+		}
+	}
+	if len(s.Contents) != 3 {
+		t.Errorf("Contents has %d parts, want 3 (prompt, tool_use, the settlement)", len(s.Contents))
+	}
+}

@@ -428,6 +428,107 @@ func TestStreamSalvagesExecutedToolsOnStreamError(t *testing.T) {
 	}
 }
 
+// TestStreamGivesACallOneFrame pins the invariant that keeps the screen and the
+// record saying one thing across a cancel: a call takes one frame.
+//
+// A cancel stops the step waiting for its calls, so one still running is settled
+// on the way out. The tool then finishes anyway and has a result — and that
+// result must not become a second frame. The record cannot hold two answers to
+// one call, so a screen showing the second would be showing something no request
+// was ever sent.
+//
+// The settle and the salvage each have a test above. This is the frame that
+// would arrive after both, and the reason it does not is the whole of the point.
+func TestStreamGivesACallOneFrame(t *testing.T) {
+	toolStarted := make(chan struct{})
+	toolRelease := make(chan struct{})
+
+	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
+		yield(ToolInputStartEvent{ID: "c1", Name: "slow_tool", Key: "block:0"}, nil)
+		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
+		yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
+		// The stream ends with the call still in flight, so finish is what waits.
+	}}
+
+	agent := NewAgent(AgentConfig{
+		Provider: provider,
+		Tools: []Tool{{
+			Definition: ToolDefinition{Name: "slow_tool"},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
+				close(toolStarted)
+				<-toolRelease
+				return []ContentPart{&TextPart{Text: "done"}}, nil
+			},
+		}},
+	})
+
+	var mu sync.Mutex
+	var frames []struct {
+		id  string
+		err error
+	}
+	callbacks := StreamCallbacks{
+		OnToolOutput: func(id string, _ []ContentPart, err error, _ uint64, _ time.Time) error {
+			mu.Lock()
+			defer mu.Unlock()
+			frames = append(frames, struct {
+				id  string
+				err error
+			}{id: id, err: err})
+			return nil
+		},
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := agent.Stream(ctx, nil, callbacks)
+		done <- err
+	}()
+
+	select {
+	case <-toolStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the tool never started")
+	}
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stream did not return after cancel")
+	}
+
+	mu.Lock()
+	settled := len(frames)
+	mu.Unlock()
+	if settled == 0 {
+		t.Fatal("the call the cancel left running was never settled on screen")
+	}
+
+	// The tool is still running. Let it finish anyway and give it every chance
+	// to put a second frame out: the settlement answered c1, so it may not.
+	close(toolRelease)
+	time.Sleep(300 * time.Millisecond)
+
+	mu.Lock()
+	n := len(frames)
+	var lastErr error
+	if n > 0 {
+		lastErr = frames[n-1].err
+	}
+	mu.Unlock()
+	if n != 1 {
+		t.Fatalf("c1 produced %d frames, want exactly 1 — the settlement's", n)
+	}
+	if lastErr == nil {
+		t.Error("the one frame carries no error; a settled call must be marked as one")
+	}
+}
+
 // TestIncompleteNoteNamesTheCauseOnlyWhenItIsAttested pins the rule that decides
 // what a call left without a result is told.
 //
@@ -456,5 +557,55 @@ func TestIncompleteNoteNamesTheCauseOnlyWhenItIsAttested(t *testing.T) {
 				t.Errorf("incompleteNote = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// racyProvider emits one tool call and ends, so the call is in flight when the
+// step decides how to finish.
+type racyProvider struct{}
+
+func (racyProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
+	return func(yield func(StreamEvent, error) bool) {
+		yield(ToolInputStartEvent{ID: "c1", Name: "racy", Key: "b:0"}, nil)
+		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "b:0"}, nil)
+		yield(ToolInputCompleteEvent{ID: "c1", Key: "b:0"}, nil)
+	}, nil
+}
+func (racyProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
+
+// TestOneFramePerCallIsSafeUnderConcurrentReporters puts the two writers of the
+// per-call claim on genuinely concurrent paths.
+//
+// A cancel skips toolWg.Wait, so a tool that returns the instant its context
+// ends emits its frame at the same moment the step settles the same call, with
+// nothing ordering the two. Every test above waits for one side before looking
+// at the other, and that waiting is what hides the overlap — this one lets them
+// land together, which is what makes the claim's mutex load-bearing rather than
+// ceremonial. Run it under -race; without the mutex it reports a data race.
+func TestOneFramePerCallIsSafeUnderConcurrentReporters(t *testing.T) {
+	for i := 0; i < 100; i++ {
+		agent := NewAgent(AgentConfig{
+			Provider: racyProvider{},
+			Tools: []Tool{{
+				Definition: ToolDefinition{Name: "racy"},
+				Execute: func(ctx context.Context, _ json.RawMessage) ([]ContentPart, error) {
+					<-ctx.Done() // returns exactly when the cancel lands
+					return []ContentPart{&TextPart{Text: "late"}}, nil
+				},
+			}},
+		})
+		cbs := StreamCallbacks{
+			OnToolOutput: func(_ string, _ []ContentPart, _ error, _ uint64, _ time.Time) error {
+				return nil
+			},
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, _ = agent.Stream(ctx, nil, cbs)
+		}()
+		cancel()
+		<-done
 	}
 }
