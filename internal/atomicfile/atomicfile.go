@@ -1,5 +1,6 @@
 // Package atomicfile commits a file's new content with a rename, so a reader
-// sees either the old version or the new one and never a partial write.
+// sees either the old version or the new one and never a partial write — except
+// on WriteBestEffort's in-place fallback, described below.
 //
 // Replacing a file in place — open, truncate, write — has two windows that a
 // reader can catch: one where the file is empty and one where it holds a prefix.
