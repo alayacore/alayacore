@@ -193,10 +193,10 @@ type StreamCallbacks struct {
 	OnRetry func(RetryNotice) error
 
 	// OnUnfinishedToolCalls reports how many of a step's tool calls were left
-	// without a result when the user canceled it, and the step did not wait for
-	// them. Optional.
+	// without a result when the step was cut short and did not wait for them.
+	// Optional.
 	//
-	// The wait is what normally guarantees no call outlives the step. A cancel
+	// The wait is what normally guarantees no call outlives the step. A cut
 	// gives that up on purpose: a call blocked in a file system call cannot be
 	// interrupted, and holding the step open for it would mean a cancel that
 	// does not cancel. So the step ends, and this says what it left behind —
@@ -208,6 +208,16 @@ type StreamCallbacks struct {
 	// hold, and this is reported at the end of a step that is ending. A call
 	// canceled at its confirmation prompt is among them, having never run.
 	OnUnfinishedToolCalls func(count int) error
+
+	// StepCanceled reports whether a person asked for this task to stop.
+	//
+	// It exists because ctx cancellation does not say who ended it, and more
+	// than one thing does: a person asking for the stop, the session tearing
+	// down, and a failed write to the adapter. Only the caller knows which, so
+	// only the caller can say. Optional — a caller that does not provide it
+	// leaves the step unable to attribute the stop, and the step then says only
+	// what it can see.
+	StepCanceled func() bool
 
 	OnStepStart  func(step int) error
 	OnStepFinish func(contents []ContentPart, usage Usage) error
@@ -576,10 +586,10 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	resultCh := make(chan ContentPart, 16)
 
 	// Tracks in-flight tool goroutines. Deferred cleanup order (LIFO):
-	//   cancelStream (+ the wait, unless the user canceled) → salvage → settle
-	//   → report what a cancel left running
+	//   cancelStream (+ the wait, unless the step was cut) → salvage → settle
+	//   → report what the cut left running
 	// cancelStream must run before the wait so canceled tools terminate; the wait
-	// is skipped when the caller canceled, because a call that cannot be
+	// is skipped when the caller stopped the step, because a call that cannot be
 	// interrupted would otherwise outlast the cancel that asked for it.
 	// salvage runs after them, so all
 	// surviving sends are already in resultCh and the drain is
@@ -614,7 +624,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// collection below asks it to finish.
 	runner := a.newToolRunner(callbacks, resultCh, &toolWg)
 
-	// Report what a cancel left running, after the salvage below has collected
+	// Report what a cut left running, after the salvage below has collected
 	// every result that did arrive — so the count is calls with no result, not
 	// calls that had not reported yet. Registered before the settle below, so it
 	// runs last of the three.
@@ -648,12 +658,12 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			return
 		}
 		// A cut step keeps what it streamed. A call whose result never arrived is
-		// recorded as one that did not complete, and the reported IDs are ignored
-		// here on purpose: a step that was cut is expected to have calls it never
-		// answered, and settling them is what keeps the record agreeing with the
-		// window that was closed with the same sentence.
+		// settled with the sentence its cause calls for, and the reported IDs are
+		// ignored here on purpose: a step that was cut is expected to have calls
+		// it never answered, and settling them is what keeps the record agreeing
+		// with the window that was closed with the same sentence.
 		results = collectResults(results, resultCh)
-		if contributed, _ := attachToolResults(assembler.parts(), results, callbacks.clock()); len(contributed) > 0 {
+		if contributed, _ := attachToolResults(assembler.parts(), results, callbacks.clock(), incompleteNote(callbacks)); len(contributed) > 0 {
 			stepContents = contributed
 		}
 	}()
@@ -664,13 +674,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 		// call cannot be interrupted — Go has no way to cancel one — so waiting
 		// here means a cancel that does not cancel: the step never ends, and
 		// neither does the task.
-		//
-		// The ctx checked is the caller's, not streamCtx: cancelStream has just
-		// run, so streamCtx is always done by now, while the caller's is done
-		// only when a person asked. Every other way out of this function — a
-		// provider error, a panic — leaves the caller's ctx live and still waits,
-		// because there the wait is what makes the record complete.
-		if ctx.Err() != nil {
+		if stepCanceled(ctx) {
 			return
 		}
 		toolWg.Wait()
@@ -875,7 +879,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// them. A step that claims it finished must have answered every call it
 	// recorded, so anything it could not answer is a defect to fail on rather
 	// than content to drop.
-	reordered, incomplete := attachToolResults(stepContents, results, time.Time{})
+	reordered, incomplete := attachToolResults(stepContents, results, time.Time{}, errToolCallIncomplete)
 	if len(incomplete) > 0 {
 		return nil, Usage{}, false, fmt.Errorf("tool call %q has no result in a step that finished", incomplete[0])
 	}
@@ -885,11 +889,56 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 }
 
 // errToolCallIncomplete is what the window of a call that never finished shows.
-// It states the only thing the step knows for certain: no result is coming. The
-// task edge says the same sentence for the stragglers it settles
-// (terminal's toolCallIncompleteNote) — one event, one name, however it got
-// there.
+// It states the only thing the step knows for certain: no result is coming.
+//
+// It is the whole of that sentence — the task edge settles its stragglers
+// without one, because a window there carries no record of what the missing
+// frame would have said.
 var errToolCallIncomplete = errors.New("tool call did not complete")
+
+// errCanceledByUser is what a call a person stopped shows instead.
+//
+// Naming the cause matters because the cause decides what happens next: "did not
+// complete" reads as a tool failing on its own, and a model answers a failing
+// tool by running it again — which is the one thing someone who asked for this
+// to stop does not want.
+//
+// It is written only from what the caller attests (see userCanceled), never from
+// ctx cancellation, which does not say who ended it. And it says nothing about
+// whether the call ran, deliberately: a stop leaves one call mid-execution and
+// another canceled at its confirmation prompt and never run, and the step cannot
+// tell them apart, so any claim either way is false for one of them.
+var errCanceledByUser = errors.New("canceled by the user")
+
+// stepCanceled reports whether this step was cut short by its context ending.
+//
+// It answers *whether*, not *by whom*, and those are two questions with two
+// different sources of evidence — see userCanceled. The ctx it checks is the
+// caller's, not the per-stream one: cancelStream is deferred on every exit path,
+// so the stream's ctx is always done by the time a step is over. Every other way
+// out of a step — a provider error, a panic — leaves the caller's ctx live.
+func stepCanceled(ctx context.Context) bool { return ctx.Err() != nil }
+
+// userCanceled reports whether a person asked for this to stop.
+//
+// Only the caller can answer it. ctx cancellation is evidence that a step ended,
+// not evidence of who ended it: a person asking for the stop, the session
+// tearing down and a failed write to the adapter all end the same context, and
+// only the first is a decision someone made.
+func userCanceled(callbacks StreamCallbacks) bool {
+	return callbacks.StepCanceled != nil && callbacks.StepCanceled()
+}
+
+// incompleteNote is the sentence a call this step leaves without a result is
+// answered with: the stop's cause when the caller named one, the generic
+// sentence otherwise. Both callers that settle a call ask here, so the window on
+// screen and the part in history cannot disagree about why.
+func incompleteNote(callbacks StreamCallbacks) error {
+	if userCanceled(callbacks) {
+		return errCanceledByUser
+	}
+	return errToolCallIncomplete
+}
 
 // settleUnansweredToolCalls closes the tool windows this step opened and left
 // without a result, so none of them is left spinning.
@@ -915,19 +964,26 @@ func settleUnansweredToolCalls(callbacks StreamCallbacks, assembler *streamAssem
 	if callbacks.OnToolOutput == nil {
 		return
 	}
+	note := incompleteNote(callbacks)
 	for _, b := range assembler.toolBlocks() {
 		if !resultAnswers(b.id, results) {
-			_ = newToolOutput(callbacks, b.id, nil, errToolCallIncomplete, b.histID)
+			_ = newToolOutput(callbacks, b.id, nil, note, b.histID)
 		}
 	}
 }
 
-// reportUnfinishedToolCalls says how many of a step's calls a cancel left
-// without a result, and only then: for any other way out of the step the wait
-// ran, so every call had finished and there is nothing to report. What the
-// count does and does not claim is OnUnfinishedToolCalls' to say.
+// reportUnfinishedToolCalls says how many of a step's calls a cut left without
+// a result, and only then: for any other way out of the step the wait ran, so
+// every call had finished and there is nothing to report.
+//
+// It reports on the cut, not on who caused it. Whatever ended the caller's
+// context left the calls behind the same way, and the question the count answers
+// — may a file still change — does not depend on the cause. Naming a cause is
+// incompleteNote's to do, and only when the caller attests one.
+//
+// What the count does and does not claim is OnUnfinishedToolCalls' to say.
 func reportUnfinishedToolCalls(ctx context.Context, callbacks StreamCallbacks, assembler *streamAssembler, results []ContentPart) {
-	if ctx.Err() == nil || callbacks.OnUnfinishedToolCalls == nil {
+	if !stepCanceled(ctx) || callbacks.OnUnfinishedToolCalls == nil {
 		return
 	}
 	n := 0

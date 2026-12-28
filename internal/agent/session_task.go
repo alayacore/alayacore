@@ -253,6 +253,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 		ToolNeedsConfirm:      s.needsToolConfirm,
 		OnRetry:               s.handleRetry,
 		OnUnfinishedToolCalls: s.handleUnfinishedToolCalls,
+		StepCanceled:          func() bool { return s.userCanceled.Load() },
 		OnStepFinish:          onStepFinish,
 		IDGen:                 s.histIncAndGet,
 		Now:                   s.now,
@@ -664,12 +665,17 @@ func (s *Session) handleRetry(n llm.RetryNotice) error {
 	return nil
 }
 
-// handleUnfinishedToolCalls tells the user what a cancel left unanswered.
+// handleUnfinishedToolCalls tells the user what a stopped task left unanswered.
 //
 // It is worth saying because the alternative is silence about a possible change
-// to their files: the step ended because they asked it to, but a tool call that
-// cannot be interrupted may still be finishing — and may still write. The count
-// is what they would otherwise have to go and check.
+// to their files: the step ended without waiting for its calls, and a tool call
+// that cannot be interrupted may still be finishing — and may still write. The
+// count is what they would otherwise have to go and check.
+//
+// It does not say who stopped the task. The step reports this whenever its
+// context ended without a wait — a person's cancel, a session teardown, a failed
+// write to the adapter — and only the first is theirs, so the notice states the
+// count and leaves the cause to whoever knows it.
 //
 // The wording follows the count: "left without a result", not "were still
 // running" — llm.OnUnfinishedToolCalls says what the count covers.
@@ -678,8 +684,8 @@ func (s *Session) handleUnfinishedToolCalls(count int) error {
 	if count != 1 {
 		word, verb = "calls", "were"
 	}
-	s.writeNoticef("%d tool %s %s left without a result when you canceled; "+
-		"any still running may still complete and write", count, word, verb)
+	s.writeNoticef("%d tool %s %s left without a result; any still running may "+
+		"still complete and write", count, word, verb)
 	return nil
 }
 

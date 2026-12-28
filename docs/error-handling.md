@@ -394,7 +394,8 @@ off mid-arguments turns ✗ with `tool call did not complete` instead of spinnin
 until the task ends — the spinner stops turning before the resume is even
 announced, which is the same settlement a canceled confirmation or a panicking
 tool gets (`llm.settleUnansweredToolCalls`, and
-[tui.md](tui.md#tool-status-indicator) for what the window shows).
+[tui.md](tui.md#tool-status-indicator) for what the window shows and which line
+it names — a step a person stopped says so).
 
 **Bounds.** The resume budget is `maxRetries` consecutive resumes, cleared by a
 step that lands, so a long task that loses the network once every few steps is not

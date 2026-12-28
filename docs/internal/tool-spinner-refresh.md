@@ -105,8 +105,9 @@ A tool window is opened by the first frame about a call (`AF` start or `Af`
 delta) and answered by the frame that closes it (`UF`). Every step therefore owes
 one answer per call it announced, and it pays that debt before it returns:
 `llm.settleUnansweredToolCalls` runs as `streamEvents` unwinds, and fires a
-display-only `UF` error frame (`tool call did not complete`) for every call the
-step leaves without a result. The part it returns is discarded, so the call never
+display-only `UF` error frame naming the cause for every call the step leaves
+without a result ([tool-execution.md](../tool-execution.md#four-results-side-by-side)
+for which sentence, and which layer may write it). The part it returns is discarded, so the call never
 enters history — a call that never completed cannot be replayed.
 
 Three shapes arrive there, and they are one rule rather than three fixes:
@@ -130,10 +131,12 @@ that never arrived. `WindowBuffer.SettleUnfinishedTools()` covers that: when the
 task completion frame arrives (`in-progress` true→false, detected by
 `sessionState.updateTask`'s completion edge and handled in
 `outputWriter.handleSystemTask`), every tool window still in the running states
-(`ToolStatusNone`/`ToolStatusPending`) is settled to `ToolStatusError` (✗) with an
-explanation when it has no output — the same sentence the step writes
-(`toolCallIncompleteNote`, one layer up from `errToolCallIncomplete`), because one
-event with two names would cost a reader a guess.
+(`ToolStatusNone`/`ToolStatusPending`) is settled to `ToolStatusError` (✗).
+
+It sets the status and writes no text. Explaining a missing result is the core's
+to do — the frame that answers a call is the frame that explains it — and a
+window at this edge carries no record of what the frame that never arrived would
+have said, so the only honest thing here is the mark.
 
 This is safe by construction: on normal paths every tool settles via its `UF`
 frame before the task frame is written (`toolWg.Wait` precedes `handleTaskDone`),

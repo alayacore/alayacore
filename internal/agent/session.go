@@ -200,6 +200,16 @@ type sharedState struct {
 
 	outputBroken atomic.Bool
 
+	// userCanceled records that a person asked for the current task to stop.
+	//
+	// It exists because ctx cancellation cannot answer that: cancelRunningTask,
+	// the session tearing down and markOutputBroken all end the same context, and
+	// only the first is a decision someone made. The agent needs the distinction
+	// to name the cause in a tool result, so the session — the one party that
+	// knows — records it here. Cleared in beginTask, making it per-task, the same
+	// way steeringDrained is.
+	userCanceled atomic.Bool
+
 	// state is the startup lifecycle phase (SessionState), published
 	// atomically so adapters can query it from any goroutine. Written
 	// only by the run() goroutine (and constructors); see syncState().
@@ -460,6 +470,9 @@ func (s *Session) cancelRunningTask() bool {
 	if s.activeTask == nil {
 		return false
 	}
+	// Recorded before the cancel: the task goroutine reads this as its context
+	// ends, so the two must not be observable in the other order.
+	s.userCanceled.Store(true)
 	if s.activeTask.cancel != nil {
 		s.activeTask.cancel()
 		return true

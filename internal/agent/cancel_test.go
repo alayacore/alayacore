@@ -403,3 +403,150 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 		t.Errorf("Contents[2] = %#v, want ToolOutputPart c1 with tool role", s.Contents[2])
 	}
 }
+
+// TestCancelRunningTaskRecordsWhoStoppedIt pins the flag the agent reads to name
+// the cause of a cut. cancelRunningTask is the only thing that sets it, so a
+// cancel — and only a cancel — is what earns a step the right to say a person
+// asked for this to stop. Ending the context is not enough: the session tearing
+// down and a failed write to the adapter end it too, and neither is a decision
+// anyone made.
+func TestCancelRunningTaskRecordsWhoStoppedIt(t *testing.T) {
+	s, _, cleanup := newCancelTestSession(t, true)
+	defer cleanup()
+
+	if s.userCanceled.Load() {
+		t.Fatal("a session that has not been asked to stop must not report one")
+	}
+	if !s.CancelTask() {
+		t.Fatal("CancelTask should report that a running task was canceled")
+	}
+	if !s.userCanceled.Load() {
+		t.Error("canceling a running task must record that a person asked for it")
+	}
+}
+
+// TestCancelWithNoTaskRecordsNothing is the other half: there was no task to
+// stop, so no step may be told a person stopped it.
+func TestCancelWithNoTaskRecordsNothing(t *testing.T) {
+	s, _, cleanup := newCancelTestSession(t, false)
+	defer cleanup()
+
+	if s.CancelTask() {
+		t.Fatal("CancelTask should report false when no task is running")
+	}
+	if s.userCanceled.Load() {
+		t.Error("a cancel with nothing running must record nothing")
+	}
+}
+
+// TestBeginTaskClearsTheCanceledFlag pins that the flag is per-task. A cancel
+// ended the last task; a task starting after it was never asked for, and
+// inheriting the flag would have every later step call its own cut a cancel.
+func TestBeginTaskClearsTheCanceledFlag(t *testing.T) {
+	output := &MockOutput{}
+	ms := newModelService(newModelManager(""), newRuntimeManager(""))
+	ms.publishRuntime(&llm.Agent{})
+	ms.provider = &mockProviderStepFail{}
+
+	sessionCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &Session{
+		sessionConfig: sessionConfig{
+			modelService:  ms,
+			SessionConfig: SessionConfig{Output: output},
+		},
+		sharedState: sharedState{sessionCtx: sessionCtx},
+	}
+	s.state.Store(int32(SessionReady))
+	s.userCanceled.Store(true)
+
+	started := make(chan struct{})
+	s.startTaskCommand("x1", func(context.Context) { close(started) })
+	<-started
+
+	if s.userCanceled.Load() {
+		t.Error("a task starting after a cancel must not inherit the cancel")
+	}
+}
+
+// TestCancelTask_SaysWhoStoppedIt reads the frame off the wire for the case the
+// whole chain exists for: a person canceled while a tool was still running.
+//
+// It goes through a real Session rather than the agent alone, because the
+// attestation is the session's to give. The agent sees a context end and cannot
+// tell a person's cancel from a teardown; the session knows, and this is the one
+// place that knows can be shown reaching the frame a person reads.
+func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
+	output := &syncOutput{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r, w := io.Pipe()
+	defer w.Close()
+
+	release := make(chan struct{})
+	provider := &toolThenBlockProvider{started: make(chan struct{})}
+	agent := llm.NewAgent(llm.AgentConfig{
+		Provider: provider,
+		MaxSteps: 10,
+		Tools: []llm.Tool{{
+			Definition: llm.ToolDefinition{Name: "exec"},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+				<-release // still running when the cancel lands
+				return []llm.ContentPart{&llm.TextPart{Text: "done"}}, nil
+			},
+		}},
+	})
+
+	s := &Session{
+		sessionConfig: sessionConfig{
+			modelService: testModelService(agent, provider, 0),
+			SessionConfig: SessionConfig{
+				Input: r, Output: output, NoDelta: true,
+			},
+		},
+		runState: runState{
+			Contents:     make([]llm.ContentPart, 0),
+			taskEventCh:  make(chan taskEvent, 64),
+			taskResultCh: make(chan []llm.ContentPart, 1),
+			cancelReqCh:  make(chan chan bool, 1),
+		},
+		sharedState: sharedState{
+			sessionCtx:    ctx,
+			sessionCancel: cancel,
+			confirmChs:    make(map[string]chan bool),
+		},
+		runDoneCh: make(chan struct{}),
+	}
+	s.mcpService = newMCPService(nil)
+	s.Start()
+	defer close(release)
+
+	if err := wire.WriteFrame(w, wire.TagUserX, wiretest.UserText("1", "hello")); err != nil {
+		t.Fatalf("write UT: %v", err)
+	}
+	if err := wire.WriteFrame(w, wire.TagUserEnd, ""); err != nil {
+		t.Fatalf("write UE: %v", err)
+	}
+	select {
+	case <-provider.started:
+	case <-time.After(time.Second):
+		t.Fatal("task never started")
+	}
+
+	if !s.CancelTask() {
+		t.Fatal("CancelTask should report that a running task was canceled")
+	}
+
+	// The frame a person reads, and the sentence it carries.
+	deadline := time.After(3 * time.Second)
+	for {
+		if strings.Contains(output.String(), "canceled by the user") {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("no frame naming the cancel; output: %q", output.String())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}

@@ -70,6 +70,10 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	var outputMu sync.Mutex
 	callbacks := StreamCallbacks{
 		ToolNeedsConfirm: func(name string) bool { return name == "confirm_tool" },
+		// A cancel from a person is what this test stands for, and the session
+		// attests it the same way: canceling the ctx alone does not say who
+		// ended it, so the step will not attribute the stop without this.
+		StepCanceled: func() bool { return true },
 		OnToolConfirm: func(_ ToolConfirmRequest) <-chan bool {
 			close(confirmRequested)
 			return make(chan bool) // never answered
@@ -155,8 +159,12 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 			settledText = tp.Text
 		}
 	}
-	if !strings.Contains(settledText, "did not complete") {
-		t.Errorf("c2's recorded result says %q, want the settlement sentence — the record has to say it never ran", settledText)
+	// A cancel is named, not generalized: c2 was cut off by the user, and a
+	// record that only says "did not complete" leaves the next request to guess
+	// why — and a model that guesses "the tool failed" runs it again, which is
+	// the one thing a person who just asked for this to stop does not want.
+	if !strings.Contains(settledText, "canceled by the user") {
+		t.Errorf("c2's recorded result says %q, want it to name the cancel", settledText)
 	}
 
 	// c2's window does not spin: the step settles it on the way out with the
@@ -181,8 +189,8 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	if c2Event == nil {
 		t.Fatal("no OnToolOutput frame for the canceled confirmation tool c2")
 	}
-	if c2Event.err == nil || !strings.Contains(c2Event.err.Error(), "did not complete") {
-		t.Errorf("c2 OnToolOutput error = %v, want the settlement explanation", c2Event.err)
+	if c2Event.err == nil || !strings.Contains(c2Event.err.Error(), "canceled by the user") {
+		t.Errorf("c2 OnToolOutput error = %v, want it to name the cancel", c2Event.err)
 	}
 }
 
@@ -417,5 +425,36 @@ func TestStreamSalvagesExecutedToolsOnStreamError(t *testing.T) {
 	tr, ok := gotContents[1].(*ToolOutputPart)
 	if !ok || tr.ID != "c1" || tr.GetRole() != RoleTool {
 		t.Errorf("gotContents[1] = %#v, want ToolOutputPart c1 with tool role", gotContents[1])
+	}
+}
+
+// TestIncompleteNoteNamesTheCauseOnlyWhenItIsAttested pins the rule that decides
+// what a call left without a result is told.
+//
+// Canceling a context is not evidence of who canceled it — a person, the
+// session tearing down and a failed write to the adapter all end it — so the
+// cause is named only when the caller attests it. Everything else gets the
+// sentence that claims nothing beyond "no result is coming".
+func TestIncompleteNoteNamesTheCauseOnlyWhenItIsAttested(t *testing.T) {
+	tests := []struct {
+		name    string
+		note    func() bool
+		want    error
+		present bool
+	}{
+		{"a person asked", func() bool { return true }, errCanceledByUser, true},
+		{"the signal says no", func() bool { return false }, errToolCallIncomplete, true},
+		{"no signal at all", nil, errToolCallIncomplete, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cbs := StreamCallbacks{}
+			if tt.present {
+				cbs.StepCanceled = tt.note
+			}
+			if got := incompleteNote(cbs); got != tt.want {
+				t.Errorf("incompleteNote = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

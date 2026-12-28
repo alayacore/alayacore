@@ -42,7 +42,7 @@ func TestAttachToolResultsOrdersByCallNotExecution(t *testing.T) {
 	record := []ContentPart{toolInputHelper("a"), toolInputHelper("b"), toolInputHelper("c")}
 	results := []ContentPart{toolResultHelper("c"), toolResultHelper("a"), toolResultHelper("b")}
 
-	out, incomplete := attachToolResults(record, results, time.Time{})
+	out, incomplete := attachToolResults(record, results, time.Time{}, errToolCallIncomplete)
 	if len(incomplete) != 0 {
 		t.Errorf("incomplete = %v, want none — every call was answered", incomplete)
 	}
@@ -65,7 +65,7 @@ func TestAttachToolResultsDropsUnmatchedResult(t *testing.T) {
 	record := []ContentPart{toolInputHelper("a")}
 	results := []ContentPart{toolResultHelper("a"), toolResultHelper("ghost")}
 
-	out, incomplete := attachToolResults(record, results, time.Time{})
+	out, incomplete := attachToolResults(record, results, time.Time{}, errToolCallIncomplete)
 	if len(incomplete) != 0 {
 		t.Errorf("incomplete = %v, want none", incomplete)
 	}
@@ -86,7 +86,7 @@ func TestAttachToolResultsSettlesAndReportsAnUnansweredCall(t *testing.T) {
 	}
 	results := []ContentPart{toolResultHelper("a")}
 
-	out, incomplete := attachToolResults(record, results, time.Time{})
+	out, incomplete := attachToolResults(record, results, time.Time{}, errToolCallIncomplete)
 	if len(incomplete) != 1 || incomplete[0] != "never-answered" {
 		t.Fatalf("incomplete = %v, want [never-answered]", incomplete)
 	}
@@ -115,7 +115,7 @@ func TestAttachToolResultsAmbiguousID(t *testing.T) {
 	record := []ContentPart{toolInputHelper("dup"), toolInputHelper("dup")}
 	results := []ContentPart{toolResultHelper("dup"), toolResultHelper("dup")}
 
-	out, incomplete := attachToolResults(record, results, time.Time{})
+	out, incomplete := attachToolResults(record, results, time.Time{}, errToolCallIncomplete)
 	if len(out) != 0 {
 		t.Errorf("kept %d parts, want 0 — no safe pairing exists", len(out))
 	}
@@ -128,7 +128,7 @@ func TestAttachToolResultsAmbiguousID(t *testing.T) {
 func TestAttachToolResultsNoCalls(t *testing.T) {
 	record := []ContentPart{&TextPart{Text: "hi", ContentPartMeta: ContentPartMeta{Role: RoleAssistant}}}
 
-	out, incomplete := attachToolResults(record, nil, time.Time{})
+	out, incomplete := attachToolResults(record, nil, time.Time{}, errToolCallIncomplete)
 	if len(incomplete) != 0 {
 		t.Errorf("incomplete = %v, want none", incomplete)
 	}

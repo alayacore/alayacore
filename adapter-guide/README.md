@@ -325,8 +325,9 @@ During session replay the tool call is a single AF frame with both `name` and `i
 A tool call (AF) without a matching UF is still in progress — while the step that
 announced it runs. A step that ends without a result for a call it opened sends
 that call's `UF` itself, with `is-error:true` and one short line of explanation
-(`tool call did not complete`): the arguments were cut off mid-stream, or the call
-was canceled, skipped, or failed. So an adapter never has to age a pending call
+naming the cause: the arguments were cut off mid-stream, the call was skipped, it
+failed, or a person stopped the task. Which sentence, and which layer may write
+it, is in `docs/tool-execution.md` § "Four Results, Side by Side". So an adapter never has to age a pending call
 out on its own, and the only AF that stays unanswered is one whose session ended
 first — the settlement belongs to the step, not to the frame that happened to be
 missing. Each `.txt` sample below shows one frame in this lifecycle.

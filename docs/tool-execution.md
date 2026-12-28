@@ -183,14 +183,15 @@ for all in-flight tool goroutines to terminate before returning**:
   state consistent with the side effects that happened. A tool
   that never completed (still running when the stream died, or never
   confirmed) is recorded as such: its `tool_use` stays and is answered by a
-  `tool_result` saying the call did not complete, the same sentence the
-  window on screen is closed with. See `attachToolResults`.
+  `tool_result` naming the cause — `tool call did not complete`, or
+  `canceled by the user` when a person asked for the task to stop — the
+  same sentence the window on screen is closed with. See `attachToolResults`.
 
 So on these paths `Stream()` returns only once every tool goroutine has
 finished, preventing goroutine leaks and post-error side effects.
 
-**A cancel is the one exception, and it is deliberate.** When the cancellation
-is the user's, `streamEvents` does not wait: a tool call blocked in a file
+**A cancel is the one exception, and it is deliberate.** When the step's caller
+ends its context, `streamEvents` does not wait: a tool call blocked in a file
 system call cannot be interrupted — Go has no cancellable form for one — so
 waiting would mean a cancel that does not cancel, with the step, the task and
 `:quit` all held open by a call nobody can stop. The step ends instead, and
@@ -257,6 +258,36 @@ whichever layer knows it. An error surfaces the error string; `shell`, whose
 result is never empty once a command has printed, writes a sentence into its
 header. The limit is spelled the way `FormatDuration` renders
 `--tool-timeout` — `30s`, `5m`.
+
+### Four Results, Side by Side
+
+The shapes above produce four different texts. Seeing them beats describing
+them, and two of the four correct a wrong conclusion a reader would otherwise
+draw:
+
+| What happened | The text the model gets | Written by |
+|---|---|---|
+| A command ran, and was stopped | `Exit Code: 130` + `Command canceled.` + the output it had printed | `shell`'s header |
+| A command ran, and hit the limit | `Exit Code: 130` + `Command timed out. (10m)` + the output it had printed | `shell`'s header |
+| A call never answered, and a person stopped the task | `canceled by the user` | the step's settlement |
+| A call never answered, and nothing attests a person | `tool call did not complete` | the step's settlement |
+
+**The exit status misleads on its own.** The first two rows carry the same
+`130`, and only the sentence separates them: read the number alone and a
+ten-minute limit looks like an interruption. That is the whole reason
+`commandHeader` exists — and the reason the two rows are not one row.
+
+**The first two carry output; the last two carry none.** A call that ran has
+something to show. A call that never answered has nothing, so the settlement's
+sentence is not a lesser version of the header — it is the whole of what is
+left. Which is also why the settlement never tries to imitate one: it has no
+exit status to state and no output to quote.
+
+The last two rows differ on evidence, not on shape. Ending a context says a step
+was cut; it does not say by whom, and a person's cancel, a session teardown and
+a failed write to the adapter all end it the same way. Only the caller knows
+which happened, so only the caller can license the second row to name one — see
+`llm.userCanceled`, and `StreamCallbacks.StepCanceled` for what the caller owes.
 
 ## What the Tool Timeout Does Not Do
 

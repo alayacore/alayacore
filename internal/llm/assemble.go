@@ -374,8 +374,8 @@ func collectResults(collected []ContentPart, queue <-chan ContentPart) []Content
 // it, appending the results in call order after the step's other content. It
 // also reports the calls it could not answer, and what it did about each:
 //
-//   - A call with no result is recorded as one that did not complete, with a
-//     result carrying that sentence. Its ID is reported, because whether that is
+//   - A call with no result is recorded as one that did not complete, carrying
+//     the sentence `note` supplies. Its ID is reported, because whether that is
 //     acceptable is the caller's to decide: a step the provider finished should
 //     have answered every call, and a step that was cut legitimately has not.
 //   - A call whose ID appears more than once cannot be paired with either
@@ -394,9 +394,15 @@ func collectResults(collected []ContentPart, queue <-chan ContentPart) []Content
 // settledAt is when the pairing happened, and the time a settled result carries:
 // the moment the step gave up on the call, not the moment the call was announced.
 //
+// note is the sentence a settled result carries. It is a parameter rather than
+// a constant here for the same reason the policy is the caller's: the callers are
+// the only ones that know how the step ended, and what a call left without a
+// result means depends on that. This function still decides nothing — it writes
+// down the sentence it is given.
+//
 // Results naming no recorded call are discarded: they answer something the
 // record does not contain, and attaching them would invent a call.
-func attachToolResults(record, results []ContentPart, settledAt time.Time) ([]ContentPart, []string) {
+func attachToolResults(record, results []ContentPart, settledAt time.Time, note error) ([]ContentPart, []string) {
 	occurrences := make(map[string]int)
 	var callIDs []string
 	for _, p := range record {
@@ -440,7 +446,7 @@ func attachToolResults(record, results []ContentPart, settledAt time.Time) ([]Co
 			kept = append(kept, tc)
 			answered = append(answered, &ToolOutputPart{
 				ID:      tc.ID,
-				Output:  []ContentPart{&TextPart{Text: errToolCallIncomplete.Error()}},
+				Output:  []ContentPart{&TextPart{Text: note.Error()}},
 				IsError: true,
 				ContentPartMeta: ContentPartMeta{
 					HistoryID: tc.HistoryID,

@@ -21,8 +21,8 @@ func TestCancelNoticeStatesWhatTheCountIs(t *testing.T) {
 		count int
 		want  string
 	}{
-		{1, "1 tool call was left without a result when you canceled; any still running may still complete and write"},
-		{3, "3 tool calls were left without a result when you canceled; any still running may still complete and write"},
+		{1, "1 tool call was left without a result; any still running may still complete and write"},
+		{3, "3 tool calls were left without a result; any still running may still complete and write"},
 	}
 
 	for _, tt := range tests {
