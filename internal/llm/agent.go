@@ -585,23 +585,9 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// Capacity 16 covers all tool results in practice.
 	resultCh := make(chan ContentPart, 16)
 
-	// Tracks in-flight tool goroutines. Deferred cleanup order (LIFO):
-	//   cancelStream (+ the wait, unless the step was cut) → salvage → settle
-	//   → report what the cut left running
-	// cancelStream must run before the wait so canceled tools terminate; the wait
-	// is skipped when the caller stopped the step, because a call that cannot be
-	// interrupted would otherwise outlast the cancel that asked for it.
-	// salvage runs after them, so all
-	// surviving sends are already in resultCh and the drain is
-	// deterministic (no race with in-flight senders).
-	//
-	// What a failed step still contributes: the reasoning and text streamed so
-	// far, plus tool pairs whose results arrived. The content a step produced is
-	// part of what happened — replaying a bare tool_use to an endpoint that
-	// expects the reasoning alongside it shows the model a task it never emitted,
-	// and the longer the thinking, the worse that reads. A partial answer is kept
-	// for the same reason max_tokens truncation keeps one: it is what lets
-	// :continue resume the task.
+	// Tracks in-flight tool goroutines. What releases them, waits for them and
+	// collects what they delivered is the one cleanup defer below, and the order
+	// its steps run in is written there in the order it runs.
 
 	// The step's record, assembled here from the stream: content, block
 	// identity, history IDs, and layout. One assembler serves every path out of
@@ -655,26 +641,26 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// collection below asks it to finish.
 	runner := a.newToolRunner(oncePerCall, resultCh, &toolWg)
 
-	// Report what a cut left running, after the salvage below has collected
-	// every result that did arrive — so the count is calls with no result, not
-	// calls that had not reported yet. Registered before the settle below, so it
-	// runs last of the three.
-	defer func() { reportUnfinishedToolCalls(ctx, callbacks, assembler, results) }()
-
-	// Settle whatever this step leaves unanswered, on the way out (see
-	// settleUnansweredToolCalls). Registered before the salvage below so it runs
-	// after it — defers are LIFO — because the drain there is what collects the
-	// results a tool goroutine did manage to deliver, and that is the difference
-	// between a call that answered and one that never will.
-	defer func() { settleUnansweredToolCalls(oncePerCall, assembler, results) }()
-
+	// One cleanup, in the order it has to happen. It was four defers, and the
+	// order lived in the order they were registered — the reverse of the order
+	// they read, so following it took knowing that defers are LIFO and holding
+	// four registrations in mind at once. Here it is a paragraph.
+	//
+	// Every step is load-bearing on the one before it. cancelStream before the
+	// wait, so a canceled tool is released rather than waited out; the wait
+	// before the drain, so every send that was going to land has landed; the
+	// drain before the settlement, because the drain is what collects the results
+	// a tool goroutine did deliver, and that is the difference between a call
+	// that answered and one that never will; the settlement before the count, so
+	// the count is calls with no result rather than calls that had not reported
+	// yet.
 	defer func() {
 		// A panic in the loop below is a bug, and a bug is not a reason to take
 		// the user's content with it: what they watched stream in is already in
 		// the assembler, so convert the panic into the step's error and let the
 		// salvage run. The caller then handles it as it handles any failed step —
 		// record saved, error reported, session still alive. Without this the
-		// named err stays nil, the salvage below skips itself, and the unwinding
+		// named err stays nil, the salvage skips itself, and the unwinding
 		// reaches the task goroutine, which has no recover: the process dies
 		// holding nothing.
 		//
@@ -685,30 +671,32 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			panicked = true
 			err = fmt.Errorf("agent: panic while streaming the step: %v\n%s", r, debug.Stack())
 		}
-		if err == nil && !panicked {
-			return
-		}
-		// A cut step keeps what it streamed. A call whose result never arrived is
-		// settled with the sentence its cause calls for, and the reported IDs are
-		// ignored here on purpose: a step that was cut is expected to have calls
-		// it never answered, and settling them is what keeps the record agreeing
-		// with the window that was closed with the same sentence.
-		results = collectResults(results, resultCh)
-		if contributed, _ := attachToolResults(assembler.parts(), results, callbacks.clock(), incompleteNote(callbacks)); len(contributed) > 0 {
-			stepContents = contributed
-		}
-	}()
-	defer func() {
+
 		cancelStream()
 		// A cancel is the user asking for this to stop, and the wait is what
 		// would keep asking after that. A tool call blocked in a file system
 		// call cannot be interrupted — Go has no way to cancel one — so waiting
 		// here means a cancel that does not cancel: the step never ends, and
 		// neither does the task.
-		if stepCanceled(ctx) {
-			return
+		if !stepCanceled(ctx) {
+			toolWg.Wait()
 		}
-		toolWg.Wait()
+
+		if err != nil || panicked {
+			// A cut step keeps what it streamed. A call whose result never arrived
+			// is settled with the sentence its cause calls for, and the reported
+			// IDs are ignored here on purpose: a step that was cut is expected to
+			// have calls it never answered, and settling them is what keeps the
+			// record agreeing with the window that was closed with the same
+			// sentence.
+			results = collectResults(results, resultCh)
+			if contributed, _ := attachToolResults(assembler.parts(), results, callbacks.clock(), incompleteNote(callbacks)); len(contributed) > 0 {
+				stepContents = contributed
+			}
+		}
+
+		settleUnansweredToolCalls(oncePerCall, assembler, results)
+		reportUnfinishedToolCalls(ctx, callbacks, assembler, results)
 	}()
 
 	for event, err := range events {
