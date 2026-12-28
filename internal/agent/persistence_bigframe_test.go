@@ -36,7 +36,6 @@ func TestLoadSessionLargeToolResultFrame(t *testing.T) {
 		&llm.ToolOutputPart{
 			ID: "call_big",
 			Output: []llm.ContentPart{
-				&llm.TextPart{Text: "Read illus_sheet.png (8705.5KB, image/png)"},
 				&llm.ImagePart{URI: "data:image/png;base64," + big},
 			},
 			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool},
@@ -71,12 +70,12 @@ func TestLoadSessionLargeToolResultFrame(t *testing.T) {
 	if !ok {
 		t.Fatalf("content part is %T, want *llm.ToolOutputPart", loaded.Contents[1])
 	}
-	if len(tr.Output) != 2 {
-		t.Fatalf("tool output has %d parts, want 2", len(tr.Output))
+	if len(tr.Output) != 1 {
+		t.Fatalf("tool output has %d parts, want 1", len(tr.Output))
 	}
-	img, ok := tr.Output[1].(*llm.ImagePart)
+	img, ok := tr.Output[0].(*llm.ImagePart)
 	if !ok {
-		t.Fatalf("tool output[1] is %T, want *llm.ImagePart", tr.Output[1])
+		t.Fatalf("tool output[0] is %T, want *llm.ImagePart", tr.Output[0])
 	}
 	if img.URI != "data:image/png;base64,"+big {
 		t.Fatal("large image URI was not preserved through the round trip")

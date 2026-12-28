@@ -317,18 +317,40 @@ func readMediaIfFullRead(file *os.File, path string, info os.FileInfo, args Read
 // together by TestMaxMediaFitsInAFrame.
 const MaxMediaBytes = 16 * 1024 * 1024 // 16MB
 
+// MediaOverLimitNote is what a media payload over MaxMediaBytes says in place of
+// itself: what it is, how big, why it could not be cut down, and that none of it
+// arrived. A file read and a remote server's payload meet the same limit for the
+// same reason, so the sentence is one — the last line is the only part each adds,
+// because only the reader of a file it chose can act on the size, and a payload
+// a server sent has no smaller version to ask for.
+//
+// `what` names the payload in the words its own caller has (a path, a content
+// type from a named server); `remedy` is "" when there is none.
+func MediaOverLimitNote(what string, size int64, remedy string) string {
+	note := fmt.Sprintf(
+		"%s is %.1fMB — over the %dMB media limit. Media is embedded as base64 and cannot be truncated, "+
+			"so it was NOT delivered to you and you have not perceived it. Do not describe or quote it.",
+		what, float64(size)/(1024*1024), MaxMediaBytes/(1024*1024))
+	if remedy == "" {
+		return note
+	}
+	return note + " " + remedy
+}
+
 // readMediaFile reads a media file from the already-open handle and returns
-// a ContentPart with base64-encoded data. Supported types: image, video,
-// audio, document (PDF, etc.). info comes from the same handle (file.Stat),
-// so the size check and the read are one consistent snapshot.
+// the one ContentPart carrying it, base64-encoded. Supported types: image,
+// video, audio, document (PDF, etc.). info comes from the same handle
+// (file.Stat), so the size check and the read are one consistent snapshot.
 // Files larger than MaxMediaBytes are not loaded; the caller receives a
 // text message pointing at the limit so it can pick a smaller file instead.
+//
+// Why the returned part stands alone is docs/tool-execution.md → "What a Tool's
+// Text May Say".
 func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string) ([]llm.ContentPart, error) {
 	if info.Size() > MaxMediaBytes {
-		mb := float64(info.Size()) / (1024 * 1024)
-		return []llm.ContentPart{&llm.TextPart{Text: fmt.Sprintf(
-			"File %s is %.1fMB — larger than the %dMB media read limit. Media is embedded as base64 and cannot be truncated; use a smaller file or process it with shell instead.",
-			path, mb, MaxMediaBytes/(1024*1024),
+		return []llm.ContentPart{&llm.TextPart{Text: MediaOverLimitNote(
+			"File "+path, info.Size(),
+			"Use a smaller file or process it with shell instead.",
 		)}}, nil
 	}
 
@@ -339,16 +361,8 @@ func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string
 
 	b64 := base64.StdEncoding.EncodeToString(data)
 	dataURI := fmt.Sprintf("data:%s;base64,%s", mimeType, b64)
-	sizeKB := float64(len(data)) / 1024
 
-	return []llm.ContentPart{
-		// The caller's own path, in full and not filepath.Base: the model has to
-		// be able to act on the file (shrink it, convert it) when an image is
-		// too large to forward, and the note that replaces the image carries no
-		// path at all. Both branches of this function name it the same way.
-		&llm.TextPart{Text: fmt.Sprintf("Read %s (%.1fKB, %s)", path, sizeKB, mimeType)},
-		llm.MediaContentPart(mimeType, dataURI),
-	}, nil
+	return []llm.ContentPart{llm.MediaContentPart(mimeType, dataURI)}, nil
 }
 
 // newLineReader wraps a file for logical-line reading with bounded memory.

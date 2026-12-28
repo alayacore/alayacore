@@ -14,12 +14,11 @@ import (
 // (which the tool description invites) must not take down its own next task.
 
 func TestAnthropicMessagesToolResultVideoDegradesToText(t *testing.T) {
-	// Exactly what read returns for a clip: a text line plus a media part.
+	// Exactly what read returns for a clip: the media part, alone.
 	contents := testMsg(llm.RoleUser, &llm.TextPart{Text: "watch clip.mp4"})
 	contents = append(contents, testMsg(llm.RoleAssistant,
 		&llm.ToolInputPart{ID: "call-v", Name: "read", Input: json.RawMessage(`{"path":"clip.mp4"}`)})...)
 	out := &llm.ToolOutputPart{ID: "call-v", Output: []llm.ContentPart{
-		&llm.TextPart{Text: "Read clip.mp4 (1200.0KB, video/mp4)"},
 		&llm.VideoPart{URI: "data:video/mp4;base64,AAAAVERYLONGBASE64"},
 	}}
 	out.SetRole(llm.RoleTool)

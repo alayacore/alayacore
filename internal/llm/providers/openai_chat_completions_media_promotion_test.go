@@ -16,11 +16,13 @@ import (
 
 // TestOpenAIChatCompletionsToolResultImageIsPromoted locks the core capability: an image
 // returned by a tool reaches the model as pixels, on a user message that comes
-// AFTER the tool message.
+// AFTER the tool message. The result carries the image and nothing else — which
+// is what read returns — so the label the tool message is left with is the
+// provider's own, not a copy of the tool's.
 func TestOpenAIChatCompletionsToolResultImageIsPromoted(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&llm.ToolOutputPart{
 		ID:     "call-1",
-		Output: []llm.ContentPart{&llm.TextPart{Text: "Read a.png (1.2KB, image/png)"}, &llm.ImagePart{URI: testImageURI}},
+		Output: []llm.ContentPart{&llm.ImagePart{URI: testImageURI}},
 	}))
 
 	if got, want := roles(msgs), []string{"user", "assistant", "tool", "user"}; strings.Join(got, ",") != strings.Join(want, ",") {

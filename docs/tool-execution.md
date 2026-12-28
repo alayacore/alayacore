@@ -355,6 +355,15 @@ and nothing else.**
   a payload the model had just written, in a message whose only reader already
   knew its contents. The rule is about payloads: a single path is the exception,
   because it is what the message is *about* (see below).
+- **A media result carries the media alone.** A read on an image returns the
+  image and no line naming it. The path is the caller's own argument, the media
+  type is inside the data URI, and every layer that has to name the media does so
+  in the words its own reader needs: the terminal draws `wire.MediaLabel`
+  (`📷 Image`, the label a user's attachment already carries), and each provider
+  either says where the media went or that it did not arrive
+  ([providers.md](providers.md)). A confirmation beside the pixels would be a
+  second copy of the caller's argument, written by the tool instead of by the
+  reader it belongs to.
 - **What the caller could not know is stated.** This is the inverse defect, and
   the more damaging one, because silence reads as an answer. The line runs
   through *paths*. One the caller supplied is reported as supplied: the system

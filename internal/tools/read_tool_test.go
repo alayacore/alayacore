@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -223,8 +224,10 @@ func TestReadMediaTooLarge(t *testing.T) {
 	// The oversized media file must not be loaded into memory; the caller
 	// gets an informative text message instead.
 	text := extractFirstText(result)
-	if !strings.Contains(text, "media read limit") {
-		t.Errorf("expected media size-limit message, got %q", text)
+	for _, want := range []string{"media limit", "NOT delivered", "shell"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("expected the size-limit message to say %q, got %q", want, text)
+		}
 	}
 	// The path is the caller's own, so it is reported as given: a basename only
 	// would leave the model unable to name the file it has to shrink, which is
@@ -237,6 +240,12 @@ func TestReadMediaTooLarge(t *testing.T) {
 	}
 }
 
+// TestReadMediaSmall pins what a media read returns: the media part and nothing
+// else. No text part naming the path and size rides beside it — the path is in
+// the call the model made, the mime type is in the data URI, and each layer that
+// has to say something about the media (the terminal adapter's label, a
+// provider's promotion note or not-delivered note) says it in its own words. See
+// readMediaFile for the reasoning.
 func TestReadMediaSmall(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := filepath.Join(tmpDir, "small.jpg")
@@ -257,19 +266,18 @@ func TestReadMediaSmall(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	text := extractFirstText(result)
-	if !strings.Contains(text, "Read "+tmpFile) {
-		t.Errorf("expected read confirmation naming the full path, got %q", text)
+	if len(result) != 1 {
+		t.Fatalf("expected the media part alone, got %d parts: %#v", len(result), result)
 	}
-	if len(result) != 2 {
-		t.Fatalf("expected text + media parts, got %d parts", len(result))
-	}
-	img, ok := result[1].(*llm.ImagePart)
+	img, ok := result[0].(*llm.ImagePart)
 	if !ok {
-		t.Fatalf("expected ImagePart, got %T", result[1])
+		t.Fatalf("expected ImagePart, got %T", result[0])
 	}
 	if !strings.HasPrefix(img.URI, "data:image/jpeg;base64,") {
 		t.Errorf("expected JPEG data URI, got %q", img.URI)
+	}
+	if !strings.Contains(img.URI, base64.StdEncoding.EncodeToString(content)) {
+		t.Errorf("the data URI does not carry the file's bytes: %q", img.URI)
 	}
 }
 
