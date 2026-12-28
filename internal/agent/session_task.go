@@ -690,9 +690,10 @@ func (s *Session) handleUnfinishedToolCalls(count int) error {
 }
 
 // cleanIncompleteToolInputs removes orphaned tool calls from the end of
-// the content slice. This happens when the user cancels mid-cycle: the model
-// emitted tool calls but the agent never executed them. Only the most recent
-// assistant content parts can have orphaned calls — earlier steps are already
+// the content slice: the model announced calls and the step ended before the
+// agent ran them. A cancel is the common way to get there, not the only one —
+// a stream cut mid-answer leaves the same shape. Only the most recent
+// assistant content parts can have orphaned calls; earlier steps are already
 // complete.
 func cleanIncompleteToolInputs(contents []llm.ContentPart) []llm.ContentPart {
 	if len(contents) == 0 {

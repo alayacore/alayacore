@@ -360,6 +360,13 @@ func (wb *WindowBuffer) HandleToolOutput(id, output string, isError bool, histor
 	// before its result as a hard order constraint — so the stream is
 	// malformed or truncated. Report it as an error instead of inventing a
 	// tool window whose status would claim a call that never arrived.
+	//
+	// It says what it received, which is why it may write a sentence where a
+	// settlement may not: this is a system-error window, not a tool window, so
+	// it asserts nothing about any call and there is no account of that call in
+	// the record for it to disagree with. A window settled at the task edge
+	// would be the opposite — inferring, from a frame that never came, what the
+	// frame that should have come would have said.
 	msg := "tool result " + strconv.Quote(id) + " answers no tool call"
 	w := NewWindow(id, TagWindowSE, wb.styles)
 	w.HistoryID = historyID

@@ -11,9 +11,9 @@ package llm
 //    OnToolOutput should only send UI notifications, not append to
 //    session contents.
 //
-// 2. INCOMPLETE TOOL CALLS ON CANCEL: When user cancels mid-tool-call, content may have
-//    tool_use without matching tool_result. Clean up these orphaned tool calls before the
-//    next API request to prevent errors.
+// 2. INCOMPLETE TOOL CALLS ON A CUT STEP: a step that ends before the agent ran the
+//    calls it announced leaves tool_use without matching tool_result. Clean up these
+//    orphaned tool calls before the next API request to prevent errors.
 //
 // 3. TOOL RESULTS MUST MATCH TOOL CALLS 1:1: attachToolResults pairs each result
 //    with its tool call by ID, and leaves no call without its answer — a nil
