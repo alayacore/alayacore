@@ -82,6 +82,10 @@ func Write(path string, data []byte, perm os.FileMode) error {
 // shell command. AlayaCore's own config files call Write instead: for them,
 // reporting the failure is better than a file another process can read
 // half-written.
+//
+// The cost is not only a weaker guarantee on success: a write that fails on this
+// route has already truncated the target, so unlike a failure of Write it
+// destroys the previous content, and writeInPlace's error says so.
 func WriteBestEffort(path string, data []byte, perm os.FileMode) (inPlace bool, err error) {
 	return write(path, data, perm, true)
 }
@@ -175,6 +179,15 @@ func write(path string, data []byte, perm os.FileMode, inPlaceFallback bool) (bo
 // leaves the file present and empty. It is best effort, because some filesystems
 // reject fsync and the data is already written.
 //
+// What that flush does not reach is the rename's own directory entry. Making the
+// rename itself survive a power cut needs an fsync on the parent directory after
+// it, and this does not do one: without it a power cut can lose the rename and
+// bring the previous content back. That is a lost update rather than corruption,
+// and it is where the atomicity claim stops — readers still never see a partial
+// file, and a process crash costs nothing because the kernel holds the bytes —
+// but a power loss can undo the rename. Windows cannot fsync a directory at all,
+// so there the gap is not closable in any case.
+//
 // The content is written by the caller, not here: write has it in memory and
 // edit streams into f, and the step the two share is the commit, not the bytes.
 func Commit(f *os.File, target string, perm os.FileMode) error {
@@ -224,7 +237,10 @@ func writeInPlace(target string, data []byte) error {
 	}
 	if _, err := f.Write(data); err != nil {
 		f.Close()
-		return fmt.Errorf("write %s: %w", target, err)
+		// Two branches that look alike and are not: the loss is stated here
+		// because the truncation is already done and nothing was staged to
+		// restore it from, while the Close failure below leaves the content whole.
+		return fmt.Errorf("write %s: %w (the file was truncated first, so its previous content is lost)", target, err)
 	}
 	_ = f.Sync() // best effort; see Commit
 	if err := f.Close(); err != nil {

@@ -339,6 +339,13 @@ and nothing else.**
   same words, because each reads the condition from `internal/atomicfile`'s
   `Resolve` rather than deciding for itself. Only the verb is the tool's own —
   "cannot read", "cannot edit", "cannot write".
+- **A refusal states the state it leaves.** The same IO failure can leave opposite
+  states, and only the message tells them apart: `edit` in a read-only directory
+  opened the source for reading and wrote nothing, so it adds "the file is
+  unchanged", while `write`'s in-place fallback truncated the target before
+  failing, so `internal/atomicfile` says the previous content is lost. Neither
+  state is derivable from the failure or from the file's permissions, which look
+  fine in both cases.
 - **A next step is not a diagnosis.** `old-string not found` has several causes —
   a stale read, a mis-transcription, differing whitespace — and every one of them
   has the same remedy, so the message states the remedy (read the file, copy from

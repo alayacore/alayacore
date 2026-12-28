@@ -104,7 +104,7 @@ func newEditSession(path string) (*editSession, error) {
 		// Same shape as atomicfile's: the directory is what this is about. The
 		// source file is open and readable — the edit cannot be staged beside it,
 		// and none of it has been applied.
-		return nil, fmt.Errorf("cannot edit %s: cannot create a temporary file in its directory: %w", target, err)
+		return nil, fmt.Errorf("cannot edit %s: cannot create a temporary file in its directory: %w; the file is unchanged", target, err)
 	}
 
 	return &editSession{
