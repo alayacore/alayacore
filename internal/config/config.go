@@ -24,16 +24,29 @@ const (
 const (
 	defaultMaxSteps = 0 // 0 means no limit; only bounded when user passes --max-steps
 
-	// boolFalse is used for flag default comparison in printDefaults.
+	// boolFalse is used for flag default comparison in printFlagDefaults.
 	boolFalse = "false"
 )
 
 // defaultBuiltinTools is the built-in set alayacore enables when
-// --builtin-tools is not given. Shell does the work; read is here because it is
-// the only built-in tool that returns media, and the search-before-read rule
-// ends in it. edit and write are not: a current model reaches for a shell
-// command instead, and their schemas ride on every request.
-var defaultBuiltinTools = []string{"shell", "read"}
+// --builtin-tools is not given: every built-in tool, read from
+// tools.BuiltinTools rather than listed here.
+//
+// Reading the registry is what keeps that sentence true. A listed default is a
+// second copy of the registry, and the copy is the one that wins: a tool
+// registered beside it would sit outside the default with nothing to say so.
+// TestParseBuiltinToolsFlag pins the list a fresh run gets, so a new
+// registration fails it until that list is revisited.
+var defaultBuiltinTools = registeredToolNames()
+
+// registeredToolNames lists the built-in registry in its own order.
+func registeredToolNames() []string {
+	names := make([]string, 0, len(tools.BuiltinTools))
+	for _, reg := range tools.BuiltinTools {
+		names = append(names, reg.Name)
+	}
+	return names
+}
 
 // defaultConfigDir returns the default configuration directory (~/.alayacore).
 func defaultConfigDir() string {
@@ -210,7 +223,7 @@ func registerFlags(fs *flag.FlagSet) *flagValues {
 	f.toolConfirm = fs.String("tool-confirm", "", "Comma-separated tool `names` requiring user confirmation (e.g. shell,write)")
 	f.noDelta = fs.Bool("no-delta", false, "Disable the streaming delta frames (Ax, Af, Uf); use complete frames only")
 	f.noMarkdown = fs.Bool("no-markdown", false, "Disable markdown rendering by default (new assistant text windows start raw; 'r' still toggles per window)")
-	fs.String("builtin-tools", "", "Comma-separated built-in tool `names` to enable (unspecified = shell and read, empty = no builtin tools)")
+	fs.String("builtin-tools", "", "Comma-separated built-in tool `names` to enable (unspecified = every built-in tool, empty = no builtin tools)")
 	f.toolTimeout = fs.Int("tool-timeout", 0,
 		"Maximum duration in seconds for one tool call (0 = no limit)")
 	f.reasoningLevel = fs.Int("reasoning-level", DefaultReasoningLevel,

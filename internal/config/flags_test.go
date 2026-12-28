@@ -126,7 +126,7 @@ func TestParseBuiltinToolsFlag(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"absent means shell and read", nil, []string{"read", "shell"}},
+		{"absent means every built-in tool", nil, []string{"read", "edit", "write", "shell"}},
 		{"explicit list", []string{"--builtin-tools=shell,read"}, []string{"read", "shell"}},
 		{"empty means no built-in tools", []string{"--builtin-tools="}, nil},
 	}

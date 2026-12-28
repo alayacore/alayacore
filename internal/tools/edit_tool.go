@@ -24,7 +24,7 @@ type EditInput struct {
 func NewEditTool() llm.Tool {
 	return llm.NewTool(
 		"edit",
-		`Apply a string replacement to a file (not regex). old-string is matched exactly, byte for byte, including all whitespace and indentation. If old-string appears multiple times, the edit fails.`,
+		`Apply a string replacement to a file (not regex). old-string is matched exactly, byte for byte, including all whitespace and indentation. If old-string appears multiple times, the edit fails. A symlink is followed to its target, so editing a link updates the file it points at rather than replacing the link.`,
 	).
 		WithSchema(llm.MustGenerateSchema(EditInput{})).
 		WithExecute(llm.TypedExecute(executeEdit)).

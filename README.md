@@ -68,7 +68,7 @@ echo "what is 2+2?" | alayacore --terseio
 ### Core (all adapters)
 
 - 🤖 **Autonomous tool-calling loop** — The LLM plans, calls tools, and iterates until the task is done (no step limit by default; optionally bounded with `--max-steps`).
-- 🛠️ **Four built-in tools** — `read`, `edit`, `write`, `shell`. `--builtin-tools` enables `shell` and `read` by default; `edit` and `write` are opt-in.
+- 🛠️ **Four built-in tools** — `read`, `edit`, `write`, `shell`. All four are enabled by default; `--builtin-tools` narrows the set.
 - 🌐 **Cross-platform** — Runs on Linux, macOS, and Windows. The `shell` tool auto-detects the shell (bash/zsh/sh on Unix, PowerShell/cmd on Windows). The TUI writes ANSI escape sequences; on Windows the app asks the console to process them, so both Windows Terminal and `cmd`/PowerShell on Windows 10+ work, with [documented differences](docs/tui.md#windows-consoles).
 - 🧠 **Any LLM provider** — through the four wire protocols: Chat Completions, Responses, Anthropic and Gemini. Multiple models in one config, switch at runtime.
 - 🔗 **MCP support** — Connect to external [Model Context Protocol](https://modelcontextprotocol.io) servers for database queries, API access, code analysis, and more via `mcp.conf`.

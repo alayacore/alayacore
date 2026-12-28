@@ -27,7 +27,7 @@ type WriteInput struct {
 func NewWriteTool() llm.Tool {
 	return llm.NewTool(
 		"write",
-		"Create a new file or replace the entire content of an existing file. Missing parent directories are created. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit instead.",
+		"Create a new file or replace the entire content of an existing file. Missing parent directories are created. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit instead. A symlink is followed to its target, so writing to a link updates the file it points at rather than replacing the link.",
 	).
 		WithSchema(llm.MustGenerateSchema(WriteInput{})).
 		WithExecute(llm.TypedExecute(executeWrite)).

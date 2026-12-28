@@ -68,7 +68,7 @@ echo "what is 2+2?" | alayacore --terseio
 ### 核心（所有适配器通用）
 
 - 🤖 **自主工具调用循环** — LLM 规划、调用工具并迭代，直到任务完成（默认无步骤限制，可通过 `--max-steps` 可选设限）。
-- 🛠️ **四种内置工具** — `read`、`edit`、`write`、`shell`。`--builtin-tools` 默认启用 `shell` 与 `read`，`edit`、`write` 需显式列出。
+- 🛠️ **四种内置工具** — `read`、`edit`、`write`、`shell`。默认全部启用；`--builtin-tools` 用于收窄集合。
 - 🌐 **跨平台** — 支持 Linux、macOS 和 Windows。`shell` 工具可自动检测 shell（Unix 上为 bash/zsh/sh，Windows 上为 PowerShell/cmd）。TUI 通过 ANSI 转义序列渲染；在 Windows 上程序会主动向控制台申请启用该能力，因此 Windows Terminal 与 Windows 10+ 的 `cmd`/PowerShell 均可运行，行为差异见[文档](docs/tui.md#windows-consoles)。
 - 🧠 **支持任何 LLM 提供商** — 通过四种线路协议接入：Chat Completions、Responses、Anthropic、Gemini。一个配置文件支持多个模型，运行时可切换。
 - 🔗 **MCP 支持** — 通过 `mcp.conf` 连接外部 [Model Context Protocol](https://modelcontextprotocol.io) 服务器，扩展数据库查询、API 访问、代码分析等能力。
