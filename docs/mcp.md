@@ -263,10 +263,10 @@ conversation is capped at 64KB (`maxToolResultText`, the same budget `read`
 applies), the part that crosses it is cut on a rune boundary and ends
 `[MCP tool output truncated: 64KB of 200KB shown]`, and the parts after it are
 dropped. Media is not truncated but described: an embedded blob above the 16MB
-media limit (`tools.MaxMediaBytes`) becomes
-`[application/pdf content from db omitted: 20000000 bytes exceeds the 16MB media limit]`
-rather than being attached — the same note a top-level image or audio part of
-`tools/call` gets. The budget is stated in [truncation.md](truncation.md) with
+media limit (`tools.MaxMediaBytes`) is replaced by
+`application/pdf content from db is 19.1MB — over the 16MB media limit. Media is embedded as base64 and cannot be truncated, so it was NOT delivered to you and you have not perceived it. Do not describe or quote it.`
+rather than being attached — the sentence `tools.MediaOverLimitNote` builds, which
+`read` uses for a file over the same limit and adds its own next step to. The budget is stated in [truncation.md](truncation.md) with
 the other tools'.
 
 ## How It Works
@@ -498,6 +498,14 @@ checks, because the specification removes features between revisions as well as
 adding them. Why that is not refactorable is recorded in
 [internal/mcp-version-strategy.md](internal/mcp-version-strategy.md).
 
+The `tools/call` rows below list the content types **the revision defines**.
+What this client does with a block is one rule for all of them, and the lists
+are not a limit of it: `text`, `resource` and `resource_link` are shapes and
+convert by type, and every other block is converted by the MIME type it carries
+— so media a server sends under a type no revision defines still arrives as that
+media, and no block is skipped without a note saying what arrived. What a block
+over the media limit becomes is [truncation.md](truncation.md#mcp-tools).
+
 ### 2024-11-05 ⚠️
 
 | Feature | Notes |
@@ -540,7 +548,7 @@ adding them. Why that is not refactorable is recorded in
 |---------|-------|
 | `initialize` / `initialized` | Version negotiation, capability exchange |
 | `tools/list` | With cursor-based pagination |
-| `tools/call` | With content type conversion (text, image, audio, structured content, resource, resource_link) |
+| `tools/call` | With content type conversion (text, image, audio, resource, resource_link) |
 | `resources/list` / `resources/read` | Read on demand through `{server}-read-resource` and `{server}-list-resources`; the catalog is never in the prompt |
 | `resources/templates/list` | Returned by `{server}-list-resources` with the plain resources |
 | `prompts/list` / `prompts/get` | Read on demand through `{server}-get-prompt` and `{server}-list-prompts` |
@@ -598,6 +606,7 @@ and the deliberate feature-scope decisions — is
 | `notifications/prompts/list_changed` | Prompts | Same: the catalog is read on demand, not held |
 | `notifications/progress` | Progress | Requires `progressToken` in `_meta` |
 | `notifications/message` (logging) | Logging | Server log messages; optional |
+| `structuredContent` on a tool result | Tools | The field is parsed into the result and never read: a tool result's content comes from its `content` blocks alone, so a server that returns only structured content gives the agent an empty result |
 | `logging/setLevel` | Server → Logging | Server log level control |
 | `completion/complete` | Server → Completions | Argument autocomplete suggestions |
 | `roots/list` / `roots/list_changed` | Client → Roots | Not needed; agent doesn't expose file system roots |

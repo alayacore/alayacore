@@ -301,7 +301,7 @@ func TestResourceBlobOverTheMediaLimitBecomesANote(t *testing.T) {
 	if !ok {
 		t.Fatalf("part = %T, want a text note instead of media", part)
 	}
-	if !strings.Contains(tp.Text, "exceeds") || !strings.Contains(tp.Text, "media limit") {
+	if !strings.Contains(tp.Text, "media limit") || !strings.Contains(tp.Text, "NOT delivered") {
 		t.Errorf("note = %q, want it to name the limit", tp.Text)
 	}
 }

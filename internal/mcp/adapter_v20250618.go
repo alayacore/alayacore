@@ -53,9 +53,10 @@ import (
 //	   should not send elicit requests (intentional)
 //	❌ completions capability — not declared
 //	❌ logging — server may send logging notifications; silently discarded
-//	❌ structured tool output — tool results with structuredContent are
-//	   returned as-is without special parsing; handled pass-through by
-//	   convertToolContent
+//	❌ structured tool output — the `structuredContent` field is parsed into
+//	   the result and never read: a tool result's content comes from its
+//	   `content` blocks alone, so a server that returns only structured
+//	   content gives the agent an empty result
 //	❌ SSE stream resumability / Last-Event-ID — GET stream is not
 //	   resumed on disconnection; client re-establishes on reconnect
 //	❌ progress notifications — progressToken is never set; incoming

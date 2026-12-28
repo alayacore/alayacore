@@ -90,7 +90,7 @@ func TestToolResultMediaIsBoundedRatherThanAttached(t *testing.T) {
 	if !ok {
 		t.Fatalf("part = %T, want text describing the omission", parts[0])
 	}
-	for _, want := range []string{"omitted", "media limit"} {
+	for _, want := range []string{"media limit", "NOT delivered"} {
 		if !strings.Contains(text.Text, want) {
 			t.Errorf("report = %q, want it to mention %q", text.Text, want)
 		}

@@ -51,8 +51,8 @@ Files larger than 64KB are truncated at a line boundary with metadata:
   `[start-line 99 is past the end of the file (3 lines); no content to read]`
   or `[file is empty — 0 lines]`
 - Media files (image/video/audio/document) are embedded as base64 and
-  cannot be truncated: files above 16MB (`tools.MaxMediaBytes`) are reported with a size-limit
-  message instead of being read
+  cannot be truncated: a file above 16MB (`tools.MaxMediaBytes`) is reported
+  instead of read — its size, the limit, and `shell` as the way through
 
 ## shell
 
@@ -99,10 +99,13 @@ after it are dropped:
 ```
 
 Media is never truncated, only described: an image, audio, or embedded resource
-over 16MB (`tools.MaxMediaBytes`) becomes a note in place of the attachment —
-`[image content from db omitted: 20000000 bytes exceeds the 16MB media limit]`
-— in the same shape for a top-level part of `tools/call` and for a blob inside a
-resource read. [mcp.md](mcp.md#what-a-read-may-cost) states the rule where the
+over 16MB (`tools.MaxMediaBytes`) is replaced in place by the sentence
+`tools.MediaOverLimitNote` builds — what it is, its size, that base64 cannot be
+cut down, and that it was NOT delivered and must not be described — for a
+top-level part of `tools/call` and for a blob inside a resource read alike. It is
+the same sentence `read` uses for a file over the limit; the one line each adds is
+what its own caller can do about it, and only the reader of a file it chose can
+ask for a smaller one. [mcp.md](mcp.md#what-a-read-may-cost) states the rule where the
 injected tools are listed.
 
 ## Temp File Location

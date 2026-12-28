@@ -414,9 +414,9 @@ func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName 
 		// Media is bounded on its own: it cannot be truncated meaningfully, so a
 		// payload over the ceiling is described instead of attached.
 		if content.Data != "" && len(content.Data) > tools.MaxMediaBytes {
-			parts = append(parts, &llm.TextPart{Text: fmt.Sprintf(
-				"[%s content from %s omitted: %d bytes exceeds the %dMB media limit]",
-				content.Type, serverName, len(content.Data), tools.MaxMediaBytes>>20)})
+			parts = append(parts, &llm.TextPart{Text: tools.MediaOverLimitNote(
+				fmt.Sprintf("%s content from %s", content.Type, serverName),
+				int64(len(content.Data)), "")})
 			continue
 		}
 
@@ -445,68 +445,65 @@ func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName 
 	return parts, nil
 }
 
-// convertToolContent converts a single MCP ToolContent to an AlayaCore ContentPart.
-// Returns nil if the content cannot be converted.
+// convertToolContent converts a single MCP ToolContent to a ContentPart. It
+// never returns nil: a block the agent cannot be given anything for is still a
+// part saying so, because a nil is skipped by its caller and a result with a hole
+// in it is indistinguishable from a server that said nothing.
+//
+// Three of the protocol's block types are shapes rather than media — text, and
+// the two resource forms — and each has its own conversion. Everything else is a
+// block carrying base64 data: image and audio are the types the protocol
+// defines, and a server may carry media in a type of its own (video, say), so
+// what decides the part is the block's own MIME type and not the label it
+// arrived under.
 func convertToolContent(content ToolContent, serverName string) llm.ContentPart {
 	switch content.Type {
 	case "text":
 		return &llm.TextPart{Text: content.Text}
-
-	case "image":
-		return convertImageContent(content, serverName)
-
-	case "audio":
-		return convertAudioContent(content, serverName)
-
 	case "resource":
 		return convertResourceContent(content, serverName)
-
 	case "resource_link":
 		return convertResourceLinkContent(content, serverName)
+	}
+	return convertMediaContent(content, serverName)
+}
 
+// convertMediaContent turns a block carrying base64 data into the media part its
+// MIME type names, or into the note saying what arrived and that none of it
+// could be delivered.
+//
+// Every way out says something, and that is the point: a block returned as nil is
+// skipped by its caller, and a result with a hole in it and no account of the hole
+// is indistinguishable from a server that said nothing.
+func convertMediaContent(content ToolContent, serverName string) llm.ContentPart {
+	kind := content.Type
+	if kind == "" {
+		kind = "content"
+	}
+	switch {
+	case content.Data != "" && content.MIMEType != "":
+		dataURI := fmt.Sprintf("data:%s;base64,%s", content.MIMEType, content.Data)
+		return llm.MediaContentPart(content.MIMEType, dataURI)
+	case content.Data != "":
+		return &llm.TextPart{Text: fmt.Sprintf(
+			"[%s from %s: %d bytes of base64 data with no MIME type — the content was NOT delivered to you "+
+				"and you have not perceived it. Do not describe or quote it.]",
+			kind, serverName, len(content.Data))}
+	case content.Text != "":
+		// A block whose payload is text under a label this build does not know.
+		// The words arrived, so they are the content.
+		return &llm.TextPart{Text: content.Text}
 	default:
-		// Unknown content type — include as text if available.
-		if content.Text != "" {
-			return &llm.TextPart{Text: content.Text}
-		}
-		return nil
+		return &llm.TextPart{Text: fmt.Sprintf(
+			"[%s from %s carried no content.]", kind, serverName)}
 	}
-}
-
-// convertImageContent converts an image content part.
-func convertImageContent(content ToolContent, serverName string) llm.ContentPart {
-	if content.Data != "" && content.MIMEType != "" {
-		dataURI := fmt.Sprintf("data:%s;base64,%s", content.MIMEType, content.Data)
-		return &llm.ImagePart{URI: dataURI}
-	}
-	if content.Data != "" {
-		return &llm.TextPart{
-			Text: fmt.Sprintf("[Image from %s: %d bytes base64 data]",
-				serverName, len(content.Data)),
-		}
-	}
-	return nil
-}
-
-// convertAudioContent converts an audio content part.
-func convertAudioContent(content ToolContent, serverName string) llm.ContentPart {
-	if content.Data != "" && content.MIMEType != "" {
-		dataURI := fmt.Sprintf("data:%s;base64,%s", content.MIMEType, content.Data)
-		return &llm.AudioPart{URI: dataURI}
-	}
-	if content.Data != "" {
-		return &llm.TextPart{
-			Text: fmt.Sprintf("[Audio from %s: %d bytes base64 data]",
-				serverName, len(content.Data)),
-		}
-	}
-	return nil
 }
 
 // convertResourceContent converts an embedded resource content part.
 func convertResourceContent(content ToolContent, serverName string) llm.ContentPart {
 	if content.Resource == nil {
-		return nil
+		return &llm.TextPart{Text: fmt.Sprintf(
+			"[Resource from %s carried no content.]", serverName)}
 	}
 	return convertResourceContents(content.Resource, serverName)
 }
@@ -523,13 +520,13 @@ func convertResourceContents(rc *ResourceContents, serverName string) llm.Conten
 		}
 		// A blob over the media ceiling is described rather than attached: it
 		// cannot be truncated meaningfully, and as a data URI it would overflow
-		// the frame budget (and the model's limit) — the same rule
-		// executeMCPTool applies to a top-level image/audio part, applied here
-		// because an embedded resource bypasses that loop's check.
+		// the frame budget (and the model's limit). The same sentence
+		// executeMCPTool uses for a top-level block, applied here because an
+		// embedded resource bypasses that loop's check.
 		if len(rc.Blob) > tools.MaxMediaBytes {
-			return &llm.TextPart{Text: fmt.Sprintf(
-				"[%s content from %s omitted: %d bytes exceeds the %dMB media limit]",
-				rc.MIMEType, serverName, len(rc.Blob), tools.MaxMediaBytes>>20)}
+			return &llm.TextPart{Text: tools.MediaOverLimitNote(
+				fmt.Sprintf("%s content from %s", rc.MIMEType, serverName),
+				int64(len(rc.Blob)), "")}
 		}
 		// Known media type (image, video, audio, etc.) → data URI.
 		dataURI := fmt.Sprintf("data:%s;base64,%s", rc.MIMEType, rc.Blob)
@@ -553,7 +550,10 @@ func convertResourceContents(rc *ResourceContents, serverName string) llm.Conten
 		}
 
 	default:
-		return nil
+		// A resource that carried no blob, no text and no URI has nothing to
+		// report but that it was empty.
+		return &llm.TextPart{Text: fmt.Sprintf(
+			"[Resource from %s carried no content.]", serverName)}
 	}
 }
 
@@ -561,7 +561,8 @@ func convertResourceContents(rc *ResourceContents, serverName string) llm.Conten
 // ResourceLink is a reference to a resource without its content inline.
 func convertResourceLinkContent(content ToolContent, serverName string) llm.ContentPart {
 	if content.URI == "" {
-		return nil
+		return &llm.TextPart{Text: fmt.Sprintf(
+			"[Resource from %s carried no content.]", serverName)}
 	}
 	name := content.Name
 	if name == "" {
