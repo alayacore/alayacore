@@ -31,7 +31,7 @@ func makeDiffWindow(t *testing.T, width int) *WindowBuffer {
 	input := "edit: /tmp/x\n- old line one\n+ new line one\n  context line\n- another old line"
 	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t1", Name: "edit", Input: json.RawMessage(input)}, 1)
 	// Output: a separator + a long line that wraps across visual rows.
-	wb.HandleToolOutput("t1", "long output line that definitely wraps across several visual rows at this width", false, 2)
+	wb.HandleToolOutput("t1", textRows("long output line that definitely wraps across several visual rows at this width"), false, 2)
 	wb.ToggleFold(0) // unfold
 	return wb
 }

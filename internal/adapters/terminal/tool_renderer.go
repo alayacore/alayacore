@@ -69,7 +69,7 @@ func flattenDelta(delta string) string {
 type toolRenderer struct {
 	name    string          // tool name (e.g. "read")
 	display ToolCallDisplay // the call's formatted argument block and annotation, complete from AF
-	output  string          // tool execution output
+	output  []toolOutputRow // the result, one row per content item the tool returned
 	status  ToolStatus
 
 	// deltaBuffer accumulates partial JSON from Af frames during streaming.
@@ -104,13 +104,44 @@ func (r *toolRenderer) setDisplay(d ToolCallDisplay) {
 	}
 }
 
-func (r *toolRenderer) setOutput(s string) { r.output = text.SanitizeUTF8(s) }
+func (r *toolRenderer) setOutput(rows []toolOutputRow) {
+	r.output = make([]toolOutputRow, len(rows))
+	for i, row := range rows {
+		r.output[i] = toolOutputRow{text: text.SanitizeUTF8(row.text), badge: row.badge}
+	}
+}
 
-func (r *toolRenderer) AppendFromFrame(_ string, value string) {
+// outputText returns the result's rows as the one string the copy paths and the
+// streaming preview need: a badge contributes the text it draws, because that
+// is the only text the row has.
+func (r *toolRenderer) outputText() string {
+	switch len(r.output) {
+	case 0:
+		return ""
+	case 1:
+		return r.rowText(r.output[0])
+	}
+	texts := make([]string, len(r.output))
+	for i, row := range r.output {
+		texts[i] = r.rowText(row)
+	}
+	return strings.Join(texts, "\n")
+}
+
+// rowText is the row's text: a badge's as drawn, settings and all, or the text
+// the item carried.
+func (r *toolRenderer) rowText(row toolOutputRow) string {
+	if row.badge != nil {
+		return row.badge.Text()
+	}
+	return row.text
+}
+
+func (r *toolRenderer) AppendFromFrame(value frameValue) {
 	// Tool data normally arrives via the structured setters above; this
 	// interface method exists for a Window built outside them, and its value
 	// is the call's argument block.
-	r.setDisplay(ToolCallDisplay{Block: value})
+	r.setDisplay(ToolCallDisplay{Block: value.text})
 }
 
 func (r *toolRenderer) Invalidate() {}
@@ -179,22 +210,66 @@ func (r *toolRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 		call = strings.Join(parts, "\n")
 	}
 
-	// (parameters/results divider; edit and write included).
-	// Output rows are plain text (dim Body color under overlays); the
-	// separator keeps its muted color.
-	if r.output != "" {
-		output := r.output
-		if p := r.previewOutput(innerWidth, styles); p != "" {
-			// Uf preview snapshot — single line, truncated.
-			output = p
-		}
+	// (parameters/results divider; edit and write included). The result rows are
+	// drawn below it, each in its own register; the separator keeps its muted
+	// color.
+	if len(r.output) > 0 {
 		sep := styles.System.Render(Separator)
-		styled := prepareContent(output)
-		call = call + "\n" + sep + "\n" + styled
+		call = call + "\n" + sep + "\n" + r.outputBody(innerWidth, styles)
 	}
 
 	lines := text.WrapVisualLines(call, innerWidth)
 	return styleBodyLines(lines, styles), len(lines) + 1
+}
+
+// outputBody draws the result: one line per item, except that a run of media
+// items shares one line, the way a user message's attachments do — the labels
+// wrap together (wrapLabels, the prompt box's own) so a run wider than the
+// window breaks instead of overflowing. A text item starts a line of its own, so
+// order reads top to bottom and, inside a run of badges, left to right.
+//
+// Each row is prepared on its own — a tool's own escape sequences stripped, its
+// tabs unfolded — and painted after, which is the order the package's ANSI
+// gotcha asks for: prepareContent strips escapes, so a row painted first would
+// come back plain.
+//
+// While the tool is still running the rows are replaced by the Uf preview's
+// single truncated line (see previewOutput), which is a snapshot of text and
+// carries no register of its own.
+func (r *toolRenderer) outputBody(innerWidth int, styles *Styles) string {
+	if p := r.previewOutput(innerWidth, styles); p != "" {
+		return p
+	}
+	var sb strings.Builder
+	var badges []string
+
+	// writeLine puts one line down, separated from whatever came before.
+	writeLine := func(line string) {
+		if line == "" {
+			return
+		}
+		if sb.Len() > 0 {
+			sb.WriteString("\n")
+		}
+		sb.WriteString(line)
+	}
+	flushBadges := func() {
+		if len(badges) > 0 {
+			writeLine(wrapLabels(badges, innerWidth, styles.Attachment))
+			badges = nil
+		}
+	}
+
+	for _, row := range r.output {
+		if row.badge != nil {
+			badges = append(badges, prepareContent(row.badge.Text()))
+			continue
+		}
+		flushBadges()
+		writeLine(prepareContent(row.text))
+	}
+	flushBadges()
+	return sb.String()
 }
 
 // bodyHeadAndRest splits the unfolded body into its muted name line and the
@@ -472,11 +547,11 @@ func sharedPrefixLen(s, prefix string) int {
 // arrived) or empty, so callers fall through to full multiline
 // rendering.
 func (r *toolRenderer) previewOutput(innerWidth int, styles *Styles) string {
-	if r.status != ToolStatusPending || r.output == "" {
+	if r.status != ToolStatusPending || len(r.output) == 0 {
 		return ""
 	}
 	// Flatten to a single line.
-	out := strings.ReplaceAll(r.output, "\n", " ")
+	out := strings.ReplaceAll(r.outputText(), "\n", " ")
 	out = strings.ReplaceAll(out, "\r", "")
 	// Unfold tabs BEFORE truncation: this preview is a single row cut to the
 	// window width, and a tab draws to the next stop wherever it lands, so the

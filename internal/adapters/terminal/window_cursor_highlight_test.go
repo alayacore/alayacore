@@ -270,7 +270,7 @@ func TestToolNameFoldedHeaderAndUnfoldedBody(t *testing.T) {
 	pinCreatedAt(wb)
 	ti, _ := wb.LookupID("t1")
 
-	wb.HandleToolOutput("t1", "ok", false, 0)
+	wb.HandleToolOutput("t1", textRows("ok"), false, 0)
 	pinCreatedAt(wb)
 
 	// Folded: the name is in the row, in toolNameStyle in both registers,

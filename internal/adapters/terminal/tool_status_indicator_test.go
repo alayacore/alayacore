@@ -65,7 +65,7 @@ func TestToolStatusIndicatorStaysOutOfTheCursorRegister(t *testing.T) {
 				Name:   "shell",
 				Input:  json.RawMessage("shell: lscpu"),
 			}, 0)
-			wb.HandleToolOutput("t1", "x86_64", tc.isError, 0)
+			wb.HandleToolOutput("t1", textRows("x86_64"), tc.isError, 0)
 			idx, _ := wb.LookupID("t1")
 
 			for _, folded := range []bool{true, false} {
@@ -148,14 +148,14 @@ func TestToolStatusIndicatorHeaderStates(t *testing.T) {
 	}
 
 	// Success: plain ✓ after the separator space.
-	wb.HandleToolOutput("t1", "x86_64", false, 0)
+	wb.HandleToolOutput("t1", textRows("x86_64"), false, 0)
 	plain = stripANSI(wb.GetAll(-1, false))
 	if !strings.Contains(plain, "TOOL CALL ✓") {
 		t.Errorf("success header should contain TOOL CALL ✓, got %q", plain)
 	}
 
 	// Error: plain ✗ after the separator space.
-	wb.HandleToolOutput("t1", "boom", true, 0)
+	wb.HandleToolOutput("t1", textRows("boom"), true, 0)
 	plain = stripANSI(wb.GetAll(-1, false))
 	if !strings.Contains(plain, "TOOL CALL ✗") {
 		t.Errorf("error header should contain TOOL CALL ✗, got %q", plain)
@@ -387,7 +387,7 @@ func TestUfPreviewTailEllipsis(t *testing.T) {
 	tr := &toolRenderer{
 		name:    "shell",
 		display: ToolCallDisplay{Block: "ls"},
-		output:  long,
+		output:  textRows(long),
 		status:  ToolStatusPending,
 	}
 
@@ -405,7 +405,7 @@ func TestUfPreviewTailEllipsis(t *testing.T) {
 	}
 
 	// Short preview: unchanged, no ellipsis.
-	tr.output = " 42%"
+	tr.setOutput(textRows(" 42%"))
 	if p := tr.previewOutput(80, styles); stripANSI(p) != " 42%" {
 		t.Errorf("short preview = %q, want %q", stripANSI(p), " 42%")
 	}

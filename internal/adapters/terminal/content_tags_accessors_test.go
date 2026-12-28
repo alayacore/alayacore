@@ -21,14 +21,6 @@ func displayTagFrame(displayTag string) (wireTag, kind string, ok bool) {
 	switch displayTag {
 	case tagUserText:
 		return wire.TagUserX, protocol.TypeText, true
-	case tagUserImage:
-		return wire.TagUserX, protocol.TypeImage, true
-	case tagUserVideo:
-		return wire.TagUserX, protocol.TypeVideo, true
-	case tagUserAudio:
-		return wire.TagUserX, protocol.TypeAudio, true
-	case tagUserDoc:
-		return wire.TagUserX, protocol.TypeDocument, true
 	case tagAssistantText:
 		return wire.TagAssistantX, protocol.TypeText, true
 	case tagAssistantReasoning:

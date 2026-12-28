@@ -629,8 +629,8 @@ func TestToolOutputDeltaPreview(t *testing.T) {
 		t.Fatal("expected toolRenderer")
 	}
 	// Latest snapshot wins (last-write-wins, no accumulation).
-	if tr.output != " 99%" {
-		t.Errorf("preview = %q, want %q", tr.output, " 99%")
+	if got := tr.outputText(); got != " 99%" {
+		t.Errorf("preview = %q, want %q", got, " 99%")
 	}
 	if tr.status != ToolStatusPending {
 		t.Errorf("status = %v, want Pending", tr.status)
@@ -642,8 +642,8 @@ func TestToolOutputDeltaPreview(t *testing.T) {
 	_, _ = out.Write(buf)
 
 	tr2, _ := wb.WindowAt(0).renderer.(*toolRenderer)
-	if tr2.output != "done\n" {
-		t.Errorf("authoritative output = %q, want %q", tr2.output, "done\n")
+	if got := tr2.outputText(); got != "done\n" {
+		t.Errorf("authoritative output = %q, want %q", got, "done\n")
 	}
 	if tr2.status != ToolStatusSuccess {
 		t.Errorf("status = %v, want Success", tr2.status)

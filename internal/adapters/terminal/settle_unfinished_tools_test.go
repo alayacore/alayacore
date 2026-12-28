@@ -72,13 +72,13 @@ func TestSettleUnfinishedTools(t *testing.T) {
 		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
-	wb.HandleToolOutput("done", "content", false, 0)
+	wb.HandleToolOutput("done", textRows("content"), false, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "failed",
 		Name:   "shell",
 		Input:  json.RawMessage("boom"),
 	}, 0)
-	wb.HandleToolOutput("failed", "err", true, 0)
+	wb.HandleToolOutput("failed", textRows("err"), true, 0)
 	wb.AppendOrUpdate(tagAssistantText, "w1", "hello")
 	wb.GetAll(-1, false) // populate the render cache so invalidate is observable
 
@@ -106,13 +106,13 @@ func TestSettleUnfinishedTools(t *testing.T) {
 	if got := tr("pending").status; got != ToolStatusError {
 		t.Errorf("pending status = %v, want ToolStatusError", got)
 	}
-	if got := tr("pending").output; got != "" {
+	if got := tr("pending").outputText(); got != "" {
 		t.Errorf("pending output = %q, want empty — explaining a missing result is the core's sentence to write, not this package's to invent", got)
 	}
 	if got := tr("partial").status; got != ToolStatusError {
 		t.Errorf("partial status = %v, want ToolStatusError", got)
 	}
-	if got := tr("partial").output; got != "50%" {
+	if got := tr("partial").outputText(); got != "50%" {
 		t.Errorf("partial output must be preserved, got %q", got)
 	}
 	if got := tr("streaming").status; got != ToolStatusError {
@@ -166,13 +166,13 @@ func TestTaskCompletionDoesNotDisturbSettledTools(t *testing.T) {
 		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
-	wb.HandleToolOutput("ok", "content", false, 0)
+	wb.HandleToolOutput("ok", textRows("content"), false, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "bad",
 		Name:   "shell",
 		Input:  json.RawMessage("boom"),
 	}, 0)
-	wb.HandleToolOutput("bad", "err", true, 0)
+	wb.HandleToolOutput("bad", textRows("err"), true, 0)
 
 	out.handleSystemFrame(`{"type":"task","data":{"in-progress":true,"current-step":1,"max-steps":1,"context-tokens":0}}`)
 	out.handleSystemFrame(`{"type":"task","data":{"in-progress":false,"current-step":0,"max-steps":1,"context-tokens":0}}`)
@@ -220,7 +220,7 @@ func TestUnansweredToolSettlesFromItsFrame(t *testing.T) {
 	// The settlement the step writes on its way out: a UF frame carrying an error
 	// and no result behind it (the sentence is the core's; the adapter only draws
 	// it).
-	wb.HandleToolOutput("call_1", "tool call did not complete", true, 7)
+	wb.HandleToolOutput("call_1", textRows("tool call did not complete"), true, 7)
 
 	rendered := stripANSI(wb.GetAll(-1, false))
 	if !containsToolLabel(rendered, "TOOL CALL ✗") {

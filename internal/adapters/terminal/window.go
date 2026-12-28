@@ -39,6 +39,22 @@ type ToolInfo struct {
 	Input string
 }
 
+// frameValue is what one content frame contributes to a window: the text of a
+// text item, or the badge a media item draws. Which of the two it is comes from
+// the value itself — the (tag, value string) pair this replaces could not say
+// that, and had to explain it in a comment at both ends of the pipe instead.
+type frameValue struct {
+	text  string
+	badge *mediaBadge
+}
+
+// frameText is the value a text item contributes.
+func frameText(s string) frameValue { return frameValue{text: s} }
+
+// frameBadge is the value a media item contributes: the badge its content item
+// draws, settings and all.
+func frameBadge(badge mediaBadge) frameValue { return frameValue{badge: &badge} }
+
 // WindowRendering handles type-specific rendering and content management.
 // Each Window has one renderer; implementations are not shared across windows.
 type WindowRendering interface {
@@ -48,8 +64,8 @@ type WindowRendering interface {
 	// ToolInfo returns tool call details, or nil if not a tool window.
 	ToolInfo() *ToolInfo
 
-	// AppendFromFrame processes one incoming frame.
-	AppendFromFrame(tag string, value string)
+	// AppendFromFrame adds one frame's content to the window.
+	AppendFromFrame(value frameValue)
 
 	// BuildInner returns the styled inner content lines and line count.
 	// width is the full window width (content wraps at the full width —
@@ -254,11 +270,11 @@ func (w *Window) Tag() string {
 }
 
 // AppendFromFrame processes one incoming frame.
-func (w *Window) AppendFromFrame(tag string, value string) {
+func (w *Window) AppendFromFrame(value frameValue) {
 	if w.renderer == nil {
 		return
 	}
-	w.renderer.AppendFromFrame(tag, value)
+	w.renderer.AppendFromFrame(value)
 	w.cache.valid = false
 }
 
@@ -268,7 +284,7 @@ func (w *Window) AppendContent(content string) {
 	if w.renderer == nil {
 		return
 	}
-	w.renderer.AppendFromFrame(w.renderer.Tag(), content)
+	w.renderer.AppendFromFrame(frameText(content))
 	w.cache.valid = false
 }
 
@@ -331,7 +347,7 @@ func (w *Window) HandleToolInput(name string, display ToolCallDisplay, historyID
 }
 
 // HandleToolOutput sets the output and status on a tool window.
-func (w *Window) HandleToolOutput(output string, isError bool, historyID uint64) {
+func (w *Window) HandleToolOutput(output []toolOutputRow, isError bool, historyID uint64) {
 	if tr, ok := w.renderer.(*toolRenderer); ok {
 		tr.setOutput(output)
 		if isError {

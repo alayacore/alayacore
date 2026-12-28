@@ -61,7 +61,7 @@ func TestInvalidateRunningToolSpinnersInvalidatesPendingOnly(t *testing.T) {
 		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
-	wb.HandleToolOutput("done", "content", false, 0)
+	wb.HandleToolOutput("done", textRows("content"), false, 0)
 	wb.AppendOrUpdate(tagAssistantText, "w1", "hello")
 
 	// Render once so every render cache is populated/valid.
@@ -143,13 +143,13 @@ func TestInvalidateRunningToolSpinnersIdleNoop(t *testing.T) {
 		Name:   "read",
 		Input:  json.RawMessage("x"),
 	}, 0)
-	wb.HandleToolOutput("done", "content", false, 0)
+	wb.HandleToolOutput("done", textRows("content"), false, 0)
 	wb.HandleToolInputEvent(protocol.ToolInputData{
 		CallID: "failed",
 		Name:   "shell",
 		Input:  json.RawMessage("boom"),
 	}, 0)
-	wb.HandleToolOutput("failed", "err", true, 0)
+	wb.HandleToolOutput("failed", textRows("err"), true, 0)
 	wb.AppendOrUpdate(tagAssistantText, "w1", "hello")
 	wb.GetAll(-1, false)
 
@@ -220,7 +220,7 @@ func TestDisplayRefreshIdleSkipsRenderWithFinishedTool(t *testing.T) {
 		Name:   "shell",
 		Input:  json.RawMessage("echo hi"),
 	}, 0)
-	wb.HandleToolOutput("t1", "hi", false, 0)
+	wb.HandleToolOutput("t1", textRows("hi"), false, 0)
 	m := newTerminalForUpdateStatusTest(out)
 	m.display = m.display.updateContent()
 	before := m.display.lastContent

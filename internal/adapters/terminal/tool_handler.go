@@ -39,6 +39,20 @@ func (d ToolCallDisplay) full() string {
 	return d.Block + "\n" + d.Annotation + "\n"
 }
 
+// toolOutputRow is one content item of a tool result, as its window draws it:
+// a text item carries its text, a media item carries the badge a user message's
+// attachment is drawn with (mediaBadge, the attachment register). Exactly one of
+// the two is set — badge nil means the row is text.
+//
+// Which rows are badges comes from the frame's content items, never from a
+// row's text: a shell output that prints the words "📷 Image" is text and stays
+// text. That is the same reason shell's workdir is an annotation of its own
+// rather than a line recognized inside the command (ShellHandler.FormatCall).
+type toolOutputRow struct {
+	text  string
+	badge *mediaBadge
+}
+
 // ToolDisplayHandler handles display formatting for a specific tool.
 type ToolDisplayHandler interface {
 	// FormatCall formats the tool call for display: the argument block and

@@ -309,7 +309,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		// this call concluded.
 		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"f.go","old-string":"a\nb\n","new-string":"a\nb"}`))
 		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "blank-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
-		wb.HandleToolOutput("blank-1", "File edited successfully", false, 0)
+		wb.HandleToolOutput("blank-1", textRows("File edited successfully"), false, 0)
 		wb.ToggleFold(0)
 
 		plain := stripANSI(wb.GetAll(-1, false))
@@ -348,7 +348,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		formatted := GetHandler("edit").FormatCall([]byte(
 			`{"path":"f.go","old-string":"` + strings.Join(oldLines, `\n`) + `","new-string":"` + strings.Join(newLines, `\n`) + `"}`))
 		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "fold-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
-		wb.HandleToolOutput("fold-1", "File edited successfully", false, 0)
+		wb.HandleToolOutput("fold-1", textRows("File edited successfully"), false, 0)
 		wb.ToggleFold(0)
 
 		rendered := wb.GetAll(-1, false)
@@ -372,7 +372,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		formatted := GetHandler("edit").FormatCall([]byte(
 			`{"path":"f.go","old-string":"` + strings.Join(oldLines, `\n`) + `","new-string":"` + strings.Join(newLines, `\n`) + `"}`))
 		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "big-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
-		wb.HandleToolOutput("big-1", "File edited successfully", false, 0)
+		wb.HandleToolOutput("big-1", textRows("File edited successfully"), false, 0)
 		wb.ToggleFold(0)
 
 		plain := stripANSI(wb.GetAll(-1, false))

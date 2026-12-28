@@ -28,7 +28,7 @@ func newDirWindow(t *testing.T, styles *Styles, display ToolCallDisplay) (*Windo
 	t.Helper()
 	wb := NewWindowBuffer(120, styles)
 	wb.handleToolCall("t1", "shell", display, 0)
-	wb.HandleToolOutput("t1", "ok", false, 0)
+	wb.HandleToolOutput("t1", textRows("ok"), false, 0)
 	idx, ok := wb.LookupID("t1")
 	if !ok {
 		t.Fatal("tool window not found")

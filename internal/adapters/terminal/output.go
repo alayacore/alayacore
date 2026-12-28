@@ -236,16 +236,19 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		if !ok {
 			return
 		}
-		displayTag, ok := contentDisplayTag(wire.TagUserX, d.Type)
-		if !ok {
+		// The user plane is admitted by the protocol's own table, not by a display
+		// tag: a user message is one window whatever it carries, so there is no
+		// per-kind tag left to look up (see content_tags.go).
+		if !protocol.KindAllowed(protocol.PlaneUser, d.Type) {
 			return
 		}
 		if d.Type == protocol.TypeText {
-			to.bufferUserContent(d.ID, d.Text, displayTag)
+			to.bufferUserContent(d.ID, frameText(d.Text))
 		} else {
-			// A media part arrives as its badge and, when it carries settings of
-			// its own (a video's fps/res), the parenthesis that goes after it.
-			to.bufferUserContent(d.ID, mediaDetail(d.ContentItem), displayTag)
+			// A media part arrives as the badge its content item draws — the kind's
+			// label and, when the item carries settings of its own (a video's
+			// fps/res), the parenthesis that goes after it.
+			to.bufferUserContent(d.ID, frameBadge(mediaBadgeFor(d.ContentItem)))
 		}
 		to.applyWireTime(to.activeUserWindowID, d.Time)
 
@@ -303,9 +306,9 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		if err := json.Unmarshal([]byte(value), &tr); err != nil {
 			return
 		}
-		// Extract display text from the content item list.
-		displayText := extractToolOutputDisplayText(tr.Output)
-		to.windowBuffer.HandleToolOutput(tr.CallID, displayText, tr.IsError, parseHistoryID(tr.ID))
+		// One row per content item: text as it stands, media as its kind's badge.
+		display := toolOutputRows(tr.Output)
+		to.windowBuffer.HandleToolOutput(tr.CallID, display, tr.IsError, parseHistoryID(tr.ID))
 		to.applyWireTime(tr.CallID, tr.Time)
 
 	// System tags
@@ -819,11 +822,7 @@ func (to *outputWriter) applyWireTime(id, wireTime string) {
 // On the first frame, creates a new window. On subsequent frames,
 // updates the existing window incrementally via AppendFromFrame.
 // Always marks dirty so the next tick renders the latest state.
-//
-// value is what the frame contributed: the text of a text part, or — for a
-// media part — the detail its badge draws after the label (a video's own
-// fps/res; "" for the kinds that carry none).
-func (to *outputWriter) bufferUserContent(id, value string, tag string) {
+func (to *outputWriter) bufferUserContent(id string, value frameValue) {
 	if to.activeUserWindowID == "" {
 		// First frame — create the window
 		to.activeUserWindowID = id
@@ -837,7 +836,7 @@ func (to *outputWriter) bufferUserContent(id, value string, tag string) {
 	}
 
 	// Feed the frame to the window's userRenderer via safe method
-	to.windowBuffer.AppendUserContent(to.activeUserWindowID, tag, value)
+	to.windowBuffer.AppendUserContent(to.activeUserWindowID, value)
 	to.dirty.Store(true)
 }
 
@@ -857,16 +856,27 @@ func (to *outputWriter) SetScreenWidth(width int) {
 	to.windowBuffer.WithWidth(width)
 }
 
-// extractToolOutputDisplayText extracts display text from a tool result's
-// content items — the first text item, or a placeholder when there is none.
-func extractToolOutputDisplayText(items []protocol.ContentItem) string {
+// toolOutputRows turns a tool result's content items into the rows its window
+// draws: one row per item, in the order the tool produced them. A tool may
+// return several — an MCP server can return a caption beside a screenshot — and
+// which came first is part of what it returned, so neither the count nor the
+// order is dropped here; a display keeping only the text would hide the image
+// from a reader who never learns it came back.
+func toolOutputRows(items []protocol.ContentItem) []toolOutputRow {
+	rows := make([]toolOutputRow, 0, len(items))
 	for _, item := range items {
-		if item.Type == protocol.TypeText {
-			return item.Text
+		switch item.Type {
+		case protocol.TypeText:
+			rows = append(rows, toolOutputRow{text: item.Text})
+		case protocol.TypeImage, protocol.TypeVideo, protocol.TypeAudio, protocol.TypeDocument:
+			badge := mediaBadgeFor(item)
+			rows = append(rows, toolOutputRow{badge: &badge})
+		default:
+			// A kind outside the tool-result vocabulary — a frame this build does
+			// not admit. Name it rather than drop the item, which would report a
+			// result holding less than it does.
+			rows = append(rows, toolOutputRow{text: "[" + item.Type + "]"})
 		}
 	}
-	if len(items) == 0 {
-		return ""
-	}
-	return "(non-text result)"
+	return rows
 }

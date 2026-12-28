@@ -35,14 +35,14 @@ func TestHandleToolInputEvent(t *testing.T) {
 		t.Errorf("Expected ToolStatusPending, got %v", wb.WindowAt(0).RawStatus())
 	}
 
-	wb.HandleToolOutput("tool123", "output text", false, 0)
+	wb.HandleToolOutput("tool123", textRows("output text"), false, 0)
 
 	// Check status was updated
 	if wb.WindowAt(0).RawStatus() != ToolStatusSuccess {
 		t.Errorf("Expected ToolStatusSuccess, got %v", wb.WindowAt(0).RawStatus())
 	}
 
-	wb.HandleToolOutput("tool123", "error output", true, 0)
+	wb.HandleToolOutput("tool123", textRows("error output"), true, 0)
 
 	// Check status was updated
 	if wb.WindowAt(0).RawStatus() != ToolStatusError {
@@ -51,7 +51,7 @@ func TestHandleToolInputEvent(t *testing.T) {
 
 	// A result with no call becomes a SYS ERROR window rather than a
 	// tool window (TestToolOutputWithoutCallIsAnError pins the shape).
-	wb.HandleToolOutput("nonexistent", "output", false, 0)
+	wb.HandleToolOutput("nonexistent", textRows("output"), false, 0)
 }
 
 // TestToolOutputWithoutCallIsAnError: a UF result with no prior AF is a
@@ -60,7 +60,7 @@ func TestHandleToolInputEvent(t *testing.T) {
 // ✓ would claim a call that never arrived.
 func TestToolOutputWithoutCallIsAnError(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())
-	wb.HandleToolOutput("call_1", "orphan output", false, 7)
+	wb.HandleToolOutput("call_1", textRows("orphan output"), false, 7)
 
 	if wb.WindowCount() != 1 {
 		t.Fatalf("windows = %d, want 1 (the error window)", wb.WindowCount())
@@ -111,7 +111,7 @@ func TestRenderWindowContentWithStatus(t *testing.T) {
 		t.Errorf("Expected bare argument in content, got: %s", stripANSI(content))
 	}
 
-	wb.HandleToolOutput("tool123", "output", false, 0)
+	wb.HandleToolOutput("tool123", textRows("output"), false, 0)
 
 	// Test rendering with success status: input + "───" + output
 	content = wb.RenderWindowContent(w, 76)
@@ -119,7 +119,7 @@ func TestRenderWindowContentWithStatus(t *testing.T) {
 		t.Errorf("Expected input --- output, got: %s", stripANSI(content))
 	}
 
-	wb.HandleToolOutput("tool123", "error output", true, 0)
+	wb.HandleToolOutput("tool123", textRows("error output"), true, 0)
 
 	// Test rendering with error status
 	content = wb.RenderWindowContent(w, 76)
@@ -281,7 +281,7 @@ func TestToolRendererUfPreviewTruncated(t *testing.T) {
 	tr := &toolRenderer{
 		name:    "shell",
 		display: ToolCallDisplay{Block: "command: ls -la"},
-		output:  strings.Repeat("x", 200),
+		output:  textRows(strings.Repeat("x", 200)),
 		status:  ToolStatusPending,
 	}
 
@@ -304,7 +304,7 @@ func TestToolRendererUfPreviewShort(t *testing.T) {
 	tr := &toolRenderer{
 		name:    "shell",
 		display: ToolCallDisplay{Block: "command: ls -la"},
-		output:  " 42%",
+		output:  textRows(" 42%"),
 		status:  ToolStatusPending,
 	}
 
@@ -329,7 +329,7 @@ func TestToolRendererUfPreviewAuthoritative(t *testing.T) {
 	tr := &toolRenderer{
 		name:    "shell",
 		display: ToolCallDisplay{Block: "command: ls -la"},
-		output:  long,
+		output:  textRows(long),
 		status:  ToolStatusSuccess,
 	}
 
@@ -337,7 +337,7 @@ func TestToolRendererUfPreviewAuthoritative(t *testing.T) {
 	if lineCount <= 2 {
 		t.Errorf("lineCount = %d, want > 2 (multiline authoritative output)", lineCount)
 	}
-	if !strings.Contains(tr.output, "line content that wraps\n") {
+	if !strings.Contains(tr.outputText(), "line content that wraps\n") {
 		t.Error("authoritative output should be untouched")
 	}
 }
@@ -352,7 +352,7 @@ func TestToolRendererUfPreviewTabs(t *testing.T) {
 	tr := &toolRenderer{
 		name:    "shell",
 		display: ToolCallDisplay{Block: "command: ls -la"},
-		output:  "\t" + strings.Repeat("x", 100),
+		output:  textRows("\t" + strings.Repeat("x", 100)),
 		status:  ToolStatusPending,
 	}
 
@@ -384,7 +384,7 @@ func TestToolRendererUfPreviewFlattensNewlines(t *testing.T) {
 	tr := &toolRenderer{
 		name:    "shell",
 		display: ToolCallDisplay{Block: "command: ls -la"},
-		output:  "line one\nline two",
+		output:  textRows("line one\nline two"),
 		status:  ToolStatusPending,
 	}
 
@@ -406,7 +406,7 @@ func TestToolRendererUfPreviewFillsRemainingWidth(t *testing.T) {
 	tr := &toolRenderer{
 		name:    "shell",
 		display: ToolCallDisplay{Block: "ls"},
-		output:  strings.Repeat("y", 60),
+		output:  textRows(strings.Repeat("y", 60)),
 		status:  ToolStatusPending,
 	}
 
@@ -431,7 +431,7 @@ func TestToolRendererUfPreviewBlockGlyphs(t *testing.T) {
 	tr := &toolRenderer{
 		name:    "shell",
 		display: ToolCallDisplay{Block: "wget"},
-		output:  bar,
+		output:  textRows(bar),
 		status:  ToolStatusPending,
 	}
 

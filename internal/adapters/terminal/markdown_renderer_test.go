@@ -25,7 +25,7 @@ const mdTableContent = "| name | gender | age |\n|---|---|---|\n| Walllace Gibbo
 func TestTextRendererMarkdownModeToggle(t *testing.T) {
 	styles := NewStyles(theme.DefaultTheme())
 	r := &textRenderer{tag: tagAssistantText}
-	r.AppendFromFrame(tagAssistantText, mdTableContent)
+	r.AppendFromFrame(frameText(mdTableContent))
 
 	// Raw mode (default): the table is NOT padded.
 	raw, _ := r.BuildInner(120, false, styles)
@@ -83,7 +83,7 @@ func TestTextRendererMarkdownModeStreaming(t *testing.T) {
 	}
 	for _, d := range deltas {
 		all += d
-		r.AppendFromFrame(tagAssistantText, d)
+		r.AppendFromFrame(frameText(d))
 		if _, ok := r.TryLineCount(120); ok {
 			t.Fatal("TryLineCount must miss after a delta in markdown mode")
 		}
@@ -96,7 +96,7 @@ func TestTextRendererMarkdownModeStreaming(t *testing.T) {
 
 	// A very long name arrives: the whole first column must be re-flowed.
 	longName := "A Very Very Long Name Indeed"
-	r.AppendFromFrame(tagAssistantText, "\n| "+longName+" | male | 1 |")
+	r.AppendFromFrame(frameText("\n| " + longName + " | male | 1 |"))
 	lines, _ := r.BuildInner(120, false, styles)
 	rendered := text.JoinVisualLines(lines)
 	if !strings.Contains(rendered, longName) {
@@ -128,7 +128,7 @@ func TestMarkdownModeMatchesFullRewrap(t *testing.T) {
 	for ci, deltas := range cases {
 		for _, d := range deltas {
 			all += d
-			r.AppendFromFrame(tagAssistantText, d)
+			r.AppendFromFrame(frameText(d))
 			got, _ := r.BuildInner(100, false, styles)
 			want := text.WrapVisualLines(text.RenderMarkdownTables(stripANSI(all), 100), 100)
 			if !sameVisualLines(got, want) {
@@ -174,11 +174,11 @@ func TestWindowToggleMarkdownModeRestricted(t *testing.T) {
 func TestMarkdownModeIncrementalPlainDelta(t *testing.T) {
 	styles := NewStyles(theme.DefaultTheme())
 	r := &textRenderer{tag: tagAssistantText, mdMode: true}
-	r.AppendFromFrame(tagAssistantText, "Hello world")
+	r.AppendFromFrame(frameText("Hello world"))
 	r.BuildInner(80, false, styles) // populate wrappedLines
 
 	for _, d := range []string{" more text", "\n\nSecond paragraph", " continues", "\n"} {
-		r.AppendFromFrame(tagAssistantText, d)
+		r.AppendFromFrame(frameText(d))
 		if _, ok := r.TryLineCount(80); !ok {
 			t.Fatalf("plain delta %q must keep the incremental path (TryLineCount valid)", d)
 		}
@@ -197,11 +197,11 @@ func TestMarkdownModeIncrementalPlainDelta(t *testing.T) {
 func TestMarkdownModeIncrementalPipeDelta(t *testing.T) {
 	styles := NewStyles(theme.DefaultTheme())
 	r := &textRenderer{tag: tagAssistantText, mdMode: true}
-	r.AppendFromFrame(tagAssistantText, "intro\n")
+	r.AppendFromFrame(frameText("intro\n"))
 	r.BuildInner(80, false, styles) // populate wrappedLines
 
 	// Table header arrives: pipe line → full path.
-	r.AppendFromFrame(tagAssistantText, "| name | age |\n")
+	r.AppendFromFrame(frameText("| name | age |\n"))
 	if _, ok := r.TryLineCount(80); ok {
 		t.Fatal("pipe delta must invalidate the incremental cache")
 	}
@@ -211,7 +211,7 @@ func TestMarkdownModeIncrementalPipeDelta(t *testing.T) {
 	}
 
 	// Delimiter arrives: full path, table now padded.
-	r.AppendFromFrame(tagAssistantText, "|---|---|")
+	r.AppendFromFrame(frameText("|---|---|"))
 	lines, _ = r.BuildInner(80, false, styles)
 	if !strings.Contains(text.JoinVisualLines(lines), "┌──────┬─────┐\n│ name │ age │") {
 		t.Fatalf("table not rendered as a grid after the header: %q", text.JoinVisualLines(lines))
@@ -227,9 +227,9 @@ func TestMarkdownModeTailTransition(t *testing.T) {
 
 	// Without trailing newline: the next delta merges onto the table row.
 	r := &textRenderer{tag: tagAssistantText, mdMode: true}
-	r.AppendFromFrame(tagAssistantText, "| a | b |\n|---|---|\n| 1 | 2 |")
+	r.AppendFromFrame(frameText("| a | b |\n|---|---|\n| 1 | 2 |"))
 	r.BuildInner(80, false, styles)
-	r.AppendFromFrame(tagAssistantText, " tail") // merges onto "| 1 | 2 |"
+	r.AppendFromFrame(frameText(" tail")) // merges onto "| 1 | 2 |"
 	if _, ok := r.TryLineCount(80); ok {
 		t.Fatal("delta after an open table tail must re-render")
 	}
@@ -243,9 +243,9 @@ func TestMarkdownModeTailTransition(t *testing.T) {
 	// With trailing newline: the table is closed; plain deltas are safe
 	// to append incrementally.
 	r2 := &textRenderer{tag: tagAssistantText, mdMode: true}
-	r2.AppendFromFrame(tagAssistantText, "| a | b |\n|---|---|\n| 1 | 2 |\n")
+	r2.AppendFromFrame(frameText("| a | b |\n|---|---|\n| 1 | 2 |\n"))
 	r2.BuildInner(80, false, styles)
-	r2.AppendFromFrame(tagAssistantText, "after the table")
+	r2.AppendFromFrame(frameText("after the table"))
 	if _, ok := r2.TryLineCount(80); !ok {
 		t.Fatal("plain delta after a closed table must go incremental")
 	}
@@ -375,7 +375,7 @@ func TestMarkdownModeTableCellSplitAcrossDeltas(t *testing.T) {
 		"001 |\n",
 	}
 	for _, d := range deltas {
-		r.AppendFromFrame(tagAssistantText, d)
+		r.AppendFromFrame(frameText(d))
 		if _, ok := r.TryLineCount(80); !ok {
 			r.BuildInner(80, false, styles)
 		}
@@ -480,7 +480,7 @@ func TestMarkdownTableWideChars(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			r := &textRenderer{tag: tagAssistantText}
-			r.AppendFromFrame(tagAssistantText, tt.content)
+			r.AppendFromFrame(frameText(tt.content))
 			r.ToggleMarkdownMode() // enable table formatting
 			lines, _ := r.BuildInner(tt.width, false, styles)
 			rendered := text.JoinVisualLines(lines)
@@ -534,7 +534,7 @@ func TestMarkdownTableRowAlignment(t *testing.T) {
 
 	for i, content := range []string{content, content2} {
 		r := &textRenderer{tag: tagAssistantText}
-		r.AppendFromFrame(tagAssistantText, content)
+		r.AppendFromFrame(frameText(content))
 		r.ToggleMarkdownMode()
 
 		for _, width := range []int{200, 100, 80, 60, 40} {

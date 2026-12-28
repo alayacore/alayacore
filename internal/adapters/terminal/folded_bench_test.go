@@ -41,7 +41,7 @@ func makeFoldedSession() *WindowBuffer {
 		}, uint64(i))
 		// Command output — a few lines.
 		output := strings.Repeat("  some output line from command execution\n", 4)
-		wb.HandleToolOutput(id, output, false, uint64(i))
+		wb.HandleToolOutput(id, textRows(output), false, uint64(i))
 	}
 
 	// Folded reasoning windows.

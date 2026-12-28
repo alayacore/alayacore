@@ -52,7 +52,7 @@ func runIncrementalConsistencyCase(t *testing.T, name string, deltas []string) {
 	r := &textRenderer{tag: "AT"}
 	for i, d := range deltas {
 		all = append(all, d)
-		r.AppendFromFrame("AT", d)
+		r.AppendFromFrame(frameText(d))
 
 		incLines, _ := r.BuildInner(80, false, styles)
 		fullLines := text.WrapVisualLines(stripANSI(strings.Join(all, "")), 80)

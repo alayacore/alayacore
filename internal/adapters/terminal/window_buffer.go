@@ -328,7 +328,9 @@ func (wb *WindowBuffer) HandleToolOutputDelta(id, text string, historyID uint64)
 
 	w := wb.windows[idx]
 	if tr, ok := w.renderer.(*toolRenderer); ok {
-		tr.setOutput(text)
+		// A preview is one line of text and carries no badge: it is a snapshot of
+		// where the output has got to, not the result's own shape.
+		tr.setOutput([]toolOutputRow{{text: text}})
 		if tr.status == ToolStatusNone {
 			tr.status = ToolStatusPending
 		}
@@ -343,7 +345,7 @@ func (wb *WindowBuffer) HandleToolOutputDelta(id, text string, historyID uint64)
 // HandleToolOutput processes a TagUserF (UF) frame. A result with no prior
 // AF window is a malformed stream; it becomes a SYS ERROR window and its
 // output is not shown.
-func (wb *WindowBuffer) HandleToolOutput(id, output string, isError bool, historyID uint64) {
+func (wb *WindowBuffer) HandleToolOutput(id string, output []toolOutputRow, isError bool, historyID uint64) {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
 
@@ -481,11 +483,11 @@ func (wb *WindowBuffer) SettleUnfinishedTools() int {
 // AppendUserContent appends a user content frame to the window identified by id.
 // The window must already exist (created by a prior AppendOrUpdate call).
 // This is safe for concurrent access (holds WindowBuffer.mu).
-func (wb *WindowBuffer) AppendUserContent(id, tag, value string) {
+func (wb *WindowBuffer) AppendUserContent(id string, value frameValue) {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()
 	if idx, ok := wb.idIndex[id]; ok {
-		wb.windows[idx].AppendFromFrame(tag, value)
+		wb.windows[idx].AppendFromFrame(value)
 		wb.markDirty(idx)
 	}
 }
@@ -645,8 +647,8 @@ func (wb *WindowBuffer) GetWindowContent(windowIndex int) string {
 
 	w := wb.windows[windowIndex]
 	if ti := w.ToolInfo(); ti != nil {
-		if tr, ok := w.renderer.(*toolRenderer); ok && tr.output != "" {
-			return ti.Input + "\n" + tr.output
+		if tr, ok := w.renderer.(*toolRenderer); ok && len(tr.output) > 0 {
+			return ti.Input + "\n" + tr.outputText()
 		}
 		return ti.Input
 	}

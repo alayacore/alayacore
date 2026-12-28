@@ -256,7 +256,7 @@ func TestWindowLineToolHeaderKeepsTheLabelAndMovesTheName(t *testing.T) {
 		Name:   "shell",
 		Input:  []byte("shell: lscpu"),
 	}, 0)
-	wb.HandleToolOutput("t1", "x86_64", false, 0)
+	wb.HandleToolOutput("t1", textRows("x86_64"), false, 0)
 	wb.ToggleFold(0)
 
 	rendered := wb.GetAll(-1, false)

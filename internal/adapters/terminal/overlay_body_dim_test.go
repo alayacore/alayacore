@@ -21,7 +21,7 @@ func TestBodyNormalKeepsPlain(t *testing.T) {
 
 	// textRenderer (assistant text / reasoning / system messages).
 	tr := &textRenderer{tag: tagAssistantText}
-	tr.AppendFromFrame(tagAssistantText, "assistant body text")
+	tr.AppendFromFrame(frameText("assistant body text"))
 	for _, l := range mustLines(t, tr, styles) {
 		if strings.Contains(l.Text, "\x1b[") {
 			t.Fatalf("normal-mode body must be ANSI-free, got %q", l.Text)
@@ -39,7 +39,7 @@ func TestBodyNormalKeepsPlain(t *testing.T) {
 	// toolRenderer (plain input/output rows). The "───" separator keeps
 	// its System color even in normal mode — only the body rows must be
 	// ANSI-free.
-	tool := &toolRenderer{name: "shell", display: ToolCallDisplay{Block: "ls -la"}, output: "tool output"}
+	tool := &toolRenderer{name: "shell", display: ToolCallDisplay{Block: "ls -la"}, output: textRows("tool output")}
 	for _, l := range mustLines(t, tool, styles) {
 		body := stripANSI(l.Text)
 		if body == "ls -la" || body == "tool output" {
@@ -59,7 +59,7 @@ func TestBodyDimmedUnderOverlay(t *testing.T) {
 
 	// textRenderer.
 	tr := &textRenderer{tag: tagAssistantText}
-	tr.AppendFromFrame(tagAssistantText, "assistant body text")
+	tr.AppendFromFrame(frameText("assistant body text"))
 	for _, l := range mustLines(t, tr, styles) {
 		if !strings.Contains(l.Text, "\x1b[") {
 			t.Fatalf("dimmed body must carry SGR, got %q", l.Text)
@@ -81,7 +81,7 @@ func TestBodyDimmedUnderOverlay(t *testing.T) {
 	}
 
 	// toolRenderer: plain input row + output row, separator stays styled.
-	tool := &toolRenderer{name: "shell", display: ToolCallDisplay{Block: "ls -la"}, output: "tool output"}
+	tool := &toolRenderer{name: "shell", display: ToolCallDisplay{Block: "ls -la"}, output: textRows("tool output")}
 	lines := mustLines(t, tool, styles)
 	joined := text.JoinVisualLines(lines)
 	if got := stripANSI(joined); !strings.Contains(got, "ls -la") || !strings.Contains(got, "tool output") {
@@ -100,14 +100,14 @@ func TestBodyDimmedIncrementalAppend(t *testing.T) {
 	styles := DefaultStyles().Dimmed()
 
 	tr := &textRenderer{tag: tagAssistantText}
-	tr.AppendFromFrame(tagAssistantText, "hello")
+	tr.AppendFromFrame(frameText("hello"))
 	lines := mustLines(t, tr, styles)
 	if got := stripANSI(lines[0].Text); got != "hello" {
 		t.Fatalf("first build = %q, want %q", got, "hello")
 	}
 
 	// Incremental append (the fast path) must recolor the new content.
-	tr.AppendFromFrame(tagAssistantText, " world")
+	tr.AppendFromFrame(frameText(" world"))
 	lines = mustLines(t, tr, styles)
 	if got := stripANSI(lines[0].Text); got != "hello world" {
 		t.Fatalf("after append = %q, want %q", got, "hello world")
@@ -154,7 +154,7 @@ func TestBodyCacheInvalidatedOnBlockedSwitch(t *testing.T) {
 	dimmed := normal.Dimmed()
 
 	tr := &textRenderer{tag: tagAssistantText}
-	tr.AppendFromFrame(tagAssistantText, "body")
+	tr.AppendFromFrame(frameText("body"))
 
 	// Normal first: plain.
 	if got := mustLines(t, tr, normal)[0].Text; strings.Contains(got, "\x1b[") {

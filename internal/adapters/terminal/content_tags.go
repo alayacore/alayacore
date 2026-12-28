@@ -15,14 +15,16 @@ import (
 // this is that vocabulary. The frame parser maps (wire tag, type) → display tag
 // once, at ingest, so nothing below the parser deals in wire tags for content.
 //
-// The spellings are the retired wire tags on purpose: they are opaque keys
-// here, and keeping them means every comparison below reads as it did before.
+// Only the assistant plane still has one per kind. A user message is one window
+// whatever it carries — its text and its media are two halves of one frameValue
+// (window.go), so the retired UI/UV/UA/UD had nothing left to select and are
+// gone; a media item is drawn from the item that carried it.
+//
+// The surviving spellings are the retired wire tags on purpose: they are opaque
+// keys here, and keeping them means every comparison below reads as it did
+// before.
 const (
-	tagUserText  = "UT"
-	tagUserImage = "UI"
-	tagUserVideo = "UV"
-	tagUserAudio = "UA"
-	tagUserDoc   = "UD"
+	tagUserText = "UT"
 
 	tagAssistantText      = "AT"
 	tagAssistantReasoning = "AR"
@@ -61,39 +63,48 @@ func contentPlane(wireTag string) (protocol.Plane, bool) {
 // contentDisplayTag and its inverse displayTagFrame cannot disagree about a
 // kind.
 var contentDisplayTagFor = map[protocol.Plane]map[string]string{
-	protocol.PlaneUser: {
-		protocol.TypeText:     tagUserText,
-		protocol.TypeImage:    tagUserImage,
-		protocol.TypeVideo:    tagUserVideo,
-		protocol.TypeAudio:    tagUserAudio,
-		protocol.TypeDocument: tagUserDoc,
-	},
 	protocol.PlaneAssistant: {
 		protocol.TypeText:      tagAssistantText,
 		protocol.TypeReasoning: tagAssistantReasoning,
 	},
 }
 
-// mediaLabel returns the display label for a user-media display tag.
-func mediaLabel(displayTag string) string {
-	switch displayTag {
-	case tagUserImage:
-		return wire.MediaLabel(wire.KindImage)
-	case tagUserVideo:
-		return wire.MediaLabel(wire.KindVideo)
-	case tagUserAudio:
-		return wire.MediaLabel(wire.KindAudio)
-	case tagUserDoc:
-		return wire.MediaLabel(wire.KindDocument)
+// mediaBadge is one piece of media as a window draws it: the kind label every
+// media item carries ("🎬 Video"), and the settings the item itself carries
+// ("5 fps, max") when it carries any. Two windows draw badges and this is the
+// shape they share — a user message's attachments, and the media inside a tool
+// result.
+//
+// The detail is the item's own. A video's fps/res are set on it when the
+// video enters the record (llm.VideoPart, and applyVideoDefault for one a tool
+// read), so two videos in one message can carry different ones and a later
+// :video-config-set never changes what an earlier badge says — it only sets the
+// default for videos ingested after it. Detail is "" for an item that carries
+// none (0/0, "the provider decides"): the parenthesis is absent then, never
+// filled with the fallback the provider would apply.
+type mediaBadge struct {
+	Label  string // the kind label, wire.MediaLabel(kind)
+	Detail string // "5 fps, max"; "" when the item carries no settings of its own
+}
+
+// Text is the badge as drawn: the label, and the detail in parentheses.
+func (b mediaBadge) Text() string {
+	if b.Detail == "" {
+		return b.Label
 	}
-	return ""
+	return b.Label + " (" + b.Detail + ")"
+}
+
+// mediaBadgeFor is the badge a media content item draws, from the item alone.
+func mediaBadgeFor(item protocol.ContentItem) mediaBadge {
+	return mediaBadge{Label: wire.MediaLabel(item.Type), Detail: mediaDetail(item)}
 }
 
 // mediaDetail is the parenthesis a media badge draws after its label: the
 // settings the content item carries of its own. Only a video carries any, and
 // the resolution is named as the wire names it (media_resolution's
 // "default"/"max"), not by its number. Why the parenthesis is the video's own
-// and why 0/0 draws none is mediaBadge's (user_renderer.go).
+// and why 0/0 draws none is mediaBadge's, above.
 func mediaDetail(item protocol.ContentItem) string {
 	if item.Type != protocol.TypeVideo {
 		return ""

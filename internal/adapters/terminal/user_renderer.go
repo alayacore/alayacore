@@ -19,30 +19,6 @@ import (
 	"github.com/alayacore/alayacore/internal/adapters/terminal/text"
 )
 
-// mediaBadge is one attachment as a user window draws it: the kind label every
-// media part carries ("🎬 Video"), and the settings the part itself carries
-// ("5 fps, max") when it carries any.
-//
-// The detail is the part's own. A video's fps/res are set on it when the
-// video enters the record (llm.VideoPart), so two videos in one message can
-// carry different ones and a later :video-config-set never changes what an
-// earlier badge says — it only sets the default for videos ingested after it.
-// Detail is "" for a part that carries none (0/0, "the provider decides"): the
-// parenthesis is absent then, never filled with the fallback the provider would
-// apply.
-type mediaBadge struct {
-	Label  string // the kind label, wire.MediaLabel(kind)
-	Detail string // "5 fps, max"; "" when the part carries no settings of its own
-}
-
-// Text is the badge as drawn: the label, and the detail in parentheses.
-func (b mediaBadge) Text() string {
-	if b.Detail == "" {
-		return b.Label
-	}
-	return b.Label + " (" + b.Detail + ")"
-}
-
 // compactMediaSummary renders attachment badges as a compact single-line
 // summary. Duplicate media types are counted (for example, "📷1 🎵1") so a
 // folded window does not hide the fact that more than one attachment is
@@ -109,19 +85,17 @@ func (r *userRenderer) Tag() string { return tagUserText }
 
 func (r *userRenderer) ToolInfo() *ToolInfo { return nil }
 
-// AppendFromFrame feeds one frame to the message. For a media tag, value is the
-// detail the badge draws in parentheses — the video's own fps/res as the core
-// set them on the part, "" for the kinds that carry none — and the label
-// comes from the tag.
-func (r *userRenderer) AppendFromFrame(tag string, value string) {
-	value = text.SanitizeUTF8(value)
-	switch tag {
-	case tagUserText:
-		if value != "" {
-			r.textParts = append(r.textParts, value)
-		}
-	case tagUserImage, tagUserVideo, tagUserAudio, tagUserDoc:
-		r.mediaParts = append(r.mediaParts, mediaBadge{Label: mediaLabel(tag), Detail: value})
+// AppendFromFrame adds one content frame to the message: a text item's words,
+// or a media item's badge. The two arrive as the two halves of the value, so
+// nothing here has to be told which is which by a tag beside it.
+func (r *userRenderer) AppendFromFrame(frame frameValue) {
+	if frame.badge != nil {
+		r.mediaParts = append(r.mediaParts, *frame.badge)
+		return
+	}
+	value := text.SanitizeUTF8(frame.text)
+	if value != "" {
+		r.textParts = append(r.textParts, value)
 	}
 	r.contentLen += len(value)
 }

@@ -20,7 +20,7 @@ func TestHMLPositioningWithFoldedWindows(t *testing.T) {
 
 	// Window 0: folded tool (default) — 1 line.
 	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t0", Name: "read", Input: json.RawMessage("read: /a.txt")}, 0)
-	wb.HandleToolOutput("t0", "ok", false, 0)
+	wb.HandleToolOutput("t0", textRows("ok"), false, 0)
 
 	// Window 1: unfolded assistant (default unfolded) — 3 content lines →
 	// its own line + 3 = 4 lines.
@@ -28,11 +28,11 @@ func TestHMLPositioningWithFoldedWindows(t *testing.T) {
 
 	// Window 2: folded tool — 1 line.
 	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t2", Name: "grep", Input: json.RawMessage("grep: foo")}, 2)
-	wb.HandleToolOutput("t2", "ok", false, 2)
+	wb.HandleToolOutput("t2", textRows("ok"), false, 2)
 
 	// Window 3: folded tool — 1 line.
 	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t3", Name: "cat", Input: json.RawMessage("cat: /b.txt")}, 3)
-	wb.HandleToolOutput("t3", "ok", false, 3)
+	wb.HandleToolOutput("t3", textRows("ok"), false, 3)
 
 	// Viewport of 4 rows: only the top part of the session is visible.
 	dm := NewDisplayModel(wb, styles)
@@ -100,11 +100,11 @@ func TestHMLLineRangeConsistency(t *testing.T) {
 
 	// Mixed session: folded tools + unfolded assistant + folded reasoning.
 	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t0", Name: "edit", Input: json.RawMessage("edit: /x.css")}, 0)
-	wb.HandleToolOutput("t0", "done", false, 0)
+	wb.HandleToolOutput("t0", textRows("done"), false, 0)
 	wb.AppendOrUpdate(tagAssistantText, "a1", "multi\nline\nassistant\nreply")
 	wb.AppendOrUpdate(tagAssistantReasoning, "r2", "reasoning text that should be folded")
 	wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "t3", Name: "shell", Input: json.RawMessage("shell: ls")}, 3)
-	wb.HandleToolOutput("t3", "ok", false, 3)
+	wb.HandleToolOutput("t3", textRows("ok"), false, 3)
 
 	_ = wb.GetTotalLines()
 

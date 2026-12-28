@@ -87,7 +87,7 @@ func TestToolOutputANSIStripped(t *testing.T) {
 				Name:   "shell",
 				Input:  json.RawMessage("shell: ls"),
 			}, 0)
-			wb.HandleToolOutput("t1", tc.content, false, 0)
+			wb.HandleToolOutput("t1", textRows(tc.content), false, 0)
 			wb.ToggleFold(0)
 
 			rendered := wb.GetAll(-1, false)

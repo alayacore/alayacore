@@ -339,7 +339,7 @@ func TestFoldedToolStatusIndicatorNoReplacementChar(t *testing.T) {
 		Name:   "shell",
 		Input:  json.RawMessage("shell: lscpu"),
 	}, 1)
-	wb.HandleToolOutput("t1", "x86_64", false, 1)
+	wb.HandleToolOutput("t1", textRows("x86_64"), false, 1)
 
 	// Folded (default for tools) — success shows the plain ✓.
 	rendered := wb.GetAll(-1, false)

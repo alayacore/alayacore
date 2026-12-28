@@ -72,7 +72,7 @@ func markdownTableDeltas(rows int) []string {
 // re-renders (exactly what ensureLineHeights does on cache invalidation).
 func runMarkdownStreaming(r *textRenderer, deltas []string, styles *Styles) {
 	for _, d := range deltas {
-		r.AppendFromFrame(tagAssistantText, d)
+		r.AppendFromFrame(frameText(d))
 		if _, ok := r.TryLineCount(80); !ok {
 			r.BuildInner(80, false, styles)
 		}

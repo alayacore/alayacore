@@ -40,13 +40,13 @@ func TestFoldHistoryIsUnobservable(t *testing.T) {
 	whole := strings.Repeat(piece, repeats)
 
 	one := newStreamingTextRenderer()
-	one.AppendFromFrame(one.Tag(), whole)
+	one.AppendFromFrame(frameText(whole))
 	one.BuildInner(firstWidth, false, nil)
 
 	many := newStreamingTextRenderer()
 	folds := 0
 	for i := 0; i < repeats; i++ {
-		many.AppendFromFrame(many.Tag(), piece)
+		many.AppendFromFrame(frameText(piece))
 		many.BuildInner(firstWidth, false, nil) // the streaming frame
 		if len(many.contentParts) == 0 {
 			folds++
@@ -78,11 +78,11 @@ func TestPendingDeltasStayBounded(t *testing.T) {
 		deltas = 20 * maxContentParts
 	)
 	r := newStreamingTextRenderer()
-	r.AppendFromFrame(r.Tag(), "seed\n")
+	r.AppendFromFrame(frameText("seed\n"))
 	r.BuildInner(width, false, nil)
 
 	for i := 1; i <= deltas; i++ {
-		r.AppendFromFrame(r.Tag(), "delta ")
+		r.AppendFromFrame(frameText("delta "))
 		r.BuildInner(width, false, nil) // the streaming frame
 		if len(r.contentParts) > maxContentParts {
 			t.Fatalf("after %d deltas the pending list holds %d entries; maxContentParts is %d",
@@ -100,13 +100,13 @@ func TestPendingDeltasStayBounded(t *testing.T) {
 func TestFastPathLeavesDeltasPending(t *testing.T) {
 	const width = 40
 	r := newStreamingTextRenderer()
-	r.AppendFromFrame(r.Tag(), "seed line\n")
+	r.AppendFromFrame(frameText("seed line\n"))
 	r.BuildInner(width, false, nil) // full path: folds, and arms the fast path
 	if len(r.contentParts) != 0 {
 		t.Fatalf("the full path left %d deltas pending", len(r.contentParts))
 	}
 
-	r.AppendFromFrame(r.Tag(), "more")
+	r.AppendFromFrame(frameText("more"))
 	r.BuildInner(width, false, nil)
 
 	// One pending delta is below maxContentParts, so the fast path leaves it —
