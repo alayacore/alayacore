@@ -24,6 +24,10 @@ prompt that spans two lines.
   and the session **continues**, so you can keep typing prompts. When no
   task is running, it reports `[error: nothing to cancel]`. The process
   exits only via `:quit`/`:q` or Ctrl-D; it never exits via Ctrl-C.
+- **SIGTERM**: unlike Ctrl-C, this asks for the process, not for the task.
+  It cancels the running task, sends the `:quit` the exit already goes
+  through, and leaves as `143` (128+SIGTERM) — which is what `kill`'s
+  default signal answers to when nothing catches it.
 - **`:quit` / `:q`**: stops reading input; the program waits for any running
   task, then exits with code `0`.
 

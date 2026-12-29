@@ -37,8 +37,13 @@ to parse it — the checking is the session's, on the way in (see Errors below).
   [adapter-guide](../adapter-guide/README.md) for the full command table.
 - **Ctrl-D** (EOF): closes stdin, the session finishes pending tasks, and
   the process exits with code `0`.
-- **Ctrl-C** (SIGINT): terminates immediately with the default OS signal
-  handling (exit code 130).
+- **SIGINT / SIGTERM**: cancels the running task through the session and
+  ends the input, so the session writes itself and the process exits —
+  `130` for SIGINT, `143` for SIGTERM. Catching them is what keeps the
+  work: on the default disposition the task would not be cancelled, the
+  session would not write itself, and the tools it had spawned would
+  outlive the process. Bytes are still forwarded unchanged; a driver
+  that wants a clean end can also send `:quit`, which needs no signal.
 
 ## Output
 

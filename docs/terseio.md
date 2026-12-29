@@ -22,7 +22,7 @@ alayacore --terseio < question.txt > answer.txt
 | stdin | The entire input, read until EOF, treated as **one** message. If it starts with `:`, it is **one command** (sent as a CI frame); otherwise it is **one prompt** (inner newlines preserved, trailing newlines trimmed) |
 | stdout | Only the final assistant text answer (with a trailing newline) |
 | stderr | Errors (`[error: ...]`), notifications (`[...]`), informative command results (e.g. `[Session saved to ...]`) |
-| exit code | `0` success, `1` session or command error, `2` flag conflict (`--tool-confirm`, or a second mode flag), `130` SIGINT |
+| exit code | `0` success, `1` session or command error, `2` flag conflict (`--tool-confirm`, or a second mode flag), `130` SIGINT, `143` SIGTERM |
 
 **`Ctrl-C`** (SIGINT) cancels the running task through the session
 instead of killing the process: the task (and its tool processes) is
@@ -31,6 +31,14 @@ output on stdout), and the process exits `130` (128+SIGINT) — scripts
 still detect the interruption by exit code. Ctrl-C during the stdin read
 phase (interactive use without EOF) aborts the read; Ctrl-C after the
 task finished only forces the exit code.
+
+**SIGTERM** is caught for the same reason and does the same thing: this
+adapter is not interactive, so a signal from outside means "shut down"
+either way. It reports `143` (128+SIGTERM), which is what `kill` — whose
+default signal it is — answers to when nothing catches it. Catching it is
+what keeps the work: on the default disposition the task would not be
+cancelled, the session would not write itself, and the tools it had
+spawned would outlive the process in a session of their own.
 
 Once a task is running, any SM error sets exit code `1` — including failed
 persistence (auto-save, pre-summarize backup) and failed auto-summarization, which

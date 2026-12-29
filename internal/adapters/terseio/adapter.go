@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"sync/atomic"
+	"syscall"
 
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/mcpauth"
@@ -90,31 +91,47 @@ func (a *Adapter) Start() int {
 	// is a request (SIGINT) rather than an observation of session state.
 	closed := output.Closed()
 
-	// Ctrl-C (SIGINT) cancels the running task through the session's
-	// CancelTask — NOT by writing a :cancel CI frame. The adapter's own input
-	// is spent by then (stdin was read to EOF and CE was sent), and the cancel
-	// has to work whether or not the session is still reading frames:
-	// CancelTask is the direct path, and the exit code below (130) is defined
-	// around it. Killing the process outright would orphan running tool
-	// processes: shell tools start with setsid (own session, no controlling
-	// terminal), so they never receive the terminal's SIGINT — only CancelTask
-	// propagates the abort through the session's cancel machinery. The session
-	// aborts the task, its error path discards the buffered answer, and the
-	// adapter exits 130 (128+SIGINT) to preserve scripting conventions. SIGINT
-	// during the stdin read phase (interactive misuse without EOF) also closes
-	// stdin to abort that read; SIGINT after the task finished only forces the
-	// exit code.
-	var sigint atomic.Bool
+	// A signal cancels the running task through the session's CancelTask — NOT
+	// by writing a :cancel CI frame. The adapter's own input is spent by then
+	// (stdin was read to EOF and CE was sent), and the cancel has to work whether
+	// or not the session is still reading frames: CancelTask is the direct path,
+	// and the exit code below is defined around it. Killing the process outright
+	// would orphan running tool processes: shell tools start with setsid (own
+	// session, no controlling terminal), so they never receive the terminal's
+	// SIGINT — only CancelTask propagates the abort through the session's cancel
+	// machinery. The session aborts the task, its error path discards the
+	// buffered answer, and the auto-save at the task's end writes what ran.
+	//
+	// SIGINT and SIGTERM are caught because this adapter is not interactive:
+	// nobody is at a keyboard to "stop and carry on" with, so both mean the same
+	// thing here — shut down. They are reported under different codes, which is
+	// the one thing a script can still read: 130 (128+SIGINT) and 143
+	// (128+SIGTERM), the convention `kill`'s default signal already answers to.
+	//
+	// The handler says the input has ended itself, and that is what ends the
+	// process. Closing stdin cannot do it: a read already blocked on an anonymous
+	// pipe is a bare read(2) the runtime does not poll, so closing the file fails
+	// the reads after it and leaves the one in flight asleep. That read therefore
+	// never returns and the session never hears from this side — so with no task
+	// to cancel there is nothing to end the process, and a signal would leave it
+	// standing. SendInputEnd is the fact the session waits for; it does not depend
+	// on that read, and the frame path is live whether or not stdin is.
+	var interrupted atomic.Bool
+	var terminated atomic.Bool
 	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	defer func() {
 		signal.Stop(sigCh)
 		close(sigCh)
 	}()
-	go app.WatchSignals(sigCh, closed, func() {
-		sigint.Store(true)
+	go app.WatchSignals(sigCh, closed, func(sig os.Signal) {
+		if sig == syscall.SIGTERM {
+			terminated.Store(true)
+		} else {
+			interrupted.Store(true)
+		}
 		session.CancelTask()
-		os.Stdin.Close() // unblock a pending io.ReadAll on stdin
+		app.SendInputEnd(input)
 	})
 
 	exitCh := make(chan int, 1)
@@ -167,7 +184,10 @@ func (a *Adapter) Start() int {
 	// no text). On SIGINT the buffered answer is never flushed: the
 	// session's cancel error already discarded it, and skipping the
 	// fallback covers the race where no error was emitted.
-	if sigint.Load() {
+	if terminated.Load() {
+		return 143
+	}
+	if interrupted.Load() {
 		return 130
 	}
 	output.FlushFinal()
