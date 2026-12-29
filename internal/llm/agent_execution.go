@@ -271,7 +271,7 @@ func (a *Agent) runToolCall(ctx context.Context, tc *ToolInputPart, historyID ui
 //     would starve it and deadlock the step. The ctx.Done case is the
 //     escape hatch for the error path: once the collector has bailed,
 //     nobody drains, so a blocked send would hang this goroutine — and
-//     with it toolWg.Wait and Stream — forever; cancellation releases it.
+//     with it toolWg.Wait and streamEvents — forever; cancellation releases it.
 //
 // Net effect: never blocks when delivery is possible, never leaks when it
 // isn't, and the salvage drain sees whatever could be delivered before it

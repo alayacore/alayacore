@@ -212,10 +212,6 @@ func (a *Agent) nextCallID() string {
 	return fmt.Sprintf("call_%s_%d", a.callIDPrefix, a.callIDSeq.Add(1))
 }
 
-// clock reads the run's clock: the caller's when it supplied one (Now), the
-// wall clock otherwise.
-// clock is now a method on Agent; see Agent.clock.
-
 // ToolConfirmRequest represents a single tool call awaiting user confirmation.
 type ToolConfirmRequest struct {
 	ID    string
@@ -494,13 +490,12 @@ func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, emitE
 // number, output tokens from provider usage, tok/s). It reports nothing: the
 // stats ride out on the step's StepDone event.
 //
-// TokensPerSec is the end-to-end throughput — OutputTokens over
-// the whole round-trip Duration (request/network latency and TTFT
-// included). Deliberately simple and gate-free: any completed step with
-// output tokens gets a speed, so the display never blanks out. It is NOT
-// the server-side decode rate (that cannot be observed exactly from the
-// client; subtracting TTFT would inflate short/burst outputs. It reports
-// nothing: the stats ride out on the step's StepDone event.
+// TokensPerSec is the end-to-end throughput — OutputTokens over the whole
+// round-trip Duration, request and network latency and TTFT included.
+// Deliberately simple and gate-free: any completed step with output tokens gets
+// a speed, so the display never blanks out. It is NOT the server-side decode
+// rate, which cannot be observed exactly from the client — subtracting TTFT
+// would inflate short and bursty outputs.
 func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStats) {
 	stepStats.Step = step
 	stepStats.OutputTokens = stepUsage.OutputTokens
@@ -509,8 +504,8 @@ func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStat
 	}
 }
 
-// streamEvents pulls the provider's stream and assembles the step's record from
-// it, reporting each block on the way. History IDs are minted by the assembler on
+// streamEvents receives the provider's events and assembles the step's record
+// from them, reporting each block on the way. History IDs are minted by the assembler on
 // each block's first appearance and carried on the events, so a window on screen
 // and the part that gets persisted are the same block.
 //
@@ -521,7 +516,7 @@ func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStat
 // cannot be re-sent, and the caller resumes it (Agent.resumable and
 // Agent.waitForRetry, which is what a caller driving Step uses to do so).
 //
-// Tool goroutines (started per ToolInputCompleteEvent) are tracked with a
+// Tool goroutines, started when a call's arguments complete, are tracked with a
 // WaitGroup and run under a per-stream context. On ANY exit path — stream error,
 // a sink that failed, a pairing failure, or a panic inside the loop — the context is
 // canceled first and all tool goroutines are waited on before returning, so no
@@ -532,8 +527,9 @@ func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStat
 // unwind, because the task goroutine has no recover and a crash would discard
 // content the user already watched.
 //
-// then reports. Splitting it would mean passing the assembler, the emitter and
-// the step's state into eight handlers, which is more indirection than the
+// It is one function rather than a reader plus handlers, and that is a choice
+// about indirection: splitting it would mean passing the assembler, the emitter
+// and the step's state into eight handlers, which is more of both than the
 // branches it removes.
 //
 //nolint:gocyclo // 41: the switch over the 8 event types, each of which assembles
@@ -578,13 +574,10 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 	// The driver for this step's tool calls. Nothing else in this function knows
 	// how they are scheduled: the event loop hands calls to it, and the
 	// collection below asks it to finish.
-	// The driver for this step's tool calls. Nothing else in this function knows
-	// how they are scheduled: the event loop hands calls to it, and the collection
-	// below asks it to finish.
 	//
-	// The reporter is shared with the settlement below, and that sharing is the
+	// The emitter is shared with the settlement below, and that sharing is the
 	// point: a call gets exactly one result frame, whether it is the tool that
-	// answered or the step settling a call it gave up on. See toolReporter.
+	// answered or the step settling a call it gave up on. See toolEmitter.
 	emitter := newToolEmitter(emitEvents)
 
 	runner := a.newParallelToolRunner(emitter, resultCh, &toolWg)
@@ -616,9 +609,13 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 			err = fmt.Errorf("agent: panic while streaming the step: %v\n%s", r, debug.Stack())
 		}
 
-		// The provider is stopped before this function returns, so nothing it
-		// holds is touched afterwards: a caller that reads its own state after
-		// Run returns is not reading state the provider may still be writing.
+		// The step's own context ends here. The provider's goroutine stops at its
+		// next send, which is not the same moment and is not promised to be soon —
+		// so what keeps this honest is not timing but ownership: everything the
+		// provider may still be writing is its own (its parse state, the channel,
+		// the body it opened), and none of it is the caller's. A caller reading its
+		// own state after Run returns is not reading state the provider may still
+		// be writing.
 		cancelStream()
 		// A cancel is the user asking for this to stop, and the wait is what
 		// would keep asking after that. A tool call blocked in a file system

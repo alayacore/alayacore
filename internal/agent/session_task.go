@@ -1190,8 +1190,8 @@ func (t *taskEvents) handle(ev llm.Event) error {
 		return nil
 
 	case llm.StepDone:
-		// Speed rides the step's end now, so it is stored here rather than
-		// arriving as an event of its own ahead of this one.
+		// Speed rides the step's end, so it is stored here rather than arriving as
+		// an event of its own ahead of this one.
 		if t.kind == userPrompt {
 			t.s.sendEvent(stepStatsEvent{
 				TokensPerSec:     e.Stats.TokensPerSec,

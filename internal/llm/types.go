@@ -401,7 +401,24 @@ type BlockStateEvent struct {
 
 func (BlockStateEvent) isStreamEvent() {}
 
-// Provider defines the interface for LLM providers
+// Provider defines the interface for LLM providers.
+//
+// StreamMessages opens a request and returns the reply as a channel of events.
+// Three obligations come with it, and none of them is checkable at compile time,
+// so they are stated here:
+//
+//   - Send, and close. The channel closing is how the step learns the reply is
+//     over; a provider that returns a channel it never closes hangs the step.
+//   - Stop on the context. The context is the caller's attempt, not the task's,
+//     and a provider still sending after the step ends finds it done at the next
+//     send. Ignoring it leaks a goroutine per step and nothing reports it.
+//   - Own the response body. The provider opened it, so the provider closes it —
+//     on every path, including the one where the consumer left first. There is no
+//     Close for the consumer to call, because a consumer does not hold it.
+//
+// An error returned here means the request never produced a reply, which is a
+// different thing from a reply that broke: the first is re-sent, the second is
+// reported as a stream failure. See sendWithRetry for how the two are told apart.
 type Provider interface {
 	StreamMessages(ctx context.Context, contents []ContentPart, tools []ToolDefinition, systemPrompt string, extraSystemPrompt string) (Stream, error)
 	SetReasoningConfigs(configs map[int]json.RawMessage)
