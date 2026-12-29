@@ -8,17 +8,17 @@ Commands travel over a dedicated control plane, mirroring the tool control
 plane (AF/UF):
 
 ```
-CI{"command-id":"<command-id>","name":"<command>","args":"<args-string>"}   adapter → core
-CO{"command-id":"<command-id>","result":<result>}                         core → adapter
+CI{"command-id":"<command-id>","name":"<command>","args":"<args-string>"}   adapter → session
+CO{"command-id":"<command-id>","result":<result>}                         session → adapter
 CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..."}}  ← failure
 ```
 
-- The adapter generates the `command-id` and the core echoes it back — every
-  CI the core can read receives exactly one CO. It is the command plane's own
+- The adapter generates the `command-id` and the session echoes it back — every
+  CI the session can read receives exactly one CO. It is the command plane's own
   id: a tool call's `call-id` (the provider's `tool_call_id`) is a different
   value in a different plane, and the two are never compared.
 - The id is required, and its absence is a protocol violation, not a request:
-  a CI without one, or with JSON the core cannot read, is answered with an SM
+  a CI without one, or with JSON the session cannot read, is answered with an SM
   `error` instead — there is no id to echo, so a CO would be a frame no adapter
   could correlate. The same goes for frame-level failures that are not commands
   at all (a malformed frame, a bad content frame, an unknown tag).
@@ -27,7 +27,7 @@ CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..
   adapter's job: CO carries no display text — adapters correlate the CO `command-id`
   with the CI they sent (which carries the `name`) to render results.
 - Adapters translate the human-facing `:command args` text into CI frames;
-  the core never sees colon-text. The TUI, Plain IO, and Terse IO adapters
+  the session never sees colon-text. The TUI, Plain IO, and Terse IO adapters
   do this translation automatically (terseio: the whole stdin starting
   with `:` is one command; see [terseio.md](terseio.md)).
 - Async commands (`:continue`, `:summarize`) reply `{"status":"started"}`
@@ -38,7 +38,7 @@ CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..
 
 ## Arguments
 
-`args` is text on the wire and nowhere else: the session core splits it once,
+`args` is text on the wire and nowhere else: the session splits it once,
 with the declaration in `commands.Defs`, and a handler receives the resulting
 values — it never reads, trims or splits the argument text itself. Every command
 is one of two shapes.

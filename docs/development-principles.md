@@ -19,16 +19,16 @@ state. So when a change needs a lock, ask first which process should own the
 value — a lock is usually the answer to a question about ownership that has not
 been asked yet.
 
-## Adapter ↔ Core Isolation
+## Adapter ↔ Session Isolation
 
-The adapter (UI layer) and core (session + chat) **must be completely isolated**. They communicate exclusively through a single bidirectional frame stream (one frame per line) — no direct function calls, no shared state, no bypass. This is the rule above at the widest distance: the adapter and the core are processes, and a frame is the message.
+The adapter (UI layer) and session **must be completely isolated**. They communicate exclusively through a single bidirectional frame stream (one frame per line) — no direct function calls, no shared state, no bypass. This is the rule above at the widest distance: the adapter and the session are processes, and a frame is the message.
 
 ```
 ┌──────────┐      frames (stdin)      ┌──────────┐
 │          │ ───────────────────────▶ │          │
-│ Adapter  │      UX/UE (input)       │  Core    │
-│ (TUI/    │                          │ (session │
-│  plainio/│ ◀─────────────────────── │  + chat) │
+│ Adapter  │      UX/UE (input)       │ Session  │
+│ (TUI/    │                          │          │
+│  plainio/│ ◀─────────────────────── │          │
 │  terseio/│                          │          │
 │  rawio)  │  UX/AX/AF/UF + Ax/Af/Uf  │          │
 │          │      + SM  (stdout)      │          │
@@ -37,9 +37,9 @@ The adapter (UI layer) and core (session + chat) **must be completely isolated**
 
 ### Three Hard Rules
 
-#### Rule 1: No direct calls from adapter to core
+#### Rule 1: No direct calls from adapter to session
 
-Adapters may reference core **types** (struct definitions) for convenience, but must never call core **functions** or **methods**.
+Adapters may reference session **types** (struct definitions) for convenience, but must never call session **functions** or **methods**.
 
 ```go
 // ❌ FORBIDDEN: adapter calls a session function
@@ -57,21 +57,21 @@ Every capability available to built-in adapters must be achievable through frame
 
 | Direction | Tag | Covers |
 |-----------|-----|--------|
-| adapter → core (stdin) | `UX` + `UE` | User content prompts (JSON content item) |
-| adapter → core (stdin) | `CE` | End of input: no more prompts (the stream stays open for commands) |
-| adapter → core (stdin) | `CI` | All commands (`save`, `cancel`, `model-set`, etc.) — JSON `{command-id, name, args}` |
-| adapter → core (stdin) | `UX` (`type` image/video/audio/document) | Media input |
-| core → adapter (stdout) | `UX` | User content echo (with assigned history id) |
-| core → adapter (stdout) | `AX` | Assistant content — text/reasoning (complete/authoritative; empty content if deltas preceded it) |
-| core → adapter (stdout) | `Ax` | Assistant content (streaming deltas; absent with `--no-delta`) |
-| core → adapter (stdout) | `AF`/`UF` | Tool calls and results (JSON) |
-| core → adapter (stdout) | `Af` | Tool call arguments (streaming delta, partial JSON; absent with `--no-delta`) |
-| core → adapter (stdout) | `Uf` | Tool result preview snapshot (ephemeral, display-only; authoritative result arrives via `UF`; absent with `--no-delta`) |
-| core → adapter (stdout) | `CO` | Command results (JSON `{command-id, result, is-error}` — one per CI) |
-| core → adapter (stdout) | `SM` | System state — task, model, theme, reasoning, mcp, session, error, notice, tool-confirm-request, version |
+| adapter → session (stdin) | `UX` + `UE` | User content prompts (JSON content item) |
+| adapter → session (stdin) | `CE` | End of input: no more prompts (the stream stays open for commands) |
+| adapter → session (stdin) | `CI` | All commands (`save`, `cancel`, `model-set`, etc.) — JSON `{command-id, name, args}` |
+| adapter → session (stdin) | `UX` (`type` image/video/audio/document) | Media input |
+| session → adapter (stdout) | `UX` | User content echo (with assigned history id) |
+| session → adapter (stdout) | `AX` | Assistant content — text/reasoning (complete/authoritative; empty content if deltas preceded it) |
+| session → adapter (stdout) | `Ax` | Assistant content (streaming deltas; absent with `--no-delta`) |
+| session → adapter (stdout) | `AF`/`UF` | Tool calls and results (JSON) |
+| session → adapter (stdout) | `Af` | Tool call arguments (streaming delta, partial JSON; absent with `--no-delta`) |
+| session → adapter (stdout) | `Uf` | Tool result preview snapshot (ephemeral, display-only; authoritative result arrives via `UF`; absent with `--no-delta`) |
+| session → adapter (stdout) | `CO` | Command results (JSON `{command-id, result, is-error}` — one per CI) |
+| session → adapter (stdout) | `SM` | System state — task, model, theme, reasoning, mcp, session, error, notice, tool-confirm-request, version |
 
 > **Note:** User content (`UX`) flows in **both** directions.
-> On **stdin** they carry new user input; on **stdout** they carry the core's
+> On **stdin** they carry new user input; on **stdout** they carry the session's
 > echo of that input with an assigned history ID. Adapters must handle both.
 
 > **Note — frame order is part of the contract.** Within one assistant step,
@@ -87,14 +87,14 @@ Every capability available to built-in adapters must be achievable through frame
 
 #### Rule 3: Wire types live in protocol; domain types live in domain packages
 
-Types that cross the adapter/core boundary in frames are **wire types**:
+Types that cross the adapter/session boundary in frames are **wire types**:
 they live in `internal/protocol` (e.g. `ModelInfo` for the `model-list`
-message). Domain types used only inside the core (e.g. `modelConfig`) stay
+message). Domain types used only inside the session (e.g. `modelConfig`) stay
 in their domain package (`internal/session`). Adapters decode wire types; they
 never import the session package.
 
 That applies to every system-message payload an adapter reads, not only to
-`ModelInfo`, and `protocol.DecodeSystemMsg` is the one decoder: the core
+`ModelInfo`, and `protocol.DecodeSystemMsg` is the one decoder: the session
 encodes a payload, an adapter switches on the decoded type, and neither keeps a
 copy of the shape. Every type the `MsgType*` constants name has its payload there
 and a case in the decoder; the two theme payloads carry the palette as raw JSON so
@@ -134,16 +134,16 @@ protocol stays byte-compatible.
 | Adapter calls session's functions | ❌ **No** | Bypasses the frame boundary |
 | Adapter calls `session.CancelTask()` (plainio/terseio/rawio, on SIGINT or SIGTERM) | ⚠️ Yes — the only such call | A *request*, not an observation: it has to work whether or not the session is reading frames, and the signal exit codes (130 for SIGINT, 143 for SIGTERM) are defined around this call rather than around a CO result. Everything an adapter *observes* comes from the wire. The terminal adapter is not a caller: it has a write end on the session's input, so it sends a `:cancel` frame like any other command |
 | `rawio` waits on `session.Done()` | ⚠️ Yes | rawio interprets no frames by definition — that is its contract — so it cannot learn "the session ended" from the wire. Waiting for the session goroutine is the process-level equivalent of the exit its controlling process observes anyway |
-| Core imports adapter | ❌ **Never** | One-way dependency — the core must not know adapters exist |
+| Session imports adapter | ❌ **Never** | One-way dependency — the session must not know adapters exist |
 
 ### Architecture Checklist
 
 When reviewing a change, ask:
 
-1. **Does this call a core function from an adapter?** → Move the function to a neutral package or find a frame-based approach.
+1. **Does this call a session function from an adapter?** → Move the function to a neutral package or find a frame-based approach.
 2. **Can a rawio client do this?** → If not, the frame protocol needs a new message type.
-3. **Does this create a reverse dependency (core → adapter)?** → Restructure immediately; this is never acceptable.
-4. **Does this type cross the adapter/core boundary?** → Define the wire type in `internal/protocol` (e.g. `ModelInfo`); domain-only types stay in their domain package.
+3. **Does this create a reverse dependency (session → adapter)?** → Restructure immediately; this is never acceptable.
+4. **Does this type cross the adapter/session boundary?** → Define the wire type in `internal/protocol` (e.g. `ModelInfo`); domain-only types stay in their domain package.
 
 ## Code Style
 

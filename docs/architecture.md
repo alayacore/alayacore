@@ -76,10 +76,10 @@ outlives the thing it works for, and in this tree nothing would ever notice.
 ## The outermost boundary
 
 AlayaCore follows a layered architecture with **strict adapter-core isolation**.
-The adapter (UI) and core (session + chat) communicate **exclusively** via a
+The adapter (UI) and session communicate **exclusively** via a
 lightweight frame protocol — one frame per line, no direct
 function calls, no shared mutable state, no bypass. That is the rule above applied
-at the widest distance: the adapter and the core are processes, and a frame is
+at the widest distance: the adapter and the session are processes, and a frame is
 the message. See [development-principles.md](development-principles.md)
 for the full rules.
 
@@ -246,7 +246,7 @@ Session files use a key-value frontmatter + one-frame-per-line body format. The 
 The frontmatter includes a `message-version` field carrying the **adapter protocol version** — the frame format adapters speak (tags, SM types, the states and the commands they carry). It is broadcast to adapters as the first `TagSystemMsg` frame on startup (`{"type":"version","data":{"message-version":26,"core-version":"<build-time version>"}}`), so an out-of-process adapter (a `--rawio` client) can validate format compatibility before processing subsequent messages. The built-in adapters are part of this same binary, so there is no version skew for them to detect and they do not act on the frame. `alayacore --version` reports it too, without starting a session ([getting-started.md](getting-started.md#cli-flags) shows what it prints), which is the check to reach for when there is no session to open yet. The number moves for additive changes too (a new tag, a new state, a renamed command, a widened field): an adapter that knows only the older format has no other way to learn that the newer one
 exists. What each generation moved is [Wire version history](message-versions.md).
 
-Loading demands the number **exactly** (`parseSessionMeta`): a file from another generation does not open, and nothing here converts one — the core reads only the generation it writes, so a session file is read by the build that wrote it. The error names the number the file carries against this build's, and [Wire version history](message-versions.md) says what moved between them.
+Loading demands the number **exactly** (`parseSessionMeta`): a file from another generation does not open, and nothing here converts one — the session reads only the generation it writes, so a session file is read by the build that wrote it. The error names the number the file carries against this build's, and [Wire version history](message-versions.md) says what moved between them.
 
 **Message grouping on load:** The session format stores a flat sequence of frames with no explicit message boundaries. On load, frames are grouped into messages by role: consecutive frames with the same role are merged into a single message's `Content` array. This correctly handles multi-part user messages (e.g., when a user adds context after a failed prompt) and assistant messages containing reasoning + text + tool calls.
 
@@ -504,7 +504,7 @@ Consequences worth knowing before changing any of this:
 
 ## Design Decisions
 
-1. **Frame Protocol** — A simple line protocol enforces strict separation between adapters and session. The TUI, plain-IO, and raw-IO modes all share the same session/core logic. No adapter may call core functions directly — all communication goes through frames.
+1. **Frame Protocol** — A simple line protocol enforces strict separation between adapters and session. The TUI, plain-IO, and raw-IO modes all share the same session logic. No adapter may call session functions directly — all communication goes through frames.
 2. **Virtual Scrolling** — Only visible windows are rendered. See [virtual-rendering-performance.md](internal/virtual-rendering-performance.md).
 3. **Typed Tools** — `TypedExecute[T]` wrapper for type-safe tool implementations with auto-generated schemas. See [schema-improvements.md](internal/schema-improvements.md).
 4. **Lazy Loop Init** — The loop and provider are created on first use, not at startup.

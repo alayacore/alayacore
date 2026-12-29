@@ -133,7 +133,7 @@ task completion frame arrives (`in-progress` true→false, detected by
 `outputWriter.handleSystemTask`), every tool window still in the running states
 (`ToolStatusNone`/`ToolStatusPending`) is settled to `ToolStatusError` (✗).
 
-It sets the status and writes no text. Explaining a missing result is the core's
+It sets the status and writes no text. Explaining a missing result is the session's
 to do — the frame that answers a call is the frame that explains it — and a
 window at this edge carries no record of what the frame that never arrived would
 have said, so the only honest thing here is the mark.

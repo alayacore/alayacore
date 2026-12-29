@@ -667,7 +667,7 @@ bottom of the screen, so attaching a file costs the transcript a row and never
 moves the caret.
 
 A video's badge carries its `fps`/`res` in a parenthesis after the label —
-`🎬 Video (5 fps, max)`. They are the part's own: the core sets them when the
+`🎬 Video (5 fps, max)`. They are the part's own: the session sets them when the
 video enters the record, so two videos in one message can differ, and
 `:video-config-set` — a default for videos ingested after it — never changes
 what an earlier badge says. A fractional rate prints as written (`0.5 fps`),
@@ -757,7 +757,7 @@ Tool windows separate the tool call's arguments from their result with a muted `
 
 #### Malformed tool frames
 
-The call/result order is a protocol invariant, not a display convention: the core writes AF before running the tool, and a session file whose result has no earlier call is rejected on load (`invalidToolPair`). If a broken frame stream nevertheless delivers a UF with no AF, the adapter does not invent a tool window whose `✓` would claim a call that never arrived: it appends a `SYS ERROR` row reading `tool result "<call-id>" answers no tool call`, and the orphan result is not shown. `Af` argument deltas and `Uf` previews have no window to attach to in that state and are dropped — the complete AF frame carries the arguments, and the authoritative UF is where the error is reported.
+The call/result order is a protocol invariant, not a display convention: the session writes AF before running the tool, and a session file whose result has no earlier call is rejected on load (`invalidToolPair`). If a broken frame stream nevertheless delivers a UF with no AF, the adapter does not invent a tool window whose `✓` would claim a call that never arrived: it appends a `SYS ERROR` row reading `tool result "<call-id>" answers no tool call`, and the orphan result is not shown. `Af` argument deltas and `Uf` previews have no window to attach to in that state and are dropped — the complete AF frame carries the arguments, and the authoritative UF is where the error is reported.
 
 ### Auto-Follow
 
@@ -1039,7 +1039,7 @@ An unfolded window's line is `- LABEL`, the timestamp right-aligned to the windo
 Every window's own line carries `09/14 16:32:07` at its right edge — folded
 and unfolded alike. It is the block's time: the `time` field of the frame
 that opened the window — the `AX` that starts a text or reasoning block, the
-`AF` that starts a tool call, the `UX` echo — which is the moment the core
+`AF` that starts a tool call, the `UX` echo — which is the moment the session
 opened the block, the same value it persists on the block's part in the
 session file (RFC 3339, in whatever offset the writing process had). Each
 block has its own time: a reasoning block, the text after it and a tool call

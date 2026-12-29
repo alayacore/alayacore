@@ -64,9 +64,9 @@ SM{"type":"version","data":{"message-version":26,"core-version":"<build-time ver
 
 `message-version` identifies the wire format described in this document — the
 tags, the SM types, and the states those carry. It is the number to check before
-parsing anything else, because a core speaking a different version may use tags
+parsing anything else, because a session speaking a different version may use tags
 this document does not define, and an older client has no other way to learn that
-a newer core is there.
+a newer session is there.
 
 `alayacore --version` prints the same number without starting a session — the
 check for tooling that needs it before a frame exists.
@@ -122,20 +122,20 @@ two seconds.
 Which kinds a plane admits is fixed by the protocol, not by the shape: `UX`
 bodies and `UF.output` elements carry `text`/`image`/`video`/`audio`/`document`
 (both go into the model), and `AX` bodies carry `text`/`reasoning`. A kind
-outside its plane's set is malformed and the core rejects the frame — it has no
+outside its plane's set is malformed and the session rejects the frame — it has no
 part type to hold one. An adapter should degrade instead: skip a kind it cannot
 draw, or show a placeholder, so an unrecognized kind never breaks the stream.
 
 **History id and time.** Output content and function frames carry the history id
 as the JSON top-level `"id"`, and authoritative frames — every `AX`, `AF`, `UF`
 and the `UX` echo — also carry `"time"` (RFC3339, the block's time: when the
-core opened the block whose frame this is; for a `UF`, when the tool ended).
+session opened the block whose frame this is; for a `UF`, when the tool ended).
 That includes the empty `AX` that opens a content block: a block's window is
 built from it, so the time an adapter draws is the block's own time from the
 start. Every block has its own time — a reasoning block, the text after it and
 a tool call in one step carry their own times — and a block's opening and closing
 frames carry the same value. Deltas (`Ax`, `Af`, `Uf`) carry `"id"` but not
-`"time"`. Input frames carry neither — the core assigns the id and sets the
+`"time"`. Input frames carry neither — the session assigns the id and sets the
 time on ingest. `"id"` is an ordinary JSON field, not a prefix: the value starts
 with `{`.
 
@@ -175,20 +175,20 @@ on stdout; `UX` on stdout is the echo of user content sent back to the adapter.
 
 **Control-plane exception:** The `C` (Command) tags are not conversation
 content. `I`/`O` encode **direction**: `CI` is sent by the adapter on stdin,
-`CO` by the core on stdout. They never appear on both sides.
+`CO` by the session on stdout. They never appear on both sides.
 
 **Important:** `UX` appears on **both** stdin and stdout:
 
 | Direction | Meaning |
 |-----------|---------|
-| **stdin** (adapter → core) | New user content — the adapter sends a user message to the core |
-| **stdout** (core → adapter) | User content echo — the core echoes the user's message back to the adapter for display, with a history id assigned |
+| **stdin** (adapter → session) | New user content — the adapter sends a user message to the session |
+| **stdout** (session → adapter) | User content echo — the session echoes the user's message back to the adapter for display, with a history id assigned |
 
 The adapter must be prepared to **receive** `UX` on stdout in these scenarios:
 
-1. **Prompt echo** — When the user sends a prompt (`UX` + `UE` on stdin), the core echoes each content item back on stdout with an assigned history id before sending them to the LLM.
-2. **Session replay** — When a saved session file (key-value frontmatter + frame body, specified via `--session`) is loaded, all historical content (including user messages) is replayed to the adapter on stdout with their original history ids. A file's body is conversation content only: `UE` and `CE` delimit messages on a stream, and a file has no message boundaries to mark — its messages are grouped by role — so a control frame in one is refused rather than ignored. A file's frames may also carry a `state` field, which the core replays to a provider and never to an adapter: it is the protocol's own (a signature, an encrypted reasoning item), a frame on the wire never carries it, and a reader of a file can ignore it.
-3. **The core's own user tasks** — Not every `UX` frame is something the user typed: the `Continue` that resumes a canceled task (`:continue`) and the one a mid-task compaction appends are written by the core. They are parts of the conversation like any other, so they are echoed like any other.
+1. **Prompt echo** — When the user sends a prompt (`UX` + `UE` on stdin), the session echoes each content item back on stdout with an assigned history id before sending them to the LLM.
+2. **Session replay** — When a saved session file (key-value frontmatter + frame body, specified via `--session`) is loaded, all historical content (including user messages) is replayed to the adapter on stdout with their original history ids. A file's body is conversation content only: `UE` and `CE` delimit messages on a stream, and a file has no message boundaries to mark — its messages are grouped by role — so a control frame in one is refused rather than ignored. A file's frames may also carry a `state` field, which the session replays to a provider and never to an adapter: it is the protocol's own (a signature, an encrypted reasoning item), a frame on the wire never carries it, and a reader of a file can ignore it.
+3. **The session's own user tasks** — Not every `UX` frame is something the user typed: the `Continue` that resumes a canceled task (`:continue`) and the one a mid-task compaction appends are written by the session. They are parts of the conversation like any other, so they are echoed like any other.
 4. **Steering** — A prompt sent while a task is running is spliced into that task at its next step boundary (or becomes the next prompt if the task ends first), so its echo (with its history id) arrives when the model receives it — one step later, not immediately. The session reports this lifecycle as an SM `steering` message carrying a `phase` of `queued`, `delivered`, `dropped`, or `refused`. The echo is the authoritative record — the words enter `Contents` only at delivery.
 
 > **For adapter implementors:** You cannot assume user content only appears on stdin.
@@ -266,7 +266,7 @@ User echoes are **not** delta — each frame contains **complete content** (the 
 text string, the full data URI or URL). There is no streaming/continuation for
 user echo frames; each frame is a standalone content item.
 
-When a user sends multiple items in one prompt (e.g. image + text), the core
+When a user sends multiple items in one prompt (e.g. image + text), the session
 echoes them as consecutive `UX` frames on stdout. The adapter groups them into a
 single user message. Other tag types use different grouping mechanisms:
 
@@ -398,12 +398,12 @@ can be combined in any order. The adapter accumulates them all until the first
 non-`UX` tag. A video's `fps`/`res` are its own settings when it gives either
 one — both are kept exactly as given, and an omitted `fps` leaves the rate to
 the provider. Only a video that gives neither takes the session default pair,
-set by the core (from `:video-config-set`) when the video is ingested. `res`
+set by the session (from `:video-config-set`) when the video is ingested. `res`
 is 0 (default) or 1 (max), and `fps` must not be negative; any other value is
 refused as a malformed content frame. `fps`/`res` belong to the video alone — a
 content item of any other kind that carries one is refused the same way. A value
 the provider refuses (each provider has its own limits) comes back as the
-provider's error: the core passes the settings through as given and does not
+provider's error: the session passes the settings through as given and does not
 clamp them.
 
 ## Example: Session Replay Flow
@@ -477,7 +477,7 @@ session that ends before it was ever ready still sends `closed`:
 | Server failure (`failed`) | After the final `mcp` `done` frame — init always ends with a `done` event, even when some or all servers failed |
 | Event stream closed abnormally | After the "MCP initialization aborted unexpectedly" error frame |
 
-This is guaranteed by three layers in the core:
+This is guaranteed by three layers:
 
 1. The MCP initializer **always closes** its event stream on exit (success,
    failure, cancellation, or context cancellation — via `defer`).
@@ -611,7 +611,7 @@ after one the transcript an adapter has accumulated is not the session's
      why the task stopped, the second that a summarize which proceeds without
      a backup leaves the original conversation unrecoverable.
 
-5. **Output stream broken**: On the first write error to stdout, the core
+5. **Output stream broken**: On the first write error to stdout, the session
    cancels the session context and stops processing. No further frames are
    sent — not even the terminal `closed` frame, since writing it is what failed
    — so in this one case the adapter must read the end of stdout as the end of
@@ -633,8 +633,8 @@ after one the transcript an adapter has accumulated is not the session's
 
 ## Samples by Tool
 
-Each tool's samples list the stdin frames (adapter → core) followed by
-the stdout frames (core → adapter). The first stdout frame carries the
+Each tool's samples list the stdin frames (adapter → session) followed by
+the stdout frames (session → adapter). The first stdout frame carries the
 user's prompt echo with its assigned history id. A sample's filename names the
 tag it carries and the frame is the JSON body in the file.
 
@@ -693,7 +693,7 @@ stdout: (echo)                 UX{"id":"13","time":"...","type":"text","text":"R
 
 Samples are grouped by direction below.
 
-**stdin (adapter → core, no history id, no time):**
+**stdin (adapter → session, no history id, no time):**
 
 ```
 UX-hello.txt                   UX{"type":"text","text":"hello"}
@@ -807,7 +807,7 @@ SM-steering-dropped.txt        {"type":"steering","data":{"phase":"dropped","rea
 SM-steering-refused.txt        {"type":"steering","data":{"phase":"refused","text":"Too many prompts are already queued for the running task; this one was not queued. Wait for it to continue, or cancel it."}}
 ```
 
-## Adapter → Core Commands
+## Adapter → Session Commands
 
 Commands are sent as **CI** (Command Input) frames — a JSON envelope with an
 adapter-generated command ID, the command name, and an argument string:
@@ -832,7 +832,7 @@ client that offers that choice sends one or the other), and `quit` ends the
 session, letting a task that is already running finish first (the [session
 lifecycle signal](#session-lifecycle-signal) is what follows).
 
-Every CI frame the core can read receives exactly one **CO** (Command Output)
+Every CI frame the session can read receives exactly one **CO** (Command Output)
 frame, echoing the same `command-id`:
 
 ```
@@ -846,7 +846,7 @@ CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..
   Machine clients key off `is-error`/`code`; the `text` is for display. The
   codes are a closed vocabulary — every one, and what a caller should make of
   it, is [the error-code table](../docs/commands.md#error-codes).
-- The `command-id` is required. A CI without one, or with JSON the core cannot
+- The `command-id` is required. A CI without one, or with JSON the session cannot
   parse, gets no CO at all — the answer would have no id to echo — and is
   reported as an SM `error` instead. Read the id as the correlation handle it
   is: a CO answers one CI, and only a CI that carries an id is one.
@@ -901,7 +901,7 @@ stdout: CO{"command-id":"2","is-error":true,"result":{"code":"request-model-unkn
 
 ### Tool Confirmation
 
-When the core sends `SM-tool-confirm-request.txt`, the adapter **must** respond
+When the session sends `SM-tool-confirm-request.txt`, the adapter **must** respond
 with a `tool-confirm` or `tool-decline` CI frame:
 
 | SM Received | Adapter Action | CI Response |
@@ -910,7 +910,7 @@ with a `tool-confirm` or `tool-decline` CI frame:
 
 ### MCP Initialization & OAuth
 
-When the core sends `SM-mcp-auth-required.txt`, the adapter must open the
+When the session sends `SM-mcp-auth-required.txt`, the adapter must open the
 authorization URL in a browser, start a local callback server to capture
 the OAuth code, then respond with the code:
 
@@ -957,7 +957,7 @@ and sends `model-load` when its editor session ends:
 |---------|----------------|-------------|
 | The adapter's model-config editor session ends | Save the edited `model.conf`, then send the command | `{"command-id":"...","name":"model-load"}` |
 
-The core re-reads the file, validates every block, re-resolves the active model
+The session re-reads the file, validates every block, re-resolves the active model
 and reinitializes the provider. Blocks that fail validation are skipped and the
 command fails with `code:"config-model-invalid"` and the errors in `text`; the
 valid ones are applied regardless, so the user can fix the file and send
@@ -997,7 +997,7 @@ back is frames too, so the shell reads it as it stands: `grep '^SM'` for one
 plane of the vocabulary, or `cut -c3-` to drop a tag and hand the value to `jq`.
 
 ```sh
-# Pipe a user prompt to the core
+# Pipe a user prompt to the session
 cat wire-samples/UX-read.txt | alayacore --rawio
 
 # Pipe a user prompt and watch the system messages that come back
@@ -1007,7 +1007,7 @@ cat wire-samples/UX-read.txt | alayacore --rawio | grep '^SM'
 # begins at byte 2
 cat wire-samples/AF-read-start.txt | cut -c3- | jq -c .
 
-# A user echo frame as it arrives (core → adapter, with a history ID)
+# A user echo frame as it arrives (session → adapter, with a history ID)
 cat wire-samples/UX-echo-hello.txt
 ```
 
