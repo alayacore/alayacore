@@ -6,7 +6,7 @@ import (
 )
 
 // TestUnfoldedToolBodyNameLine pins the unfolded tool body's first line: the
-// muted tool name plus its single-line parameters (read/write/edit inline the
+// muted tool name plus its single-line parameters (read/edit/write inline the
 // block's first line; generic tools inline the JSON; shell puts its workdir
 // annotation beside the name and keeps the command below). The window's own
 // line carries the label column and the timestamp, not the tool name.

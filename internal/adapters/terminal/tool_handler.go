@@ -15,7 +15,7 @@ import (
 
 // ToolCallDisplay is a formatted tool call: the argument block the window
 // body draws (its first line is the one-line parameters that ride the muted
-// tool-name line for read/write/edit and generic tools; line breaks inside it
+// tool-name line for read/edit/write and generic tools; line breaks inside it
 // are content, shown as lines when the window is unfolded) and, for a shell
 // call that named a workdir, the annotation — carried as a field of its own
 // rather than a line the renderer has to find in the command text, drawn
@@ -185,10 +185,10 @@ func (h *EditHandler) FormatCall(input json.RawMessage) ToolCallDisplay {
 
 // ToolHandlers maps tool names to their display handlers.
 var ToolHandlers = map[string]ToolDisplayHandler{
-	"shell": &ShellHandler{},
 	"read":  &ReadHandler{},
-	"write": &WriteHandler{},
 	"edit":  &EditHandler{},
+	"write": &WriteHandler{},
+	"shell": &ShellHandler{},
 }
 
 // GetHandler returns the handler for a tool, or a generic fallback.

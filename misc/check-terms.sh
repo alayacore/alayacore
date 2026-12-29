@@ -148,12 +148,12 @@ report "$hits" 'a wire value spelled as a literal outside an adapter — use the
 # (`internal/adapters/terminal`'s own comments are not prose), so the names are
 # retired here, and the next rename adds its old name to this list.
 #
-# The bare verb is on the list too — read.go, write.go, edit.go, search.go —
+# The bare verb is on the list too — read.go, edit.go, write.go, search.go —
 # because a comment that drops the suffix names a file that never existed under
 # either spelling, which is what three citations in internal/atomicfile wrote.
 # shell.go is deliberately absent: internal/tools/shell/shell.go is a file that
 # exists, so the word there would be a false positive.
-retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go|cursor_probe_test\.go|read_file[a-z_]*\.go|write_file[a-z_]*\.go|edit_file[a-z_]*\.go|execute_command[a-z_]*\.go|search_content[a-z_]*\.go|search_tool[a-z_]*\.go|read\.go|write\.go|edit\.go|search\.go)\b'
+retired_files='\b(program_input[a-z_]*\.go|attachment_window\.go|help_window\.go|cursor_probe_test\.go|read_file[a-z_]*\.go|edit_file[a-z_]*\.go|write_file[a-z_]*\.go|execute_command[a-z_]*\.go|search_content[a-z_]*\.go|search_tool[a-z_]*\.go|read\.go|edit\.go|write\.go|search\.go)\b'
 hits=$(grep -rnE "$retired_files" --include=*.go . 2>/dev/null | grep -v '^\./misc/')
 report "$hits" 'a file name that no longer exists — say what it is called now'
 
@@ -210,7 +210,7 @@ report "$hits" 'a retired SM type literal from protocol v21 — say notice or to
 # here has. Matched as a quoted Go literal only, and outside tests — the names
 # appear legitimately in prose (message-versions.md is the record of the rename), in
 # misc/, and in the doc tables the Go tests compare to the declarations.
-retired_v22='"(protocol_type|base_url|api_key|model_id|context_limit|reasoning_field|input_modalities|active_model|active_theme|message_version|context_tokens|created_at|updated_at|reasoning_[012]|active_id|active_name|core_version|in_progress|current_step|max_steps|command_id|step_tps|ttft_ms|history_id|model_list|theme_list|video_config|tool_confirm_request|auth_required|auth_running|keep_steering|read_file|write_file|edit_file|execute_command|search_content|start_line|num_lines|max_lines|ignore_case|old_string|new_string|file_type|model_set|model_load|theme_set|reasoning_level_set|video_config_set|mcp_authorize|mcp_decline|mcp_skip|tool_confirm|tool_decline)"'
+retired_v22='"(protocol_type|base_url|api_key|model_id|context_limit|reasoning_field|input_modalities|active_model|active_theme|message_version|context_tokens|created_at|updated_at|reasoning_[012]|active_id|active_name|core_version|in_progress|current_step|max_steps|command_id|step_tps|ttft_ms|history_id|model_list|theme_list|video_config|tool_confirm_request|auth_required|auth_running|keep_steering|read_file|edit_file|write_file|execute_command|search_content|start_line|num_lines|max_lines|ignore_case|old_string|new_string|file_type|model_set|model_load|theme_set|reasoning_level_set|video_config_set|mcp_authorize|mcp_decline|mcp_skip|tool_confirm|tool_decline)"'
 hits=$(grep -rnE "$retired_v22" --include=*.go . 2>/dev/null |
 	grep -v '^\./misc/' | grep -v '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
 report "$hits" 'a v22-retired snake_case spelling in a Go literal — the kebab-case name is the one this build reads'
@@ -222,10 +222,10 @@ report "$hits" 'a v22-retired snake_case spelling in a Go literal — the kebab-
 # a prompt naming a tool the list does not hold; a doc spelling one is a reader
 # acting on a name this build does not answer. docs/message-versions.md is exempt —
 # its version history is where a retired name belongs — and misc/ is this list.
-retired_v24='(read-file|write-file|edit-file|execute-command|search-content)'
+retired_v24='(read-file|edit-file|write-file|execute-command|search-content)'
 hits=$(grep -rnE "$retired_v24" --include=*.go --include=*.md --include=*.txt . 2>/dev/null |
 	grep -v '^\./misc/' | grep -v '^\./docs/message-versions\.md:')
-report "$hits" 'a built-in tool name retired by protocol v24 — say read, write, edit, shell or search'
+report "$hits" 'a built-in tool name retired by protocol v24 — say read, edit, write or shell'
 
 # ── 8e. v25 retirements: the search tool is gone ───────────────────────────
 # v25 removed the search tool (docs/message-versions.md):

@@ -158,8 +158,8 @@ func (r *toolRenderer) AppendDelta(delta string) {
 // includes the window's own line (len(lines) + 1).
 //
 // The first body line names the tool in the muted register, with its
-// single-line parameters: read/write/edit inline the argument block's first
-// line ("read /path, start = 1", "write /path", "edit /path"), and shell puts
+// single-line parameters: read/edit/write inline the argument block's first
+// line ("read /path, start = 1", "edit /path", "write /path"), and shell puts
 // its workdir annotation beside its name ("shell workdir = /path") while its
 // command stays in the body below. The window's own line is the label column
 // and the timestamp; the tool name lives here.
@@ -274,7 +274,7 @@ func (r *toolRenderer) outputBody(innerWidth int, styles *Styles) string {
 
 // bodyHeadAndRest splits the unfolded body into its muted name line and the
 // remaining content, given the argument block already unframed by
-// defaultToolRender. read/write/edit and generic tools inline the block's
+// defaultToolRender. read/edit/write and generic tools inline the block's
 // first line with the name; shell keeps its command in the body (it may span
 // lines) and shows its workdir annotation beside its name instead. A tool
 // window with no name yet (before the frame names it) has no head line.

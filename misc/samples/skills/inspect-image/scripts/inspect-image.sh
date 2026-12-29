@@ -48,7 +48,7 @@ if ! command -v alayacore >/dev/null 2>&1; then
 fi
 
 # --builtin-tools read keeps the *builtin* set to what looking at an image
-# needs: no shell, no write, no edit. It does not keep the
+# needs: no edit, no write, no shell. It does not keep the
 # nested instance to read alone — MCP tools are appended to the builtin set
 # whatever it is (agent/session_loop.go), and the servers come from mcp.conf in
 # the config directory. That is why the documented setup points

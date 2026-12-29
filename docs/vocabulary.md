@@ -66,6 +66,26 @@ other people's names: code search is `rg` run through `shell`, and which binary
 a machine has is that machine's to say — the prompt names `rg` only when it is on
 PATH and the `shell` tool is enabled.
 
+### A built-in tool is ordered by what one call can destroy
+
+The registry lists them `read`, `edit`, `write`, `shell`, and the order is not
+arbitrary: it is the ladder of what a single call can destroy. `read` mutates
+nothing. `edit` mutates one exact substring, and refuses when the match is not
+unique rather than guessing which one was meant. `write` replaces the whole
+file, so the old content is gone when the rename lands. `shell` reaches
+anything, anywhere, by any means, and nothing inside the tool draws the
+boundary. A new tool takes the rung its destructiveness earns — appended after
+the entry it is governed by, not wherever the slice happens to end.
+
+That order is the one the request carries: `DefaultTools` returns the registry's
+order however `--builtin-tools` spelled the filter, because a filter list is a
+filter and not a ranking ([architecture.md](architecture.md) → "Tools Layer").
+It is also the order that page lists the tools in, and its Safety column reads
+down this same ladder. Nothing pins a new entry's rung — the test that covers
+the registry fails when the order stops being kept and stays green when an
+entry lands on the wrong one — so the rung is a judgment this page asks for
+and a reader enforces.
+
 ### A short form belongs to an adapter
 
 `:q` and `:r` are words a user may type, not wire values. `commands.shortForms`

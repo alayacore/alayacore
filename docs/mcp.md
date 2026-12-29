@@ -7,7 +7,7 @@ APIs, web scraping, code analysis, and more.
 
 When MCP servers are configured, their tools and resources are automatically
 discovered and merged with AlayaCore's built-in tools (`read`,
-`write`, `shell`, etc.). The agent can use all of them
+`edit`, `write`, `shell`). The agent can use all of them
 transparently in the same tool-calling loop.
 
 ## Configuration
@@ -274,7 +274,7 @@ the other tools'.
 ```
 Agent Loop
   │
-  ├── Built-in tools (read, write, ...)
+  ├── Built-in tools (read, edit, write, shell)
   │
   └── MCP tools (db--query, git--status, db-read-resource, db-get-prompt, ...)
         │
