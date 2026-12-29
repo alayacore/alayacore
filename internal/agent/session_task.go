@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
 	"strings"
 	"time"
@@ -237,7 +236,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 		return contents, nil
 	}
 
-	dw := &deltaWriter{output: s.Output}
+	dw := &deltaWriter{s: s}
 
 	ev := &taskEvents{s: s, dw: dw, kind: kind, done: onStepFinish}
 
@@ -394,8 +393,11 @@ func (s *Session) applyVideoDefaults(parts []llm.ContentPart) {
 
 // deltaWriter writes streaming delta frames directly to the frame output,
 // bypassing the session layer. Delta frames are ephemeral and not persisted.
+// deltaWriter turns a delta into its frame. It writes through the session
+// rather than to a writer of its own, because the session's output lock is the
+// one that keeps two frames from interleaving — see sharedState.outMu.
 type deltaWriter struct {
-	output io.Writer
+	s *Session
 }
 
 // handleContentDelta writes an Ax (assistant content delta) frame. The content
@@ -405,7 +407,7 @@ func (dw *deltaWriter) handleContentDelta(kind, text string, historyID uint64) e
 	if err != nil {
 		return err
 	}
-	return wire.WriteFrame(dw.output, wire.TagAssistantXDelta, body)
+	return dw.s.wireFrame(wire.TagAssistantXDelta, body)
 }
 
 func (dw *deltaWriter) handleToolInputDelta(toolCallID, delta string, historyID uint64) error {
@@ -417,7 +419,7 @@ func (dw *deltaWriter) handleToolInputDelta(toolCallID, delta string, historyID 
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool input delta: %w", err)
 	}
-	return wire.WriteFrame(dw.output, wire.TagAssistantFDelta, string(data))
+	return dw.s.wireFrame(wire.TagAssistantFDelta, string(data))
 }
 
 // handleToolOutputDelta writes a TagUserFDelta (Uf) frame carrying an
@@ -432,7 +434,7 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool output delta: %w", err)
 	}
-	return wire.WriteFrame(dw.output, wire.TagUserFDelta, string(data))
+	return dw.s.wireFrame(wire.TagUserFDelta, string(data))
 }
 
 // Confirm asks about one tool call and waits for the answer.
@@ -468,7 +470,7 @@ func (s *Session) Confirm(ctx context.Context, req llm.ToolConfirmRequest) (bool
 	s.confirmChs[req.ID] = ch
 	s.confirmMu.Unlock()
 
-	if err := protocol.WriteSystemMsg(s.Output, protocol.ToolConfirmMsg{CallID: req.ID}); err != nil {
+	if err := s.wireSystemMsg(protocol.ToolConfirmMsg{CallID: req.ID}); err != nil {
 		s.markOutputBroken()
 		// Only answer if handleConfirmCommand hasn't consumed it already;
 		// otherwise that write and this one would race.

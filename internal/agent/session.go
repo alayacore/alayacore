@@ -177,6 +177,28 @@ type sharedState struct {
 	confirmChs map[string]chan bool
 	confirmMu  sync.Mutex
 
+	// outMu serializes every write the session makes to Output.
+	//
+	// More than one goroutine writes, and that is the design rather than an
+	// accident of it: the walk reports blocks and step boundaries, while each
+	// tool call reports its own result and its own previews from the goroutine
+	// it ran on, without waiting for the walk (docs/tool-execution.md → "Two
+	// Producers, One Window, and the Lock That Chooses"). Two of them can be
+	// inside a write at the same moment.
+	//
+	// An adapter reads what it is handed as a sequence of frames, so two frames
+	// interleaved are not two frames — they are one that cannot be parsed, and
+	// the adapter cannot tell where the damage starts. Every production adapter
+	// happens to take a lock inside Write, but three of those locks are for the
+	// adapter's own decoder and window state: frame integrity was a side effect
+	// of them, never a promise. This is the promise, so an adapter needs no lock
+	// of its own and a new one cannot forget it.
+	//
+	// Held only across the encode-and-write, never across a decision: the
+	// output-broken check and the cancel that follows it are outside, so nothing
+	// here can deadlock against the task it is ending.
+	outMu sync.Mutex
+
 	// steering holds prompts that arrived while a task was in flight, waiting
 	// for that task's next step boundary. It is shared state for the same
 	// reason confirmChs is: run() writes it (a prompt arrived) and drains it

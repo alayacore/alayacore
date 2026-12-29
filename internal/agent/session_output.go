@@ -63,22 +63,54 @@ func (s *Session) markOutputBroken() {
 
 // writeFrame writes a frame. On error, marks output as broken.
 func (s *Session) writeFrame(tag string, value string) {
-	if s.outputBroken.Load() || s.Output == nil {
-		return
-	}
-	if err := wire.WriteFrame(s.Output, tag, value); err != nil {
+	if err := s.wireFrame(tag, value); err != nil {
 		s.markOutputBroken()
 	}
 }
 
 // writeSystemMsg writes a TagSystemMsg frame. On error, marks output as broken.
 func (s *Session) writeSystemMsg(msg protocol.SystemMsg) {
-	if s.outputBroken.Load() || s.Output == nil {
-		return
-	}
-	if err := protocol.WriteSystemMsg(s.Output, msg); err != nil {
+	if err := s.wireSystemMsg(msg); err != nil {
 		s.markOutputBroken()
 	}
+}
+
+// wireFrame and wireSystemMsg are the only two places the session puts bytes on
+// the wire, and the only two that take outMu. Everything else writes through
+// one of the two helpers above or through one of these.
+//
+// They report the writer's error and decide nothing: an authoritative frame
+// whose write failed means the output is gone and the session is canceled, while
+// a delta whose write failed ends the step and leaves the session standing (see
+// renderBlock). Which of those a caller is depends on what it is writing, so
+// the choice stays with the caller.
+//
+// The output-broken check runs twice, once before the lock and once inside it:
+// another goroutine may have broken the output while this one waited, and
+// writing to a writer that has already failed is how a dead adapter turns into
+// a slow one.
+func (s *Session) wireFrame(tag string, value string) error {
+	if s.outputBroken.Load() || s.Output == nil {
+		return nil
+	}
+	s.outMu.Lock()
+	defer s.outMu.Unlock()
+	if s.outputBroken.Load() || s.Output == nil {
+		return nil
+	}
+	return wire.WriteFrame(s.Output, tag, value)
+}
+
+func (s *Session) wireSystemMsg(msg protocol.SystemMsg) error {
+	if s.outputBroken.Load() || s.Output == nil {
+		return nil
+	}
+	s.outMu.Lock()
+	defer s.outMu.Unlock()
+	if s.outputBroken.Load() || s.Output == nil {
+		return nil
+	}
+	return protocol.WriteSystemMsg(s.Output, msg)
 }
 
 func (s *Session) writeError(msg string) {
