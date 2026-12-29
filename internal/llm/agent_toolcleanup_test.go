@@ -67,7 +67,7 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("Stream did not return after provider error — tool goroutine leaked or cleanup blocked")
+		t.Fatal("Run did not return after provider error — tool goroutine leaked or cleanup blocked")
 	}
 
 	// The in-flight tool must have been canceled before Stream returned
@@ -129,6 +129,6 @@ func TestStreamErrorUnblocksPendingConfirm(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("Stream did not return after provider error with a pending confirmation — goroutine leaked")
+		t.Fatal("Run did not return after provider error with a pending confirmation — goroutine leaked")
 	}
 }

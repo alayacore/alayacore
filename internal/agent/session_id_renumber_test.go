@@ -24,9 +24,9 @@ func TestSaveAndLoadReissuesHistoryIDsInRecordOrder(t *testing.T) {
 	}{
 		{
 			// A provider that streams tool_calls before reasoning/text: the tool
-			// touches IDGen first and takes 2, but the record closes it after
-			// reasoning and text, so the stored order reads 1, 3, 4, 2, 5. The
-			// result is here because a call without one is not a conversation
+			// touches the numbering first and takes 2, but the record closes it
+			// after reasoning and text, so the stored order reads 1, 3, 4, 2, 5.
+			// The result is here because a call without one is not a conversation
 			// the loader accepts (invalidToolPair); its own ID is out of order
 			// too, as any part of this record may be.
 			name: "numbering against record order",

@@ -93,7 +93,7 @@ func TestCutStreamSettlesTheHalfStreamedToolCall(t *testing.T) {
 		return rec.onToolOutput(ev)
 	})
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
+		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 	if p.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (the cut step, then its continuation)", p.calls)
@@ -145,7 +145,7 @@ func TestAnsweredToolCallIsNotSettled(t *testing.T) {
 
 	result, err := runResuming(context.Background(), agent, userText(), rec.onToolOutput)
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
+		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 
 	got := rec.only(t)

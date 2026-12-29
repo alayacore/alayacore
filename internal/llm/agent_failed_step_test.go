@@ -48,7 +48,7 @@ func TestFailedStepKeepsReasoningAndText(t *testing.T) {
 		published = append([]ContentPart{}, d.Parts...)
 		return nil
 	}, nil); !errors.Is(err, streamErr) {
-		t.Fatalf("Stream err = %v, want %v", err, streamErr)
+		t.Fatalf("Run err = %v, want %v", err, streamErr)
 	}
 
 	var kinds []string
@@ -120,7 +120,7 @@ func TestCanceledStepKeepsPartialBlocks(t *testing.T) {
 		}
 		return nil
 	}, nil); !errors.Is(err, streamErr) {
-		t.Fatalf("Stream err = %v, want %v", err, streamErr)
+		t.Fatalf("Run err = %v, want %v", err, streamErr)
 	}
 	if len(published) != 2 {
 		t.Fatalf("published %d parts, want 2 (partial reasoning + partial answer): %#v", len(published), published)
@@ -154,7 +154,7 @@ func TestFailedStepWithNoContentAddsNothing(t *testing.T) {
 		published = len(d.Parts)
 		return nil
 	}, nil); !errors.Is(err, streamErr) {
-		t.Fatalf("Stream err = %v, want %v", err, streamErr)
+		t.Fatalf("Run err = %v, want %v", err, streamErr)
 	}
 	if published != -1 {
 		t.Errorf("StepDone fired with %d parts for a step that produced nothing", published)

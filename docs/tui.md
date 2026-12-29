@@ -720,7 +720,7 @@ Note: `:quit` / `:q`, `:cancel`, `:help`, and `:suspend` are intercepted by each
 
 The terminal runs in raw mode, so Ctrl-C is a byte the key parser sees — it
 clears the prompt box, and it is never a SIGINT. Every signal this process
-receives therefore came from outside it, and each is answered by cancelling the
+receives therefore came from outside it, and each is answered by canceling the
 task in flight and ending the input, so the session winds down and writes itself
 rather than being killed mid-step. The status reports what `kill` answers to:
 `130` for SIGINT, `143` for SIGTERM, `1` when the reader ended on its own and

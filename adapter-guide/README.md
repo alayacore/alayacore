@@ -305,8 +305,8 @@ run in parallel, interleave, stream half-way, and be reordered by id.
 - `{"id":"2","call-id":"t1","delta":"{\"path\":"}` — partial JSON argument (an `Af` frame, zero or more during streaming)
 - `{"id":"2","time":"...","call-id":"t1","input":{...}}` — full tool arguments (input frame, name already known, same history id as start)
 
-During live streaming `OnToolInputStart` → `AF` start, `OnToolInputDelta` → `Af` (zero or more),
-and `OnToolInputComplete` → `AF` input share the same history id (they belong to the same tool call).
+During live streaming `BlockOpen` → `AF` start, `BlockDelta` → `Af` (zero or more),
+and `BlockClose` → `AF` input share the same history id (they belong to the same tool call).
 During session replay the tool call is a single AF frame with both `name` and `input`.
 
 **UF** — function result:

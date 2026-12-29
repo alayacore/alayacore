@@ -50,8 +50,8 @@ func (m *timedProvider) StreamMessages(
 func (m *timedProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // TestAgentStepStats verifies that the walk computes per-step speed
-// metrics from the provider's authoritative usage and fires OnStepStats
-// exactly once, before StepDone.
+// metrics from the provider's authoritative usage and reports them on the
+// StepDone event, exactly once per step.
 //
 // TokensPerSec is the END-TO-END throughput: 100 tokens over the whole
 // round trip (Duration ≈ 300ms) → ≈ 333 tok/s. No reliability gates.
@@ -60,9 +60,8 @@ func TestAgentStepStats(t *testing.T) {
 
 	var gotStats []StepStats
 	steps := 0
-	// Speed and the step's end are one event now, so there is no ordering
-	// between them to record: what used to be two callbacks in a fixed order
-	// is one value carried together.
+	// Speed rides the step's end, so there is no ordering between them to
+	// record: one event carries both.
 	events := func(ev Event) error {
 		if d, ok := ev.(StepDone); ok {
 			gotStats = append(gotStats, d.Stats)
@@ -72,7 +71,7 @@ func TestAgentStepStats(t *testing.T) {
 	}
 
 	if _, err := a.Run(context.Background(), nil, events, nil); err != nil {
-		t.Fatalf("Stream failed: %v", err)
+		t.Fatalf("Run failed: %v", err)
 	}
 
 	if len(gotStats) != 1 {
@@ -97,7 +96,7 @@ func TestAgentStepStatsToolOnlyStep(t *testing.T) {
 	})
 
 	var got []StepStats
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		d, ok := ev.(StepDone)
 		if !ok {
 			return nil
@@ -106,11 +105,11 @@ func TestAgentStepStatsToolOnlyStep(t *testing.T) {
 		got = append(got, d.Stats)
 		return nil
 	}
-	if _, err := a.Run(context.Background(), nil, callbacks, nil); err != nil {
-		t.Fatalf("Stream failed: %v", err)
+	if _, err := a.Run(context.Background(), nil, sink, nil); err != nil {
+		t.Fatalf("Run failed: %v", err)
 	}
 	if len(got) != 2 {
-		t.Fatalf("OnStepStats called %d times, want 2 (tool step + text step)", len(got))
+		t.Fatalf("StepDone carrying stats = %d, want 2 (tool step + text step)", len(got))
 	}
 	st := got[0] // step 1: tool-only
 	if st.OutputTokens != 0 {
@@ -149,17 +148,17 @@ func TestAgentStepStatsAlwaysShows(t *testing.T) {
 	})
 
 	var got []StepStats
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		if d, ok := ev.(StepDone); ok {
 			got = append(got, d.Stats)
 		}
 		return nil
 	}
-	if _, err := a.Run(context.Background(), nil, callbacks, nil); err != nil {
-		t.Fatalf("Stream failed: %v", err)
+	if _, err := a.Run(context.Background(), nil, sink, nil); err != nil {
+		t.Fatalf("Run failed: %v", err)
 	}
 	if len(got) != 3 {
-		t.Fatalf("OnStepStats called %d times, want 3", len(got))
+		t.Fatalf("StepDone carrying stats = %d, want 3", len(got))
 	}
 	for i, st := range got {
 		if st.OutputTokens == 0 {

@@ -25,7 +25,7 @@ func TestExecuteToolStreamingVariant(t *testing.T) {
 		}},
 	})
 
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		p, ok := ev.(ToolPreview)
 		if !ok {
 			return nil
@@ -40,7 +40,7 @@ func TestExecuteToolStreamingVariant(t *testing.T) {
 		return nil
 	}
 
-	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "stream_tool"}, newToolEmitter(callbacks), 7)
+	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "stream_tool"}, newToolEmitter(sink), 7)
 
 	top, ok := part.(*ToolOutputPart)
 	if !ok {
@@ -73,14 +73,14 @@ func TestExecuteToolFallsBackToExecute(t *testing.T) {
 		}},
 	})
 
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		if _, ok := ev.(ToolPreview); ok {
 			deltaCalls++
 		}
 		return nil
 	}
 
-	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "plain_tool"}, newToolEmitter(callbacks), 1)
+	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "plain_tool"}, newToolEmitter(sink), 1)
 	if top, ok := part.(*ToolOutputPart); !ok || top.IsError {
 		t.Fatalf("expected successful ToolOutputPart, got %v", part)
 	}
@@ -144,7 +144,7 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 	})
 
 	var sawError bool
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		if tr, ok := ev.(ToolResult); ok {
 			sawError = tr.IsError
 		}
@@ -152,7 +152,7 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 	}
 	call := &ToolInputPart{ID: "c1", Name: "no_such_tool"}
 
-	part := a.executeTool(context.Background(), call, newToolEmitter(callbacks), 7)
+	part := a.executeTool(context.Background(), call, newToolEmitter(sink), 7)
 	top, ok := part.(*ToolOutputPart)
 	if !ok {
 		t.Fatalf("got %T, want *ToolOutputPart", part)
@@ -162,7 +162,7 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 	}
 	// The result was raised from the call itself, through the reporter.
 	sawError = false
-	newToolEmitter(callbacks).result(ToolResult{CallID: top.ID, ID: top.GetHistoryID(), IsError: top.IsError})
+	newToolEmitter(sink).result(ToolResult{CallID: top.ID, ID: top.GetHistoryID(), IsError: top.IsError})
 	if !sawError {
 		t.Error("the part does not say the call failed")
 	}

@@ -76,7 +76,7 @@ func TestToolCallsOverlap(t *testing.T) {
 	})
 	res, err := runStream(t, agent)
 	if err != nil {
-		t.Fatalf("Stream() error = %v", err)
+		t.Fatalf("Run() error = %v", err)
 	}
 	if got := len(resultsIn(res.Contents)); got != 3 {
 		t.Errorf("%d results in history, want 3", got)

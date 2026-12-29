@@ -220,7 +220,7 @@ func TestAgentPositiveMaxStepsIsHonored(t *testing.T) {
 	}, nil, nil)
 
 	if !errors.Is(err, ErrMaxStepsExceeded) {
-		t.Fatalf("Stream() error = %v, want ErrMaxStepsExceeded", err)
+		t.Fatalf("Run() error = %v, want ErrMaxStepsExceeded", err)
 	}
 	if provider.callCount != 2 {
 		t.Errorf("provider called %d times, want exactly the 2-step limit", provider.callCount)

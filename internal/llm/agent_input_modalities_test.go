@@ -49,7 +49,7 @@ func TestAgentSendsOnlyDeclaredModalities(t *testing.T) {
 			agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1, InputModalities: tt.declared})
 
 			if _, err := agent.Run(context.Background(), []ContentPart{&TextPart{Text: "hi"}, image()}, nil, nil); err != nil {
-				t.Fatalf("Stream() error = %v", err)
+				t.Fatalf("Run() error = %v", err)
 			}
 
 			if len(provider.sent) != 2 {

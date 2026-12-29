@@ -81,7 +81,7 @@ func TestAgentSystemPromptSeparation(t *testing.T) {
 			// Stream with empty contents to trigger provider call
 			_, err := agent.Run(context.Background(), []ContentPart{}, nil, nil)
 			if err != nil {
-				t.Fatalf("Stream() error = %v", err)
+				t.Fatalf("Run() error = %v", err)
 			}
 
 			// Verify the prompts were passed separately to the provider

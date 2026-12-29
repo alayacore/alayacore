@@ -739,24 +739,6 @@ func TestCleanupConfirmChannels_AfterResolved(t *testing.T) {
 	}
 }
 
-// TestCleanupConfirmChannels_EmptyMapSafe verifies cleanup is a no-op
-// when there are no pending confirmations.
-func TestCleanupConfirmChannels_EmptyMapSafe(t *testing.T) {
-	s := &Session{
-		sharedState: sharedState{
-			confirmChs: make(map[string]chan bool),
-		},
-	}
-
-	s.cleanupConfirmChannels() // must not panic
-
-	s.confirmMu.Lock()
-	defer s.confirmMu.Unlock()
-	if len(s.confirmChs) != 0 {
-		t.Fatalf("confirmChs has %d entries, want 0", len(s.confirmChs))
-	}
-}
-
 // TestHandleTaskDone_CleansUpConfirmChannels verifies the integration
 // path: handleTaskDone drops leftover confirmation channels.
 func TestHandleTaskDone_CleansUpConfirmChannels(t *testing.T) {

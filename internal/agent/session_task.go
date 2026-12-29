@@ -876,7 +876,7 @@ func (s *Session) shouldAutoSummarize() bool {
 // exceedsAutoSummarizeThreshold reports whether tokens is at or above the
 // configured --auto-summarize percentage of the context limit. It is the one
 // predicate behind both trigger points: the start of a task (shouldAutoSummarize)
-// and each step of a running one (stepWalk's prepare). 0 disables it.
+// and each step of a running one (onBeforeSend). 0 disables it.
 func (s *Session) exceedsAutoSummarizeThreshold(limit, tokens int64) bool {
 	return s.AutoSummarize > 0 && limit > 0 && tokens > 0 &&
 		tokens >= limit*int64(s.AutoSummarize)/100

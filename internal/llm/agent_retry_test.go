@@ -166,7 +166,7 @@ func TestAgentRetriesTransientThenSucceeds(t *testing.T) {
 
 	result, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
 	if err != nil {
-		t.Fatalf("Stream error = %v, want nil", err)
+		t.Fatalf("Run error = %v, want nil", err)
 	}
 	if p.calls != 3 {
 		t.Fatalf("provider calls = %d, want 3", p.calls)
@@ -235,7 +235,7 @@ func TestAgentRetriesUnregisteredServerError(t *testing.T) {
 	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
 
 	if _, err := agent.Run(context.Background(), userText(), p.onRetry, nil); err != nil {
-		t.Fatalf("Stream error = %v, want the retry to recover", err)
+		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
 	if p.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (1 + 1 retry)", p.calls)
@@ -292,7 +292,7 @@ func testAgentRetriesConnectionFailure(t *testing.T, shape error) {
 
 	result, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
 	if err != nil {
-		t.Fatalf("Stream error = %v, want nil", err)
+		t.Fatalf("Run error = %v, want nil", err)
 	}
 	if p.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (1 + 1 retry)", p.calls)
@@ -429,7 +429,7 @@ func TestAgentRetriesStreamThatRecordedNothing(t *testing.T) {
 
 	result, err := agent.Run(context.Background(), userText(), eventsOf(p.onRetry, p.onStepStart), nil)
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the retry to recover", err)
+		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
 	if p.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (1 + 1 retry)", p.calls)
@@ -467,7 +467,7 @@ func TestAgentRetriesStreamWithBoundariesForUnopenedBlocks(t *testing.T) {
 
 	result, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the retry to recover", err)
+		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
 	if p.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (1 + 1 retry)", p.calls)
@@ -489,7 +489,7 @@ func TestAgentResumesEmptyStep(t *testing.T) {
 
 	result, err := runResuming(context.Background(), agent, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the continuation to recover", err)
+		t.Fatalf("Run error = %v, want the continuation to recover", err)
 	}
 	if p.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (the empty step, then its continuation)", p.calls)
@@ -519,7 +519,7 @@ func TestAgentEmptyStepBudgetEndsTheTask(t *testing.T) {
 
 	_, err := runResuming(context.Background(), agent, userText(), p.onRetry)
 	if !errors.Is(err, ErrNoAnswer) {
-		t.Fatalf("Stream error = %v, want ErrNoAnswer", err)
+		t.Fatalf("Run error = %v, want ErrNoAnswer", err)
 	}
 	if p.calls != 4 {
 		t.Fatalf("provider calls = %d, want 4 (1 attempt + 3 resumes)", p.calls)
@@ -545,7 +545,7 @@ func TestAgentResumesStepThatOnlyReasoned(t *testing.T) {
 
 	result, err := runResuming(context.Background(), agent, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
+		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 	if p.calls != 2 || p.stepStarts != 2 {
 		t.Fatalf("calls = %d, step starts = %d; want 2 and 2 (the thought-only step, then its continuation)", p.calls, p.stepStarts)
@@ -587,7 +587,7 @@ func TestTruncatedStepWithNothingInItReportsTheLimit(t *testing.T) {
 
 	_, err := agent.Run(context.Background(), userText(), nil, nil)
 	if !errors.Is(err, ErrResponseTruncated) {
-		t.Fatalf("Stream error = %v, want ErrResponseTruncated", err)
+		t.Fatalf("Run error = %v, want ErrResponseTruncated", err)
 	}
 	if p.calls != 1 {
 		t.Fatalf("provider calls = %d, want 1: a truncated reply is resumed from nothing, not re-sent", p.calls)
@@ -611,7 +611,7 @@ func TestAgentResumesStreamThatDiedAfterContent(t *testing.T) {
 
 	result, err := runResuming(context.Background(), agent, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
+		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 	if p.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (the cut step, then its continuation)", p.calls)
@@ -721,7 +721,7 @@ func TestAgentResumeLeavesAnUnfinishedToolCallOut(t *testing.T) {
 		return nil
 	}))
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
+		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 	if starts == 0 {
 		t.Fatal("the tool start never reached the adapter, so the case did not run")
@@ -759,7 +759,7 @@ func TestAgentResumeStopsWhenTheBudgetIsSpent(t *testing.T) {
 
 	_, err := runResuming(context.Background(), agent, userText(), p.onRetry)
 	if err == nil {
-		t.Fatal("Stream error = nil, want the stream failure surfaced")
+		t.Fatal("Run error = nil, want the stream failure surfaced")
 	}
 	if got := err.Error(); got != died.Error() {
 		t.Errorf("error = %q, want exactly %q", got, died.Error())
@@ -856,7 +856,7 @@ func TestAgentDoesNotResumeAfterACallbackFailure(t *testing.T) {
 }
 
 // The agent never invents the trailing part a continuation may need: the caller
-// owns that (see resumeStep). When the salvage already ends on the tool result the
+// owns that (see llm.Prepare). When the salvage already ends on the tool result the
 // model asked for, the boundary appends nothing and the continuation is sent as it
 // stands — the ordinary shape of a step, which is why no request in this tree ends
 // on an assistant message by the agent's own doing.
@@ -898,7 +898,7 @@ func TestAgentResumeSendsWhatTheCallerAllows(t *testing.T) {
 	})
 
 	if _, err := runResuming(context.Background(), agent, userText(), nil); err != nil {
-		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
+		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 	if calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (the cut step, then its continuation)", calls)
@@ -931,7 +931,7 @@ func TestAgentDoesNotResumeAStepThatCompleted(t *testing.T) {
 
 	result, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
 	if err != nil {
-		t.Fatalf("Stream error = %v, want the completed step to land", err)
+		t.Fatalf("Run error = %v, want the completed step to land", err)
 	}
 	if p.calls != 1 {
 		t.Errorf("provider calls = %d, want 1 (a completed step needs no continuation)", p.calls)
@@ -962,7 +962,7 @@ func TestAgentRetriesStreamBreakUntilTheBudgetIsSpent(t *testing.T) {
 
 	_, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
 	if err == nil {
-		t.Fatal("Stream error = nil, want the stream failure surfaced")
+		t.Fatal("Run error = nil, want the stream failure surfaced")
 	}
 	if got := err.Error(); got != died.Error() {
 		t.Errorf("error = %q, want exactly %q", got, died.Error())

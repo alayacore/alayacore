@@ -48,13 +48,13 @@ func TestNewToolOutputFitsOversizeImages(t *testing.T) {
 	oversize := fitFixturePNG(t, maxImageEdge+1, 3)
 
 	var seen []ContentPart
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		if tr, ok := ev.(ToolResult); ok {
 			seen = tr.Parts
 		}
 		return nil
 	}
-	got := newToolOutput(newToolEmitter(callbacks), "call-1", []ContentPart{&ImagePart{URI: oversize}}, nil, 7, time.Now())
+	got := newToolOutput(newToolEmitter(sink), "call-1", []ContentPart{&ImagePart{URI: oversize}}, nil, 7, time.Now())
 
 	img, ok := got.Output[0].(*ImagePart)
 	if !ok {

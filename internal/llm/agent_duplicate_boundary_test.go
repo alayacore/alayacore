@@ -9,41 +9,38 @@ import (
 
 // A provider (or a proxy) that repeats a completion boundary for one call must
 // not cause the tool to run twice. beginToolCall reports the repeat via its
-// second result, and streamEvents starts the call only for the first boundary;
-// the guard lives in streamEvents, so it covers both drivers.
+// second result, and streamEvents starts the call only for the first boundary.
 //
 // The bug this pins: beginToolCall returns the *existing* part on a repeat
 // (nil would break the record), so a caller that only checks for nil — which is
 // exactly what the code did — ran the tool a second time, with real side
 // effects.
 func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
-	t.Run("parallel", func(t *testing.T) {
-		var runs int32
-		provider := &salvageProvider{seq: func() Stream {
-			return Events(
-				ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"},
-				ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"},
-				ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
-				ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
-				StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
-			)
-		}}
+	var runs int32
+	provider := &salvageProvider{seq: func() Stream {
+		return Events(
+			ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"},
+			ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"},
+			ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
+			ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
+			StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
+		)
+	}}
 
-		agent := NewAgent(AgentConfig{
-			Provider: provider,
-			Tools: []Tool{{
-				Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
-				Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
-					atomic.AddInt32(&runs, 1)
-					return []ContentPart{&TextPart{Text: "ok"}}, nil
-				},
-			}},
-			MaxSteps: 1,
-		})
-
-		_, _ = agent.Run(context.Background(), nil, nil, nil)
-		if got := atomic.LoadInt32(&runs); got != 1 {
-			t.Errorf("tool executed %d times, want 1: a repeated boundary must not run it again", got)
-		}
+	agent := NewAgent(AgentConfig{
+		Provider: provider,
+		Tools: []Tool{{
+			Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
+				atomic.AddInt32(&runs, 1)
+				return []ContentPart{&TextPart{Text: "ok"}}, nil
+			},
+		}},
+		MaxSteps: 1,
 	})
+
+	_, _ = agent.Run(context.Background(), nil, nil, nil)
+	if got := atomic.LoadInt32(&runs); got != 1 {
+		t.Errorf("tool executed %d times, want 1: a repeated boundary must not run it again", got)
+	}
 }

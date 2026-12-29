@@ -92,7 +92,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 		err error
 	}
 	var outputMu sync.Mutex
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		switch e := ev.(type) {
 		case ToolResult:
 			var err error
@@ -136,7 +136,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Run(ctx, nil, callbacks, nil)
+		_, err := agent.Run(ctx, nil, sink, nil)
 		done <- err
 	}()
 
@@ -156,10 +156,10 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	select {
 	case err := <-done:
 		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("Stream() error = %v, want context.Canceled", err)
+			t.Fatalf("Run() error = %v, want context.Canceled", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Stream did not return after cancel")
+		t.Fatal("Run did not return after cancel")
 	}
 
 	if finishCalled != 1 {
@@ -284,7 +284,7 @@ func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 	// This handler records and never fails, so it has nothing to report back;
 	// the signature is the stream's, not a choice.
 	//nolint:unparam // the event sink returns an error so a consumer can end a step
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		switch e := ev.(type) {
 		case BlockOpen:
 			if e.Kind == BlockToolInput {
@@ -303,21 +303,21 @@ func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Run(context.Background(), nil, callbacks, nil)
+		_, err := agent.Run(context.Background(), nil, sink, nil)
 		done <- err
 	}()
 
 	select {
 	case err := <-done:
 		if !errors.Is(err, providerErr) {
-			t.Fatalf("Stream() error = %v, want provider stream failure", err)
+			t.Fatalf("Run() error = %v, want provider stream failure", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Stream did not return after provider error")
+		t.Fatal("Run did not return after provider error")
 	}
 
 	if len(started) != 2 {
-		t.Fatalf("OnToolInputStart called %d times, want 2: %v", len(started), started)
+		t.Fatalf("BlockOpen for tool blocks = %d, want 2: %v", len(started), started)
 	}
 	if started[0] == "" || started[1] == "" || started[0] == started[1] {
 		t.Fatalf("call ids = %q, want two distinct non-empty ids", started)
@@ -407,7 +407,7 @@ func TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed(t *testing.T) {
 	// The caller can make continuations well-formed, so the hook that would let a
 	// resumed — i.e. duplicated — answer happen is present here: this test pins
 	// that a completed step is never resumed in the first place.
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		if d, ok := ev.(StepDone); ok {
 			finishCalled++
 			gotContents = d.Parts
@@ -421,8 +421,8 @@ func TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed(t *testing.T) {
 		MaxSteps: 3,
 	})
 
-	if _, err := agent.Run(context.Background(), nil, callbacks, nil); err != nil {
-		t.Fatalf("Stream() error = %v, want none: the step had already completed", err)
+	if _, err := agent.Run(context.Background(), nil, sink, nil); err != nil {
+		t.Fatalf("Run() error = %v, want none: the step had already completed", err)
 	}
 	if finishCalled != 2 {
 		t.Fatalf("StepDone called %d times, want 2 (the completed step, then its continuation)", finishCalled)
@@ -477,7 +477,7 @@ func TestStreamSalvagesExecutedToolsOnStreamError(t *testing.T) {
 
 	var gotContents []ContentPart
 	finishCalled := 0
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		d, ok := ev.(StepDone)
 		if !ok {
 			return nil
@@ -493,9 +493,9 @@ func TestStreamSalvagesExecutedToolsOnStreamError(t *testing.T) {
 		Tools:    []Tool{fastTool(fastExecuted)},
 	})
 
-	_, err := agent.Run(context.Background(), nil, callbacks, nil)
+	_, err := agent.Run(context.Background(), nil, sink, nil)
 	if !errors.Is(err, providerErr) {
-		t.Fatalf("Stream() error = %v, want provider stream failure", err)
+		t.Fatalf("Run() error = %v, want provider stream failure", err)
 	}
 
 	if finishCalled != 1 {
@@ -554,7 +554,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 		id  string
 		err error
 	}
-	callbacks := func(ev Event) error {
+	sink := func(ev Event) error {
 		tr, ok := ev.(ToolResult)
 		if !ok {
 			return nil
@@ -580,7 +580,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Run(ctx, nil, callbacks, nil)
+		_, err := agent.Run(ctx, nil, sink, nil)
 		done <- err
 	}()
 
@@ -595,7 +595,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("Stream did not return after cancel")
+		t.Fatal("Run did not return after cancel")
 	}
 
 	mu.Lock()

@@ -45,85 +45,83 @@ func boomTool() []Tool {
 // is not one — it is the step's settlement of a window it leaves without a
 // result, so it carries one sentence and no stack, and history stays free of it.
 func TestToolPanicEndsTheStepNotTheProcess(t *testing.T) {
-	t.Run("parallel", func(t *testing.T) {
-		var (
-			finished []ContentPart
-			settled  []string
-		)
-		agent := NewAgent(AgentConfig{
-			Provider: panickingProvider(),
-			Tools:    boomTool(),
-			MaxSteps: 3,
-		})
-
-		_, err := agent.Run(context.Background(), userText(), func(ev Event) error {
-			switch e := ev.(type) {
-			case StepDone:
-				finished = e.Parts
-			case ToolResult:
-				var text strings.Builder
-				for _, p := range e.Parts {
-					if tp, ok := p.(*TextPart); ok {
-						text.WriteString(tp.Text)
-					}
-				}
-				settled = append(settled, text.String())
-			}
-			return nil
-		}, nil)
-
-		if err == nil {
-			t.Fatal("Stream error = nil, want the panic reported as the step's failure")
-		}
-		// The name and the value are what a reader needs to find the bug; the
-		// stack is there because recovering is what hides it.
-		for _, want := range []string{`panic in tool "boom"`, "kaboom", "goroutine"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error = %v, want it to contain %q", err, want)
-			}
-		}
-		// The window must not be left spinning, and what it is told must be the
-		// settlement sentence — a stack would be re-sent by every later request
-		// if it ever reached history.
-		if len(settled) != 1 || settled[0] != errToolCallIncomplete.Error() {
-			t.Errorf("tool frames = %q, want exactly the settlement sentence %q", settled, errToolCallIncomplete.Error())
-		}
-
-		// The step's other content is not the panic's to take: the text that
-		// streamed before the call is in the history the step finished on.
-		if countText(finished, "thinking out loud") != 1 {
-			t.Errorf("finished history = %v, want the streamed text kept", finished)
-		}
-		// The call is in the record, paired with a result that says it did not
-		// complete. What must not be replayed is the call WITHOUT one, and what
-		// must not enter history at all is the stack: the result carries the
-		// settlement sentence, so a later request re-sends that and never the
-		// panic. Dropping the call instead would leave the screen showing a tool
-		// call the reopened session has never heard of.
-		paired := map[string]bool{}
-		for _, p := range finished {
-			switch v := p.(type) {
-			case *ToolInputPart:
-				paired[v.ID] = true
-			case *ToolOutputPart:
-				if !paired[v.ID] {
-					t.Errorf("result %q in history with no call before it", v.ID)
-				}
-				if v.IsError {
-					got := ""
-					if len(v.Output) > 0 {
-						if tp, ok := v.Output[0].(*TextPart); ok {
-							got = tp.Text
-						}
-					}
-					if got != errToolCallIncomplete.Error() {
-						t.Errorf("settled result text = %q, want the settlement sentence — a stack in it would be re-sent by every later request", got)
-					}
-				}
-			}
-		}
-		if len(paired) == 0 {
-			t.Errorf("finished history = %v, want the panicked call recorded", finished)
-		}
+	var (
+		finished []ContentPart
+		settled  []string
+	)
+	agent := NewAgent(AgentConfig{
+		Provider: panickingProvider(),
+		Tools:    boomTool(),
+		MaxSteps: 3,
 	})
+
+	_, err := agent.Run(context.Background(), userText(), func(ev Event) error {
+		switch e := ev.(type) {
+		case StepDone:
+			finished = e.Parts
+		case ToolResult:
+			var text strings.Builder
+			for _, p := range e.Parts {
+				if tp, ok := p.(*TextPart); ok {
+					text.WriteString(tp.Text)
+				}
+			}
+			settled = append(settled, text.String())
+		}
+		return nil
+	}, nil)
+
+	if err == nil {
+		t.Fatal("Run error = nil, want the panic reported as the step's failure")
+	}
+	// The name and the value are what a reader needs to find the bug; the
+	// stack is there because recovering is what hides it.
+	for _, want := range []string{`panic in tool "boom"`, "kaboom", "goroutine"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want it to contain %q", err, want)
+		}
+	}
+	// The window must not be left spinning, and what it is told must be the
+	// settlement sentence — a stack would be re-sent by every later request
+	// if it ever reached history.
+	if len(settled) != 1 || settled[0] != errToolCallIncomplete.Error() {
+		t.Errorf("tool frames = %q, want exactly the settlement sentence %q", settled, errToolCallIncomplete.Error())
+	}
+
+	// The step's other content is not the panic's to take: the text that
+	// streamed before the call is in the history the step finished on.
+	if countText(finished, "thinking out loud") != 1 {
+		t.Errorf("finished history = %v, want the streamed text kept", finished)
+	}
+	// The call is in the record, paired with a result that says it did not
+	// complete. What must not be replayed is the call WITHOUT one, and what
+	// must not enter history at all is the stack: the result carries the
+	// settlement sentence, so a later request re-sends that and never the
+	// panic. Dropping the call instead would leave the screen showing a tool
+	// call the reopened session has never heard of.
+	paired := map[string]bool{}
+	for _, p := range finished {
+		switch v := p.(type) {
+		case *ToolInputPart:
+			paired[v.ID] = true
+		case *ToolOutputPart:
+			if !paired[v.ID] {
+				t.Errorf("result %q in history with no call before it", v.ID)
+			}
+			if v.IsError {
+				got := ""
+				if len(v.Output) > 0 {
+					if tp, ok := v.Output[0].(*TextPart); ok {
+						got = tp.Text
+					}
+				}
+				if got != errToolCallIncomplete.Error() {
+					t.Errorf("settled result text = %q, want the settlement sentence — a stack in it would be re-sent by every later request", got)
+				}
+			}
+		}
+	}
+	if len(paired) == 0 {
+		t.Errorf("finished history = %v, want the panicked call recorded", finished)
+	}
 }

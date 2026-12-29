@@ -26,8 +26,8 @@ func (p *blockTimeProvider) StreamMessages(_ context.Context, _ []ContentPart, _
 func (p *blockTimeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // TestBlockTimesAreTheBlocksOwn pins where a block's time comes from and that
-// one value follows it end to end: the start/complete callbacks carry the
-// moment the stream opened the block (read from AgentConfig.Clock), and the
+// one value follows it end to end: BlockOpen and BlockClose carry the moment
+// the stream opened the block (read from AgentConfig.Clock), and the
 // part the block becomes carries the same time. Two blocks of one step carry
 // their own times — the tool call opened after the text block — and a tool
 // result is its own part, timestamped when the tool ended (newToolOutput's clock

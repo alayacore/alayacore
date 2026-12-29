@@ -7,16 +7,15 @@ import (
 
 // History IDs are minted when a block first appears in the stream, and the
 // assembler holds the block, so nothing about the caller's display wiring can
-// decide whether a block has an ID — or, now, whether it has content at all.
+// decide whether a block has an ID — or whether it has content at all.
 //
-// --no-delta is the case that used to tempt the opposite answer: it registers no
-// delta callbacks (session_task.go), which once meant the block's first
-// callback-visible event was its complete event. It still means that, but it no
-// longer matters, because the provider streams regardless and the assembler sees
-// the deltas either way. Below, the text block arrives first and the reasoning
-// block second, while the boundaries come in the opposite order: if the
-// boundaries numbered anything, reasoning would take the lower ID.
-func TestStreamNumbersBlocksAtDeltasEvenWithNoDeltaCallbacks(t *testing.T) {
+// --no-delta is the setting that would tempt the opposite answer, and it cannot
+// have it: it suppresses delta frames, not the events, so the assembler sees
+// every fragment whether or not anything publishes them. Below, the text block
+// arrives first and the reasoning block second, while the boundaries come in the
+// opposite order: if the boundaries numbered anything, reasoning would take the
+// lower ID.
+func TestStreamNumbersBlocksAtDeltasNotAtBoundaries(t *testing.T) {
 	provider := &salvageProvider{seq: func() Stream {
 		return Events(
 			TextDeltaEvent{Delta: "Answer", Key: "text"},
@@ -114,7 +113,7 @@ func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
 // them distinct ones, because a consumer correlating a window with a part by ID
 // sees a single bucket and has no way to notice. The parts still have to be
 // told apart, whether or not anything persists them.
-func TestStreamWithoutIDGenStillAssemblesContent(t *testing.T) {
+func TestRunNumbersEveryBlockWhenConfigSuppliesNoIDs(t *testing.T) {
 	provider := &salvageProvider{seq: func() Stream {
 		return Events(
 			ReasoningDeltaEvent{Delta: "thought", Key: "reasoning"},

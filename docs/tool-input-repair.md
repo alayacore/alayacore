@@ -134,11 +134,11 @@ ToolInputCompleteEvent
     │       ├── repairObject(input, schema) → recursively fix
     │       └── return fixed JSON
     │
-    ├── runner.add()                    → tool receives repaired input
-    │   (the driver launches the call as   (unfixable bytes fail parse → UF ✗)
-    │    soon as its arguments arrive)
+    ├── BlockClose event                → the consumer is told the repaired input
     │
-    └── OnToolInputComplete()           → streaming callback with repaired input
+    └── runner.add()                    → tool receives repaired input
+        (the call starts as soon as its      (unfixable bytes fail parse → UF ✗)
+         arguments have arrived)
     │
     ▼
 attachToolResults (record from the assembler)

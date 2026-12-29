@@ -486,8 +486,9 @@ func smTexts(t *testing.T, out, msgType string) []string {
 // A cut stream mid-task is resumed without the user: the salvage stays in
 // history, the step boundary appends the same "Continue" :continue would — with a
 // history ID, echoed like any part added at a boundary — and the task finishes
-// instead of failing. This is the session half of llm.Agent.resumeStep, and the
-// half that makes the continuation a well-formed request rather than prefill.
+// instead of failing. This is the session half of a resume (onBeforeSend, the
+// Prepare Agent.Run is handed), and the half that makes the continuation a
+// well-formed request rather than prefill.
 func TestRunTaskResumesACutStream(t *testing.T) {
 	provider := &cutStreamProvider{}
 	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})

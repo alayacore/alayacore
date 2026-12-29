@@ -88,7 +88,7 @@ func TestCancelDoesNotWaitForACallThatCannotBeInterrupted(t *testing.T) {
 	case <-done:
 		// Returned: the cancel ended the step.
 	case <-time.After(5 * time.Second):
-		t.Fatal("Stream did not return after the cancel — it waited for a call that cannot be interrupted")
+		t.Fatal("Run did not return after the cancel — it waited for a call that cannot be interrupted")
 	}
 
 	if reported != 1 {
@@ -128,7 +128,7 @@ func TestProviderErrorStillWaitsForItsCalls(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("Stream did not return after the provider error")
+		t.Fatal("Run did not return after the provider error")
 	}
 	if reported != 0 {
 		t.Errorf("reported %d unfinished calls; a provider error waits, so nothing is left running", reported)

@@ -9,29 +9,30 @@ import (
 	"testing"
 )
 
-// callIDRecorder collects the call ids a step's callbacks were given.
+// callIDRecorder collects the call ids a step reported, under the event that
+// carried each one.
 type callIDRecorder struct {
-	mu     sync.Mutex
-	byHook map[string][]string
+	mu      sync.Mutex
+	byEvent map[string][]string
 }
 
-func (r *callIDRecorder) add(hook, id string) {
+func (r *callIDRecorder) add(event, id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.byHook == nil {
-		r.byHook = map[string][]string{}
+	if r.byEvent == nil {
+		r.byEvent = map[string][]string{}
 	}
-	r.byHook[hook] = append(r.byHook[hook], id)
+	r.byEvent[event] = append(r.byEvent[event], id)
 }
 
-func (r *callIDRecorder) ids(hook string) []string {
+func (r *callIDRecorder) ids(event string) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]string(nil), r.byHook[hook]...)
+	return append([]string(nil), r.byEvent[event]...)
 }
 
-// callbacks wires every tool hook to the recorder.
-func (rec *callIDRecorder) callbacks(onStepFinish func(contents []ContentPart)) func(Event) error {
+// sink records every event about a tool call, under the name of the event.
+func (rec *callIDRecorder) sink(onStepFinish func(contents []ContentPart)) func(Event) error {
 	return func(ev Event) error {
 		if d, ok := ev.(StepDone); ok {
 			if onStepFinish != nil {
@@ -42,18 +43,18 @@ func (rec *callIDRecorder) callbacks(onStepFinish func(contents []ContentPart)) 
 		switch e := ev.(type) {
 		case BlockOpen:
 			if e.Kind == BlockToolInput {
-				rec.add("start", e.CallID)
+				rec.add("BlockOpen", e.CallID)
 			}
 		case BlockDelta:
 			if e.Kind == BlockToolInput {
-				rec.add("delta", e.CallID)
+				rec.add("BlockDelta", e.CallID)
 			}
 		case BlockClose:
 			if e.Kind == BlockToolInput {
-				rec.add("complete", e.CallID)
+				rec.add("BlockClose", e.CallID)
 			}
 		case ToolResult:
-			rec.add("output", e.CallID)
+			rec.add("ToolResult", e.CallID)
 		}
 		return nil
 	}
@@ -77,71 +78,69 @@ func echoTool(ran *int32) Tool {
 // with the call, and a finished step failed with `tool result missing for tool
 // call ""`.
 func TestStreamMintsACallIDTheProviderOmitted(t *testing.T) {
-	t.Run("parallel", func(t *testing.T) {
-		var step int32
-		provider := &salvageProvider{seq: func() Stream {
-			if atomic.AddInt32(&step, 1) > 1 {
-				return Events(
-					TextDeltaEvent{Delta: "done", Key: "block:0"},
-					TextCompleteEvent{Key: "block:0"},
-					StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "stop"},
-				)
-			}
+	var step int32
+	provider := &salvageProvider{seq: func() Stream {
+		if atomic.AddInt32(&step, 1) > 1 {
 			return Events(
-				ToolInputStartEvent{ID: "", Name: "t", Key: "block:0"},
-				ToolInputDeltaEvent{ID: "", Delta: "{}", Key: "block:0"},
-				ToolInputCompleteEvent{ID: "", Key: "block:0"},
-				StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
+				TextDeltaEvent{Delta: "done", Key: "block:0"},
+				TextCompleteEvent{Key: "block:0"},
+				StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "stop"},
 			)
-		}}
+		}
+		return Events(
+			ToolInputStartEvent{ID: "", Name: "t", Key: "block:0"},
+			ToolInputDeltaEvent{ID: "", Delta: "{}", Key: "block:0"},
+			ToolInputCompleteEvent{ID: "", Key: "block:0"},
+			StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
+		)
+	}}
 
-		var ran int32
-		rec := &callIDRecorder{}
-		var finished []ContentPart
-		agent := NewAgent(AgentConfig{
-			Provider: provider,
-			Tools:    []Tool{echoTool(&ran)},
-			MaxSteps: 3,
-		})
-
-		if _, err := agent.Run(context.Background(), nil, rec.callbacks(func(contents []ContentPart) {
-			finished = append([]ContentPart(nil), contents...)
-		}), nil); err != nil {
-			t.Fatalf("Stream() error = %v, want none", err)
-		}
-		if got := atomic.LoadInt32(&ran); got != 1 {
-			t.Fatalf("the tool ran %d times, want 1", got)
-		}
-
-		started := rec.ids("start")
-		if len(started) != 1 || started[0] == "" {
-			t.Fatalf("OnToolInputStart ids = %q, want one non-empty id", started)
-		}
-		id := started[0]
-		for _, hook := range []string{"delta", "complete", "output"} {
-			got := rec.ids(hook)
-			if len(got) != 1 || got[0] != id {
-				t.Errorf("OnToolInput%s ids = %q, want the minted %q", hook, got, id)
-			}
-		}
-
-		// The record holds the pair under the same id.
-		var calls, results []string
-		for _, p := range finished {
-			switch v := p.(type) {
-			case *ToolInputPart:
-				calls = append(calls, v.ID)
-			case *ToolOutputPart:
-				results = append(results, v.ID)
-			}
-		}
-		if len(calls) != 1 || calls[0] != id {
-			t.Errorf("recorded calls = %v, want one with id %q", calls, id)
-		}
-		if len(results) != 1 || results[0] != id {
-			t.Errorf("recorded results = %v, want one with id %q", results, id)
-		}
+	var ran int32
+	rec := &callIDRecorder{}
+	var finished []ContentPart
+	agent := NewAgent(AgentConfig{
+		Provider: provider,
+		Tools:    []Tool{echoTool(&ran)},
+		MaxSteps: 3,
 	})
+
+	if _, err := agent.Run(context.Background(), nil, rec.sink(func(contents []ContentPart) {
+		finished = append([]ContentPart(nil), contents...)
+	}), nil); err != nil {
+		t.Fatalf("Run() error = %v, want none", err)
+	}
+	if got := atomic.LoadInt32(&ran); got != 1 {
+		t.Fatalf("the tool ran %d times, want 1", got)
+	}
+
+	started := rec.ids("BlockOpen")
+	if len(started) != 1 || started[0] == "" {
+		t.Fatalf("BlockOpen ids = %q, want one non-empty id", started)
+	}
+	id := started[0]
+	for _, event := range []string{"BlockDelta", "BlockClose", "ToolResult"} {
+		got := rec.ids(event)
+		if len(got) != 1 || got[0] != id {
+			t.Errorf("%s ids = %q, want the minted %q", event, got, id)
+		}
+	}
+
+	// The record holds the pair under the same id.
+	var calls, results []string
+	for _, p := range finished {
+		switch v := p.(type) {
+		case *ToolInputPart:
+			calls = append(calls, v.ID)
+		case *ToolOutputPart:
+			results = append(results, v.ID)
+		}
+	}
+	if len(calls) != 1 || calls[0] != id {
+		t.Errorf("recorded calls = %v, want one with id %q", calls, id)
+	}
+	if len(results) != 1 || results[0] != id {
+		t.Errorf("recorded results = %v, want one with id %q", results, id)
+	}
 }
 
 // An invented id is written into history, so it must not meet one already in
@@ -172,11 +171,11 @@ func TestMintedCallIDsDifferAcrossSteps(t *testing.T) {
 		Tools:    []Tool{echoTool(&ran)},
 		MaxSteps: 4,
 	})
-	if _, err := agent.Run(context.Background(), nil, rec.callbacks(nil), nil); err != nil {
-		t.Fatalf("Stream() error = %v, want none", err)
+	if _, err := agent.Run(context.Background(), nil, rec.sink(nil), nil); err != nil {
+		t.Fatalf("Run() error = %v, want none", err)
 	}
 
-	ids := rec.ids("start")
+	ids := rec.ids("BlockOpen")
 	if len(ids) != 2 {
 		t.Fatalf("invented %d call ids over two steps, want 2: %q", len(ids), ids)
 	}

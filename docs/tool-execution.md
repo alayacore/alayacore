@@ -21,27 +21,34 @@ several in one response overlap one another
 The life of a single call — ask for confirmation when the tool needs it,
 execute, produce the part that answers the call — lives in `llm.Agent.runToolCall`
 and nowhere else. `streamEvents` owns the stream and knows nothing about how a
-call is driven: it calls `runner.add(...)`
-when a call's arguments complete and `runner.finish()` after the stream, and
-`newToolRunner` is the single place that reads the setting.
+call is driven: it calls `runner.add(...)` when a tool block closes and
+`runner.finish()` after the stream, and `newParallelToolRunner` is the single
+place a call is started.
 
 `runToolCall` reports a second value: whether the call ever ran. A call canceled
 while awaiting confirmation ran nowhere and produced no side effect, so it must
 stay out of history — an assistant `tool_use` without the `tool_result` that
-answers it is a conversation the next request cannot build. Both drivers drop it
-identically, because both are the same function.
+answers it is a conversation the next request cannot build. The step settles
+every call it leaves without a result, so that is one rule the step enforces
+rather than one each exit path has to remember.
 
 Anything that changes what a tool call does belongs in `runToolCall`, never in a
 driver.
 
 ## How It Works
 
-When a `ToolInputPart` event arrives during streaming, the agent calls `ToolNeedsConfirm(toolName)`:
+When a tool block closes, the call's own goroutine asks the agent's `Confirmer`
+whether this tool has to be asked about:
 
-1. **No confirmation needed** — The tool executes immediately in a goroutine. Results flow back through a channel and are appended in receive order.
-2. **Confirmation needed** — A goroutine is started that obtains a per-tool confirm channel and blocks until the user responds. Once confirmed, the tool executes in the same goroutine.
+1. **No confirmation needed** — `NeedsConfirm` says no, or the agent was built
+   without a Confirmer, and the call runs at once.
+2. **Confirmation needed** — the same goroutine blocks in `Confirm` until the
+   user answers. A denial answers the call with a result saying the user
+   declined; a wait that ends without an answer produces no part at all, because
+   nothing ran.
 
-All results are collected and then attached by tool call ID, in the order the calls were made.
+Either way the result reaches the step through one channel and is attached by
+tool call ID, in the order the calls were made.
 
 ## Writes Exclude All Access, and Order Nothing
 
@@ -168,11 +175,23 @@ dead weight.
   happens before the consumer decides to leave.
 
 So a `toolEmitter` with a mutex in it is not a leftover. It is the bill for two
-of the three, and the comment on `llm.ToolResult` says which two.
+of the three, and the comment on the emitter says which two.
 
 ## Confirmation
 
-`ToolNeedsConfirm` filters which tools need user approval. When a tool needs confirmation, `OnToolConfirm` is called **per tool** and returns a per-tool channel. The caller blocks on this channel — its own goroutine, one per call. The session stores the channel in a map keyed by tool call ID. When the user responds via `:tool-confirm <call-id>` or `:tool-decline <call-id>`, the session looks up the channel in the map and writes the response, unblocking the waiter which then executes the tool.
+`Confirmer.NeedsConfirm` filters which tools need user approval. When one does,
+`Confirmer.Confirm` is called **per call**, from that call's own goroutine, and
+it does not return until there is an answer. The session's implementation makes
+a channel, registers it under the call id, writes the prompt, and waits on it
+against the task's context. When the user responds via `:tool-confirm <call-id>`
+or `:tool-decline <call-id>`, the session looks the channel up by id and writes
+to it, which is what unblocks the call.
+
+`Confirm` takes a context, and that is load-bearing: the wait is the call's own
+goroutine, so without a context the only way a task could end while an answer was
+outstanding was for the session to notice the task was over and sweep the pending
+answers up behind it. Selecting on the context makes cancellation the mechanism
+and the sweep a backstop.
 
 `--tool-confirm` names the tools, and it is matched by name alone — which makes a
 typo the one way this gate fails without a symptom: `--tool-confirm
@@ -182,7 +201,7 @@ session (built-in tools exist from the start; an MCP tool's name is known only
 after its server has answered). A name nothing answers to is reported as a
 notification, naming the name and the consequence.
 
-Each tool has its own confirm channel (buffered, capacity 1), following the same pattern used by MCP OAuth confirmation. This keeps the tool lifecycle continuous — no artificial segmentation between streaming, confirmation collection, and execution. A call's id is unique by the time the session sees it (the assembler mints one the provider left out or repeated, docs/providers.md → "Who accumulates streamed content"), so `:tool-confirm <call-id>` addresses one call. The session still refuses a second request for an id already pending: it is denied at once and never reaches the user, so an id that somehow arrives twice can neither run a call unapproved nor overwrite the first channel and strand its goroutine.
+Each call has its own confirm channel (buffered, capacity 1), following the same pattern used by MCP OAuth confirmation. This keeps the tool lifecycle continuous — no artificial segmentation between streaming, confirmation collection, and execution. A call's id is unique by the time the session sees it (the assembler mints one the provider left out or repeated, docs/providers.md → "Who accumulates streamed content"), so `:tool-confirm <call-id>` addresses one call. The session still refuses a second request for an id already pending: it is denied at once and never reaches the user, so an id that somehow arrives twice can neither run a call unapproved nor overwrite the first channel and strand its goroutine.
 
 The TUI adapter processes confirmations sequentially (one dialog at a time). Other adapters can process them in parallel.
 

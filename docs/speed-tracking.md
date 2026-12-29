@@ -98,8 +98,8 @@ for tool calls, and it is always shown alongside `step-tps`.
 Agent.Step (step start → time.Now)
   → streamEvents records first-delta time (TTFT) and Duration at StepCompleteEvent
     → completeStepStats: TokensPerSec = OutputTokens / Duration
-      → OnStepStats(StepStats) callback
-        → Session.handleStepStats → stepStatsEvent (taskEventCh)
+      → StepDone event (Stats)
+        → taskEvents.handle → stepStatsEvent (taskEventCh)
           → run() stores lastStepTPS/lastTTFTMS
             → protocol.TaskMsg broadcast (SM "task"): step-tps, ttft-ms
               → terminal sessionState (mutex-protected) → status bar

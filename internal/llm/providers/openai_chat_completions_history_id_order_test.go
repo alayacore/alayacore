@@ -11,17 +11,16 @@ import (
 )
 
 // HistoryIDs are minted by llm.Agent's assembler at the first streamed event of
-// each content block, whether or not a callback consumes it, so numbering tracks
-// arrival. What must still line up with the record is the *closure* order
+// each content block, whether or not the consumer publishes it, so numbering
+// tracks arrival. What must still line up with the record is the *closure* order
 // providers deliver (see openai_chat_completions_event_order_test.go): an assistant message is
 // [reasoning, text, tools], and under --no-delta that closure order is what
 // creates each TUI window.
 //
-// The monotonic property asserted below holds for a provider streaming in record
-// order. Before numbering moved out of the callbacks.On* != nil guards, --no-delta
-// numbering came from the trailing boundary events instead, and a text-first
-// emission produced reasoning=101 against text=100 — inverted with the record
-// order, which no consumer could recover from.
+// The monotonic property asserted below is about a block being numbered by the
+// moment the stream opened it, so a block closing later can never take a lower
+// number than the one that opened before it — whichever order the closures
+// arrive in.
 func TestOpenAIChatCompletionsHistoryIDsMonotonicWithContentPositions(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning\":\"thinking hard\"}}]}\n\n")
@@ -67,7 +66,7 @@ func TestOpenAIChatCompletionsHistoryIDsMonotonicWithContentPositions(t *testing
 		t.Fatalf("contents missing a part: reasoning pos %d, text pos %d (%#v)", reasonPos, textPos, res.Contents)
 	}
 	if reasonID == 0 || textID == 0 {
-		t.Fatalf("no historyID assigned (reasoning=%d text=%d) — IDGen path not exercised", reasonID, textID)
+		t.Fatalf("no historyID assigned (reasoning=%d text=%d) — the numbering path was not exercised", reasonID, textID)
 	}
 
 	if reasonPos > textPos {

@@ -16,7 +16,7 @@ import (
 // Three properties decide the whole design.
 //
 // The boundary is the only injection point. A step boundary is the only place
-// the history is rewritten between steps (stepWalk's prepare) and the only place
+// the history is rewritten between steps (onBeforeSend) and the only place
 // it is a valid request — by then attachToolResults has paired
 // every tool call of the previous step with its result. Words typed while a
 // tool is still running therefore reach the model *after* that tool returns,
@@ -75,14 +75,14 @@ import (
 // settled, not whether a second place may settle it.
 //
 // The queue is reachable only from a userPrompt, and that follows from the kind
-// rather than from any knowledge held here: processPrompt installs the
-// step-boundary hook through which this queue can be reached for that kind
-// alone (see promptKind), so a summarizeCall can no more take the words than it
+// rather than from any knowledge held here: processPrompt installs the step
+// boundary through which this queue can be reached for that kind alone (see
+// promptKind), so a summarizeCall can no more take the words than it
 // can publish its own steps. The gate is not bookkeeping — a summarize call's
 // history is a copy that either replaces the conversation or is thrown away, so
 // words consumed by it would vanish with nothing to report, because from the
 // queue's point of view they had been delivered. So a summarizeCall never touches
-// the queue — it is given no step-boundary hook, and cannot splice — and the
+// the queue — it is given no boundary, and cannot splice — and the
 // queue's fate is still the task's: a summarize that fails is a task that did not
 // land, so whatever is queued at that moment goes with it (for a standalone
 // :summarize that task is the task; for a mid-task compaction it is the enclosing
@@ -90,9 +90,8 @@ import (
 //
 // The lifecycle is reported as a "steering" system message — a dedicated SM
 // type (phase: queued / delivered / dropped / refused), not a line of text an
-// adapter has to match. This is the case an earlier revision deferred as "worth
-// doing when an adapter needs to distinguish the case mechanically": it now
-// does. Queued and refused are per submission; delivered and dropped are per
+// adapter has to match, so an adapter can tell the four apart mechanically.
+// Queued and refused are per submission; delivered and dropped are per
 // batch, because the whole queue is spliced or discarded at once (takeSteering
 // drains it), so there is never a partial delivery to correlate.
 //

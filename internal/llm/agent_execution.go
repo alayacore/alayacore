@@ -379,6 +379,15 @@ func newToolEmitter(emit func(Event) error) *toolEmitter {
 // result raises one tool result. A call already claimed is dropped: the window
 // it answers has already been closed, by the real result or by the settlement,
 // and closing it twice is a screen disagreeing with the record.
+//
+// What the sink answers with is dropped, and that is a decision, not an
+// oversight. A sink's error is how a consumer ends the step it is reading, and
+// this goroutine is not reading one: the call is over and its part is already in
+// the history the step owns. So the cost of the drop is exact — a consumer
+// cannot end a step by refusing a tool result — and the way to end one is the
+// task's context, which is the mechanism that reaches every goroutine at once.
+// The writer's own path already does the equivalent for a broken pipe, marking
+// the output broken and canceling the session from inside writeFrame.
 func (e *toolEmitter) result(tr ToolResult) {
 	e.mu.Lock()
 	dup := e.claimed[tr.CallID]

@@ -197,10 +197,10 @@ User types prompt
 ### Tool Execution Flow
 
 ```
-Agent.Run() receives tool_call event
-  → OnToolInputStart callback → frame(AF, call-id + name) → UI shows tool name immediately
-    → OnToolInputDelta callback → frame(Af, call-id + delta) → UI shows truncated one-line preview
-    → OnToolInputComplete callback → frame(AF, call-id + input) → UI fills in full arguments
+Agent.Run() receives a tool block in the provider stream
+  → BlockOpen event   → frame(AF, call-id + name) → UI shows tool name immediately
+    → BlockDelta event → frame(Af, call-id + delta) → UI shows truncated one-line preview
+    → BlockClose event → frame(AF, call-id + input) → UI fills in full arguments
       → Agent executes tool: tool.ExecuteStreaming(ctx, input, onDelta) when available
         → ToolPreview event → frame(Uf, call-id + text) → UI shows live result preview snapshot
         → ToolResult event → frame(UF, call-id + output) → UI replaces preview with authoritative output
