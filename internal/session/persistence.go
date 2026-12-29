@@ -197,7 +197,7 @@ func parseSessionData(data []byte) (*sessionData, error) {
 // twice, or names it not at all, was not written by this program's live path and
 // describes two calls no request can be built from.
 //
-// The loop loop cannot produce anything else here: every step finish trims
+// The loop cannot produce anything else here: every step finish trims
 // unpaired calls (cleanIncompleteToolInputs), and :fork refuses to write a
 // prefix with one (unpairedToolUse, the call-side half of this check). That
 // leaves the file itself — hand-edited, truncated, or written by something else

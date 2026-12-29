@@ -1,6 +1,6 @@
 package session
 
-// Session task execution: processing prompts through the loop loop,
+// Session task execution: processing prompts through the loop,
 // auto-summarization, and cleaning incomplete tool calls.
 //
 // The main event loop lives in session_loop.go.
@@ -84,7 +84,7 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 	// (see stepRecord).
 	rec := newStepRecord(history)
 
-	// The model this task runs on, taken once. The loop loop lives inside this
+	// The model this task runs on, taken once. The loop lives inside this
 	// one loop, so a switch published mid-task cannot change the model under a
 	// step: the task finishes on the model it started with, and the window its
 	// threshold checks compare against is that same model's — which is why the
@@ -749,7 +749,7 @@ func (s *Session) summarizeContents(ctx context.Context, contents []chat.Content
 
 	// Send the conversation (with the prompt) to the LLM. The prompt is
 	// appended to a copy: `contents` belongs to the caller (for a mid-task
-	// summarize it is the loop loop's working history), and append into its
+	// summarize it is the loop's working history), and append into its
 	// spare capacity would write past the caller's length into a backing array
 	// the loop keeps appending to.
 	promptContents := make([]chat.ContentPart, len(contents), len(contents)+1)

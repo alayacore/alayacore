@@ -33,7 +33,7 @@ func (s *Session) announceModelSwitch(modelConfig *modelConfig) {
 	s.sendSystemInfo(systemInfoModel)
 	// A task in flight is running on the loop that was just replaced, and it
 	// will keep running on it: processPrompt captured its snapshot when the task
-	// started, so the loop loop cannot change model under itself. Say so where
+	// started, so the loop cannot change model under itself. Say so where
 	// it happens — the alternative is a user watching an answer arrive from a
 	// model they believe they already left.
 	if s.activeTask != nil {

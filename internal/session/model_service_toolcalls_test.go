@@ -23,7 +23,7 @@ import (
 )
 
 // twoCallsServer answers the first request with two tool calls and every later
-// one with text, so the loop loop terminates. It records each request body.
+// one with text, so the loop terminates. It records each request body.
 //
 // The two calls are streamed in the wrong order on purpose — the fragment for
 // `beta` (declared index 1) arrives before the one for `alpha` (index 0). Both

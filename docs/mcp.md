@@ -272,7 +272,7 @@ the other tools'.
 ## How It Works
 
 ```
-Agent Loop
+Tool loop
   │
   ├── Built-in tools (read, edit, write, shell)
   │

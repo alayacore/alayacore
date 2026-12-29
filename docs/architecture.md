@@ -250,14 +250,14 @@ Loading demands the number **exactly** (`parseSessionMeta`): a file from another
 
 **Message grouping on load:** The session format stores a flat sequence of frames with no explicit message boundaries. On load, frames are grouped into messages by role: consecutive frames with the same role are merged into a single message's `Content` array. This correctly handles multi-part user messages (e.g., when a user adds context after a failed prompt) and assistant messages containing reasoning + text + tool calls.
 
-### Agent Layer (`internal/chat/`)
+### Chat Layer (`internal/chat/`)
 
-The agent layer handles LLM interaction and tool-calling orchestration.
+The chat layer handles model interaction and tool-calling orchestration.
 
 | Component | Description |
 |-----------|-------------|
-| `Agent` | Tool-calling loop orchestration with configurable max steps |
-| `Provider` interface | Streaming LLM abstraction — `StreamMessages` returns a channel of events the agent receives |
+| `Loop` | Tool-calling loop orchestration with configurable max steps |
+| `Provider` interface | Streaming model abstraction — `StreamMessages` returns a channel of events the loop receives |
 | `factory` package | Creates the correct provider based on `protocol-type` |
 | `Providers` | Four implementations: Chat Completions, Responses, Anthropic Messages, Gemini generateContent |
 | `TypedExecute` | Type-safe tool execution via Go generics |
@@ -266,7 +266,7 @@ The agent layer handles LLM interaction and tool-calling orchestration.
 **Key pattern — one event stream:**
 
 ```go
-agent.Run(ctx, contents, func(ev chat.Event) error {
+loop.Run(ctx, contents, func(ev chat.Event) error {
 	switch e := ev.(type) {
 	case chat.BlockOpen:     // a block began: kind, history ID, time
 	case chat.BlockDelta:    // one fragment of its body
@@ -283,9 +283,9 @@ agent.Run(ctx, contents, func(ev chat.Event) error {
 ```
 
 The boundary is one function, not a struct of sixteen optional callbacks, and it
-is nil only for a walk with no step boundary. Everything the agent has to say
-arrives as an `chat.Event`; the consumer decides what to do with what arrived, so
-there is no "is anyone listening" for the agent to check and no invariant it has
+is nil only for a walk with no step boundary. Everything the loop has to say
+arrives as a `chat.Event`; the consumer decides what to do with what arrived, so
+there is no "is anyone listening" for the loop to check and no invariant it has
 to maintain by hand at each of sixteen call sites.
 
 The fourth argument is `chat.Prepare`, which rewrites the history before each step
@@ -507,8 +507,8 @@ Consequences worth knowing before changing any of this:
 1. **Frame Protocol** — A simple line protocol enforces strict separation between adapters and session. The TUI, plain-IO, and raw-IO modes all share the same session/agent logic. No adapter may call agent functions directly — all communication goes through frames.
 2. **Virtual Scrolling** — Only visible windows are rendered. See [virtual-rendering-performance.md](internal/virtual-rendering-performance.md).
 3. **Typed Tools** — `TypedExecute[T]` wrapper for type-safe tool implementations with auto-generated schemas. See [schema-improvements.md](internal/schema-improvements.md).
-4. **Lazy Agent Init** — Agent and provider are created on first use, not at startup.
-5. **Tool Execution** — Tools execute concurrently during streaming. A call that needs confirmation blocks in the session's `Confirmer` until the user answers; how the wait is parked is the session's business, not the agent's. See [tool-execution.md](tool-execution.md).
+4. **Lazy Loop Init** — The loop and provider are created on first use, not at startup.
+5. **Tool Execution** — Tools execute concurrently during streaming. A call that needs confirmation blocks in the session's `Confirmer` until the user answers; how the wait is parked is the session's business, not the loop's. See [tool-execution.md](tool-execution.md).
 6. **Context Efficiency** — Large outputs (>64KB) saved to `os.TempDir()/alayacore-<suffix>/` instead of inline. See [truncation.md](truncation.md).
 7. **Reasoning Mode** — Provider-specific thinking fields added to API requests. Three levels: 0=off, 1=normal, 2=max. Toggled via `:reasoning-level-set <0|1|2>`; the startup level is set via `--reasoning-level <0|1|2>`, which wins over the session file's saved `reasoning-level` (an absent flag restores the saved value). The level is a request parameter, so the toggle is accepted while a task runs and applies from the task's next request; `messages` and the system prompt are unchanged, so the provider's cached prefix survives it. The level itself is one shared object (`chat.ReasoningLevel`) that the session owns and the provider reads through — not a copy pushed into the provider, so the two cannot drift, and a provider built outside a session carries its own.
 8. **Concurrent Task Execution** — Each task runs in its own goroutine so the main loop stays responsive during LLM streaming. Communication via typed channels and atomic fields.

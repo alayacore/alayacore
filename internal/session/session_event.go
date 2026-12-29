@@ -68,7 +68,7 @@ type stepStatsEvent struct {
 func (stepStatsEvent) taskEvent() {}
 
 // promptPartsEvent publishes finalized content parts that entered the
-// task's working copy outside the loop loop (user prompt parts, the
+// task's working copy outside the loop (user prompt parts, the
 // "Continue" marker, a steering batch at the splice). run() appends them to
 // Contents. Parts must be finalized (IDs assigned) and immutable after
 // publication.

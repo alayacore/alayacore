@@ -115,7 +115,7 @@ func TestLoadSession_RejectsANonContentFrame(t *testing.T) {
 // A tool call the file never answers, and a result that answers nothing, are the
 // two shapes the API rejects outright — a request built from either fails on the
 // first prompt, with an error naming neither the record nor the file. Neither can
-// come from the loop loop (every step finish trims unpaired calls, and :fork
+// come from the loop (every step finish trims unpaired calls, and :fork
 // refuses to write a prefix with one), so loading is where a hand-edited or
 // truncated file has to be caught.
 func TestLoadSession_RejectsAToolCallWithNoResult(t *testing.T) {

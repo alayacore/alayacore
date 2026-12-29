@@ -76,7 +76,7 @@ func dedupeToolNames(tools []chat.Tool) []chat.Tool {
 	return tools
 }
 
-// adaptTool converts a single MCP tool to an chat.Tool.
+// adaptTool converts a single MCP tool to a chat.Tool.
 // Returns a zero-value Tool and an error if the tool has an invalid schema.
 func adaptTool(serverName string, tool Tool, manager *Manager) (chat.Tool, error) {
 	name := buildToolName(serverName, tool.Name)

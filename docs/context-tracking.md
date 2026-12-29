@@ -15,8 +15,8 @@ How AlayaCore tracks conversation context size across LLM API calls and provider
 Provider API response
   → Provider extracts usage (InputTokens, OutputTokens, CacheReadTokens, CacheCreationTokens)
     → Provider emits StreamEvent{Usage: ...}
-      → Agent.streamEvents merges partial usage into stepUsage
-        → Agent reports StepDone{Parts: allContents, Usage: stepUsage}
+      → Loop.streamEvents merges partial usage into stepUsage
+        → Loop reports StepDone{Parts: allContents, Usage: stepUsage}
           → session.sendEvent(stepFinishEvent{NewParts, ...tokens})
             → handleTaskEvent in run() goroutine
               → Contents = append(Contents, NewParts...)  (per-step delta)
@@ -50,7 +50,7 @@ wholesale (per-step deltas are self-corrected by that final replacement).
 
 ## Multi-Step Tool Calls
 
-When the agent loop runs multiple steps (tool call → tool result → next step), `handleTaskEvent` is called once per step via `stepFinishEvent`. Each call overwrites `ContextTokens` with that step's full-context measurement (input + output + cache):
+When the loop runs multiple steps (tool call → tool result → next step), `handleTaskEvent` is called once per step via `stepFinishEvent`. Each call overwrites `ContextTokens` with that step's full-context measurement (input + output + cache):
 
 ```
 Step 1 (tool call):     InputTokens=500, OutputTokens=100, CacheRead=8000 → ContextTokens = 8600
@@ -273,9 +273,9 @@ Both are sent by the same goroutine sequentially, and the FIFO channel guarantee
 ## Related
 
 - `shouldAutoSummarize()` / `exceedsAutoSummarizeThreshold()` — triggers when `ContextTokens >= ContextLimit * threshold / 100` (threshold set via `--auto-summarize`, e.g. `--auto-summarize=65`; 0 = disabled). Called at task start and, via the walk's `Prepare` boundary, before each step of a running task.
-- `processPrompt`'s `Prepare` boundary — the mid-task trigger: `compactForContinuation` summarizes and hands the compacted history back to the agent loop for the rest of the task.
+- `processPrompt`'s `Prepare` boundary — the mid-task trigger: `compactForContinuation` summarizes and hands the compacted history back to the loop for the rest of the task.
 - `runTaskSummarize()` / `summarizeContents()` (in `session_task.go`) — sends the summarize prompt via `processPrompt`, then replaces conversation history with the summary and resets `ContextTokens` to the summary's output token count via `setContextTokensEvent`
 - `setContextTokensEvent` — a dedicated task event that sets `ContextTokens` to the correct value after summarization, overriding the stale value from the preceding `stepFinishEvent`
 - `groupForAnthropic` — groups a tool result and a following user text into one user message (Anthropic wire rule; keeps a post-tool-result summarize prompt from splitting into two user messages)
-- `SwitchModel()` / `ensureAgentInitialized()` — publish the active model's `context-limit` together with the agent it belongs to, as one `modelRuntime` snapshot, on a model switch and on the lazy first build. A task takes that snapshot once at its start, so the threshold it compares against is the window of the model it is running on, even if a switch lands mid-task.
+- `SwitchModel()` / `ensureLoopInitialized()` — publish the active model's `context-limit` together with the agent it belongs to, as one `modelRuntime` snapshot, on a model switch and on the lazy first build. A task takes that snapshot once at its start, so the threshold it compares against is the window of the model it is running on, even if a switch lands mid-task.
 - `sessionMeta.ContextTokens` — persisted to session file frontmatter so the status bar shows the correct context usage immediately after loading a session

@@ -58,9 +58,9 @@ import (
 	"time"
 )
 
-// ErrMaxStepsExceeded is returned when the loop loop reaches the configured maximum number of steps
-// without the model producing a final text-only response.
-var ErrMaxStepsExceeded = errors.New("loop loop exceeded maximum steps")
+// ErrMaxStepsExceeded is returned when the loop reaches the configured maximum
+// number of steps without the model producing a final text-only response.
+var ErrMaxStepsExceeded = errors.New("loop exceeded maximum steps")
 
 // ErrResponseTruncated is returned when the model's response was cut short
 // due to hitting the output token limit (max_tokens / length).
@@ -1034,7 +1034,7 @@ func answered(contents []ContentPart) bool {
 }
 
 // hasToolInputs reports whether a step's record contains a tool call, which is
-// what decides whether the loop loop continues to execute it or the task is
+// what decides whether the loop continues to execute it or the task is
 // over.
 func hasToolInputs(contents []ContentPart) bool {
 	for _, p := range contents {

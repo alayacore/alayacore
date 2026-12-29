@@ -48,9 +48,9 @@ func Validate(s *Settings) error {
 		return fmt.Errorf("%w: --reasoning-level must be 0, 1, or 2 (0=off, 1=normal, 2=max)", ErrUsage)
 	}
 
-	// --max-steps bounds the agent loop. A negative bound makes the loop body
-	// unreachable, so the agent did nothing and still reported
-	// "agent loop exceeded maximum steps" — the model got blamed for a
+	// --max-steps bounds the loop. A negative bound makes the loop body
+	// unreachable, so the loop did nothing and still reported
+	// "loop exceeded maximum steps" — the model got blamed for a
 	// mistyped flag.
 	if s.MaxSteps < 0 {
 		return fmt.Errorf("%w: --max-steps must be >= 0 (got %d); 0 means no limit", ErrUsage, s.MaxSteps)

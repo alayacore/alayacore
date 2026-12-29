@@ -7,13 +7,13 @@ A **step** is one LLM round trip. It produces 1 or 2 messages in the conversatio
 
 ## Flow
 
-1. `Agent.Step` calls the provider and processes streaming events via `streamEvents()`
+1. `Loop.Step` calls the provider and processes streaming events via `streamEvents()`
 2. `streamEvents()` handles all tools concurrently — a call that needs no confirmation runs at once, while one that does blocks in `Confirmer.Confirm` on its own goroutine until the answer arrives. All results are collected into one slice. It then re-orders tool results by ID to match the assistant message's content order and returns 1–2 pre-assembled messages (`[assistantMsg]` or `[assistantMsg, toolResultMsg]`).
-3. `Agent.Run` appends the returned step contents to the history it owns and reports the step on a `StepDone` event carrying the conversation, its usage and its speed, then checks whether the task is done.
+3. `Loop.Run` appends the returned step contents to the history it owns and reports the step on a `StepDone` event carrying the conversation, its usage and its speed, then checks whether the task is done.
 4. The session publishes the *new* parts of this step to run() as a delta
    (`stepFinishEvent.NewParts`), so `:save` mid-task sees all completed
    steps. The full history is only replaced wholesale at task completion
-   via `taskResultCh`. `Agent.Run` also returns the final messages as a
+   via `taskResultCh`. `Loop.Run` also returns the final messages as a
    convenience.
 5. Loop repeats until the model responds with text only (no tool calls) or the response is truncated.
 

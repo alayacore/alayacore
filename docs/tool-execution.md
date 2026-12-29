@@ -240,7 +240,7 @@ for all in-flight tool goroutines to terminate before returning**:
   `canceled by the user` when a person asked for the task to stop — the
   same sentence the window on screen is closed with. See `attachToolResults`.
 
-So on these paths `Agent.Run` returns only once every tool goroutine has
+So on these paths `Loop.Run` returns only once every tool goroutine has
 finished, preventing goroutine leaks and post-error side effects.
 
 **A cancel is the one exception, and it is deliberate.** When the step's caller
@@ -260,7 +260,7 @@ runs on a goroutine of its own, where the recover in `streamEvents` — the one
 that exists so a bug cannot take content the user already watched — cannot see
 it, and the runtime answers an unrecovered panic by ending the process, taking
 the conversation with it. So the wrapper every call goes through (`callTool`)
-recovers, and the panic becomes the step's failure: `agent: panic in tool "<name>":
+recovers, and the panic becomes the step's failure: `loop: panic in tool "<name>":
 <value>` plus the stack, reported like any other failed step, with the usual
 salvage underneath. It deliberately does not become a tool *result*: a result is
 model-visible text that enters history and is re-sent on every later request, and

@@ -176,7 +176,7 @@ User types prompt
       → inputPump reads frame, stages content, flushes on UE
         → runTaskNormal() (task goroutine)
           → processPrompt()
-            → Agent.Run()
+            → Loop.Run()
               → Start callbacks emit frame(AF, call-id + name) for a tool call and
                 frame(AX, no text: id + kind + time) for a content block — the
                 authoritative frame an adapter builds the window from, and the
@@ -197,15 +197,15 @@ User types prompt
 ### Tool Execution Flow
 
 ```
-Agent.Run() receives a tool block in the provider stream
+Loop.Run() receives a tool block in the provider stream
   → BlockOpen event   → frame(AF, call-id + name) → UI shows tool name immediately
     → BlockDelta event → frame(Af, call-id + delta) → UI shows truncated one-line preview
     → BlockClose event → frame(AF, call-id + input) → UI fills in full arguments
-      → Agent executes tool: tool.ExecuteStreaming(ctx, input, onDelta) when available
+      → Loop executes tool: tool.ExecuteStreaming(ctx, input, onDelta) when available
         → ToolPreview event → frame(Uf, call-id + text) → UI shows live result preview snapshot
         → ToolResult event → frame(UF, call-id + output) → UI replaces preview with authoritative output
           → Tool result added to messages
-            → Agent continues to next step (if under max-steps)
+            → Loop continues to next step (if under max-steps)
 ```
 
 ## Adapter Bootstrap

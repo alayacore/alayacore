@@ -4,7 +4,7 @@ How AlayaCore detects and propagates errors from LLM API providers during stream
 
 ## Overview
 
-Every provider reports why a streaming response ended — a finish reason, a stop reason, or (on Responses, Gemini) a terminal event carrying one. AlayaCore monitors these to detect errors and prevent silent failures — cases where incomplete responses could be processed as if complete, the agent loop stops without explanation, or users see "context: 0" with no error message.
+Every provider reports why a streaming response ended — a finish reason, a stop reason, or (on Responses, Gemini) a terminal event carrying one. AlayaCore monitors these to detect errors and prevent silent failures — cases where incomplete responses could be processed as if complete, the loop stops without explanation, or users see "context: 0" with no error message.
 
 ## OpenAI Provider
 
@@ -130,14 +130,14 @@ answer.
 
 1. The provider's parse tree records the failure and sends it down the stream as a result carrying the error
 2. The agent's loop in `streamEvents` classifies it — re-send if nothing was recorded, cut if the step had already delivered content
-3. The agent loop terminates and returns the error to the caller
+3. The loop terminates and returns the error to the caller
 4. The UI displays the error message to the user
 
-### Agent-level errors (truncation, max steps)
+### Loop-level errors (truncation, max steps)
 
 Truncation (`max_tokens` / `length`) is **not** an error at the provider level — the response is valid, just incomplete. The provider includes the stop reason in `StepCompleteEvent.StopReason`.
 
-The agent detects truncation in `streamEvents` and checks for it in `Agent.Run`, which stops the walk and returns `ErrResponseTruncated`. Partial messages are still included in the `RunResult` so the caller can inspect what was generated before the cutoff.
+The loop detects truncation in `streamEvents` and checks for it in `Loop.Run`, which stops the walk and returns `ErrResponseTruncated`. Partial messages are still included in the `RunResult` so the caller can inspect what was generated before the cutoff.
 
 ```go
 // In streamEvents:
@@ -465,7 +465,7 @@ mid-answer is resumed, and only what outlives both reaches the user as a failure
 
 Errors include:
 - **Provider errors** — network failure, API error, content filter, refusal
-- **Max steps exceeded** — agent loop hit `--max-steps` limit without final response (error: `"agent loop exceeded maximum steps"`)
+- **Max steps exceeded** — the loop hit the `--max-steps` limit without a final response (error: `"loop exceeded maximum steps"`)
 - **Response truncated** — model hit output token limit (error: `"response truncated: hit output token limit"`)
 
 ### Recovery
@@ -505,11 +505,11 @@ Max steps and truncation behavior is tested in `internal/chat/loop_maxsteps_test
 
 | Test | Verifies |
 |------|----------|
-| `TestAgentMaxStepsExceeded` | Agent returns `ErrMaxStepsExceeded` after reaching limit, with accumulated messages |
-| `TestAgentCompletesWithinMaxSteps` | Agent completes normally when final response arrives before limit |
-| `TestAgentTruncatedMaxTokens` | Agent returns `ErrResponseTruncated` for `max_tokens`, partial messages preserved |
-| `TestAgentTruncatedLength` | Agent returns `ErrResponseTruncated` for `length`, partial messages preserved |
-| `TestAgentNoTruncationOnEndTurn` | Agent does not return `ErrResponseTruncated` for `end_turn` |
+| `TestLoopMaxStepsExceeded` | The loop returns `ErrMaxStepsExceeded` after reaching limit, with accumulated messages |
+| `TestLoopCompletesWithinMaxSteps` | The loop completes normally when final response arrives before limit |
+| `TestLoopTruncatedMaxTokens` | The loop returns `ErrResponseTruncated` for `max_tokens`, partial messages preserved |
+| `TestLoopTruncatedLength` | The loop returns `ErrResponseTruncated` for `length`, partial messages preserved |
+| `TestLoopNoTruncationOnEndTurn` | The loop does not return `ErrResponseTruncated` for `end_turn` |
 
 Automatic retry is tested in `internal/chat/retry_test.go`,
 `internal/chat/loop_retry_test.go`, and
@@ -523,33 +523,33 @@ Automatic retry is tested in `internal/chat/retry_test.go`,
 | `TestIsRetryable` | The class rule on both sides: an unregistered 5xx (550, 599, 511) is re-sent, 501/505/525/526 are not, and 4xx only where the code itself asks again; a cancel is never retried; a deadline is decided by where it came from — the transport's dial or resolver deadline is re-sent, a bare sentinel is not; a transport failure is retried, including an errno the classifier does not name, while a bad certificate, an https URL answered by plain HTTP, a name that does not resolve and an error that never reached the transport are not |
 | `TestRetryReason` | The user-facing notice text: 425, 429, the gateway family, 529, the class's generic wording for an unregistered 5xx, the one wording every connection failure shares, and the two stream failures — ended early (nothing recorded) and was cut off (a cut step being resumed) |
 | `TestRetryDelay` | Exponential backoff, `Retry-After` wins, both capped (no overflow) |
-| `TestAgentRetriesTransientThenSucceeds` | 429 then 503 then success: 3 calls, 2 notices with correct numbering |
-| `TestAgentRetriesConnectionFailure` | `failed to send request: Post "...": EOF`, `readfrom ...: write ...: use of closed network connection` and a dial timeout are all retried and announced as `provider connection failed` |
-| `TestAgentCallerDeadlineIsNotRetried` | The other half of the deadline rule: the same dial timeout with an expired caller deadline is reported as `context.DeadlineExceeded`, one call, no notice |
-| `TestAgentCanceledConnectionFailureIsNotRetried` | A cancel that beats the connection error is reported as `context.Canceled`, with no re-send and no notice |
-| `TestAgentCancelOnLastAttemptReportsCancellation` | A cancel landing on the last attempt is reported as `context.Canceled` too, not as the transport error the spent budget ended on |
-| `TestAgentRetriesStreamThatRecordedNothing` | A stream error from an attempt that recorded nothing is re-sent and announced as `provider stream ended early`, with the step announced once — and the error is a bare `io.EOF`, which the classifier alone would refuse |
-| `TestAgentRetriesStreamWithBoundariesForUnopenedBlocks` | Boundaries for blocks the stream never opened (the OpenAI shape) leave the record empty, so the attempt is still re-sent — the gate asks the record, not whether an event arrived |
-| `TestAgentResumesStreamThatDiedAfterContent` | A stream error after a block was opened is resumed, not re-sent: the continuation carries the salvage and the boundary's `Continue` last, the step is announced a second time, one notice names the cut stream, and the partial answer appears exactly once |
+| `TestLoopRetriesTransientThenSucceeds` | 429 then 503 then success: 3 calls, 2 notices with correct numbering |
+| `TestLoopRetriesConnectionFailure` | `failed to send request: Post "...": EOF`, `readfrom ...: write ...: use of closed network connection` and a dial timeout are all retried and announced as `provider connection failed` |
+| `TestLoopCallerDeadlineIsNotRetried` | The other half of the deadline rule: the same dial timeout with an expired caller deadline is reported as `context.DeadlineExceeded`, one call, no notice |
+| `TestLoopCanceledConnectionFailureIsNotRetried` | A cancel that beats the connection error is reported as `context.Canceled`, with no re-send and no notice |
+| `TestLoopCancelOnLastAttemptReportsCancellation` | A cancel landing on the last attempt is reported as `context.Canceled` too, not as the transport error the spent budget ended on |
+| `TestLoopRetriesStreamThatRecordedNothing` | A stream error from an attempt that recorded nothing is re-sent and announced as `provider stream ended early`, with the step announced once — and the error is a bare `io.EOF`, which the classifier alone would refuse |
+| `TestLoopRetriesStreamWithBoundariesForUnopenedBlocks` | Boundaries for blocks the stream never opened (the OpenAI shape) leave the record empty, so the attempt is still re-sent — the gate asks the record, not whether an event arrived |
+| `TestLoopResumesStreamThatDiedAfterContent` | A stream error after a block was opened is resumed, not re-sent: the continuation carries the salvage and the boundary's `Continue` last, the step is announced a second time, one notice names the cut stream, and the partial answer appears exactly once |
 | — | Without a `Prepare` boundary there is no one to make the next request well-formed, so the cut stream is surfaced in the provider's own words: no continuation, no notice, no pre-stream prefix. **No test pins this** — the one that did was dropped when the three step loops became one, and the property is stated in `chat.Prepare`'s doc rather than held by anything |
-| `TestAgentResumeLeavesAnUnfinishedToolCallOut` | A tool call whose block opened and whose arguments never completed is neither re-sent nor recorded: the continuation does not carry it, so this is also what makes the gate ask about blocks rather than parts |
-| `TestAgentResumeSendsWhatTheCallerAllows` | The agent never invents the continuation's trailing part: a salvage ending on the tool result the model asked for is sent as it stands |
+| `TestLoopResumeLeavesAnUnfinishedToolCallOut` | A tool call whose block opened and whose arguments never completed is neither re-sent nor recorded: the continuation does not carry it, so this is also what makes the gate ask about blocks rather than parts |
+| `TestLoopResumeSendsWhatTheCallerAllows` | The agent never invents the continuation's trailing part: a salvage ending on the tool result the model asked for is sent as it stands |
 | — | The same shape with no caller to resume for: surfaced, never re-sent. Also unpinned, for the same reason |
-| `TestAgentResumeStopsWhenTheBudgetIsSpent` | A step that keeps being cut spends the resume budget and reports the provider's error unchanged |
-| `TestAgentResumesEmptyStep` | A step the provider reported as finished with nothing in it is resumed by the agent alone — no caller hook — with the identical request, announced as `provider answered nothing` |
-| `TestAgentResumesStepThatOnlyReasoned` | Reasoning with no answer is resumed through the caller's boundary: the thinking stays in the record once, and the continuation's request ends on `Continue` |
+| `TestLoopResumeStopsWhenTheBudgetIsSpent` | A step that keeps being cut spends the resume budget and reports the provider's error unchanged |
+| `TestLoopResumesEmptyStep` | A step the provider reported as finished with nothing in it is resumed by the agent alone — no caller hook — with the identical request, announced as `provider answered nothing` |
+| `TestLoopResumesStepThatOnlyReasoned` | Reasoning with no answer is resumed through the caller's boundary: the thinking stays in the record once, and the continuation's request ends on `Continue` |
 | `TestTruncatedStepWithNothingInItReportsTheLimit` | `length` with nothing in it reports `ErrResponseTruncated`, not the missing answer |
-| `TestAgentResumeCannotOutrunTheStepBudget` | A continuation spends a step like any other: on the last step the task reports the stream's error rather than `ErrMaxStepsExceeded` |
-| `TestAgentResumeCanceledDuringBackoff` | A cancel during the resume's wait stops before the next request (`context.Canceled`) |
-| `TestAgentDoesNotResumeAfterACallbackFailure` | An adapter write that failed is not the provider's doing, and no continuation is attempted — the gate is the marker, not "content arrived" |
+| `TestLoopResumeCannotOutrunTheStepBudget` | A continuation spends a step like any other: on the last step the task reports the stream's error rather than `ErrMaxStepsExceeded` |
+| `TestLoopResumeCanceledDuringBackoff` | A cancel during the resume's wait stops before the next request (`context.Canceled`) |
+| `TestLoopDoesNotResumeAfterACallbackFailure` | An adapter write that failed is not the provider's doing, and no continuation is attempted — the gate is the marker, not "content arrived" |
 | `TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed` | An error after the step's terminal event is its epilogue, not its verdict: the step lands, its tool call still runs and pairs, and the task goes on instead of leaving a complete answer behind a failure |
-| `TestAgentDoesNotResumeAStepThatCompleted` | The same rule where the epilogue would be resumed: no `Continue` after a finished answer, no second request, no notice |
-| `TestAgentRetriesStreamBreakUntilTheBudgetIsSpent` | A stream that keeps dying with the record empty spends the budget and reports the provider's error unchanged |
+| `TestLoopDoesNotResumeAStepThatCompleted` | The same rule where the epilogue would be resumed: no `Continue` after a finished answer, no second request, no notice |
+| `TestLoopRetriesStreamBreakUntilTheBudgetIsSpent` | A stream that keeps dying with the record empty spends the budget and reports the provider's error unchanged |
 | `TestRunTaskResumesACutStream` | The session half: a cut step mid-task is resumed without the user — `Continue` is appended at the boundary, numbered and echoed under the ID the adapter holds, the resume is announced as a notice, and the task ends with no error |
-| `TestAgentRetriesExhausted` | A provider that keeps answering 429 stops after `1+maxRetries` calls and surfaces the `*APIError` |
-| `TestAgentDoesNotRetryPermanentError` | A 401 is not retried |
-| `TestAgentRetriesUnregisteredServerError` | A 550 is re-sent like the 500 it stands for: 2 calls, 1 notice, the task recovers, and the notice says `provider returned a server error (status 550)` |
-| `TestAgentRetryCanceledDuringBackoff` | A cancel during the wait stops before the next request (`context.Canceled`) |
+| `TestLoopRetriesExhausted` | A provider that keeps answering 429 stops after `1+maxRetries` calls and surfaces the `*APIError` |
+| `TestLoopDoesNotRetryPermanentError` | A 401 is not retried |
+| `TestLoopRetriesUnregisteredServerError` | A 550 is re-sent like the 500 it stands for: 2 calls, 1 notice, the task recovers, and the notice says `provider returned a server error (status 550)` |
+| `TestLoopRetryCanceledDuringBackoff` | A cancel during the wait stops before the next request (`context.Canceled`) |
 | `TestParseRetryAfter` / `TestDoRequestReturnsTypedAPIError` | Provider parses `Retry-After` (seconds and HTTP-date) and returns a typed `*chat.APIError` |
 | `TestStreamMessagesConnectionClosedBeforeResponseIsRetryable` | A server that closes the connection without responding produces an error `chat.IsRetryable` accepts — over a real socket, not a hand-built error |
 | `TestStreamMessagesPeerGoneWhileSendingBodyIsRetryable` | The same peer event while the request body is still going out — small body (`EOF`) and whole-conversation body (the field's `use of closed network connection`) both stay retryable, over a real socket |
