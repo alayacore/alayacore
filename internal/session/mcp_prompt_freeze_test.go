@@ -3,7 +3,7 @@ package session
 import (
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
 )
 
@@ -19,7 +19,7 @@ func TestMCPResultsAreAppliedOnce(t *testing.T) {
 
 	first := svc.HandleEvent(&mcp.InitEvent{
 		Type:        mcp.InitDone,
-		Tools:       []llm.Tool{{Definition: llm.ToolDefinition{Name: "db__query"}}},
+		Tools:       []chat.Tool{{Definition: chat.ToolDefinition{Name: "db__query"}}},
 		SysFragment: "\n\nAvailable resources from MCP server \"db\": ...",
 	})
 	if first == nil || !first.ApplyResult {
@@ -34,7 +34,7 @@ func TestMCPResultsAreAppliedOnce(t *testing.T) {
 	// time.
 	second := svc.HandleEvent(&mcp.InitEvent{
 		Type:        mcp.InitDone,
-		Tools:       []llm.Tool{{Definition: llm.ToolDefinition{Name: "db_other"}}},
+		Tools:       []chat.Tool{{Definition: chat.ToolDefinition{Name: "db_other"}}},
 		SysFragment: "\n\nsomething else",
 	})
 	if second != nil {

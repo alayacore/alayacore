@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // newTestCapture returns a capture preloaded with s, for tests that build tool
@@ -72,7 +72,7 @@ func TestLargeOutputFallbackStaysMemoryBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := parts[0].(*llm.TextPart).Text
+	text := parts[0].(*chat.TextPart).Text
 
 	// Bounded: the in-memory prefix plus the explanatory note — never the
 	// whole spilled stream.
@@ -208,7 +208,7 @@ func TestHandleLargeCommandOutputSavesWholeStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := parts[0].(*llm.TextPart).Text
+	text := parts[0].(*chat.TextPart).Text
 	if !strings.Contains(text, "saved to:") {
 		t.Fatalf("expected a saved-file message, got %.200q", text)
 	}

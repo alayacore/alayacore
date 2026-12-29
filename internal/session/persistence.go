@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/alayacore/alayacore/internal/atomicfile"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -36,7 +36,7 @@ func loadSession(path string) (*sessionData, error) {
 }
 
 // saveSessionFile saves session contents to a file in markdown format.
-func saveSessionFile(path string, meta sessionMeta, contents []llm.ContentPart) error {
+func saveSessionFile(path string, meta sessionMeta, contents []chat.ContentPart) error {
 	meta.UpdatedAt = time.Now()
 	data := sessionData{
 		sessionMeta: meta,
@@ -203,7 +203,7 @@ func parseSessionData(data []byte) (*sessionData, error) {
 // leaves the file itself — hand-edited, truncated, or written by something else
 // — and loading is where it has to be caught. The alternative is the provider's
 // 400 on the first prompt, which names neither the record nor the file.
-func invalidToolPair(parts []llm.ContentPart) error {
+func invalidToolPair(parts []chat.ContentPart) error {
 	// First index of each record and the order they appear in, so the message
 	// names the first problem in the file rather than whichever map entry a
 	// random iteration reached.
@@ -212,7 +212,7 @@ func invalidToolPair(parts []llm.ContentPart) error {
 	var calls, results []string
 	for i, p := range parts {
 		switch v := p.(type) {
-		case *llm.ToolInputPart:
+		case *chat.ToolInputPart:
 			if v.ID == "" {
 				return fmt.Errorf("a tool call of %q has no id", v.Name)
 			}
@@ -221,7 +221,7 @@ func invalidToolPair(parts []llm.ContentPart) error {
 			}
 			callAt[v.ID] = i
 			calls = append(calls, v.ID)
-		case *llm.ToolOutputPart:
+		case *chat.ToolOutputPart:
 			if v.ID == "" {
 				return fmt.Errorf("a tool result has no id")
 			}
@@ -252,12 +252,12 @@ func invalidToolPair(parts []llm.ContentPart) error {
 // parseMessageFrames parses a session file's body — one frame per line — into
 // ContentParts. The frame reader is the same one the wire uses, so a file that
 // saves is a file that loads, and a corrupt one is reported rather than half-read.
-func parseMessageFrames(body string) ([]llm.ContentPart, error) {
+func parseMessageFrames(body string) ([]chat.ContentPart, error) {
 	est := len(body) / 64
 	if est < 8 {
 		est = 8
 	}
-	contents := make([]llm.ContentPart, 0, est)
+	contents := make([]chat.ContentPart, 0, est)
 
 	reader := wire.NewReader(strings.NewReader(body))
 	var seqID uint64

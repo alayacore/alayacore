@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // readySessionWithTools returns a session positioned at the readiness transition
 // with the given tool list and confirmation names, and the output it writes to.
-func readySessionWithTools(tools []llm.Tool, confirm []string) (*Session, *MockOutput) {
+func readySessionWithTools(tools []chat.Tool, confirm []string) (*Session, *MockOutput) {
 	output := &MockOutput{}
 	s := &Session{
 		sessionConfig: sessionConfig{
@@ -35,14 +35,14 @@ func readySessionWithTools(tools []llm.Tool, confirm []string) (*Session, *MockO
 	return s, output
 }
 
-func builtinTool(name string) llm.Tool { return llm.NewTool(name, "test tool").Build() }
+func builtinTool(name string) chat.Tool { return chat.NewTool(name, "test tool").Build() }
 
 // A name nothing answers to is reported, and the names that do match are not
 // dragged into the message: the user needs to see the typo, not their own
 // working configuration.
 func TestUnmatchedToolConfirmIsAnnounced(t *testing.T) {
 	s, output := readySessionWithTools(
-		[]llm.Tool{builtinTool("read"), builtinTool("shell")},
+		[]chat.Tool{builtinTool("read"), builtinTool("shell")},
 		[]string{"shell", "shel", "serch"},
 	)
 
@@ -72,7 +72,7 @@ func TestUnmatchedToolConfirmIsAnnounced(t *testing.T) {
 // every startup would train the reader to ignore the one that matters.
 func TestMatchedToolConfirmNamesAreSilent(t *testing.T) {
 	s, output := readySessionWithTools(
-		[]llm.Tool{builtinTool("read"), builtinTool("shell")},
+		[]chat.Tool{builtinTool("read"), builtinTool("shell")},
 		[]string{"shell"},
 	)
 
@@ -86,7 +86,7 @@ func TestMatchedToolConfirmNamesAreSilent(t *testing.T) {
 
 // No --tool-confirm at all is the ordinary case, and it is not a finding.
 func TestNoToolConfirmNamesAreSilent(t *testing.T) {
-	s, output := readySessionWithTools([]llm.Tool{builtinTool("read")}, nil)
+	s, output := readySessionWithTools([]chat.Tool{builtinTool("read")}, nil)
 
 	s.syncState()
 
@@ -98,7 +98,7 @@ func TestNoToolConfirmNamesAreSilent(t *testing.T) {
 // The check is made once. syncState is called after every MCP event, so a
 // notice that fired per call would repeat itself for each server that connected.
 func TestUnmatchedToolConfirmNoticeIsSentOnce(t *testing.T) {
-	s, output := readySessionWithTools([]llm.Tool{builtinTool("read")}, []string{"nope"})
+	s, output := readySessionWithTools([]chat.Tool{builtinTool("read")}, []string{"nope"})
 
 	s.syncState()
 	s.syncState()
@@ -112,7 +112,7 @@ func TestUnmatchedToolConfirmNoticeIsSentOnce(t *testing.T) {
 // A repeated name in the flag is one finding, not two: parseToolConfirm does not
 // deduplicate, so the message is where it would otherwise be visible twice.
 func TestUnmatchedToolConfirmNamesAreDeduplicated(t *testing.T) {
-	s, output := readySessionWithTools([]llm.Tool{builtinTool("read")}, []string{"nope", "nope"})
+	s, output := readySessionWithTools([]chat.Tool{builtinTool("read")}, []string{"nope", "nope"})
 
 	s.syncState()
 

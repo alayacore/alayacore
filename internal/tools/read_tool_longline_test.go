@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // readText is a test helper: run read and flatten its text parts.
@@ -20,7 +20,7 @@ func readText(t *testing.T, in ReadInput) (string, error) {
 	}
 	var b strings.Builder
 	for _, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok {
+		if tp, ok := p.(*chat.TextPart); ok {
 			b.WriteString(tp.Text)
 		}
 	}

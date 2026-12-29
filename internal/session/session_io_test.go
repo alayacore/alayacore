@@ -13,9 +13,9 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
@@ -176,7 +176,7 @@ func TestInputFrame_UserText_NoCommandSniffing(t *testing.T) {
 	if len(staged) != 1 {
 		t.Fatalf("expected 1 staged part, got %d", len(staged))
 	}
-	tp, ok := staged[0].(*llm.TextPart)
+	tp, ok := staged[0].(*chat.TextPart)
 	if !ok {
 		t.Fatalf("expected TextPart, got %T", staged[0])
 	}
@@ -463,7 +463,7 @@ model-id: "claude-test"
 func TestStartTaskCommand_Success(t *testing.T) {
 	output := &MockOutput{}
 	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
-	ms.publishRuntime(&llm.Loop{})
+	ms.publishRuntime(&chat.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
@@ -508,7 +508,7 @@ func TestStartTaskCommand_Success(t *testing.T) {
 func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 	output := &MockOutput{}
 	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
-	ms.publishRuntime(&llm.Loop{})
+	ms.publishRuntime(&chat.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
@@ -1128,7 +1128,7 @@ func TestCancelSteeringArgumentReachesTheQueue(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := newCmdOutputSession()
 			s.activeTask = &taskHandle{cancel: func(_ error) {}}
-			if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: "steered words"}}) {
+			if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: "steered words"}}) {
 				t.Fatal("queueSteering refused a prompt that fits")
 			}
 
@@ -1258,7 +1258,7 @@ func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.
 	// The shown prompt waits, so it runs where waiting is allowed.
 	shown := make(chan error, 1)
 	go func() {
-		_, err := s.Confirm(context.Background(), llm.ToolConfirmRequest{ID: "dup", Name: "t"})
+		_, err := s.Confirm(context.Background(), chat.ToolConfirmRequest{ID: "dup", Name: "t"})
 		shown <- err
 	}()
 	// Wait until the prompt is registered, so the second call below meets it.
@@ -1274,7 +1274,7 @@ func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.
 
 	// The second request for an id already pending is denied at once and never
 	// reaches the user: :tool-confirm <call-id> cannot tell the two apart.
-	allowed, err := s.Confirm(context.Background(), llm.ToolConfirmRequest{ID: "dup", Name: "t"})
+	allowed, err := s.Confirm(context.Background(), chat.ToolConfirmRequest{ID: "dup", Name: "t"})
 	if err != nil {
 		t.Fatalf("the denied call returned an error instead of a denial: %v", err)
 	}
@@ -1311,7 +1311,7 @@ func TestConfirmEndsWithTheTaskNotWithACleanup(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.Confirm(ctx, llm.ToolConfirmRequest{ID: "gone", Name: "t"})
+		_, err := s.Confirm(ctx, chat.ToolConfirmRequest{ID: "gone", Name: "t"})
 		done <- err
 	}()
 	cancel()

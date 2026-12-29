@@ -11,7 +11,7 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
@@ -31,8 +31,8 @@ import (
 // state, so the only shared memory in the run is the Session's.
 type stressProvider struct{}
 
-func (stressProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
-	return llm.Events(llm.TextDeltaEvent{Delta: "answer", Key: "block:0"}, llm.TextCompleteEvent{Key: "block:0"}, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 1, OutputTokens: 1}, StopReason: "stop"}), nil
+func (stressProvider) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
+	return chat.Events(chat.TextDeltaEvent{Delta: "answer", Key: "block:0"}, chat.TextCompleteEvent{Key: "block:0"}, chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 1, OutputTokens: 1}, StopReason: "stop"}), nil
 }
 
 func (stressProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -44,7 +44,7 @@ func TestSessionSurvivesConcurrentCallers(t *testing.T) {
 	r, w := io.Pipe()
 
 	provider := stressProvider{}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 
 	s := &Session{
 		sessionConfig: sessionConfig{
@@ -56,9 +56,9 @@ func TestSessionSurvivesConcurrentCallers(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{

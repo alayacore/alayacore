@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/alayacore/alayacore/internal/atomicfile"
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // EditInput represents the input for the edit tool
@@ -21,13 +21,13 @@ type EditInput struct {
 }
 
 // NewEditTool creates a tool for editing files using search/replace
-func NewEditTool() llm.Tool {
-	return llm.NewTool(
+func NewEditTool() chat.Tool {
+	return chat.NewTool(
 		"edit",
 		`Apply a string replacement to a file (not regex). old-string is matched exactly, byte for byte, including all whitespace and indentation. If old-string appears multiple times, the edit fails. A symlink is followed to its target, so editing a link updates the file it points at rather than replacing the link.`,
 	).
-		WithSchema(llm.MustGenerateSchema(EditInput{})).
-		WithExecute(llm.TypedExecute(executeEdit)).
+		WithSchema(chat.MustGenerateSchema(EditInput{})).
+		WithExecute(chat.TypedExecute(executeEdit)).
 		Build()
 }
 
@@ -284,7 +284,7 @@ func validateEditInput(args EditInput) (string, error) {
 	return args.Path, nil
 }
 
-func executeEdit(ctx context.Context, args EditInput) ([]llm.ContentPart, error) {
+func executeEdit(ctx context.Context, args EditInput) ([]chat.ContentPart, error) {
 	path, err := validateEditInput(args)
 	if err != nil {
 		return nil, err
@@ -338,5 +338,5 @@ func executeEdit(ctx context.Context, args EditInput) ([]llm.ContentPart, error)
 		return nil, err
 	}
 
-	return []llm.ContentPart{&llm.TextPart{Text: "File edited successfully"}}, nil
+	return []chat.ContentPart{&chat.TextPart{Text: "File edited successfully"}}, nil
 }

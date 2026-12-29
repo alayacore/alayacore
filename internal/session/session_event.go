@@ -5,7 +5,7 @@ package session
 import (
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // Session actor model: channel-based state communication between the
@@ -44,7 +44,7 @@ func (stepStartEvent) taskEvent() {}
 // completion — these per-step deltas only give :save/:fork mid-task
 // visibility and are self-corrected by the final replacement.
 type stepFinishEvent struct {
-	NewParts            []llm.ContentPart
+	NewParts            []chat.ContentPart
 	InputTokens         int64
 	OutputTokens        int64
 	CacheReadTokens     int64
@@ -73,7 +73,7 @@ func (stepStatsEvent) taskEvent() {}
 // Contents. Parts must be finalized (IDs assigned) and immutable after
 // publication.
 type promptPartsEvent struct {
-	Parts []llm.ContentPart
+	Parts []chat.ContentPart
 }
 
 func (promptPartsEvent) taskEvent() {}
@@ -85,7 +85,7 @@ func (promptPartsEvent) taskEvent() {}
 // appending to its own copy afterwards, while run() takes full ownership of
 // the published one. Sent only when auto-summarization succeeds.
 type contentsReplacedEvent struct {
-	Contents []llm.ContentPart
+	Contents []chat.ContentPart
 }
 
 func (contentsReplacedEvent) taskEvent() {}
@@ -94,8 +94,8 @@ func (contentsReplacedEvent) taskEvent() {}
 // ContentPart objects themselves are shared and immutable after publish).
 // Used for ownership transfer on replacement events: the published slice
 // must not alias a slice the task goroutine keeps mutating.
-func cloneParts(parts []llm.ContentPart) []llm.ContentPart {
-	return append([]llm.ContentPart(nil), parts...)
+func cloneParts(parts []chat.ContentPart) []chat.ContentPart {
+	return append([]chat.ContentPart(nil), parts...)
 }
 
 // setContextTokensEvent sets ContextTokens on the run() goroutine.

@@ -110,7 +110,7 @@ test-race: check-test-tools
 # and a suite that does not compile is worse than one that skips.
 ## test-integration: The provider suite against real APIs (needs its own keys; each test skips without them)
 test-integration:
-	$(GOTEST) -tags=integration -v ./internal/llm/providers/
+	$(GOTEST) -tags=integration -v ./internal/chat/providers/
 
 ## bench: Run every benchmark once, comparing nothing (the CI smoke check)
 bench:

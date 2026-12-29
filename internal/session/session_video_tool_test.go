@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // TestToolResultVideoTakesSessionDefaultAtReadTime pins what a video read by a
 // tool (read on an .mp4) does with :video-config-set.
 //
-// The tool builds a bare VideoPart (llm.MediaContentPart leaves FPS/Res unset),
+// The tool builds a bare VideoPart (chat.MediaContentPart leaves FPS/Res unset),
 // and the session fills the session default as the tool result is produced —
 // through ToolResult here, and again (idempotently) as the step's parts enter
 // the record. So the video IS affected, but only by the default in effect at the
@@ -31,8 +31,8 @@ func TestToolResultVideoTakesSessionDefaultAtReadTime(t *testing.T) {
 		sharedState: sharedState{outputBroken: atomic.Bool{}},
 	}
 
-	video := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA"}
-	if err := s.writeToolResult(llm.ToolResult{CallID: "call_1", ID: 7, Parts: []llm.ContentPart{video}, At: time.Now()}); err != nil {
+	video := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA"}
+	if err := s.writeToolResult(chat.ToolResult{CallID: "call_1", ID: 7, Parts: []chat.ContentPart{video}, At: time.Now()}); err != nil {
 		t.Fatalf("writeToolResult: %v", err)
 	}
 	if video.FPS != 5 || video.Res != 1 {
@@ -64,8 +64,8 @@ func TestToolResultVideoWithOwnSettingsIsNotOverwritten(t *testing.T) {
 		sharedState: sharedState{outputBroken: atomic.Bool{}},
 	}
 
-	video := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 8, Res: 0}
-	if err := s.writeToolResult(llm.ToolResult{CallID: "call_1", ID: 7, Parts: []llm.ContentPart{video}, At: time.Now()}); err != nil {
+	video := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 8, Res: 0}
+	if err := s.writeToolResult(chat.ToolResult{CallID: "call_1", ID: 7, Parts: []chat.ContentPart{video}, At: time.Now()}); err != nil {
 		t.Fatalf("writeToolResult: %v", err)
 	}
 	if video.FPS != 8 || video.Res != 0 {

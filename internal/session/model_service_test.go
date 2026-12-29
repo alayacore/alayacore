@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
 )
 
 // TestResolveActiveModelSyncsContextLimit guards against the status bar
@@ -124,9 +124,9 @@ func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 
 	effortNow := func(t *testing.T) any {
 		t.Helper()
-		part := &llm.TextPart{Text: "hi"}
-		part.SetRole(llm.RoleUser)
-		events, err := provider.StreamMessages(context.Background(), []llm.ContentPart{part}, nil, "", "")
+		part := &chat.TextPart{Text: "hi"}
+		part.SetRole(chat.RoleUser)
+		events, err := provider.StreamMessages(context.Background(), []chat.ContentPart{part}, nil, "", "")
 		if err != nil {
 			t.Fatalf("StreamMessages: %v", err)
 		}

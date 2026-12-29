@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/tools"
 )
 
@@ -51,7 +51,7 @@ func catalogManager(t *testing.T, responses ...string) *Manager {
 }
 
 // callTool runs a zero-argument tool and returns the text it produced.
-func callTool(t *testing.T, tool llm.Tool) string {
+func callTool(t *testing.T, tool chat.Tool) string {
 	t.Helper()
 	parts, err := tool.Execute(context.Background(), nil)
 	if err != nil {
@@ -59,7 +59,7 @@ func callTool(t *testing.T, tool llm.Tool) string {
 	}
 	var b strings.Builder
 	for _, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok {
+		if tp, ok := p.(*chat.TextPart); ok {
 			b.WriteString(tp.Text)
 		}
 	}
@@ -271,7 +271,7 @@ func TestGetPromptTextIsBoundedLikeAToolResult(t *testing.T) {
 }
 
 // toolText executes a tool with an argument object and returns its text parts.
-func toolText(t *testing.T, tool llm.Tool, input string) string {
+func toolText(t *testing.T, tool chat.Tool, input string) string {
 	t.Helper()
 	parts, err := tool.Execute(context.Background(), json.RawMessage(input))
 	if err != nil {
@@ -279,7 +279,7 @@ func toolText(t *testing.T, tool llm.Tool, input string) string {
 	}
 	var b strings.Builder
 	for _, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok {
+		if tp, ok := p.(*chat.TextPart); ok {
 			b.WriteString(tp.Text)
 		}
 	}
@@ -297,7 +297,7 @@ func TestResourceBlobOverTheMediaLimitBecomesANote(t *testing.T) {
 		MIMEType: "image/png",
 		Blob:     big,
 	}, "srv")
-	tp, ok := part.(*llm.TextPart)
+	tp, ok := part.(*chat.TextPart)
 	if !ok {
 		t.Fatalf("part = %T, want a text note instead of media", part)
 	}

@@ -161,7 +161,7 @@ by removed the second point rather than merging it (see
 
 ## The repair function
 
-`RepairToolInput` in `internal/llm/toolinput_repair.go` is the core function.
+`RepairToolInput` in `internal/chat/toolinput_repair.go` is the core function.
 
 ```go
 func RepairToolInput(input json.RawMessage, schema json.RawMessage) json.RawMessage
@@ -202,9 +202,9 @@ only converts a value from "wrong form" to "correct form" — never back.
 
 | File | What changed |
 |------|-------------|
-| `internal/llm/toolinput_repair.go` | Core repair logic + schema parser |
-| `internal/llm/toolinput_repair_test.go` | Table-driven cases covering all four patterns and the edge cases |
-| `internal/llm/loop.go` | Calls `repairToolInput` once, where the block closes and the assembler records it |
+| `internal/chat/toolinput_repair.go` | Core repair logic + schema parser |
+| `internal/chat/toolinput_repair_test.go` | Table-driven cases covering all four patterns and the edge cases |
+| `internal/chat/loop.go` | Calls `repairToolInput` once, where the block closes and the assembler records it |
 
 ## Relationship to existing fixes
 

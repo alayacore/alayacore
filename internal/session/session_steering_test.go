@@ -30,7 +30,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
@@ -41,7 +41,7 @@ import (
 // (the shape of a request in flight), and an optional pre-stream failure.
 type steeringStep struct {
 	text     string
-	toolCall *llm.ToolInputPart
+	toolCall *chat.ToolInputPart
 	preWait  <-chan struct{}
 	failErr  error
 }
@@ -58,11 +58,11 @@ type steeringStep struct {
 type steeringProvider struct {
 	mu    sync.Mutex
 	steps []steeringStep
-	calls [][]llm.ContentPart
-	roles [][]llm.MessageRole
+	calls [][]chat.ContentPart
+	roles [][]chat.MessageRole
 }
 
-func (p *steeringProvider) StreamMessages(ctx context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *steeringProvider) StreamMessages(ctx context.Context, history []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.mu.Lock()
 	i := len(p.calls)
 	if i >= len(p.steps) {
@@ -70,10 +70,10 @@ func (p *steeringProvider) StreamMessages(ctx context.Context, history []llm.Con
 		return nil, fmt.Errorf("steeringProvider: unexpected call %d", i+1)
 	}
 	step := p.steps[i]
-	cp := make([]llm.ContentPart, len(history))
+	cp := make([]chat.ContentPart, len(history))
 	copy(cp, history)
 	p.calls = append(p.calls, cp)
-	roles := make([]llm.MessageRole, len(history))
+	roles := make([]chat.MessageRole, len(history))
 	for j, part := range history {
 		roles[j] = part.GetRole()
 	}
@@ -93,22 +93,22 @@ func (p *steeringProvider) StreamMessages(ctx context.Context, history []llm.Con
 	if step.failErr != nil {
 		return nil, step.failErr
 	}
-	var events []llm.StreamEvent
+	var events []chat.StreamEvent
 	if step.text != "" {
 		events = append(events,
-			llm.TextDeltaEvent{Delta: step.text, Key: "block:0"},
-			llm.TextCompleteEvent{Key: "block:0"},
+			chat.TextDeltaEvent{Delta: step.text, Key: "block:0"},
+			chat.TextCompleteEvent{Key: "block:0"},
 		)
 	}
 	if step.toolCall != nil {
 		events = append(events,
-			llm.ToolInputStartEvent{ID: step.toolCall.ID, Name: step.toolCall.Name, Key: "block:1"},
-			llm.ToolInputDeltaEvent{ID: step.toolCall.ID, Delta: string(step.toolCall.Input), Key: "block:1"},
-			llm.ToolInputCompleteEvent{ID: step.toolCall.ID, Key: "block:1"},
+			chat.ToolInputStartEvent{ID: step.toolCall.ID, Name: step.toolCall.Name, Key: "block:1"},
+			chat.ToolInputDeltaEvent{ID: step.toolCall.ID, Delta: string(step.toolCall.Input), Key: "block:1"},
+			chat.ToolInputCompleteEvent{ID: step.toolCall.ID, Key: "block:1"},
 		)
 	}
-	events = append(events, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}})
-	return llm.Events(events...), nil
+	events = append(events, chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 5}})
+	return chat.Events(events...), nil
 }
 
 func (p *steeringProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -119,7 +119,7 @@ func (p *steeringProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 // back at its new value rather than the value it was sent with. That is why the
 // role assertion reads rolesAtSend: a role set after the request had gone
 // would be hidden here.
-func (p *steeringProvider) request(n int) []llm.ContentPart {
+func (p *steeringProvider) request(n int) []chat.ContentPart {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.calls[n]
@@ -128,7 +128,7 @@ func (p *steeringProvider) request(n int) []llm.ContentPart {
 // rolesAtSend returns each part's role as it was when the n-th call (0-based)
 // was issued — the moment a real provider serializes its wire messages, and the
 // only moment a role set late can be told apart from one set in time.
-func (p *steeringProvider) rolesAtSend(n int) []llm.MessageRole {
+func (p *steeringProvider) rolesAtSend(n int) []chat.MessageRole {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.roles[n]
@@ -143,10 +143,10 @@ func (p *steeringProvider) callCount() int {
 // steeringSession builds a session that is already Ready with an initialized
 // loop, so a promoted leftover really starts its next task through beginTask —
 // exactly as it does under run().
-func steeringSession(t *testing.T, output *syncOutput, provider llm.Provider, tools []llm.Tool, contents []llm.ContentPart) *Session {
+func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, tools []chat.Tool, contents []chat.ContentPart) *Session {
 	t.Helper()
 
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, Tools: tools, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, Tools: tools, MaxSteps: 10})
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
@@ -168,7 +168,7 @@ func steeringSession(t *testing.T, output *syncOutput, provider llm.Provider, to
 		runState: runState{
 			Contents:     contents,
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 	}
@@ -222,10 +222,10 @@ func echoedUserIDs(t *testing.T, out string) []string {
 }
 
 // countText returns how many TextParts in parts carry exactly the given text.
-func countText(parts []llm.ContentPart, want string) int {
+func countText(parts []chat.ContentPart, want string) int {
 	n := 0
 	for _, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == want {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == want {
 			n++
 		}
 	}
@@ -256,18 +256,18 @@ func queuedParts(s *Session) int {
 }
 
 // indexOfSteering returns the index of the steering text in parts, or -1.
-func indexOfSteering(parts []llm.ContentPart) int {
+func indexOfSteering(parts []chat.ContentPart) int {
 	for i, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			return i
 		}
 	}
 	return -1
 }
 
-func indexOfToolOutput(parts []llm.ContentPart) int {
+func indexOfToolOutput(parts []chat.ContentPart) int {
 	for i, p := range parts {
-		if _, ok := p.(*llm.ToolOutputPart); ok {
+		if _, ok := p.(*chat.ToolOutputPart); ok {
 			return i
 		}
 	}
@@ -276,7 +276,7 @@ func indexOfToolOutput(parts []llm.ContentPart) int {
 
 // summary renders parts compactly for failure messages: the pointers a %v prints
 // say nothing about what was actually in the history.
-func summary(parts []llm.ContentPart) string {
+func summary(parts []chat.ContentPart) string {
 	var b strings.Builder
 	b.WriteByte('[')
 	for i, p := range parts {
@@ -284,11 +284,11 @@ func summary(parts []llm.ContentPart) string {
 			b.WriteString(", ")
 		}
 		switch v := p.(type) {
-		case *llm.TextPart:
+		case *chat.TextPart:
 			fmt.Fprintf(&b, "%s(%q)", v.Role, v.Text)
-		case *llm.ToolInputPart:
+		case *chat.ToolInputPart:
 			fmt.Fprintf(&b, "tool_use(%s)", v.Name)
-		case *llm.ToolOutputPart:
+		case *chat.ToolOutputPart:
 			fmt.Fprintf(&b, "tool_result(%s)", v.ID)
 		default:
 			b.WriteString("?")
@@ -313,27 +313,27 @@ func TestSteeringInjectedAtStepBoundary(t *testing.T) {
 	releaseTool := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Let me check.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Let me check.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "Done, using Y."},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
 
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// The tool is running: this is the window a steering prompt arrives in.
 	<-toolStarted
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(releaseTool)
@@ -352,7 +352,7 @@ func TestSteeringInjectedAtStepBoundary(t *testing.T) {
 	// Contents: once, after the tool result, before the answer to it.
 	inContents := 0
 	for _, p := range s.Contents {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			inContents++
 		}
 	}
@@ -363,7 +363,7 @@ func TestSteeringInjectedAtStepBoundary(t *testing.T) {
 	if idxTool < 0 || idxSteer != idxTool+1 {
 		t.Fatalf("Contents order wrong: steering at %d, tool result at %d", idxSteer, idxTool)
 	}
-	if next := s.Contents[idxSteer+1]; next.GetRole() != llm.RoleAssistant {
+	if next := s.Contents[idxSteer+1]; next.GetRole() != chat.RoleAssistant {
 		t.Fatalf("part after the steering = %v, want the assistant's answer", next)
 	}
 
@@ -394,24 +394,24 @@ func TestSteeringPublishedBeforeItsStepFinishes(t *testing.T) {
 	releaseTool := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Let me check.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Let me check.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: steeringAnswer},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 	<-toolStarted
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(releaseTool)
@@ -471,7 +471,7 @@ func TestSteeringPublishedBeforeItsStepFinishes(t *testing.T) {
 
 // The part a splice adds must be a well-formed user message by the time the
 // request is built. The providers group the history by role and write that role
-// onto each wire message (llm.GroupByRole → openAIConvertContents), so a part
+// onto each wire message (chat.GroupByRole → openAIConvertContents), so a part
 // whose role is still the empty string goes out as an empty-role message and a
 // real API rejects the whole request — the 422 "unknown variant" error that
 // names a message index rather than the steering that caused it.
@@ -486,24 +486,24 @@ func TestSteeringSplicedPartIsAUserMessage(t *testing.T) {
 	releaseTool := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Let me check.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Let me check.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "Done."},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 	<-toolStarted
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(releaseTool)
@@ -515,8 +515,8 @@ func TestSteeringSplicedPartIsAUserMessage(t *testing.T) {
 	if idx < 0 {
 		t.Fatalf("steering never reached the model: %s", summary(provider.request(1)))
 	}
-	if got := roles[idx]; got != llm.RoleUser {
-		t.Errorf("the spliced part went out with role %q, want %q — a real provider rejects an empty role", got, llm.RoleUser)
+	if got := roles[idx]; got != chat.RoleUser {
+		t.Errorf("the spliced part went out with role %q, want %q — a real provider rejects an empty role", got, chat.RoleUser)
 	}
 	// One roleless part fails the entire request, so none may be roleless.
 	for i, role := range roles {
@@ -539,24 +539,24 @@ func TestSteeringEchoedBeforeTheAnswerItSteered(t *testing.T) {
 	releaseTool := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Let me check.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Let me check.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: steeringAnswer},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 	<-toolStarted
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(releaseTool)
@@ -600,16 +600,16 @@ func TestSteeringLeftoverDeliveredAsNextPrompt(t *testing.T) {
 		{text: "First answer.", preWait: stepOneMayFinish},
 		{text: "Second answer."},
 	}}
-	s := steeringSession(t, output, provider, nil, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, nil, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// Wait until step 1 is past the walk's Prepare boundary (the stream is in flight), so
 	// the words cannot be spliced into step 1 — they can only be leftover.
 	waitFor(t, func() bool { return provider.callCount() == 1 }, "step 1 to start")
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(stepOneMayFinish)
@@ -630,7 +630,7 @@ func TestSteeringLeftoverDeliveredAsNextPrompt(t *testing.T) {
 
 	count := 0
 	for _, p := range s.Contents {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			count++
 		}
 	}
@@ -651,27 +651,27 @@ func TestSteeringSplicedStaysWhenTurnFails(t *testing.T) {
 	releaseTool := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Let me check.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Let me check.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{failErr: errors.New("provider stream failed: 429 rate limited")},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
 
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// Hold the tool open so the words are queued before step 2's boundary —
 	// otherwise this tests the never-spliced case below.
 	<-toolStarted
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(releaseTool)
@@ -689,7 +689,7 @@ func TestSteeringSplicedStaysWhenTurnFails(t *testing.T) {
 	if countText(s.Contents, "earlier") != 1 || countText(s.Contents, "do it") != 1 {
 		t.Fatalf("the failed task lost its history: %s", summary(s.Contents))
 	}
-	if last, ok := s.Contents[len(s.Contents)-1].(*llm.TextPart); !ok || last.Text != steeringText {
+	if last, ok := s.Contents[len(s.Contents)-1].(*chat.TextPart); !ok || last.Text != steeringText {
 		t.Fatalf("the words must be the trailing part of Contents: %s", summary(s.Contents))
 	}
 	idx := indexOfSteering(s.Contents)
@@ -730,13 +730,13 @@ func TestSteeringSplicedAtFirstStepThenStepFails(t *testing.T) {
 	provider := &steeringProvider{steps: []steeringStep{
 		{failErr: errors.New("provider stream failed: 400")},
 	}}
-	s := steeringSession(t, output, provider, nil, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, nil, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 	driveRun(t, s)
 
 	want := []string{"earlier", "do it", steeringText}
@@ -744,7 +744,7 @@ func TestSteeringSplicedAtFirstStepThenStepFails(t *testing.T) {
 		t.Fatalf("Contents = %s, want the history plus the words", summary(s.Contents))
 	}
 	for i, w := range want {
-		if tp, ok := s.Contents[i].(*llm.TextPart); !ok || tp.Text != w {
+		if tp, ok := s.Contents[i].(*chat.TextPart); !ok || tp.Text != w {
 			t.Fatalf("Contents[%d] = %v, want %q: %s", i, s.Contents[i], w, summary(s.Contents))
 		}
 	}
@@ -761,27 +761,27 @@ func TestSteeringSplicedAtCompactionBoundaryThenStepFails(t *testing.T) {
 	releaseTool := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Step 1.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Step 1.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "Summary of the conversation."}, // the compaction's summarize call
 		{failErr: errors.New("provider stream failed: 400")},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 	s.AutoSummarize = 100
 	setTestContextLimit(s, 10)
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 	<-toolStarted
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(releaseTool)
@@ -793,7 +793,7 @@ func TestSteeringSplicedAtCompactionBoundaryThenStepFails(t *testing.T) {
 	if countText(s.Contents, "Summary of the conversation.") != 1 {
 		t.Fatalf("the compacted form is missing: %s", summary(s.Contents))
 	}
-	if last, ok := s.Contents[len(s.Contents)-1].(*llm.TextPart); !ok || last.Text != steeringText {
+	if last, ok := s.Contents[len(s.Contents)-1].(*chat.TextPart); !ok || last.Text != steeringText {
 		t.Fatalf("the words must be the trailing part of Contents: %s", summary(s.Contents))
 	}
 }
@@ -807,24 +807,24 @@ func TestSteeringQueuedDuringFailingRequestIsDropped(t *testing.T) {
 	requestInFlight := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Step 1.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Step 1.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "never reached", preWait: requestInFlight, failErr: errors.New("provider stream failed: 400")},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// Step 2's request is in flight; its boundary has already passed, so the
 	// words stay in the queue.
 	waitFor(t, func() bool { return provider.callCount() == 2 }, "the second request to be in flight")
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(requestInFlight)
@@ -835,7 +835,7 @@ func TestSteeringQueuedDuringFailingRequestIsDropped(t *testing.T) {
 		t.Fatalf("the in-flight request cannot have carried words typed after it: %s", summary(provider.request(1)))
 	}
 	for _, p := range s.Contents {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			t.Fatalf("steering of a failed task survived into Contents: %s", summary(s.Contents))
 		}
 	}
@@ -865,29 +865,29 @@ func TestPostFailureSteeringSurvivesTheDrain(t *testing.T) {
 	requestInFlight := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Step 1.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Step 1.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "never reached", preWait: requestInFlight, failErr: errors.New("provider stream failed: 400")},
 		// The third call is the task the post-failure prompt starts.
 		{text: "the answer to the prompt typed after the failure"},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, nil)
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, nil)
 
 	// The task starts through the real entry point: beginTask is what sets
 	// activeTask (and clears steeringDrained with it), and activeTask is what
 	// makes the two prompts below arrive as steering instead of each starting a
 	// task of its own.
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// Step 2's request is in flight, so its boundary has passed: these words
 	// stay in the queue and belong to the task that is about to fail.
 	waitFor(t, func() bool { return provider.callCount() == 2 }, "the second request to be in flight")
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: steeringText}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: steeringText}})
 	close(requestInFlight)
 
 	// Announced: the deferred discard has run and the queue is empty, so what
@@ -899,7 +899,7 @@ func TestPostFailureSteeringSurvivesTheDrain(t *testing.T) {
 	// window before the task's result is handled, which is where a keyboard is
 	// fastest and where an over-eager drain would take it.
 	const postFailure = "and use Z"
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: postFailure}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: postFailure}})
 
 	driveRun(t, s)
 
@@ -912,7 +912,7 @@ func TestPostFailureSteeringSurvivesTheDrain(t *testing.T) {
 		}
 	}
 	req := provider.request(2)
-	if last, ok := req[len(req)-1].(*llm.TextPart); !ok || last.Text != postFailure {
+	if last, ok := req[len(req)-1].(*chat.TextPart); !ok || last.Text != postFailure {
 		t.Fatalf("the prompt typed after the failure must be the trailing user message of its task: %s", summary(req))
 	}
 	if n := countText(s.Contents, postFailure); n != 1 {
@@ -945,17 +945,17 @@ func TestSteeringDroppedWhenTaskStartSummarizeFails(t *testing.T) {
 	provider := &steeringProvider{steps: []steeringStep{
 		{preWait: summarizeInFlight, failErr: errors.New("provider stream failed: 400")},
 	}}
-	s := steeringSession(t, output, provider, nil, []llm.ContentPart{
-		&llm.TextPart{Text: "history", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, nil, []chat.ContentPart{
+		&chat.TextPart{Text: "history", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 	s.AutoSummarize, s.ContextTokens = 100, 10
 	setTestContextLimit(s, 10)
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// The auto-summarize is in flight; this is when the user types.
 	waitFor(t, func() bool { return provider.callCount() == 1 }, "the auto-summarize request to be in flight")
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(summarizeInFlight)
@@ -972,7 +972,7 @@ func TestSteeringDroppedWhenTaskStartSummarizeFails(t *testing.T) {
 		t.Fatalf("provider calls = %d, want 1 — the words must not run on as their own task", n)
 	}
 	for _, p := range s.Contents {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			t.Fatalf("steering survived into Contents: %s", summary(s.Contents))
 		}
 	}
@@ -990,11 +990,11 @@ func TestSteeringDroppedWhenSummarizeFails(t *testing.T) {
 	}}
 	s := steeringSession(t, output, provider, nil, nil)
 
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 
-	history := []llm.ContentPart{&llm.TextPart{Text: "history", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}}}
+	history := []chat.ContentPart{&chat.TextPart{Text: "history", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}}}
 	if _, _, err := s.processPrompt(context.Background(), history, summarizeCall); err == nil {
 		t.Fatal("processPrompt(summarizeCall) should have failed")
 	}
@@ -1026,23 +1026,23 @@ func TestSteeringDroppedWhenSummarizeFails(t *testing.T) {
 func TestSteeringNotTakenBySummarizeCall(t *testing.T) {
 	toolRan := make(chan struct{})
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Let me look at something first.", toolCall: &llm.ToolInputPart{ID: "s1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Let me look at something first.", toolCall: &chat.ToolInputPart{ID: "s1", Name: "t", Input: []byte(`{}`)}},
 		{text: "a summary"},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolRan)
-			return []llm.ContentPart{&llm.TextPart{Text: "what the tool saw"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "what the tool saw"}}, nil
 		},
 	}
-	s := steeringSession(t, &syncOutput{}, provider, []llm.Tool{tool}, nil)
+	s := steeringSession(t, &syncOutput{}, provider, []chat.Tool{tool}, nil)
 
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 
-	history := []llm.ContentPart{&llm.TextPart{Text: "history", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}}}
+	history := []chat.ContentPart{&chat.TextPart{Text: "history", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}}}
 	if _, _, err := s.processPrompt(context.Background(), history, summarizeCall); err != nil {
 		t.Fatalf("processPrompt(summarizeCall): %v", err)
 	}
@@ -1082,18 +1082,18 @@ func TestSteeringEndToEndThroughInputPipe(t *testing.T) {
 	releaseTool := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Let me check.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Let me check.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "Done."},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, Tools: []llm.Tool{tool}, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, Tools: []chat.Tool{tool}, MaxSteps: 10})
 
 	s := &Session{
 		sessionConfig: sessionConfig{
@@ -1107,9 +1107,9 @@ func TestSteeringEndToEndThroughInputPipe(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -1181,7 +1181,7 @@ func TestQuitDropsLeftoverSteeringWithNotice(t *testing.T) {
 	s := steeringSession(t, output, provider, nil, nil)
 	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: "pending words"}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: "pending words"}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	s.quitting = true
@@ -1208,7 +1208,7 @@ func TestCancelDropsQueuedSteering(t *testing.T) {
 	s := steeringSession(t, output, provider, nil, nil)
 	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	cancelNow(t, s, dropQueuedSteering)
@@ -1239,7 +1239,7 @@ func TestCancelKeepsQueuedSteeringWhenAsked(t *testing.T) {
 	s := steeringSession(t, output, provider, nil, nil)
 	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	cancelNow(t, s, keepQueuedSteering)
@@ -1298,7 +1298,7 @@ func TestCancelSettlesSteeringBeforeTheTaskUnwinds(t *testing.T) {
 			// discard reads steeringDrained at that moment.
 			s.activeTask = &taskHandle{cancel: func(_ error) { s.discardQueuedSteering() }}
 
-			if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+			if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 				t.Fatal("queueSteering refused a prompt that fits")
 			}
 			cancelNow(t, s, tt.fate)
@@ -1359,7 +1359,7 @@ func TestCancelKeepSteeringStillDropsOnQuit(t *testing.T) {
 	s := steeringSession(t, output, provider, nil, nil)
 	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: "pending words"}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: "pending words"}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	cancelNow(t, s, keepQueuedSteering)
@@ -1392,7 +1392,7 @@ func TestCancelKeepsSteeringArrivingAfterIt(t *testing.T) {
 	}
 
 	// The canceled task is still unwinding; the user types again.
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "and use Y"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "and use Y"}})
 
 	// The task ends; what is queued is post-cancel intent.
 	s.activeTask = nil
@@ -1403,7 +1403,7 @@ func TestCancelKeepsSteeringArrivingAfterIt(t *testing.T) {
 		t.Fatalf("provider calls = %d, want 1 (the prompt typed after the cancel)", n)
 	}
 	req := provider.request(0)
-	last, ok := req[len(req)-1].(*llm.TextPart)
+	last, ok := req[len(req)-1].(*chat.TextPart)
 	if !ok || last.Text != "and use Y" {
 		t.Fatalf("the post-cancel prompt must be delivered as the trailing user message: %s", summary(req))
 	}
@@ -1423,13 +1423,13 @@ func TestPostCancelSteeringSurvivesDeferredDiscard(t *testing.T) {
 	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
 	// The task's own words, then the cancel: drained and announced right there.
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: "old intent"}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: "old intent"}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	cancelNow(t, s, dropQueuedSteering)
 
 	// The canceled task is still unwinding; the user types what they meant.
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "and use Y"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "and use Y"}})
 
 	// The task goroutine reaches processPrompt's deferred discard, which runs
 	// because the task was canceled. It must not take the post-cancel prompt.
@@ -1444,7 +1444,7 @@ func TestPostCancelSteeringSurvivesDeferredDiscard(t *testing.T) {
 		t.Fatalf("provider calls = %d, want 1 (the prompt typed after the cancel)", n)
 	}
 	req := provider.request(0)
-	last, ok := req[len(req)-1].(*llm.TextPart)
+	last, ok := req[len(req)-1].(*chat.TextPart)
 	if !ok || last.Text != "and use Y" {
 		t.Fatalf("post-cancel prompt not delivered as the trailing user message: %s", summary(req))
 	}
@@ -1464,17 +1464,17 @@ func TestSteeringDroppedOnFailureAfterACancel(t *testing.T) {
 	requestInFlight := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Step 1.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Step 1.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "never reached", preWait: requestInFlight, failErr: errors.New("provider stream failed: 400")},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
 	// A canceled task first: cancelTask sets the per-task drain flag.
@@ -1484,9 +1484,9 @@ func TestSteeringDroppedOnFailureAfterACancel(t *testing.T) {
 
 	// The next task starts through the real entry point (beginTask runs here,
 	// and must clear the flag) and fails with words queued behind its step 2.
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "do it"}})
 	waitFor(t, func() bool { return provider.callCount() == 2 }, "the failing task's second request to be in flight")
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(requestInFlight)
@@ -1497,7 +1497,7 @@ func TestSteeringDroppedOnFailureAfterACancel(t *testing.T) {
 		t.Fatalf("provider calls = %d, want 2 — the words must not run on as their own task", n)
 	}
 	for _, p := range s.Contents {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			t.Fatalf("steering of a failed task survived into Contents: %s", summary(s.Contents))
 		}
 	}
@@ -1525,27 +1525,27 @@ func TestCancelKeepsSplicedBatch(t *testing.T) {
 	defer cancel()
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Let me check.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Let me check.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "never reached", preWait: requestInFlight},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
 
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
-	go s.runTaskNormal(ctx, []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(ctx, []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// Step 1's tool is running, so the words arrive while step 1 is still in
 	// flight — too late for step 1's boundary, in time for step 2's.
 	<-toolStarted
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(releaseTool)
@@ -1600,20 +1600,20 @@ func TestSteeringSplicedAfterCompactionInSameBoundary(t *testing.T) {
 	releaseTool := make(chan struct{})
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Step 1.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Step 1.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
 		{text: "Summary of the conversation."}, // the compaction's summarize call
 		{text: "Final."},                       // the real step 2
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			close(toolStarted)
 			<-releaseTool
-			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
+			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 	// ContextTokens starts at 0, so the task-start check is skipped; step 1's
 	// usage (15 tokens) pushes the task-local count over the threshold, and the
@@ -1622,9 +1622,9 @@ func TestSteeringSplicedAfterCompactionInSameBoundary(t *testing.T) {
 	s.AutoSummarize = 100
 	setTestContextLimit(s, 10)
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 	<-toolStarted
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 	close(releaseTool)
@@ -1647,7 +1647,7 @@ func TestSteeringSplicedAfterCompactionInSameBoundary(t *testing.T) {
 		t.Fatalf("steering must be the last thing the model reads after a compaction: %s", summary(step2))
 	}
 	for _, p := range step2 {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == "Continue" {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == "Continue" {
 			t.Fatalf("the compaction's synthetic Continue must not be added when the user's own words end the request: %s", summary(step2))
 		}
 	}
@@ -1656,7 +1656,7 @@ func TestSteeringSplicedAfterCompactionInSameBoundary(t *testing.T) {
 	// — the whole point of splicing after the replacement rather than before it.
 	count := 0
 	for _, p := range s.Contents {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			count++
 		}
 	}
@@ -1674,7 +1674,7 @@ func TestSteeringSplicedAfterCompactionInSameBoundary(t *testing.T) {
 	// scope.)
 	var steerID uint64
 	for _, p := range s.Contents {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			steerID = p.GetHistoryID()
 		}
 	}
@@ -1695,34 +1695,34 @@ func TestSteeringSpliceIsOnceOnly(t *testing.T) {
 	output := &syncOutput{}
 
 	provider := &steeringProvider{steps: []steeringStep{
-		{text: "Step 1.", toolCall: &llm.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
-		{text: "Step 2.", toolCall: &llm.ToolInputPart{ID: "c2", Name: "t", Input: []byte(`{}`)}},
+		{text: "Step 1.", toolCall: &chat.ToolInputPart{ID: "c1", Name: "t", Input: []byte(`{}`)}},
+		{text: "Step 2.", toolCall: &chat.ToolInputPart{ID: "c2", Name: "t", Input: []byte(`{}`)}},
 		{text: "Step 3."},
 	}}
-	tool := llm.Tool{
-		Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-			return []llm.ContentPart{&llm.TextPart{Text: "result"}}, nil
+	tool := chat.Tool{
+		Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
+			return []chat.ContentPart{&chat.TextPart{Text: "result"}}, nil
 		},
 	}
 
-	s := steeringSession(t, output, provider, []llm.Tool{tool}, []llm.ContentPart{
-		&llm.TextPart{Text: "earlier", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	s := steeringSession(t, output, provider, []chat.Tool{tool}, []chat.ContentPart{
+		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
 	// Queued before the run starts, so it is spliced at step 1's boundary and
 	// must survive the two later steps unaltered.
-	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
+	if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
 	}
 
-	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 	driveRun(t, s)
 
 	count := 0
 	var id uint64
 	for _, p := range s.Contents {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == steeringText {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == steeringText {
 			count++
 			id = p.GetHistoryID()
 		}

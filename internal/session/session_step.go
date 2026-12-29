@@ -1,6 +1,6 @@
 package session
 
-import "github.com/alayacore/alayacore/internal/llm"
+import "github.com/alayacore/alayacore/internal/chat"
 
 // The state one prompt's steps share.
 //
@@ -25,28 +25,28 @@ import "github.com/alayacore/alayacore/internal/llm"
 // closures that have to agree.
 type stepRecord struct {
 	publishedLen int
-	base         []llm.ContentPart
-	injected     []llm.ContentPart
+	base         []chat.ContentPart
+	injected     []chat.ContentPart
 }
 
 // newStepRecord starts a prompt whose history is already published: everything the
 // caller passed in is content run() holds, so the first step's delta begins after
 // it.
-func newStepRecord(history []llm.ContentPart) *stepRecord {
+func newStepRecord(history []chat.ContentPart) *stepRecord {
 	return &stepRecord{publishedLen: len(history)}
 }
 
 // replaced records that a compaction swapped the history for its own replacement.
 // The baseline moves to the end of the replacement: the next step's delta is
 // measured from there, not from the history that was thrown away.
-func (r *stepRecord) replaced(compacted []llm.ContentPart) {
+func (r *stepRecord) replaced(compacted []chat.ContentPart) {
 	r.publishedLen = len(compacted)
 }
 
 // sentOn records the history this step is about to be sent on. It is taken after
 // any compaction, so a boundary that both compacted and appended keeps the
 // compacted form as the base its injected parts are salvaged onto.
-func (r *stepRecord) sentOn(contents []llm.ContentPart) {
+func (r *stepRecord) sentOn(contents []chat.ContentPart) {
 	r.base = contents
 }
 
@@ -56,8 +56,8 @@ func (r *stepRecord) sentOn(contents []llm.ContentPart) {
 // shows; moving the baseline past it here is what leaves the step's own delta
 // carrying nothing but the step's output. Without that move the batch would enter
 // Contents twice.
-func (r *stepRecord) spliced(contents, parts []llm.ContentPart) []llm.ContentPart {
-	next := make([]llm.ContentPart, len(contents), len(contents)+len(parts))
+func (r *stepRecord) spliced(contents, parts []chat.ContentPart) []chat.ContentPart {
+	next := make([]chat.ContentPart, len(contents), len(contents)+len(parts))
 	copy(next, contents)
 	next = append(next, parts...)
 	r.publishedLen += len(parts)
@@ -76,9 +76,9 @@ func (r *stepRecord) spliced(contents, parts []llm.ContentPart) []llm.ContentPar
 // assumption into a panic ("slice bounds out of range") inside the task goroutine,
 // so it is checked. When it does not hold nothing is published for this step, and
 // run() still receives the complete history from taskResultCh at task end.
-func (r *stepRecord) finished(contents []llm.ContentPart) []llm.ContentPart {
+func (r *stepRecord) finished(contents []chat.ContentPart) []chat.ContentPart {
 	r.injected = nil
-	var parts []llm.ContentPart
+	var parts []chat.ContentPart
 	if r.publishedLen <= len(contents) {
 		parts = contents[r.publishedLen:]
 	}
@@ -90,11 +90,11 @@ func (r *stepRecord) finished(contents []llm.ContentPart) []llm.ContentPart {
 // injected batch is added to the history it was appended to. It is nil when
 // nothing was injected, which is the ordinary failure — the accumulation then
 // stands as the last step left it.
-func (r *stepRecord) salvaged() []llm.ContentPart {
+func (r *stepRecord) salvaged() []chat.ContentPart {
 	if len(r.injected) == 0 {
 		return nil
 	}
-	merged := make([]llm.ContentPart, 0, len(r.base)+len(r.injected))
+	merged := make([]chat.ContentPart, 0, len(r.base)+len(r.injected))
 	merged = append(merged, r.base...)
 	merged = append(merged, r.injected...)
 	return merged

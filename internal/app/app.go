@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/mcp/auth"
 	"github.com/alayacore/alayacore/internal/skills"
@@ -91,7 +91,7 @@ func ripgrepOnPath() bool {
 // hasShellTool reports whether the shell tool is among the enabled built-ins
 // — the rg sentence and the skills section's workdir clause both name it, so
 // both would be wrong without it.
-func hasShellTool(list []llm.Tool) bool {
+func hasShellTool(list []chat.Tool) bool {
 	for _, t := range list {
 		if t.Definition.Name == "shell" {
 			return true
@@ -103,7 +103,7 @@ func hasShellTool(list []llm.Tool) bool {
 // Config holds the common app configuration
 type Config struct {
 	Cfg               *config.Settings
-	Tools             []llm.Tool
+	Tools             []chat.Tool
 	SystemPrompt      string   // Default system prompt (always present)
 	ExtraSystemPrompt string   // User-provided extra system prompt via --system flag
 	MaxSteps          int      // Maximum agent loop steps

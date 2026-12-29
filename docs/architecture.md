@@ -21,7 +21,7 @@ Four things run, and each owns one thing:
 | Process | Owns |
 |---------|------|
 | The session (`internal/session`) | The wire: every frame that reaches an adapter |
-| The walk (`llm.Loop.Run`) | One step: the record being assembled, which tool calls have answered, the history |
+| The walk (`chat.Loop.Run`) | One step: the record being assembled, which tool calls have answered, the history |
 | Each tool call | Its own execution and its own output |
 | Each provider reply | Its own response body and its own parsing |
 
@@ -30,10 +30,10 @@ state of the other three matters more than the one that is:
 
 | Edge | Shape | Cost of the shape it has instead |
 |------|-------|----------------------------------|
-| provider → walk | **a channel** (`llm.Stream`) | — |
+| provider → walk | **a channel** (`chat.Stream`) | — |
 | walk → session | a callback (`emitEvents`) | The sink's error is the only way a consumer can say "stop", so there are two ways to end a step and only one reaches every goroutine |
 | tool call → walk | a direct call into that sink | **Two goroutines write the session's output**, which is why the emitter carries a mutex and why the session locks its own frames — a lock is what a message would have made unnecessary |
-| session → walk | callbacks (`Prepare`, `Confirmer`) | The walk can be re-entered from inside its own callback, which only works because `llm.Loop` holds no per-step state |
+| session → walk | callbacks (`Prepare`, `Confirmer`) | The walk can be re-entered from inside its own callback, which only works because `chat.Loop` holds no per-step state |
 
 The last three are where the remaining work is. They are not wrong — the code is
 correct as it stands — but each one is a place where a message would remove a
@@ -177,7 +177,7 @@ with phase `refused`, not the `state-busy` refusal a busy session answers a
 command with).
 
 The boundary is the only injection point there can be. It is the one place the
-history is rewritten between steps (`llm.Prepare`) and the one place
+history is rewritten between steps (`chat.Prepare`) and the one place
 the history is a valid request — by then every tool call of the previous step has
 its result. Words typed while a tool is running thus reach the model *after* that
 tool returns, never between a call and its answer (which the Anthropic Messages
@@ -250,7 +250,7 @@ Loading demands the number **exactly** (`parseSessionMeta`): a file from another
 
 **Message grouping on load:** The session format stores a flat sequence of frames with no explicit message boundaries. On load, frames are grouped into messages by role: consecutive frames with the same role are merged into a single message's `Content` array. This correctly handles multi-part user messages (e.g., when a user adds context after a failed prompt) and assistant messages containing reasoning + text + tool calls.
 
-### Agent Layer (`internal/llm/`)
+### Agent Layer (`internal/chat/`)
 
 The agent layer handles LLM interaction and tool-calling orchestration.
 
@@ -266,17 +266,17 @@ The agent layer handles LLM interaction and tool-calling orchestration.
 **Key pattern — one event stream:**
 
 ```go
-agent.Run(ctx, contents, func(ev llm.Event) error {
+agent.Run(ctx, contents, func(ev chat.Event) error {
 	switch e := ev.(type) {
-	case llm.BlockOpen:     // a block began: kind, history ID, time
-	case llm.BlockDelta:    // one fragment of its body
-	case llm.BlockClose:    // it ended: the body the record will store
-	case llm.ToolResult:    // a tool answered (or the step settled it)
-	case llm.ToolPreview:   // a running tool's output so far; display only
-	case llm.StepOpen:      // a step is beginning
-	case llm.StepDone:      // it ended: the conversation, its usage, its speed
-	case llm.Retrying:      // an attempt failed transiently; a wait is starting
-	case llm.Unfinished:    // a cut step left this many calls without a result
+	case chat.BlockOpen:     // a block began: kind, history ID, time
+	case chat.BlockDelta:    // one fragment of its body
+	case chat.BlockClose:    // it ended: the body the record will store
+	case chat.ToolResult:    // a tool answered (or the step settled it)
+	case chat.ToolPreview:   // a running tool's output so far; display only
+	case chat.StepOpen:      // a step is beginning
+	case chat.StepDone:      // it ended: the conversation, its usage, its speed
+	case chat.Retrying:      // an attempt failed transiently; a wait is starting
+	case chat.Unfinished:    // a cut step left this many calls without a result
 	}
 	return nil
 }, prepare)
@@ -284,11 +284,11 @@ agent.Run(ctx, contents, func(ev llm.Event) error {
 
 The boundary is one function, not a struct of sixteen optional callbacks, and it
 is nil only for a walk with no step boundary. Everything the agent has to say
-arrives as an `llm.Event`; the consumer decides what to do with what arrived, so
+arrives as an `chat.Event`; the consumer decides what to do with what arrived, so
 there is no "is anyone listening" for the agent to check and no invariant it has
 to maintain by hand at each of sixteen call sites.
 
-The fourth argument is `llm.Prepare`, which rewrites the history before each step
+The fourth argument is `chat.Prepare`, which rewrites the history before each step
 and is what makes a cut step resumable — see below.
 
 Messages are appended incrementally on `StepDone` so they're preserved even if the
@@ -510,7 +510,7 @@ Consequences worth knowing before changing any of this:
 4. **Lazy Agent Init** — Agent and provider are created on first use, not at startup.
 5. **Tool Execution** — Tools execute concurrently during streaming. A call that needs confirmation blocks in the session's `Confirmer` until the user answers; how the wait is parked is the session's business, not the agent's. See [tool-execution.md](tool-execution.md).
 6. **Context Efficiency** — Large outputs (>64KB) saved to `os.TempDir()/alayacore-<suffix>/` instead of inline. See [truncation.md](truncation.md).
-7. **Reasoning Mode** — Provider-specific thinking fields added to API requests. Three levels: 0=off, 1=normal, 2=max. Toggled via `:reasoning-level-set <0|1|2>`; the startup level is set via `--reasoning-level <0|1|2>`, which wins over the session file's saved `reasoning-level` (an absent flag restores the saved value). The level is a request parameter, so the toggle is accepted while a task runs and applies from the task's next request; `messages` and the system prompt are unchanged, so the provider's cached prefix survives it. The level itself is one shared object (`llm.ReasoningLevel`) that the session owns and the provider reads through — not a copy pushed into the provider, so the two cannot drift, and a provider built outside a session carries its own.
+7. **Reasoning Mode** — Provider-specific thinking fields added to API requests. Three levels: 0=off, 1=normal, 2=max. Toggled via `:reasoning-level-set <0|1|2>`; the startup level is set via `--reasoning-level <0|1|2>`, which wins over the session file's saved `reasoning-level` (an absent flag restores the saved value). The level is a request parameter, so the toggle is accepted while a task runs and applies from the task's next request; `messages` and the system prompt are unchanged, so the provider's cached prefix survives it. The level itself is one shared object (`chat.ReasoningLevel`) that the session owns and the provider reads through — not a copy pushed into the provider, so the two cannot drift, and a provider built outside a session carries its own.
 8. **Concurrent Task Execution** — Each task runs in its own goroutine so the main loop stays responsive during LLM streaming. Communication via typed channels and atomic fields.
 9. **Filter-What-You-See** — Searchable list components (ModelSelector, HelpOverlay, AttachmentOverlay) build a pre-computed, lowercased search key for each item at load time. Filtering is a single `FuzzyMatch(term, key)` against this pre-computed string, ensuring zero per-filter allocations and consistent matching with what the user sees on screen (e.g. typing "quitexit" matches `:quit` + `Exit application`).
 

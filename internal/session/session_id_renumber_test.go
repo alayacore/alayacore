@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
-// A live session numbers history IDs by stream arrival (see llm.Loop
+// A live session numbers history IDs by stream arrival (see chat.Loop
 // assembler), while the record lays parts out by protocol shape. The file stores no IDs at
 // all, so loading re-issues them sequentially in record order. This pins that,
 // because docs/architecture.md states it as the reason histCounter may resume
@@ -20,7 +20,7 @@ import (
 func TestSaveAndLoadReissuesHistoryIDsInRecordOrder(t *testing.T) {
 	tests := []struct {
 		name     string
-		contents []llm.ContentPart
+		contents []chat.ContentPart
 	}{
 		{
 			// A provider that streams tool_calls before reasoning/text: the tool
@@ -30,14 +30,14 @@ func TestSaveAndLoadReissuesHistoryIDsInRecordOrder(t *testing.T) {
 			// the loader accepts (invalidToolPair); its own ID is out of order
 			// too, as any part of this record may be.
 			name: "numbering against record order",
-			contents: []llm.ContentPart{
-				&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
-				&llm.ReasoningPart{Text: "think", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 3}},
-				&llm.TextPart{Text: "Answer.", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 4}},
-				&llm.ToolInputPart{ID: "c1", Name: "read", Input: json.RawMessage(`{}`),
-					ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 2}},
-				&llm.ToolOutputPart{ID: "c1", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
-					ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, HistoryID: 5}},
+			contents: []chat.ContentPart{
+				&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
+				&chat.ReasoningPart{Text: "think", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 3}},
+				&chat.TextPart{Text: "Answer.", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 4}},
+				&chat.ToolInputPart{ID: "c1", Name: "read", Input: json.RawMessage(`{}`),
+					ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 2}},
+				&chat.ToolOutputPart{ID: "c1", Output: []chat.ContentPart{&chat.TextPart{Text: "ok"}},
+					ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool, HistoryID: 5}},
 			},
 		},
 		{
@@ -46,10 +46,10 @@ func TestSaveAndLoadReissuesHistoryIDsInRecordOrder(t *testing.T) {
 			// IDs persisted, resuming at len(Contents) would hand out 4 again and
 			// collide with a surviving part.
 			name: "hole left by a discarded part",
-			contents: []llm.ContentPart{
-				&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
-				&llm.ReasoningPart{Text: "think", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 2}},
-				&llm.TextPart{Text: "Answer.", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 4}},
+			contents: []chat.ContentPart{
+				&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
+				&chat.ReasoningPart{Text: "think", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 2}},
+				&chat.TextPart{Text: "Answer.", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 4}},
 			},
 		},
 	}

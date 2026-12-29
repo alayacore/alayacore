@@ -11,14 +11,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // ToolRegistration describes a built-in tool for automatic discovery.
 // Add new tools to BuiltinTools rather than wiring them manually.
 type ToolRegistration struct {
 	// New creates the tool instance.
-	New func() llm.Tool
+	New func() chat.Tool
 
 	// Name is the tool name used for filtering via --builtin-tools.
 	Name string
@@ -41,12 +41,12 @@ type ToolFilter struct {
 	Selected []string
 }
 
-// DefaultTools returns llm.Tool instances for built-in tools based on the
+// DefaultTools returns chat.Tool instances for built-in tools based on the
 // provided filter.
 //
 // Returns an error if any name in filter.Selected does not match a
 // registered built-in tool.
-func DefaultTools(filter ToolFilter) ([]llm.Tool, error) {
+func DefaultTools(filter ToolFilter) ([]chat.Tool, error) {
 	if len(filter.Selected) == 0 {
 		return nil, nil
 	}
@@ -76,7 +76,7 @@ func DefaultTools(filter ToolFilter) ([]llm.Tool, error) {
 		enabled[name] = true
 	}
 
-	var result []llm.Tool
+	var result []chat.Tool
 	for _, reg := range BuiltinTools {
 		if enabled[reg.Name] {
 			result = append(result, reg.New())

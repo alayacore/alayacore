@@ -20,7 +20,7 @@ package session
 //   - session_io.go:          input pump, command dispatch
 
 import (
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
@@ -201,7 +201,7 @@ func (s *Session) handleMCPEvent(evt *mcp.InitEvent) {
 }
 
 // handleTaskDone processes a task completion signal from the task goroutine.
-func (s *Session) handleTaskDone(contents []llm.ContentPart) {
+func (s *Session) handleTaskDone(contents []chat.ContentPart) {
 	s.flushPendingEvents()
 	if s.activeTask != nil {
 		// Preserve the command ID for the final task message — activeTask is

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 func TestWriteValidation(t *testing.T) {
@@ -136,7 +136,7 @@ func TestWriteCreatesNewFile(t *testing.T) {
 	// A normal write must not carry the "not atomic" note: a warning that is
 	// always there says nothing, and the note is how the read-only-directory
 	// fallback stays honest (see TestWriteWritableFileInReadOnlyDir).
-	if text, ok := parts[0].(*llm.TextPart); ok && strings.Contains(text.Text, "not atomic") {
+	if text, ok := parts[0].(*chat.TextPart); ok && strings.Contains(text.Text, "not atomic") {
 		t.Errorf("result = %q, want no atomicity warning for a rename commit", text.Text)
 	}
 
@@ -163,9 +163,9 @@ func TestWriteCreatesMissingParentDirs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("executeWrite into a missing directory: %v", err)
 	}
-	text, ok := parts[0].(*llm.TextPart)
+	text, ok := parts[0].(*chat.TextPart)
 	if !ok {
-		t.Fatalf("result is %T, want *llm.TextPart", parts[0])
+		t.Fatalf("result is %T, want *chat.TextPart", parts[0])
 	}
 	if text.Text != "File written successfully" {
 		t.Errorf("result = %q, want the plain success message", text.Text)

@@ -3,7 +3,7 @@ package terminal
 // A video badge carries the settings its own part carries.
 //
 // fps/res belong to the video, not to the session: the core sets them on
-// the part when the video enters the record (llm.VideoPart, applyVideoDefault),
+// the part when the video enters the record (chat.VideoPart, applyVideoDefault),
 // and they ride the content item the adapter is handed. So the badge is where
 // they belong — beside the attachment they describe — and the parenthesis says
 // what THIS video was read with. Two videos read with different settings sit in

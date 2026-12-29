@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -22,23 +22,23 @@ func TestLoadSessionLargeToolResultFrame(t *testing.T) {
 	const cap10MiB = 10 * 1024 * 1024
 	big := strings.Repeat("A", 11*1024*1024)
 
-	contents := []llm.ContentPart{
+	contents := []chat.ContentPart{
 		// The call is part of the fixture because the loader requires its
 		// result: a body with a tool result and no call is not a conversation
 		// (invalidToolPair refuses it), and this test is about the frame's size,
 		// not about the pairing rule.
-		&llm.ToolInputPart{
+		&chat.ToolInputPart{
 			ID:              "call_big",
 			Name:            "read",
 			Input:           []byte("{}"),
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant},
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant},
 		},
-		&llm.ToolOutputPart{
+		&chat.ToolOutputPart{
 			ID: "call_big",
-			Output: []llm.ContentPart{
-				&llm.ImagePart{URI: "data:image/png;base64," + big},
+			Output: []chat.ContentPart{
+				&chat.ImagePart{URI: "data:image/png;base64," + big},
 			},
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool},
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool},
 		},
 	}
 
@@ -66,16 +66,16 @@ func TestLoadSessionLargeToolResultFrame(t *testing.T) {
 		t.Fatalf("got %d content parts, want the call and its result", len(loaded.Contents))
 	}
 
-	tr, ok := loaded.Contents[1].(*llm.ToolOutputPart)
+	tr, ok := loaded.Contents[1].(*chat.ToolOutputPart)
 	if !ok {
-		t.Fatalf("content part is %T, want *llm.ToolOutputPart", loaded.Contents[1])
+		t.Fatalf("content part is %T, want *chat.ToolOutputPart", loaded.Contents[1])
 	}
 	if len(tr.Output) != 1 {
 		t.Fatalf("tool output has %d parts, want 1", len(tr.Output))
 	}
-	img, ok := tr.Output[0].(*llm.ImagePart)
+	img, ok := tr.Output[0].(*chat.ImagePart)
 	if !ok {
-		t.Fatalf("tool output[0] is %T, want *llm.ImagePart", tr.Output[0])
+		t.Fatalf("tool output[0] is %T, want *chat.ImagePart", tr.Output[0])
 	}
 	if img.URI != "data:image/png;base64,"+big {
 		t.Fatal("large image URI was not preserved through the round trip")

@@ -19,7 +19,7 @@ several in one response overlap one another
 ## One Lifecycle Behind One Seam
 
 The life of a single call — ask for confirmation when the tool needs it,
-execute, produce the part that answers the call — lives in `llm.Loop.runToolCall`
+execute, produce the part that answers the call — lives in `chat.Loop.runToolCall`
 and nowhere else. `streamEvents` owns the stream and knows nothing about how a
 call is driven: it calls `runner.add(...)` when a tool block closes and
 `runner.finish()` after the stream, and `newParallelToolRunner` is the single
@@ -160,7 +160,7 @@ dead weight.
 - **Step reads the model + tool reports at once** — the choice made here. Two
   goroutines can reach for one call: the step settles a call it stopped waiting
   for, and the tool may finish a moment later with an answer of its own. So
-  `llm.toolEmitter` claims each call id and the first writer wins. **The price
+  `chat.toolEmitter` claims each call id and the first writer wins. **The price
   is that mutex**, and `TestOneFramePerCallIsSafeUnderConcurrentReporters` is
   what holds it in place — it puts the two writers on genuinely concurrent
   paths, because every other test in the area waits for one side before looking
@@ -248,7 +248,7 @@ ends its context, `streamEvents` does not wait: a tool call blocked in a file
 system call cannot be interrupted — Go has no cancellable form for one — so
 waiting would mean a cancel that does not cancel, with the step, the task and
 `:quit` all held open by a call nobody can stop. The step ends instead, and
-the `llm.Unfinished` event reports how many calls it left without a result,
+the `chat.Unfinished` event reports how many calls it left without a result,
 because the question that follows a cancel is whether a file may still change.
 The count is calls with no result rather than calls still executing, and the
 event's own doc says why it cannot be the other. Every
@@ -268,7 +268,7 @@ a stack there would follow the conversation around while telling the model
 nothing it can act on. Nothing about it is retried or resumed — see
 [error-handling.md](error-handling.md#a-cut-stream-is-resumed-not-re-sent), where
 a failure that is this program's own is the one class neither answer covers.
-`internal/llm/loop_toolpanic_test.go` runs the case.
+`internal/chat/loop_toolpanic_test.go` runs the case.
 
 What every call shares is the per-stream context handed to it — the tool is
 still the only thing that decides what cancellation means — and the salvage
@@ -286,7 +286,7 @@ question decides where a tool puts it: does the tool produce output of its own?
 
 - **A tool that fails with nothing else to say returns `(nil, err)`**, and its
   error string becomes the result text (`newToolOutput` in
-  `internal/llm/loop_execution.go`). `read`, `edit`, `write`
+  `internal/chat/loop_execution.go`). `read`, `edit`, `write`
   and the MCP tools all take this path, so whatever they report
   reaches the model as the error's own words — `canceled: context canceled`
   for a stop `edit` or `write` classify with their sentinel, the raw `context
@@ -340,7 +340,7 @@ The last two rows differ on evidence, not on shape. Ending a context says a step
 was cut; it does not say by whom, and a person's cancel, a session teardown and
 a failed write to the adapter all end it the same way. Only the caller knows
 which happened, so only the caller can license the second row to name one — see
-`llm.userCanceled`, and the cause a canceller attaches for what the caller owes.
+`chat.userCanceled`, and the cause a canceller attaches for what the caller owes.
 
 ## What the Tool Timeout Does Not Do
 

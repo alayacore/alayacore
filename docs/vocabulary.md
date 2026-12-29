@@ -17,8 +17,8 @@ qualified. That is the rule the table encodes.
 | **prompt** | `prompt` | The user's words. In the TUI, the text in the prompt box. | `query`, `message` |
 | **command** | `command`, `:name` | A session command: `:save`, `:continue`. Never prompt text. A tool's `command` argument is a **shell command** (the row below). | — |
 | **shell command** | `command` on the `shell` tool, `internal/tools/shell` | The line the `shell` tool hands to the detected shell. | `cmd`, `exec`, `terminal command`, `bash command` |
-| **content part** | `llm.ContentPart`, `Contents` | One item of conversation history. | — |
-| **protocol state** | `llm.ProtocolState`, `ContentMeta.State` | What a protocol handed out with a model part and expects back on replay: an Anthropic thinking signature, a Gemini `thoughtSignature`, a Responses reasoning item (its display text dropped — the part already holds it). One per part, tagged with the protocol that wrote it; file-only, never on a frame. | `signature` for the concept (it is one protocol's word for its own payload), `blob`, `opaque` |
+| **content part** | `chat.ContentPart`, `Contents` | One item of conversation history. | — |
+| **protocol state** | `chat.ProtocolState`, `ContentMeta.State` | What a protocol handed out with a model part and expects back on replay: an Anthropic thinking signature, a Gemini `thoughtSignature`, a Responses reasoning item (its display text dropped — the part already holds it). One per part, tagged with the protocol that wrote it; file-only, never on a frame. | `signature` for the concept (it is one protocol's word for its own payload), `blob`, `opaque` |
 
 ## The wire
 

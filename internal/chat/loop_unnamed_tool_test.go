@@ -1,0 +1,59 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+// A tool call with no name cannot be replayed: every provider's request builder
+// sends it back under that name, and the session file refuses a call frame
+// without one. A provider that completes a call without ever naming it fails
+// the step with an error that says so, records no ToolInputPart and executes
+// nothing — recording it would mean running "unknown tool: " and writing a
+// session file that could not be loaded again.
+func TestToolCallWithoutNameFailsTheStep(t *testing.T) {
+	provider := &salvageProvider{seq: func() Stream {
+		return Events(
+			ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"},
+			ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
+			StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
+		)
+	}}
+	var ran int32
+	var finished []ContentPart
+	loop := NewLoop(LoopConfig{
+		Provider: provider,
+		Tools: []Tool{{
+			Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
+				atomic.AddInt32(&ran, 1)
+				return []ContentPart{&TextPart{Text: "ok"}}, nil
+			},
+		}},
+		MaxSteps: 1,
+	})
+
+	_, err := loop.Run(context.Background(), nil, func(ev Event) error {
+		if d, ok := ev.(StepDone); ok {
+			finished = append([]ContentPart(nil), d.Parts...)
+		}
+		return nil
+	}, nil)
+	if err == nil {
+		t.Fatal("Run succeeded for a tool call with no name")
+	}
+	if !strings.Contains(err.Error(), "without a name") || !strings.Contains(err.Error(), "c1") {
+		t.Errorf("err = %v, want one naming the unnamed call", err)
+	}
+	if got := atomic.LoadInt32(&ran); got != 0 {
+		t.Errorf("the tool executed %d times, want 0", got)
+	}
+	for _, p := range finished {
+		if tc, ok := p.(*ToolInputPart); ok {
+			t.Errorf("an unnamed call was recorded: %+v", tc)
+		}
+	}
+}

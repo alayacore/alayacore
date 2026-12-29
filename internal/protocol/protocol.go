@@ -201,7 +201,7 @@ type ContentMeta struct {
 	State *PartState `json:"state,omitempty"`
 }
 
-// PartState mirrors llm.ProtocolState across the adapter/agent boundary and into
+// PartState mirrors chat.ProtocolState across the adapter/agent boundary and into
 // the session file; the domain type is the one this decodes into, and the two
 // are the same JSON by construction (session.serialization converts, and the key
 // parity is pinned by a test). It is named for where it hangs rather than what it

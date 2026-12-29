@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
 )
 
@@ -34,7 +34,7 @@ func TestMCPFramesAreWrittenThroughTheSessionGuard(t *testing.T) {
 
 	s := &Session{
 		sessionConfig: sessionConfig{modelService: &modelService{}},
-		runState:      runState{Contents: []llm.ContentPart{}},
+		runState:      runState{Contents: []chat.ContentPart{}},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,

@@ -198,7 +198,7 @@ func containsToolLabel(content, label string) bool {
 // TestUnansweredToolSettlesFromItsFrame is the mid-task counterpart of the safety
 // net above: a call cut off mid-arguments never gets a result, so the step that
 // opened it settles its window with an error frame as it ends
-// (llm.settleUnansweredToolCalls).
+// (chat.settleUnansweredToolCalls).
 //
 // The adapter needs nothing of its own for that — the frame that answers a call is
 // also the frame that settles it — and the window must reach the same ✗ as any

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // TestConcurrentEditsToSameFileDoNotLoseUpdates is the regression test for the
@@ -97,7 +97,7 @@ func TestReadWaitsForTheFileMutationLock(t *testing.T) {
 	}
 
 	type result struct {
-		parts []llm.ContentPart
+		parts []chat.ContentPart
 		err   error
 	}
 	done := make(chan result, 1)
@@ -124,7 +124,7 @@ func TestReadWaitsForTheFileMutationLock(t *testing.T) {
 		if len(got.parts) != 1 {
 			t.Fatalf("got %d parts, want 1: %#v", len(got.parts), got.parts)
 		}
-		if text, ok := got.parts[0].(*llm.TextPart); !ok || text.Text != content {
+		if text, ok := got.parts[0].(*chat.TextPart); !ok || text.Text != content {
 			t.Errorf("read returned %#v, want the file's content", got.parts[0])
 		}
 	case <-time.After(5 * time.Second):

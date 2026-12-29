@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
 )
@@ -39,7 +39,7 @@ type stepwiseProvider struct {
 	once         sync.Once
 }
 
-func (p *stepwiseProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *stepwiseProvider) StreamMessages(ctx context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.mu.Lock()
 	p.calls++
 	n := p.calls
@@ -47,14 +47,14 @@ func (p *stepwiseProvider) StreamMessages(ctx context.Context, _ []llm.ContentPa
 
 	if n >= 3 {
 		p.once.Do(func() { close(p.thirdStarted) })
-		return llm.StreamFunc(func() (llm.StreamEvent, error) {
+		return chat.StreamFunc(func() (chat.StreamEvent, error) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		}), nil
 	}
 
 	id := "call_" + strconv.Itoa(n)
-	return llm.Events(llm.TextDeltaEvent{Delta: "step " + strconv.Itoa(n) + " answered.", Key: "text"}, llm.TextCompleteEvent{Key: "text"}, llm.ToolInputStartEvent{ID: id, Name: "noop", Key: "tool"}, llm.ToolInputDeltaEvent{ID: id, Delta: `{}`, Key: "tool"}, llm.ToolInputCompleteEvent{ID: id, Key: "tool"}, llm.StepCompleteEvent{StopReason: "tool_use"}), nil
+	return chat.Events(chat.TextDeltaEvent{Delta: "step " + strconv.Itoa(n) + " answered.", Key: "text"}, chat.TextCompleteEvent{Key: "text"}, chat.ToolInputStartEvent{ID: id, Name: "noop", Key: "tool"}, chat.ToolInputDeltaEvent{ID: id, Delta: `{}`, Key: "tool"}, chat.ToolInputCompleteEvent{ID: id, Key: "tool"}, chat.StepCompleteEvent{StopReason: "tool_use"}), nil
 }
 
 func (p *stepwiseProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -74,10 +74,10 @@ func TestCanceledTaskKeepsTheStepsItAlreadyRun(t *testing.T) {
 	r, w := io.Pipe()
 	t.Cleanup(func() { _ = w.Close() })
 
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 5, Tools: []llm.Tool{{
-		Definition: llm.ToolDefinition{Name: "noop"},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-			return []llm.ContentPart{&llm.TextPart{Text: "tool result"}}, nil
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 5, Tools: []chat.Tool{{
+		Definition: chat.ToolDefinition{Name: "noop"},
+		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
+			return []chat.ContentPart{&chat.TextPart{Text: "tool result"}}, nil
 		},
 	}}})
 	s := &Session{
@@ -91,9 +91,9 @@ func TestCanceledTaskKeepsTheStepsItAlreadyRun(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{

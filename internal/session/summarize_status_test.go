@@ -22,8 +22,8 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/commands"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -44,7 +44,7 @@ func newParkFirstProvider() *parkFirstProvider {
 	return &parkFirstProvider{started: make(chan struct{}), release: make(chan struct{})}
 }
 
-func (p *parkFirstProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *parkFirstProvider) StreamMessages(ctx context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.mu.Lock()
 	p.calls++
 	first := p.calls == 1
@@ -53,7 +53,7 @@ func (p *parkFirstProvider) StreamMessages(ctx context.Context, _ []llm.ContentP
 		close(p.started)
 	}
 	i := 0
-	return llm.StreamFunc(func() (llm.StreamEvent, error) {
+	return chat.StreamFunc(func() (chat.StreamEvent, error) {
 		if first {
 			select {
 			case <-p.release:
@@ -64,13 +64,13 @@ func (p *parkFirstProvider) StreamMessages(ctx context.Context, _ []llm.ContentP
 		switch i {
 		case 0:
 			i++
-			return llm.TextDeltaEvent{Delta: "Summary.", Key: "block:0"}, nil
+			return chat.TextDeltaEvent{Delta: "Summary.", Key: "block:0"}, nil
 		case 1:
 			i++
-			return llm.TextCompleteEvent{Key: "block:0"}, nil
+			return chat.TextCompleteEvent{Key: "block:0"}, nil
 		case 2:
 			i++
-			return llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 3}}, nil
+			return chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 3}}, nil
 		}
 		return nil, io.EOF
 	}), nil
@@ -132,9 +132,9 @@ func TestTaskStartAutoSummarizeReportsInProgressWhileInFlight(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Over the 65% auto-summarize threshold, so the task's first
 			// request is the auto-summarize, not a step of the real task.
-			contents := []llm.ContentPart{
-				&llm.TextPart{Text: "old user", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-				&llm.TextPart{Text: "old assistant", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+			contents := []chat.ContentPart{
+				&chat.TextPart{Text: "old user", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+				&chat.TextPart{Text: "old assistant", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 			}
 			provider := newParkFirstProvider()
 			output, w := startStatusTestSession(t, provider,
@@ -168,7 +168,7 @@ func TestTaskStartAutoSummarizeReportsInProgressWhileInFlight(t *testing.T) {
 // for the ready transition, returning the captured output and the write end of
 // the input pipe. The session's run() goroutine is torn down by t.Cleanup
 // closing that pipe.
-func startStatusTestSession(t *testing.T, provider llm.Provider, cfg Config, contents []llm.ContentPart, contextLimit, contextTokens int64) (*syncOutput, io.Writer) {
+func startStatusTestSession(t *testing.T, provider chat.Provider, cfg Config, contents []chat.ContentPart, contextLimit, contextTokens int64) (*syncOutput, io.Writer) {
 	t.Helper()
 
 	output := &syncOutput{}
@@ -182,7 +182,7 @@ func startStatusTestSession(t *testing.T, provider llm.Provider, cfg Config, con
 	cfg.Input = r
 	cfg.Output = output
 
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: cfg.MaxSteps})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: cfg.MaxSteps})
 	s := &Session{
 		sessionConfig: sessionConfig{
 			modelService: testModelService(loop, provider, contextLimit),
@@ -191,7 +191,7 @@ func startStatusTestSession(t *testing.T, provider llm.Provider, cfg Config, con
 		runState: runState{
 			Contents:     contents,
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{

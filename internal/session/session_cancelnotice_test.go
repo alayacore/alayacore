@@ -2,7 +2,7 @@ package session
 
 // The notice a cancel leaves behind is user-facing, and this is where this tree
 // pins a user-facing sentence: the wording, and the claim it must not make —
-// see llm.Unfinished for what the count covers.
+// see chat.Unfinished for what the count covers.
 
 import (
 	"bytes"

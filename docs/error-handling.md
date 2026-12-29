@@ -26,7 +26,7 @@ Every provider reports why a streaming response ended — a finish reason, a sto
 
 ### Implementation
 
-`internal/llm/providers/openai_chat_completions.go` → `checkFinishReason`, which
+`internal/chat/providers/openai_chat_completions.go` → `checkFinishReason`, which
 `handleEvent` calls for every choice in the chunk:
 
 ```go
@@ -62,13 +62,13 @@ func (p *OpenAIChatCompletionsProvider) checkFinishReason(reason string) (bool, 
 
 ### Implementation
 
-`internal/llm/providers/anthropic_messages.go` → `handleStopReason`. It reports
+`internal/chat/providers/anthropic_messages.go` → `handleStopReason`. It reports
 through the stream's `yield` rather than returning the error, because the
 provider's job is to end the stream, and the boolean says whether to keep read
 it:
 
 ```go
-func (p *AnthropicMessagesProvider) handleStopReason(stopReason string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleStopReason(stopReason string, yield func(chat.StreamEvent, error) bool, state *anthropicStreamState) bool {
 	if stopReason == "" {
 		return true
 	}
@@ -102,7 +102,7 @@ any of them is a cut stream — an error, not an empty answer.
 | `error` event | Mid-stream failure | **Error** — `"API error: <message>"` |
 | no terminal event | The body stopped | **Error** — `"openai-responses stream ended before a terminal event"` |
 
-`internal/llm/providers/openai_responses.go` → `handleTerminal`, `handleErrorEvent`,
+`internal/chat/providers/openai_responses.go` → `handleTerminal`, `handleErrorEvent`,
 `parseStream`.
 
 ## Gemini Provider
@@ -121,7 +121,7 @@ answer.
 | `promptFeedback.blockReason` | The prompt itself was blocked | **Error** — `"prompt blocked by safety filter: <reason>"` |
 | no finish reason at all | The body stopped | **Error** — `"google-generate-content stream ended before a finish reason"` |
 
-`internal/llm/providers/google_generate_content.go` → `googleGenerateContentStopReason`, `handleChunk`,
+`internal/chat/providers/google_generate_content.go` → `googleGenerateContentStopReason`, `handleChunk`,
 `parseStream`.
 
 ## Error Propagation
@@ -181,7 +181,7 @@ cheaper: past the auto-summarize threshold it summarizes first). So the ambiguit
 is a reason to keep the retry bounded, visible and interruptible, not a reason to
 skip it.
 
-**Where.** `llm.Loop.sendWithRetry` (`internal/llm/loop.go`) re-sends a step's
+**Where.** `chat.Loop.sendWithRetry` (`internal/chat/loop.go`) re-sends a step's
 **attempt** — its request *and* its stream — as one unit, and the safety argument
 is a single condition: the attempt delivered nothing — no block was opened, so the
 adapter was told nothing, no history ID was minted and nothing entered history.
@@ -218,8 +218,8 @@ duplicate it. It is **resumed** instead — see
 [A Cut Stream Is Resumed, Not Re-sent](#a-cut-stream-is-resumed-not-re-sent).
 
 **Classification is structural, not a string match.** The provider returns a
-typed `*llm.APIError` (`internal/llm/retry.go`) carrying the HTTP status and the
-parsed `Retry-After` hint; `llm.IsRetryable` decides from those. A status is
+typed `*chat.APIError` (`internal/chat/retry.go`) carrying the HTTP status and the
+parsed `Retry-After` hint; `chat.IsRetryable` decides from those. A status is
 decided by its class, and only the exceptions are written down. 5xx is the server
 failing to fulfill a valid request, so it is re-sent unless the code names a
 permanent condition: 501/505, a decision a retry answers identically, and
@@ -306,7 +306,7 @@ provider answered nothing — retrying in 1s (retry 1/3)
 
 If every retry is exhausted, the ordinary failed-step path reports the final
 failure as it always has. Because the retry lives in the agent layer
-(`internal/llm`), all four adapters inherit it. The last line is the one the
+(`internal/chat`), all four adapters inherit it. The last line is the one the
 next section is about.
 
 ### A Step That Answered Nothing
@@ -322,7 +322,7 @@ Answering is **text or a tool call**. Reasoning alone is not an answer: it says
 what the model thought, not what it told the user, and an assistant message
 carrying neither `content` nor `tool_calls` is the shape providers reject
 (`Invalid assistant message: content or tool_calls must be set` — see
-`openai_chat_completions_reasoning_only_test.go`). Both shapes are one failure, `llm.ErrNoAnswer`,
+`openai_chat_completions_reasoning_only_test.go`). Both shapes are one failure, `chat.ErrNoAnswer`,
 and both are **resumed** ([A Cut Stream Is Resumed, Not Re-sent](#a-cut-stream-is-resumed-not-re-sent)),
 because a model that answered nothing is a hiccup far more often than a verdict:
 a server reloading its model, a generation dropped by the slot, an immediate EOS
@@ -340,7 +340,7 @@ is a fact about the history, not about the answer:
 What the continuation carries is the caller's, because the history is — and it is the
 same rule `:continue` follows (`Session.stepUserParts`), not a second copy of it. So
 there is one value and one recovery, and a caller without that hook is not resumed:
-it gets `llm.ErrNoAnswer` and answers it its own way, which for a summarize is its
+it gets `chat.ErrNoAnswer` and answers it its own way, which for a summarize is its
 "ask once more" ([context-tracking.md](context-tracking.md#when-the-model-writes-no-summary-text)).
 
 The check sits where the step's record is built, not at the loop's "no tool call
@@ -367,7 +367,7 @@ before the response — the user's only alternative is `:continue`, so the autom
 move is that same request minus the human and minus the wait. A stream failure
 carries no status and never arrives inside a `*url.Error`, so `IsRetryable` could
 only ever answer the wrong question here; `streamCutError`
-(`internal/llm/retry.go`) is what tells the loop the record was *not* empty, which
+(`internal/chat/retry.go`) is what tells the loop the record was *not* empty, which
 is the one fact the answer turns on. Both markers come from the same place —
 `streamEvents`, where the stream's own error arrives — so a failure that is this
 program's own (an adapter write that failed, a tool pairing defect, a panic) is
@@ -383,7 +383,7 @@ part, the same one a compaction gets: `stepUserParts` appends the synthetic
 `Continue` at the step boundary, numbered and echoed like any other part added
 there, so the window the adapter shows and the part history keeps are the same
 block. That is why a resume needs a walk with a boundary
-(`llm.Prepare`): a summarize passes none, cannot make its next request
+(`chat.Prepare`): a summarize passes none, cannot make its next request
 well-formed, and keeps its existing retry instead. One consequence is visible and
 intended: a `USER` window reading `Continue` appears in the transcript — exactly
 what the user would have typed — which is why the wait before it is announced (the
@@ -411,7 +411,7 @@ every tool window it opened and left without a result as it ends, so a call cut
 off mid-arguments turns ✗ with `tool call did not complete` instead of spinning
 until the task ends — the spinner stops turning before the resume is even
 announced, which is the same settlement a canceled confirmation or a panicking
-tool gets (`llm.settleUnansweredToolCalls`, and
+tool gets (`chat.settleUnansweredToolCalls`, and
 [tui.md](tui.md#tool-status-indicator) for what the window shows and which line
 it names — a step a person stopped says so).
 
@@ -450,7 +450,7 @@ HTTP response` or a bare `EOF`. Under HTTP/2 every request to a host shares one
 connection, so the same silence would take every later request with it — the
 writes still succeeding, the reads never returning, no error to retry on — and
 nothing short of a restart would recover the session. A proxy is not an
-exception to any of this: `internal/llm/providers/proxy.go` starts from that
+exception to any of this: `internal/chat/providers/proxy.go` starts from that
 same transport and
 changes only how the endpoint is reached, and the SOCKS5 branch, the one place
 the dial function itself must be replaced, dials the proxy with
@@ -489,8 +489,8 @@ No queue management needed.
 
 ## Testing
 
-Error handling is tested in `internal/llm/providers/openai_chat_completions_test.go`
-and `internal/llm/providers/anthropic_messages_test.go`:
+Error handling is tested in `internal/chat/providers/openai_chat_completions_test.go`
+and `internal/chat/providers/anthropic_messages_test.go`:
 
 | Test | Verifies |
 |------|----------|
@@ -501,7 +501,7 @@ and `internal/llm/providers/anthropic_messages_test.go`:
 | `TestAnthropicMessagesUnknownStopReason` | Unknown stop reasons trigger error |
 | `TestAnthropicMessagesValidStopReasons` | All valid reasons don't trigger errors, `StopReason` is populated |
 
-Max steps and truncation behavior is tested in `internal/llm/loop_maxsteps_test.go`:
+Max steps and truncation behavior is tested in `internal/chat/loop_maxsteps_test.go`:
 
 | Test | Verifies |
 |------|----------|
@@ -511,10 +511,10 @@ Max steps and truncation behavior is tested in `internal/llm/loop_maxsteps_test.
 | `TestAgentTruncatedLength` | Agent returns `ErrResponseTruncated` for `length`, partial messages preserved |
 | `TestAgentNoTruncationOnEndTurn` | Agent does not return `ErrResponseTruncated` for `end_turn` |
 
-Automatic retry is tested in `internal/llm/retry_test.go`,
-`internal/llm/loop_retry_test.go`, and
-`internal/llm/providers/base_retry_test.go`, the edges where a stream stops in
-`internal/llm/loop_salvage_test.go`, and the session's half of the resume — the
+Automatic retry is tested in `internal/chat/retry_test.go`,
+`internal/chat/loop_retry_test.go`, and
+`internal/chat/providers/base_retry_test.go`, the edges where a stream stops in
+`internal/chat/loop_salvage_test.go`, and the session's half of the resume — the
 `Continue` part, its numbering and echo — in
 `internal/session/session_task_test.go`:
 
@@ -531,7 +531,7 @@ Automatic retry is tested in `internal/llm/retry_test.go`,
 | `TestAgentRetriesStreamThatRecordedNothing` | A stream error from an attempt that recorded nothing is re-sent and announced as `provider stream ended early`, with the step announced once — and the error is a bare `io.EOF`, which the classifier alone would refuse |
 | `TestAgentRetriesStreamWithBoundariesForUnopenedBlocks` | Boundaries for blocks the stream never opened (the OpenAI shape) leave the record empty, so the attempt is still re-sent — the gate asks the record, not whether an event arrived |
 | `TestAgentResumesStreamThatDiedAfterContent` | A stream error after a block was opened is resumed, not re-sent: the continuation carries the salvage and the boundary's `Continue` last, the step is announced a second time, one notice names the cut stream, and the partial answer appears exactly once |
-| — | Without a `Prepare` boundary there is no one to make the next request well-formed, so the cut stream is surfaced in the provider's own words: no continuation, no notice, no pre-stream prefix. **No test pins this** — the one that did was dropped when the three step loops became one, and the property is stated in `llm.Prepare`'s doc rather than held by anything |
+| — | Without a `Prepare` boundary there is no one to make the next request well-formed, so the cut stream is surfaced in the provider's own words: no continuation, no notice, no pre-stream prefix. **No test pins this** — the one that did was dropped when the three step loops became one, and the property is stated in `chat.Prepare`'s doc rather than held by anything |
 | `TestAgentResumeLeavesAnUnfinishedToolCallOut` | A tool call whose block opened and whose arguments never completed is neither re-sent nor recorded: the continuation does not carry it, so this is also what makes the gate ask about blocks rather than parts |
 | `TestAgentResumeSendsWhatTheCallerAllows` | The agent never invents the continuation's trailing part: a salvage ending on the tool result the model asked for is sent as it stands |
 | — | The same shape with no caller to resume for: surfaced, never re-sent. Also unpinned, for the same reason |
@@ -550,11 +550,11 @@ Automatic retry is tested in `internal/llm/retry_test.go`,
 | `TestAgentDoesNotRetryPermanentError` | A 401 is not retried |
 | `TestAgentRetriesUnregisteredServerError` | A 550 is re-sent like the 500 it stands for: 2 calls, 1 notice, the task recovers, and the notice says `provider returned a server error (status 550)` |
 | `TestAgentRetryCanceledDuringBackoff` | A cancel during the wait stops before the next request (`context.Canceled`) |
-| `TestParseRetryAfter` / `TestDoRequestReturnsTypedAPIError` | Provider parses `Retry-After` (seconds and HTTP-date) and returns a typed `*llm.APIError` |
-| `TestStreamMessagesConnectionClosedBeforeResponseIsRetryable` | A server that closes the connection without responding produces an error `llm.IsRetryable` accepts — over a real socket, not a hand-built error |
+| `TestParseRetryAfter` / `TestDoRequestReturnsTypedAPIError` | Provider parses `Retry-After` (seconds and HTTP-date) and returns a typed `*chat.APIError` |
+| `TestStreamMessagesConnectionClosedBeforeResponseIsRetryable` | A server that closes the connection without responding produces an error `chat.IsRetryable` accepts — over a real socket, not a hand-built error |
 | `TestStreamMessagesPeerGoneWhileSendingBodyIsRetryable` | The same peer event while the request body is still going out — small body (`EOF`) and whole-conversation body (the field's `use of closed network connection`) both stay retryable, over a real socket |
-| `TestStreamMessagesConnectionRefusedIsRetryable` | A provider that is not listening yet — a local server mid-restart — produces a refused connect `llm.IsRetryable` accepts, over a real socket |
-| `TestStreamMessagesDialTimeoutIsRetryable` | The field's `dial tcp …: i/o timeout` reaches `llm.IsRetryable` as transient — a real dialer whose deadline is already past, so no packet is sent |
+| `TestStreamMessagesConnectionRefusedIsRetryable` | A provider that is not listening yet — a local server mid-restart — produces a refused connect `chat.IsRetryable` accepts, over a real socket |
+| `TestStreamMessagesDialTimeoutIsRetryable` | The field's `dial tcp …: i/o timeout` reaches `chat.IsRetryable` as transient — a real dialer whose deadline is already past, so no packet is sent |
 
 ## Error Message Construction (`fmt.Errorf` Chaining)
 

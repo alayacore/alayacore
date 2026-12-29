@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 func TestBuildToolName(t *testing.T) {
@@ -32,7 +32,7 @@ func TestInjectedToolName(t *testing.T) {
 // drifted from the list, fails here rather than at the model reading a name the
 // docs do not have.
 func TestInjectedConstructorsUseTheDeclaredVerbs(t *testing.T) {
-	ctors := map[string]func(string, *Manager) llm.Tool{
+	ctors := map[string]func(string, *Manager) chat.Tool{
 		verbReadResource:  newReadResourceTool,
 		verbListResources: newListResourcesTool,
 		verbListPrompts:   newListPromptsTool,
@@ -155,9 +155,9 @@ func TestDedupeToolNamesRespectsTheLimit(t *testing.T) {
 		t.Fatalf("setup: name is %d bytes, want exactly %d: %q", len(name), maxToolNameLen, name)
 	}
 
-	tools := dedupeToolNames([]llm.Tool{
-		llm.NewTool(name, "first").Build(),
-		llm.NewTool(name, "second").Build(),
+	tools := dedupeToolNames([]chat.Tool{
+		chat.NewTool(name, "first").Build(),
+		chat.NewTool(name, "second").Build(),
 	})
 	if tools[0].Definition.Name != name {
 		t.Errorf("first name changed to %q; the first occurrence keeps its name", tools[0].Definition.Name)
@@ -251,14 +251,14 @@ func TestSanitizeNameLosesNothingButSeparators(t *testing.T) {
 }
 
 func TestDedupeToolNames(t *testing.T) {
-	mk := func(name string) llm.Tool {
-		return llm.NewTool(name, "desc").Build()
+	mk := func(name string) chat.Tool {
+		return chat.NewTool(name, "desc").Build()
 	}
 
 	// The namespaces keep a server's own tools apart from the injected ones,
 	// so what is left is one source: sanitized server names mapping to the
 	// same prefix ("a/b" and "a-b").
-	tools := dedupeToolNames([]llm.Tool{
+	tools := dedupeToolNames([]chat.Tool{
 		mk("a-b--query"),          // server "a/b", tool "query"
 		mk("a-b--query"),          // server "a-b", tool "query" → collides
 		mk("git--list_resources"), // server "git" own tool, same verb as injected
@@ -277,11 +277,11 @@ func TestDedupeToolNames(t *testing.T) {
 }
 
 func TestDedupeToolNamesTripleCollision(t *testing.T) {
-	mk := func(name string) llm.Tool {
-		return llm.NewTool(name, "desc").Build()
+	mk := func(name string) chat.Tool {
+		return chat.NewTool(name, "desc").Build()
 	}
 
-	tools := dedupeToolNames([]llm.Tool{
+	tools := dedupeToolNames([]chat.Tool{
 		mk("x-t"),
 		mk("x-t"),
 		mk("x-t"),

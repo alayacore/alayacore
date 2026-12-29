@@ -763,7 +763,7 @@ func (r *repeatingLines) Read(p []byte) (int, error) {
 // arrives as many small data: fields passes every per-line check while growing
 // without limit, which is how a server could make the process allocate until it
 // died. The providers' SSE reader was fixed for exactly this shape (see
-// internal/llm/providers/sse.go); this is the same property for the transport
+// internal/chat/providers/sse.go); this is the same property for the transport
 // that reads a server's replies.
 func TestSSEEventBoundIsOnTheEvent(t *testing.T) {
 	const lineBytes = 1024

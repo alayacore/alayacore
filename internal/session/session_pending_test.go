@@ -21,7 +21,7 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -38,7 +38,7 @@ type readyProbeProvider struct {
 	once       sync.Once
 }
 
-func (p *readyProbeProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *readyProbeProvider) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.once.Do(func() {
 		p.readyFirst = strings.Contains(p.output.String(), `"state":"ready"`)
 		close(p.started)
@@ -51,11 +51,11 @@ func (p *readyProbeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 // newDeferredPromptSession returns a session that is Initializing (MCP
 // configured, init not settled), with the given provider behind an initialized
 // loop so a prompt that is accepted really runs.
-func newDeferredPromptSession(t *testing.T, output *syncOutput, provider llm.Provider) *Session {
+func newDeferredPromptSession(t *testing.T, output *syncOutput, provider chat.Provider) *Session {
 	t.Helper()
 
 	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
-	ms.publishRuntime(llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 5}))
+	ms.publishRuntime(chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 5}))
 	ms.provider = provider
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
@@ -71,9 +71,9 @@ func newDeferredPromptSession(t *testing.T, output *syncOutput, provider llm.Pro
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -96,7 +96,7 @@ func TestDeferredPromptStartsAfterReady(t *testing.T) {
 	probe := &readyProbeProvider{output: output, started: make(chan struct{})}
 	s := newDeferredPromptSession(t, output, probe)
 
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "hello"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "hello"}})
 
 	if s.pending == nil {
 		t.Fatal("a prompt submitted before readiness should be held")
@@ -144,8 +144,8 @@ func TestSecondPromptWhileHoldingIsRefused(t *testing.T) {
 	output := &syncOutput{}
 	s := newDeferredPromptSession(t, output, &mockProviderStepFail{})
 
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "first"}})
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "second"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "first"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "second"}})
 
 	got := output.String()
 	if !strings.Contains(got, "MCP servers are still initializing") {
@@ -169,7 +169,7 @@ func TestPromptWhileTaskRunningIsSteered(t *testing.T) {
 	s.state.Store(int32(StateReady))
 	s.activeTask = &taskHandle{}
 
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "actually, use Y"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "actually, use Y"}})
 
 	got := output.String()
 	if strings.Contains(got, "A task is already running") {
@@ -182,7 +182,7 @@ func TestPromptWhileTaskRunningIsSteered(t *testing.T) {
 	if len(parts) != 1 {
 		t.Fatalf("queued steering = %#v, want the one submitted part", parts)
 	}
-	if tp, ok := parts[0].(*llm.TextPart); !ok || tp.Text != "actually, use Y" {
+	if tp, ok := parts[0].(*chat.TextPart); !ok || tp.Text != "actually, use Y" {
 		t.Fatalf("queued steering = %#v, want the submitted prompt", parts)
 	}
 	if s.pending != nil {
@@ -204,15 +204,15 @@ func TestSteeringQueueFullIsRefused(t *testing.T) {
 	s.state.Store(int32(StateReady))
 	s.activeTask = &taskHandle{}
 
-	filler := make([]llm.ContentPart, maxSteeringParts)
+	filler := make([]chat.ContentPart, maxSteeringParts)
 	for i := range filler {
-		filler[i] = &llm.TextPart{Text: "fill"}
+		filler[i] = &chat.TextPart{Text: "fill"}
 	}
 	if !s.queueSteering(filler) {
 		t.Fatal("the queue should accept exactly maxSteeringParts parts")
 	}
 
-	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "one more"}})
+	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "one more"}})
 
 	got := output.String()
 	if !strings.Contains(got, `"phase":"refused"`) {
@@ -232,7 +232,7 @@ func TestCancelDropsHeldPrompt(t *testing.T) {
 	output := &syncOutput{}
 	s := &Session{
 		sessionConfig: sessionConfig{Config: Config{Output: output}},
-		runState:      runState{pending: []llm.ContentPart{&llm.TextPart{Text: "held"}}},
+		runState:      runState{pending: []chat.ContentPart{&chat.TextPart{Text: "held"}}},
 	}
 
 	cancelNow(t, s, dropQueuedSteering)
@@ -250,7 +250,7 @@ func TestQuitDropsHeldPrompt(t *testing.T) {
 	output := &syncOutput{}
 	s := &Session{
 		sessionConfig: sessionConfig{Config: Config{Output: output}},
-		runState:      runState{pending: []llm.ContentPart{&llm.TextPart{Text: "held"}}},
+		runState:      runState{pending: []chat.ContentPart{&chat.TextPart{Text: "held"}}},
 	}
 
 	if _, err := s.handleQuit(); err != nil {
@@ -279,10 +279,10 @@ func TestShouldExit(t *testing.T) {
 		{"idle, input open", runState{}, false, false},
 		{"input ended, nothing in flight", runState{inputEnded: true}, false, true},
 		{"input ended, task running", runState{inputEnded: true, activeTask: &taskHandle{}}, false, false},
-		{"input ended, prompt held", runState{inputEnded: true, pending: []llm.ContentPart{&llm.TextPart{Text: "x"}}}, false, false},
+		{"input ended, prompt held", runState{inputEnded: true, pending: []chat.ContentPart{&chat.TextPart{Text: "x"}}}, false, false},
 		{"quit accepted, nothing in flight", runState{quitting: true}, false, true},
 		{"quit accepted, task running", runState{quitting: true, activeTask: &taskHandle{}}, false, false},
-		{"quit accepted, prompt held", runState{quitting: true, pending: []llm.ContentPart{&llm.TextPart{Text: "x"}}}, false, false},
+		{"quit accepted, prompt held", runState{quitting: true, pending: []chat.ContentPart{&chat.TextPart{Text: "x"}}}, false, false},
 		{"task running, input open", runState{activeTask: &taskHandle{}}, false, false},
 		{"context done", runState{quitting: false}, true, true},
 	}

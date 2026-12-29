@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
@@ -18,7 +18,7 @@ func TestFractionalVideoRateSurvivesTheWire(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if v, ok := part.(*llm.VideoPart); !ok || v.FPS != 0.5 || v.Res != 1 {
+	if v, ok := part.(*chat.VideoPart); !ok || v.FPS != 0.5 || v.Res != 1 {
 		t.Fatalf("parsed part = %#v, want a VideoPart at 0.5/1", part)
 	}
 	_, body, err := contentPartJSON(part, "")
@@ -29,7 +29,7 @@ func TestFractionalVideoRateSurvivesTheWire(t *testing.T) {
 		t.Errorf("serialized body = %s, want fps 0.5 and res 1", body)
 	}
 
-	_, whole, err := contentPartJSON(&llm.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 5, Res: 1}, "")
+	_, whole, err := contentPartJSON(&chat.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 5, Res: 1}, "")
 	if err != nil {
 		t.Fatalf("serialize whole rate: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestVideoWithResAloneKeepsItsSettings(t *testing.T) {
 	s.modelService = &modelService{}
 	s.modelService.SetVideoConfig(5, 1)
 
-	part := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}
+	part := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}
 	s.applyVideoDefault(part)
 	if part.FPS != 0 || part.Res != 1 {
 		t.Fatalf("video with res alone = %g/%d, want 0/1 — the session default must not overwrite settings the part carries", part.FPS, part.Res)
@@ -66,7 +66,7 @@ func TestVideoWithResAloneKeepsItsSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse back: %v", err)
 	}
-	v, ok := back.(*llm.VideoPart)
+	v, ok := back.(*chat.VideoPart)
 	if !ok || v.FPS != 0 || v.Res != 1 {
 		t.Errorf("parsed back = %#v, want a VideoPart at 0/1", back)
 	}
@@ -88,8 +88,8 @@ func TestVideoResAloneIsEchoedAsSent(t *testing.T) {
 		sharedState: sharedState{outputBroken: atomic.Bool{}},
 	}
 
-	parts := s.spliceUserParts([]llm.ContentPart{&llm.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}})
-	v, ok := parts[0].(*llm.VideoPart)
+	parts := s.spliceUserParts([]chat.ContentPart{&chat.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}})
+	v, ok := parts[0].(*chat.VideoPart)
 	if !ok || v.FPS != 0 || v.Res != 1 {
 		t.Fatalf("spliced part = %#v, want a VideoPart at 0/1", parts[0])
 	}

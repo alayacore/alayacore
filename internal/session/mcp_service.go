@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
@@ -104,7 +104,7 @@ type mcpEventResult struct {
 	SystemMsg *protocol.MCPMsg
 
 	ApplyResult bool
-	Tools       []llm.Tool
+	Tools       []chat.Tool
 	SysFragment string
 	Manager     *mcp.Manager
 	ServerCosts []mcp.ServerCost

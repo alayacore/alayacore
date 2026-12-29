@@ -1,6 +1,6 @@
 # Provider Wire Format → Domain Type Mapping
 
-How the four wire formats map to the domain types in `llm/types.go`. The tables below are
+How the four wire formats map to the domain types in `chat/types.go`. The tables below are
 Chat Completions and Anthropic, the two the domain was shaped after; Responses and Gemini map
 through the same types and each has a section in [providers.md](../../docs/providers.md) for what
 its wire does differently.
@@ -10,7 +10,7 @@ its wire does differently.
 All providers eat different wire formats and emit the same domain types:
 
 ```go
-// llm/types.go — the domain types
+// chat/types.go — the domain types
 
 // ContentPart is implemented by all content block types.
 // Each implementation embeds ContentPartMeta for HistoryID, Role, Time and the
@@ -59,7 +59,7 @@ The domain layer `[]ContentPart` is practically a **generic version** of Anthrop
 Compare the three representations for the same assistant message:
 
 ```go
-// Domain (llm/types.go) — flat array of ContentPart interfaces
+// Domain (chat/types.go) — flat array of ContentPart interfaces
 []ContentPart{
 	&ReasoningPart{Text:"Let me think...", ContentPartMeta: {Role: "assistant"}},
 	&TextPart{Text:"The answer is 42", ContentPartMeta: {Role: "assistant"}},
@@ -102,13 +102,13 @@ The Anthropic adapter is a **direct 1:1 mapping** — each `ContentPart` becomes
 // value.
 for _, part := range msg.Contents {
 	switch v := part.(type) {
-	case *llm.TextPart:
+	case *chat.TextPart:
 		→ {Type:"text", Text: v.Text}
-	case *llm.ReasoningPart:
+	case *chat.ReasoningPart:
 		→ {Type:"thinking", Thinking: &v.Text}
-	case *llm.ToolInputPart:
+	case *chat.ToolInputPart:
 		→ {Type:"tool_use", ID: v.ID, Name: v.Name, Input: v.Input}
-	case *llm.ToolOutputPart:
+	case *chat.ToolOutputPart:
 		→ {Type:"tool_result", ToolCallID: v.ID, Output: [...], IsError: v.IsError}
 	// Output is an array of content blocks (text, image, etc.)
 	// Single text block uses string shorthand for backward compat
@@ -131,7 +131,7 @@ apiMsg.ToolCalls = ...        // only ToolInputParts go here
 
 And on receive, the providers use the same pattern: accumulate content across streaming chunks, then assemble into a single `[]ContentPart` at step completion. OpenAI accumulates three parallel fields (reasoning, text, tool arguments) by index; Anthropic accumulates content blocks by index; Responses takes an item's identity from `output_index`; Gemini has no index to take and opens a block on a change of kind — structurally the same approach.
 
-**Conclusion:** The domain layer was clearly inspired by Anthropic's content block array model. It's the more general and extensible design — but the extent is bounded, on purpose: a new content type means a new part type with its `isContentPart` marker in `llm/types.go`, its kind admitted on the right plane in `internal/protocol/kinds.go`, and a new case in each provider's switch. The sealed interface and the plane table task "somewhere you might have to add a case" into a fixed, findable set — a missing one fails the build or a test. OpenAI's flat-field model is the odd one out requiring non-trivial split/merge logic.
+**Conclusion:** The domain layer was clearly inspired by Anthropic's content block array model. It's the more general and extensible design — but the extent is bounded, on purpose: a new content type means a new part type with its `isContentPart` marker in `chat/types.go`, its kind admitted on the right plane in `internal/protocol/kinds.go`, and a new case in each provider's switch. The sealed interface and the plane table task "somewhere you might have to add a case" into a fixed, findable set — a missing one fails the build or a test. OpenAI's flat-field model is the odd one out requiring non-trivial split/merge logic.
 
 ## Wire Format Comparison
 
@@ -359,7 +359,7 @@ ToolInputPart{
 }
 ```
 
-**Why this works:** `openAIStreamState` remembers the identity of each tool call by index — the protocol sends ID and name once and fragments the arguments afterwards — while the argument fragments and the reasoning text travel out as deltas and are accumulated only by `llm.Loop`. Nothing is kept twice, so the two cannot disagree.
+**Why this works:** `openAIStreamState` remembers the identity of each tool call by index — the protocol sends ID and name once and fragments the arguments afterwards — while the argument fragments and the reasoning text travel out as deltas and are accumulated only by `chat.Loop`. Nothing is kept twice, so the two cannot disagree.
 
 ## Sending (Domain → Wire)
 
@@ -481,7 +481,7 @@ provider keeping a copy would be a second source for one fact.
 ```
 openAIStreamState {
 	toolAccumulators  map[int]*openAIToolAccumulator // tool call index → identity
-	usage             llm.Usage
+	usage             chat.Usage
 	stopReason        string
 }
 
@@ -507,7 +507,7 @@ blockAccumulator {
 }
 
 anthropicStreamState {
-	usage          llm.Usage
+	usage          chat.Usage
 	stopReason     string
 	blocks         map[int]*blockAccumulator // index → block still open
 	pendingCloses  map[int]pendingClose      // a closure, held until the blocks before it are delivered
@@ -527,7 +527,7 @@ Every wire event carries an `index` (start, delta, stop), just like OpenAI's `to
 
 A block's protocol `index` is a chunk-correlation handle: it says which fragments belong together. It is **not** an identity, and it must never be used as one — the first version of this bound history IDs by position in the array assembled at step end, which quietly assumes `event index == array position`, a thing no provider guarantees. A server whose tool-call indices skipped a number left that tool holding `HistoryID = 0` for the rest of the session, the same value as "never numbered".
 
-Providers therefore name each block, and the name is held by `llm.Loop`'s assembler for the block's whole life:
+Providers therefore name each block, and the name is held by `chat.Loop`'s assembler for the block's whole life:
 
 ```
 streaming event   Key: "tool:0", Position: 3

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -25,9 +25,9 @@ func TestWriteToolResultFrame(t *testing.T) {
 		},
 	}
 
-	if err := session.writeToolResult(llm.ToolResult{
+	if err := session.writeToolResult(chat.ToolResult{
 		CallID: "call1",
-		Parts:  []llm.ContentPart{&llm.TextPart{Text: "success output"}},
+		Parts:  []chat.ContentPart{&chat.TextPart{Text: "success output"}},
 	}); err != nil {
 		t.Fatalf("writeToolResult: %v", err)
 	}
@@ -49,9 +49,9 @@ func TestWriteToolResultFrame(t *testing.T) {
 
 	output.data = nil
 	failed := errors.New("something failed")
-	if err := session.writeToolResult(llm.ToolResult{
+	if err := session.writeToolResult(chat.ToolResult{
 		CallID:  "call2",
-		Parts:   []llm.ContentPart{&llm.TextPart{Text: "something failed"}},
+		Parts:   []chat.ContentPart{&chat.TextPart{Text: "something failed"}},
 		IsError: true,
 		Cause:   failed,
 	}); err != nil {

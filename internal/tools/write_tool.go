@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/alayacore/alayacore/internal/atomicfile"
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // defaultWriteMode is the mode a file this tool creates asks for, before the
@@ -24,13 +24,13 @@ type WriteInput struct {
 	Content string `json:"content" jsonschema:"required" jsonschema_desc:"Content to write to the file"`
 }
 
-func NewWriteTool() llm.Tool {
-	return llm.NewTool(
+func NewWriteTool() chat.Tool {
+	return chat.NewTool(
 		"write",
 		"Create a new file or replace the entire content of an existing file. Missing parent directories are created. Writing an empty content truncates the file to zero length. For surgical edits to existing files, prefer edit instead. A symlink is followed to its target, so writing to a link updates the file it points at rather than replacing the link.",
 	).
-		WithSchema(llm.MustGenerateSchema(WriteInput{})).
-		WithExecute(llm.TypedExecute(executeWrite)).
+		WithSchema(chat.MustGenerateSchema(WriteInput{})).
+		WithExecute(chat.TypedExecute(executeWrite)).
 		Build()
 }
 
@@ -54,7 +54,7 @@ func NewWriteTool() llm.Tool {
 // safer write). The fallback it uses is not atomic, which is what
 // internal/atomicfile documents; AlayaCore's own config files call Write and fail
 // loudly instead.
-func executeWrite(ctx context.Context, args WriteInput) ([]llm.ContentPart, error) {
+func executeWrite(ctx context.Context, args WriteInput) ([]chat.ContentPart, error) {
 	if args.Path == "" {
 		return nil, fmt.Errorf("path is required")
 	}
@@ -124,5 +124,5 @@ func executeWrite(ctx context.Context, args WriteInput) ([]llm.ContentPart, erro
 	if inPlace {
 		msg += " (in place: the directory is not writable, so this write was not atomic)"
 	}
-	return []llm.ContentPart{&llm.TextPart{Text: msg}}, nil
+	return []chat.ContentPart{&chat.TextPart{Text: msg}}, nil
 }

@@ -29,15 +29,15 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
 // containsText reports whether any TextPart in parts contains s.
-func containsText(parts []llm.ContentPart, s string) bool {
+func containsText(parts []chat.ContentPart, s string) bool {
 	for _, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok && strings.Contains(tp.Text, s) {
+		if tp, ok := p.(*chat.TextPart); ok && strings.Contains(tp.Text, s) {
 			return true
 		}
 	}
@@ -47,15 +47,15 @@ func containsText(parts []llm.ContentPart, s string) bool {
 func TestStepPublishDeltas(t *testing.T) {
 	provider := &mockProviderStepFail{
 		responses: []stepResponse{
-			{text: "Step 1.", toolCalls: []llm.ToolInputPart{{ID: "c1", Name: "t", Input: []byte(`{}`)}}},
+			{text: "Step 1.", toolCalls: []chat.ToolInputPart{{ID: "c1", Name: "t", Input: []byte(`{}`)}}},
 			{text: "Step 2."},
 		},
 	}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-			Execute:    func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) { return nil, nil },
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
 		}},
 		MaxSteps: 10,
 	})
@@ -72,14 +72,14 @@ func TestStepPublishDeltas(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan []llm.ContentPart, 1)
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
-	go session.runTaskNormal(context.Background(), []llm.ContentPart{
-		&llm.TextPart{Text: "do it"},
+	go session.runTaskNormal(context.Background(), []chat.ContentPart{
+		&chat.TextPart{Text: "do it"},
 	})
 
 	deadline := time.After(5 * time.Second)
@@ -90,7 +90,7 @@ func TestStepPublishDeltas(t *testing.T) {
 			session.handleTaskEvent(ev)
 			switch e := ev.(type) {
 			case promptPartsEvent:
-				if len(e.Parts) != 1 || e.Parts[0].GetRole() != llm.RoleUser {
+				if len(e.Parts) != 1 || e.Parts[0].GetRole() != chat.RoleUser {
 					t.Fatalf("promptPartsEvent = %#v, want one user part", e.Parts)
 				}
 				if !containsText(session.Contents, "do it") {
@@ -133,7 +133,7 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			{text: "Summary of the conversation."},
 		},
 	}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
 			modelService: testModelService(loop, nil, 1000),
@@ -147,10 +147,10 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan []llm.ContentPart, 1)
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
 	go session.runTaskSummarize(context.Background())
@@ -183,11 +183,11 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			}
 			// The summary is an assistant message, so the compacted history
 			// opens on the user message it answers: the summary request.
-			if tp, ok := session.Contents[0].(*llm.TextPart); !ok ||
-				tp.Text != "Summarize the conversation so far." || tp.Role != llm.RoleUser {
+			if tp, ok := session.Contents[0].(*chat.TextPart); !ok ||
+				tp.Text != "Summarize the conversation so far." || tp.Role != chat.RoleUser {
 				t.Fatalf("final[0] = %#v, want the user summary request", session.Contents[0])
 			}
-			if tp, ok := session.Contents[1].(*llm.TextPart); !ok || !strings.Contains(tp.Text, "Summary") {
+			if tp, ok := session.Contents[1].(*chat.TextPart); !ok || !strings.Contains(tp.Text, "Summary") {
 				t.Fatalf("final[1] = %#v, want summary text", session.Contents[1])
 			}
 			return
@@ -204,7 +204,7 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 			{text: "Final answer."},                // the actual prompt
 		},
 	}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
 			modelService: testModelService(loop, nil, 1000),
@@ -219,14 +219,14 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan []llm.ContentPart, 1)
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
-	go session.runTaskNormal(context.Background(), []llm.ContentPart{
-		&llm.TextPart{Text: "do it"},
+	go session.runTaskNormal(context.Background(), []chat.ContentPart{
+		&chat.TextPart{Text: "do it"},
 	})
 
 	// Expected event order from the task goroutine:
@@ -293,7 +293,7 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 // drainAndHandleDone applies any remaining task events (mirroring run()'s
 // flushPendingEvents) before the final replacement, so the taskResultCh
 // contents always win regardless of select scheduling.
-func (s *Session) drainAndHandleDone(t *testing.T, contents []llm.ContentPart) {
+func (s *Session) drainAndHandleDone(t *testing.T, contents []chat.ContentPart) {
 	t.Helper()
 	for {
 		select {
@@ -313,13 +313,13 @@ type stepBlockingProvider struct {
 	callCount int
 }
 
-func (m *stepBlockingProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (m *stepBlockingProvider) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	m.callCount++
 	if m.callCount == 1 {
-		return llm.Events(llm.TextDeltaEvent{Delta: "Step 1.", Key: "block:0"}, llm.TextCompleteEvent{Key: "block:0"}, llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"}, llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"}, llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 10}}), nil
+		return chat.Events(chat.TextDeltaEvent{Delta: "Step 1.", Key: "block:0"}, chat.TextCompleteEvent{Key: "block:0"}, chat.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"}, chat.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"}, chat.ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 10}}), nil
 	}
 	<-m.release
-	return llm.Events(llm.TextDeltaEvent{Delta: "Step 2.", Key: "block:0"}, llm.TextCompleteEvent{Key: "block:0"}, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 10}}), nil
+	return chat.Events(chat.TextDeltaEvent{Delta: "Step 2.", Key: "block:0"}, chat.TextCompleteEvent{Key: "block:0"}, chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 10}}), nil
 }
 
 func (m *stepBlockingProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -334,11 +334,11 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 	savePath := filepath.Join(t.TempDir(), "session.alaya")
 
 	provider := &stepBlockingProvider{release: make(chan struct{})}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-			Execute:    func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) { return nil, nil },
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
 		}},
 		MaxSteps: 10,
 	})
@@ -354,9 +354,9 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{

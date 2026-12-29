@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
 )
@@ -22,12 +22,12 @@ type blockTimeProvider struct {
 	calls int
 }
 
-func (p *blockTimeProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *blockTimeProvider) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.calls++
 	if p.calls == 1 {
-		return llm.Events(llm.TextDeltaEvent{Delta: "hello", Key: "text"}, llm.TextCompleteEvent{Key: "text"}, llm.ToolInputStartEvent{ID: "call_1", Name: "slow", Key: "tool", Position: 2}, llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "tool", Position: 2}, llm.ToolInputCompleteEvent{ID: "call_1", Key: "tool", Position: 2}, llm.StepCompleteEvent{StopReason: "tool_use"}), nil
+		return chat.Events(chat.TextDeltaEvent{Delta: "hello", Key: "text"}, chat.TextCompleteEvent{Key: "text"}, chat.ToolInputStartEvent{ID: "call_1", Name: "slow", Key: "tool", Position: 2}, chat.ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "tool", Position: 2}, chat.ToolInputCompleteEvent{ID: "call_1", Key: "tool", Position: 2}, chat.StepCompleteEvent{StopReason: "tool_use"}), nil
 	}
-	return llm.Events(llm.TextDeltaEvent{Delta: "bye", Key: "text"}, llm.TextCompleteEvent{Key: "text"}, llm.StepCompleteEvent{StopReason: "stop"}), nil
+	return chat.Events(chat.TextDeltaEvent{Delta: "bye", Key: "text"}, chat.TextCompleteEvent{Key: "text"}, chat.StepCompleteEvent{StopReason: "stop"}), nil
 }
 
 func (p *blockTimeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -55,7 +55,7 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 		sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	s.taskResultCh = make(chan []llm.ContentPart, 1)
+	s.taskResultCh = make(chan []chat.ContentPart, 1)
 
 	// The session is built first so the loop can be handed the session's own
 	// counter and clock rather than a pair of its own. That is not tidiness: two
@@ -63,20 +63,20 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 	// parts, and two clocks would put a different time on each. The loop gets
 	// what the session has, which is the whole reason the numbering is one
 	// sequence.
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
 		MaxSteps: 2,
 		IDs:      s.histIncAndGet,
 		Clock:    clock,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "slow"},
-			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-				return []llm.ContentPart{&llm.TextPart{Text: "done"}}, nil
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "slow"},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
+				return []chat.ContentPart{&chat.TextPart{Text: "done"}}, nil
 			},
 		}},
 	})
 	s.modelService = testModelService(loop, nil, 0)
-	s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "hi"}})
+	s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
 	contents := <-s.taskResultCh
 
 	// Every frame that carries a block: one time per history id, and the
@@ -132,11 +132,11 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 		}
 		var label string
 		switch v := p.(type) {
-		case *llm.ToolInputPart:
+		case *chat.ToolInputPart:
 			label = "tool"
-		case *llm.ToolOutputPart:
+		case *chat.ToolOutputPart:
 			label = "done"
-		case *llm.TextPart:
+		case *chat.TextPart:
 			label = v.Text
 		}
 		if w, ok := want[label]; ok {

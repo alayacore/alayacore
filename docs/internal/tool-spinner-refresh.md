@@ -104,7 +104,7 @@ running for the rest of the task.
 A tool window is opened by the first frame about a call (`AF` start or `Af`
 delta) and answered by the frame that closes it (`UF`). Every step therefore owes
 one answer per call it announced, and it pays that debt before it returns:
-`llm.settleUnansweredToolCalls` runs as `streamEvents` unwinds, and fires a
+`chat.settleUnansweredToolCalls` runs as `streamEvents` unwinds, and fires a
 display-only `UF` error frame naming the cause for every call the step leaves
 without a result ([tool-execution.md](../tool-execution.md#four-results-side-by-side)
 for which sentence, and which layer may write it). The part it returns is discarded, so the call never

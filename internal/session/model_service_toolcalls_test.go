@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // twoCallsServer answers the first request with two tool calls and every later
@@ -130,14 +130,14 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 	}
 
 	tracer = &toolTracer{}
-	tools := make([]llm.Tool, 0, 2)
+	tools := make([]chat.Tool, 0, 2)
 	for _, name := range []string{"alpha", "beta"} {
 		toolName := name
-		tools = append(tools, llm.Tool{
-			Definition: llm.ToolDefinition{Name: toolName, Schema: json.RawMessage(`{"type":"object"}`)},
-			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+		tools = append(tools, chat.Tool{
+			Definition: chat.ToolDefinition{Name: toolName, Schema: json.RawMessage(`{"type":"object"}`)},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 				tracer.span(toolName)
-				return []llm.ContentPart{&llm.TextPart{Text: "did " + toolName}}, nil
+				return []chat.ContentPart{&chat.TextPart{Text: "did " + toolName}}, nil
 			},
 		})
 	}
@@ -148,8 +148,8 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 		t.Fatalf("createProviderAndLoop: %v", err)
 	}
 
-	if _, err := loop.Run(context.Background(), []llm.ContentPart{
-		&llm.TextPart{Text: "go", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	if _, err := loop.Run(context.Background(), []chat.ContentPart{
+		&chat.TextPart{Text: "go", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}, nil, nil); err != nil {
 		t.Fatalf("Run: %v", err)
 	}

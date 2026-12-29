@@ -76,7 +76,7 @@ var contentDisplayTagFor = map[protocol.Plane]map[string]string{
 // result.
 //
 // The detail is the item's own. A video's fps/res are set on it when the
-// video enters the record (llm.VideoPart, and applyVideoDefault for one a tool
+// video enters the record (chat.VideoPart, and applyVideoDefault for one a tool
 // read), so two videos in one message can carry different ones and a later
 // :video-config-set never changes what an earlier badge says — it only sets the
 // default for videos ingested after it. Detail is "" for an item that carries

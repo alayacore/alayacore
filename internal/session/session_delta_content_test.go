@@ -36,7 +36,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
@@ -48,8 +48,8 @@ import (
 // separate, so the two blocks are two blocks rather than one.
 type textAndReasoningProvider struct{}
 
-func (textAndReasoningProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
-	return llm.Events(llm.ReasoningDeltaEvent{Delta: "think", Key: "r0", Position: 1}, llm.ReasoningCompleteEvent{Key: "r0", Position: 1}, llm.TextDeltaEvent{Delta: "hello", Key: "t0", Position: 2}, llm.TextCompleteEvent{Key: "t0", Position: 2}, llm.StepCompleteEvent{Usage: llm.Usage{OutputTokens: 3}}), nil
+func (textAndReasoningProvider) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
+	return chat.Events(chat.ReasoningDeltaEvent{Delta: "think", Key: "r0", Position: 1}, chat.ReasoningCompleteEvent{Key: "r0", Position: 1}, chat.TextDeltaEvent{Delta: "hello", Key: "t0", Position: 2}, chat.TextCompleteEvent{Key: "t0", Position: 2}, chat.StepCompleteEvent{Usage: chat.Usage{OutputTokens: 3}}), nil
 }
 
 func (textAndReasoningProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -81,7 +81,7 @@ func TestBlockFramesInBothModes(t *testing.T) {
 			}
 
 			out := &syncOutput{}
-			loop := llm.NewLoop(llm.LoopConfig{Provider: textAndReasoningProvider{}, MaxSteps: 1})
+			loop := chat.NewLoop(chat.LoopConfig{Provider: textAndReasoningProvider{}, MaxSteps: 1})
 			s := &Session{
 				sessionConfig: sessionConfig{
 					modelService: testModelService(loop, nil, 0),
@@ -90,8 +90,8 @@ func TestBlockFramesInBothModes(t *testing.T) {
 				sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
 				runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 			}
-			s.taskResultCh = make(chan []llm.ContentPart, 1)
-			s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "hi"}})
+			s.taskResultCh = make(chan []chat.ContentPart, 1)
+			s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
 
 			frames := readContentFrames(out.String())
 
@@ -144,16 +144,16 @@ func TestBlockStartFramePrecedesTheFragments(t *testing.T) {
 		sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	s.taskResultCh = make(chan []llm.ContentPart, 1)
+	s.taskResultCh = make(chan []chat.ContentPart, 1)
 	// The session's counter, not one of the loop's own: the frames an adapter
 	// reads and the parts a record stores have to number a block the same way.
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: textAndReasoningProvider{},
 		MaxSteps: 1,
 		IDs:      s.histIncAndGet,
 	})
 	s.modelService = testModelService(loop, nil, 0)
-	s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "hi"}})
+	s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
 
 	// The ordered stream, as tags: each block is AX (start), Ax* (its
 	// fragments), AX (close) — the start before every fragment it opens.

@@ -37,7 +37,7 @@ var planeKinds = map[Plane][]string{
 //
 // A kind that appears in none of the sets above is admitted nowhere. The core
 // rejects it rather than carrying a content item it has no part type for: the
-// domain's ContentPart is a sealed set (llm/types.go), so there is deliberately
+// domain's ContentPart is a sealed set (chat/types.go), so there is deliberately
 // no UnknownPart to hold one. On the live input path this surfaces as an error
 // message to the adapter; in a session file it fails the load — a file is
 // already gated on message-version, so an unknown kind there is corruption or a

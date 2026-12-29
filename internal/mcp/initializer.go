@@ -30,7 +30,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp/auth"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
@@ -148,7 +148,7 @@ type InitEvent struct {
 	Error  string // set for "failed"
 
 	// Set for "done" — fully converted results
-	Tools       []llm.Tool
+	Tools       []chat.Tool
 	SysFragment string
 	Manager     *Manager
 
@@ -608,7 +608,7 @@ func (in *Initializer) discoverCapabilities(ctx context.Context, c *Client, r *s
 // and error list in config order (deterministic for provider caching),
 // then writes them into evt.
 func (in *Initializer) buildFinalResults(results map[string]serverResult, evt *InitEvent) {
-	var allTools []llm.Tool
+	var allTools []chat.Tool
 	var frag strings.Builder
 
 	for _, cfg := range in.configs {
@@ -658,7 +658,7 @@ const maxInstrBytes = 4 << 10
 
 // definitionsSize is what a set of tool definitions costs once serialized, which
 // is how the provider bills and bounds them: schema included.
-func definitionsSize(tools []llm.Tool) int {
+func definitionsSize(tools []chat.Tool) int {
 	total := 0
 	for _, tool := range tools {
 		total += len(tool.Definition.Name) + len(tool.Definition.Description) + len(tool.Definition.Schema)

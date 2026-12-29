@@ -108,7 +108,7 @@ two points, both *before* a request is sent:
 1. **At the start of a task** — `runTaskNormal` (a prompt) and `runTaskContinue`
    (`:continue`) call `shouldAutoSummarize()` before the task's own input is
    appended. This compacts a completed conversation before the next task begins.
-2. **Before each step of a running task** — the walk's `llm.Prepare` boundary
+2. **Before each step of a running task** — the walk's `chat.Prepare` boundary
    checks before every agent step. This compacts a *long single task* (many
    tool calls) mid-flight, instead of letting it run past the limit.
 
@@ -143,10 +143,10 @@ added at a step boundary (`spliceUserParts`), so its history ID resolves in
 
 Two mechanical requirements make this valid:
 
-- **`llm.Prepare`** (`internal/llm`) lets a caller hand the walk a replacement
+- **`chat.Prepare`** (`internal/chat`) lets a caller hand the walk a replacement
   history at the top of any step; returning the history unchanged leaves it
   as it was.
-- **`groupForAnthropic`** (`internal/llm/providers`) treats a tool result and a
+- **`groupForAnthropic`** (`internal/chat/providers`) treats a tool result and a
   following user text as one user message, so a summarize prompt appended after a
   tool result does not become two consecutive user messages.
 
@@ -183,7 +183,7 @@ reply fails the summarize and the task ends as described under Limits.
 
 That "wrote no text" reply is a step with no answer, which no task may end on
 either (docs/error-handling.md → "A Step That Answered Nothing"). The agent reports
-it as `llm.ErrNoAnswer` and does not re-send it; continuing a step is the caller's
+it as `chat.ErrNoAnswer` and does not re-send it; continuing a step is the caller's
 move, and this call has no hook to make the next request well-formed. So the error
 arrives at once, and the summarize answers it with the retry below — the corrective
 prompt is this call's own `:continue`.

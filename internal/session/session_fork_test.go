@@ -9,45 +9,45 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/commands"
-	"github.com/alayacore/alayacore/internal/llm"
 )
 
 // fork() must not cut a tool call away from its result: a file ending in a
 // tool_use with no tool_result loads happily and is rejected by the provider on
 // the next prompt, which is nowhere near the action that produced it.
 func TestForkKeepsToolResults(t *testing.T) {
-	user := func(id uint64) llm.ContentPart {
-		return &llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: id}}
+	user := func(id uint64) chat.ContentPart {
+		return &chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: id}}
 	}
-	reasoning := func(id uint64) llm.ContentPart {
-		return &llm.ReasoningPart{Text: "think", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: id}}
+	reasoning := func(id uint64) chat.ContentPart {
+		return &chat.ReasoningPart{Text: "think", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: id}}
 	}
-	text := func(id uint64) llm.ContentPart {
-		return &llm.TextPart{Text: "Answer.", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: id}}
+	text := func(id uint64) chat.ContentPart {
+		return &chat.TextPart{Text: "Answer.", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: id}}
 	}
-	call := func(cid string, id uint64) llm.ContentPart {
-		return &llm.ToolInputPart{ID: cid, Name: "noop", Input: json.RawMessage(`{}`),
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: id}}
+	call := func(cid string, id uint64) chat.ContentPart {
+		return &chat.ToolInputPart{ID: cid, Name: "noop", Input: json.RawMessage(`{}`),
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: id}}
 	}
-	result := func(cid string, id uint64) llm.ContentPart {
-		return &llm.ToolOutputPart{ID: cid, Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, HistoryID: id}}
+	result := func(cid string, id uint64) chat.ContentPart {
+		return &chat.ToolOutputPart{ID: cid, Output: []chat.ContentPart{&chat.TextPart{Text: "ok"}},
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool, HistoryID: id}}
 	}
 
-	oneCall := func() []llm.ContentPart {
-		return []llm.ContentPart{user(1), reasoning(2), text(3), call("c1", 4), result("c1", 5)}
+	oneCall := func() []chat.ContentPart {
+		return []chat.ContentPart{user(1), reasoning(2), text(3), call("c1", 4), result("c1", 5)}
 	}
 	// A step's results follow all of its calls: call1, call2, result1, result2.
-	twoCalls := func() []llm.ContentPart {
-		return []llm.ContentPart{
+	twoCalls := func() []chat.ContentPart {
+		return []chat.ContentPart{
 			user(1), reasoning(2), call("c1", 3), call("c2", 4), result("c1", 5), result("c2", 6), text(7),
 		}
 	}
 
 	tests := []struct {
 		name     string
-		contents []llm.ContentPart
+		contents []chat.ContentPart
 		forkID   uint64
 		wantIDs  []uint64 // history IDs expected in the forked prefix, in order
 	}{
@@ -135,10 +135,10 @@ func TestForkKeepsToolResults(t *testing.T) {
 // A call whose result does not exist anywhere cannot be completed, so it is
 // dropped rather than written as an orphan.
 func TestForkDropsUncallableToolUse(t *testing.T) {
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
-		&llm.ToolInputPart{ID: "ghost", Name: "noop", Input: json.RawMessage(`{}`),
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 2}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
+		&chat.ToolInputPart{ID: "ghost", Name: "noop", Input: json.RawMessage(`{}`),
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 2}},
 	}
 	s := newForkTestSession(contents)
 	outPath := tempSessionPath(t, "orphan")
@@ -151,15 +151,15 @@ func TestForkDropsUncallableToolUse(t *testing.T) {
 	}
 	assertNoOrphanToolUse(t, loaded.Contents)
 	for _, p := range loaded.Contents {
-		if _, ok := p.(*llm.ToolInputPart); ok {
+		if _, ok := p.(*chat.ToolInputPart); ok {
 			t.Fatalf("forked session still contains the unpaired tool call: %#v", loaded.Contents)
 		}
 	}
 }
 
 func TestForkUnknownID(t *testing.T) {
-	s := newForkTestSession([]llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
+	s := newForkTestSession([]chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
 	})
 	if _, err := s.handleFork([]string{"99", tempSessionPath(t, "none")}); err == nil {
 		t.Fatal("expected NOT_FOUND for an unknown history ID")
@@ -168,7 +168,7 @@ func TestForkUnknownID(t *testing.T) {
 
 // --- helpers -------------------------------------------------------------
 
-func newForkTestSession(contents []llm.ContentPart) *Session {
+func newForkTestSession(contents []chat.ContentPart) *Session {
 	return &Session{
 		runState:      runState{Contents: contents},
 		sessionConfig: sessionConfig{Config: Config{Input: &nopInput{}, Output: &nopOutput{}}},
@@ -182,7 +182,7 @@ func tempSessionPath(t *testing.T, name string) string {
 
 func uitoa(v uint64) string { return strconv.FormatUint(v, 10) }
 
-func findPart(contents []llm.ContentPart, id uint64) llm.ContentPart {
+func findPart(contents []chat.ContentPart, id uint64) chat.ContentPart {
 	for _, p := range contents {
 		if p.GetHistoryID() == id {
 			return p
@@ -191,18 +191,18 @@ func findPart(contents []llm.ContentPart, id uint64) llm.ContentPart {
 	return nil
 }
 
-func typeName(p llm.ContentPart) string { return fmt.Sprintf("%T", p) }
+func typeName(p chat.ContentPart) string { return fmt.Sprintf("%T", p) }
 
 // assertNoOrphanToolUse fails if any tool call in parts lacks a result with the
 // same call ID -- the shape a provider rejects.
-func assertNoOrphanToolUse(t *testing.T, parts []llm.ContentPart) {
+func assertNoOrphanToolUse(t *testing.T, parts []chat.ContentPart) {
 	t.Helper()
 	calls, results := map[string]bool{}, map[string]bool{}
 	for _, p := range parts {
 		switch v := p.(type) {
-		case *llm.ToolInputPart:
+		case *chat.ToolInputPart:
 			calls[v.ID] = true
-		case *llm.ToolOutputPart:
+		case *chat.ToolOutputPart:
 			results[v.ID] = true
 		}
 	}
@@ -218,12 +218,12 @@ func assertNoOrphanToolUse(t *testing.T, parts []llm.ContentPart) {
 // the trailing assistant segment. Writing anyway would produce a file that loads
 // cleanly and fails on the next prompt, so :fork refuses and writes nothing.
 func TestForkRefusesUnrepairableHistory(t *testing.T) {
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
-		&llm.ToolInputPart{ID: "ghost", Name: "noop", Input: json.RawMessage(`{}`),
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 2}}, // no result, anywhere
-		&llm.TextPart{Text: "next task", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 3}},
-		&llm.TextPart{Text: "Answer.", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 4}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
+		&chat.ToolInputPart{ID: "ghost", Name: "noop", Input: json.RawMessage(`{}`),
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 2}}, // no result, anywhere
+		&chat.TextPart{Text: "next task", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 3}},
+		&chat.TextPart{Text: "Answer.", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 4}},
 	}
 	s := newForkTestSession(contents)
 	outPath := tempSessionPath(t, "unrepairable")
@@ -250,8 +250,8 @@ func TestForkRefusesUnrepairableHistory(t *testing.T) {
 // reading is the declaration's (commands.Defs: Token, Rest) and the dispatcher
 // is the only place it happens, so the proof drives a real request.
 func TestForkFilenameIsTheRestOfTheLine(t *testing.T) {
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
 	}
 	s := newForkTestSession(contents)
 	outPath := tempSessionPath(t, "my report") // the space is the whole point
@@ -277,8 +277,8 @@ func TestForkFilenameIsTheRestOfTheLine(t *testing.T) {
 // declaration's reader, so the proof is a real request rather than a call the
 // handler's own string handling could satisfy.
 func TestForkTrimsSurroundingWhitespace(t *testing.T) {
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
 	}
 	s := newForkTestSession(contents)
 	outPath := tempSessionPath(t, "trimmed")
@@ -296,8 +296,8 @@ func TestForkTrimsSurroundingWhitespace(t *testing.T) {
 // refusal is the dispatcher's — the shape is the definition's (Token, Rest) —
 // so the test drives the command the way the session receives it.
 func TestForkRequiresAFilename(t *testing.T) {
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
 	}
 	s := newForkTestSession(contents)
 

@@ -1,0 +1,656 @@
+//go:build integration
+
+// Package providers_test integration tests: real provider APIs, real
+// credentials, real network. They are behind the `integration` build tag so
+// that `go test ./...` — the unit suite, which must be hermetic — never
+// compiles them, and the tag, not an environment variable, is what says "run
+// these": a variable is a second switch, settable by hand and skipped silently
+// when it is not.
+//
+//	go test -tags=integration ./internal/chat/providers/
+//
+// Each test still skips when its own provider's credentials are absent: having
+// one provider's key is the normal case, and it must not block the others.
+package providers_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alayacore/alayacore/internal/chat"
+	"github.com/alayacore/alayacore/internal/chat/factory"
+)
+
+// collectContent returns a Content callback that appends every text delta to
+// text and records every tool call's arguments in calls, either of which may be
+// nil when the test cares about only one.
+//
+// One callback for both, because the content plane is one channel: a test that
+// wants text and tool calls registers one handler and switches, rather than
+// filling two fields of a bag whose other fields it must leave nil.
+func collectContent(text *strings.Builder, calls *[]string) func(chat.Event) error {
+	return func(ev chat.Event) error {
+		switch e := ev.(type) {
+		case chat.BlockDelta:
+			if text != nil && e.Kind == chat.BlockText {
+				text.WriteString(e.Text)
+			}
+		case chat.BlockClose:
+			if calls != nil && e.Kind == chat.BlockToolInput {
+				*calls = append(*calls, fmt.Sprintf("tool(%s)", string(e.Input)))
+			}
+		}
+		return nil
+	}
+}
+
+// TestAnthropicMessagesRealAPI tests the Anthropic-compatible provider with real API
+func TestAnthropicMessagesRealAPI(t *testing.T) {
+	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
+	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
+	model := os.Getenv("ANTHROPIC_TEST_MODEL")
+
+	if baseURL == "" || apiKey == "" {
+		t.Skip("Set ANTHROPIC_TEST_BASE_URL and ANTHROPIC_TEST_API_KEY to run this test")
+	}
+
+	if model == "" {
+		model = "claude-3-5-sonnet-20241022"
+	}
+
+	provider, err := factory.NewProvider(factory.ProviderConfig{
+		Type:    "anthropic-messages",
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create provider: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	messages := testMsg(chat.RoleUser, &chat.TextPart{Text: "Say 'Hello, world!' and nothing else."})
+
+	events, err := provider.StreamMessages(ctx, messages, nil, "You are a helpful assistant. Be very brief.", "")
+	if err != nil {
+		t.Fatalf("Failed to stream messages: %v", err)
+	}
+
+	var textReceived string
+	var stepComplete *chat.StepCompleteEvent
+
+	all, _ := drain(events)
+	for _, event := range all {
+		if e, ok := event.(chat.TextDeltaEvent); ok {
+			textReceived += e.Delta
+		} else if e, ok := event.(chat.StepCompleteEvent); ok {
+			stepComplete = &e
+		}
+	}
+
+	if textReceived == "" {
+		t.Error("Expected to receive some text")
+	}
+
+	t.Logf("Received text: %q", textReceived)
+
+	if stepComplete == nil {
+		t.Error("Expected StepCompleteEvent")
+	} else {
+		t.Logf("Usage: input=%d, output=%d", stepComplete.Usage.InputTokens, stepComplete.Usage.OutputTokens)
+	}
+}
+
+// TestOpenAIChatCompletionsCompatibleRealAPI tests an OpenAI-compatible provider with real API
+func TestOpenAIChatCompletionsCompatibleRealAPI(t *testing.T) {
+	baseURL := os.Getenv("OPENAI_COMPAT_TEST_BASE_URL")
+	apiKey := os.Getenv("OPENAI_COMPAT_TEST_API_KEY")
+	model := os.Getenv("OPENAI_COMPAT_TEST_MODEL")
+
+	if baseURL == "" {
+		t.Skip("Set OPENAI_COMPAT_TEST_BASE_URL to run this test")
+	}
+
+	provider, err := factory.NewProvider(factory.ProviderConfig{
+		Type:    "openai-chat-completions",
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create provider: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	messages := testMsg(chat.RoleUser, &chat.TextPart{Text: "Say 'Hello!' and nothing else."})
+
+	events, err := provider.StreamMessages(ctx, messages, nil, "", "")
+	if err != nil {
+		t.Fatalf("Failed to stream messages: %v", err)
+	}
+
+	var textReceived string
+
+	all, _ := drain(events)
+	for _, event := range all {
+		if e, ok := event.(chat.TextDeltaEvent); ok {
+			textReceived += e.Delta
+		}
+	}
+
+	if textReceived == "" {
+		t.Error("Expected to receive some text")
+	}
+
+	t.Logf("Received text: %q", textReceived)
+}
+
+// TestAnthropicMessagesRealToolCall tests tool calling with a real Anthropic-compatible API
+func TestAnthropicMessagesRealToolCall(t *testing.T) {
+	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
+	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
+	model := os.Getenv("ANTHROPIC_TEST_MODEL")
+
+	if baseURL == "" || apiKey == "" {
+		t.Skip("Set ANTHROPIC_TEST_BASE_URL and ANTHROPIC_TEST_API_KEY to run this test")
+	}
+
+	if model == "" {
+		model = "claude-3-5-sonnet-20241022"
+	}
+
+	provider, err := factory.NewProvider(factory.ProviderConfig{
+		Type:    "anthropic-messages",
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create provider: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	// Define a simple echo tool
+	tools := []chat.ToolDefinition{
+		{
+			Name:        "echo",
+			Description: "Echo back a message",
+			Schema: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"message": {"type": "string", "description": "Message to echo"}
+				},
+				"required": ["message"]
+			}`),
+		},
+	}
+
+	messages := testMsg(chat.RoleUser, &chat.TextPart{Text: "Use the echo tool to say 'test123'"})
+
+	events, err := provider.StreamMessages(ctx, messages, tools, "You are a helpful assistant. Use tools when requested.", "")
+	if err != nil {
+		t.Fatalf("Failed to stream messages: %v", err)
+	}
+
+	var toolCalls []chat.ToolInputPart
+	var textReceived string
+
+	all, _ := drain(events)
+	for _, event := range all {
+		if e, ok := event.(chat.TextDeltaEvent); ok {
+			textReceived += e.Delta
+		}
+	}
+	toolCalls = streamedToolParts(events)
+
+	t.Logf("Text received: %q", textReceived)
+
+	if len(toolCalls) == 0 {
+		t.Error("Expected at least one tool call")
+	} else {
+		for _, tc := range toolCalls {
+			t.Logf("Tool call: %s(%s)", tc.Name, string(tc.Input))
+			if tc.Name != "echo" {
+				t.Errorf("Expected tool name 'echo', got '%s'", tc.Name)
+			}
+		}
+	}
+}
+
+// TestOpenAIChatCompletionsRealAPI tests the OpenAI provider with real API
+func TestOpenAIChatCompletionsRealAPI(t *testing.T) {
+	baseURL := os.Getenv("OPENAI_TEST_BASE_URL")
+	apiKey := os.Getenv("OPENAI_TEST_API_KEY")
+	model := os.Getenv("OPENAI_TEST_MODEL")
+
+	if baseURL == "" || apiKey == "" {
+		t.Skip("Set OPENAI_TEST_BASE_URL and OPENAI_TEST_API_KEY to run this test")
+	}
+
+	if model == "" {
+		model = "gpt-4o"
+	}
+
+	provider, err := factory.NewProvider(factory.ProviderConfig{
+		Type:    "openai-chat-completions",
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create provider: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	messages := testMsg(chat.RoleUser, &chat.TextPart{Text: "Say 'Hello, world!' and nothing else."})
+
+	events, err := provider.StreamMessages(ctx, messages, nil, "You are a helpful assistant. Be very brief.", "")
+	if err != nil {
+		t.Fatalf("Failed to stream messages: %v", err)
+	}
+
+	var textReceived string
+
+	all, _ := drain(events)
+	for _, event := range all {
+		if e, ok := event.(chat.TextDeltaEvent); ok {
+			textReceived += e.Delta
+		}
+	}
+
+	if textReceived == "" {
+		t.Error("Expected to receive some text")
+	}
+
+	t.Logf("Received text: %q", textReceived)
+}
+
+// TestLoopToolLoopRealAPI tests the full tool-calling loop with a real API
+func TestLoopToolLoopRealAPI(t *testing.T) {
+	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
+	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
+	model := os.Getenv("ANTHROPIC_TEST_MODEL")
+
+	if baseURL == "" || apiKey == "" {
+		t.Skip("Set ANTHROPIC_TEST_BASE_URL and ANTHROPIC_TEST_API_KEY to run this test")
+	}
+
+	if model == "" {
+		model = "claude-3-5-sonnet-20241022"
+	}
+
+	provider, err := factory.NewProvider(factory.ProviderConfig{
+		Type:    "anthropic-messages",
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create provider: %v", err)
+	}
+
+	// Define an echo tool
+	echoTool := chat.Tool{
+		Definition: chat.ToolDefinition{
+			Name:        "echo",
+			Description: "Echo back a message",
+			Schema: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"message": {"type": "string", "description": "Message to echo"}
+				},
+				"required": ["message"]
+			}`),
+		},
+		Execute: func(_ context.Context, input json.RawMessage) ([]chat.ContentPart, error) {
+			var params struct {
+				Message string `json:"message"`
+			}
+			if unmarshalErr := json.Unmarshal(input, &params); unmarshalErr != nil {
+				return []chat.ContentPart{&chat.TextPart{Text: "invalid input"}}, nil
+			}
+			return []chat.ContentPart{&chat.TextPart{Text: "Echo: " + params.Message}}, nil
+		},
+	}
+
+	// Create loop
+	loop := chat.NewLoop(chat.LoopConfig{
+		Provider:     provider,
+		Tools:        []chat.Tool{echoTool},
+		SystemPrompt: "You are a helpful assistant. When asked to use a tool, use it exactly as requested.",
+		MaxSteps:     5,
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	messages := testMsg(chat.RoleUser, &chat.TextPart{Text: "Use the echo tool to say 'hello world' and then tell me what the tool returned."})
+
+	var textReceived strings.Builder
+	var toolCalls []string
+
+	result, err := loop.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
+	if err != nil {
+		t.Fatalf("Loop stream failed: %v", err)
+	}
+
+	t.Logf("Text received: %q", textReceived.String())
+	t.Logf("Tool calls: %v", toolCalls)
+	t.Logf("Result messages: %d", len(result.Contents))
+	t.Logf("Usage: input=%d, output=%d", result.Usage.InputTokens, result.Usage.OutputTokens)
+
+	if len(toolCalls) == 0 {
+		t.Error("Expected at least one tool call")
+	}
+
+	// Check that echo was called with the right message
+	found := false
+	for _, tc := range toolCalls {
+		if strings.Contains(tc, "echo") && strings.Contains(tc, "hello world") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("Expected echo tool call with 'hello world', got: %v", toolCalls)
+	}
+
+	// Check that the response mentions the tool result
+	if !strings.Contains(strings.ToLower(textReceived.String()), "echo") {
+		t.Logf("Warning: Response doesn't mention echo result, but this may be model behavior")
+	}
+}
+
+// TestLoopMultiToolLoopRealAPI tests multiple sequential tool calls with a real API
+func TestLoopMultiToolLoopRealAPI(t *testing.T) {
+	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
+	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
+	model := os.Getenv("ANTHROPIC_TEST_MODEL")
+
+	if baseURL == "" || apiKey == "" {
+		t.Skip("Set ANTHROPIC_TEST_BASE_URL and ANTHROPIC_TEST_API_KEY to run this test")
+	}
+
+	if model == "" {
+		model = "claude-3-5-sonnet-20241022"
+	}
+
+	provider, err := factory.NewProvider(factory.ProviderConfig{
+		Type:    "anthropic-messages",
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create provider: %v", err)
+	}
+
+	// Define counter tool that increments
+	counter := 0
+	counterTool := chat.Tool{
+		Definition: chat.ToolDefinition{
+			Name:        "increment_counter",
+			Description: "Increment a counter and return the new value",
+			Schema: json.RawMessage(`{
+				"type": "object",
+				"properties": {},
+				"required": []
+			}`),
+		},
+		Execute: func(_ context.Context, input json.RawMessage) ([]chat.ContentPart, error) {
+			counter++
+			return []chat.ContentPart{&chat.TextPart{Text: fmt.Sprintf("Counter is now %d", counter)}}, nil
+		},
+	}
+
+	loop := chat.NewLoop(chat.LoopConfig{
+		Provider:     provider,
+		Tools:        []chat.Tool{counterTool},
+		SystemPrompt: "You are a helpful assistant. When asked to increment, call the increment_counter tool exactly as many times as requested.",
+		MaxSteps:     10,
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	messages := testMsg(chat.RoleUser, &chat.TextPart{Text: "Please increment the counter 3 times, then tell me the final value."})
+
+	var textReceived strings.Builder
+	var toolCalls []string
+
+	result, err := loop.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
+	if err != nil {
+		t.Fatalf("Loop stream failed: %v", err)
+	}
+
+	t.Logf("Text received: %q", textReceived.String())
+	t.Logf("Tool calls: %v", toolCalls)
+	t.Logf("Result messages: %d", len(result.Contents))
+	t.Logf("Usage: input=%d, output=%d", result.Usage.InputTokens, result.Usage.OutputTokens)
+
+	if len(toolCalls) < 3 {
+		t.Errorf("Expected at least 3 tool calls, got %d", len(toolCalls))
+	}
+
+	// Check that counter reached 3
+	if !strings.Contains(textReceived.String(), "3") {
+		t.Logf("Warning: Response doesn't mention final counter value 3")
+	}
+}
+
+// TestLoopSequentialQueriesWithTools tests multiple sequential queries with tool calls
+// This reproduces the issue where the 2nd query fails after a tool call in the 1st query
+func TestLoopSequentialQueriesWithTools(t *testing.T) {
+	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
+	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
+	model := os.Getenv("ANTHROPIC_TEST_MODEL")
+
+	if baseURL == "" || apiKey == "" {
+		t.Skip("Set ANTHROPIC_TEST_BASE_URL and ANTHROPIC_TEST_API_KEY to run this test")
+	}
+
+	if model == "" {
+		model = "claude-3-5-sonnet-20241022"
+	}
+
+	provider, err := factory.NewProvider(factory.ProviderConfig{
+		Type:    "anthropic-messages",
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create provider: %v", err)
+	}
+
+	// Define an echo tool
+	echoTool := chat.Tool{
+		Definition: chat.ToolDefinition{
+			Name:        "echo",
+			Description: "Echo back a message",
+			Schema: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"message": {"type": "string", "description": "Message to echo"}
+				},
+				"required": ["message"]
+			}`),
+		},
+		Execute: func(_ context.Context, input json.RawMessage) ([]chat.ContentPart, error) {
+			var params struct {
+				Message string `json:"message"`
+			}
+			if unmarshalErr := json.Unmarshal(input, &params); unmarshalErr != nil {
+				return []chat.ContentPart{&chat.TextPart{Text: "invalid input"}}, nil
+			}
+			return []chat.ContentPart{&chat.TextPart{Text: "Echo: " + params.Message}}, nil
+		},
+	}
+
+	// Create loop
+	loop := chat.NewLoop(chat.LoopConfig{
+		Provider:     provider,
+		Tools:        []chat.Tool{echoTool},
+		SystemPrompt: "You are a helpful assistant.",
+		MaxSteps:     10,
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	// First query - uses tool
+	allContents := testMsg(chat.RoleUser, &chat.TextPart{Text: "Use the echo tool to say 'first query'"})
+
+	var toolCalls []string
+	result, err := loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	if err != nil {
+		t.Fatalf("First query failed: %v", err)
+	}
+
+	t.Logf("First query - Tool calls: %v", toolCalls)
+	t.Logf("First query - Result messages: %d", len(result.Contents))
+
+	if len(toolCalls) == 0 {
+		t.Error("First query should have made a tool call")
+	}
+
+	// Use the returned messages for the next query
+	allContents = result.Contents
+
+	// Second query - should also work
+	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "Now use the echo tool to say 'second query'"})...)
+
+	toolCalls = nil
+	result, err = loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	if err != nil {
+		t.Fatalf("Second query failed: %v", err)
+	}
+
+	t.Logf("Second query - Tool calls: %v", toolCalls)
+	t.Logf("Second query - Result messages: %d", len(result.Contents))
+
+	// Third query - simple text, no tool
+	allContents = result.Contents
+	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "What is 2+2? Just answer with the number."})...)
+
+	var textReceived strings.Builder
+	_, err = loop.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
+	if err != nil {
+		t.Fatalf("Third query failed: %v", err)
+	}
+
+	t.Logf("Third query - Text received: %q", textReceived.String())
+}
+
+// TestOpenAIChatCompletionsCompatSequentialQueriesWithTools tests multiple sequential queries with tool calls
+// using an OpenAI-compatible API
+func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
+	baseURL := os.Getenv("OPENAI_COMPAT_TEST_BASE_URL")
+	apiKey := os.Getenv("OPENAI_COMPAT_TEST_API_KEY")
+	model := os.Getenv("OPENAI_COMPAT_TEST_MODEL")
+
+	if baseURL == "" {
+		t.Skip("Set OPENAI_COMPAT_TEST_BASE_URL to run this test")
+	}
+
+	provider, err := factory.NewProvider(factory.ProviderConfig{
+		Type:    "openai-chat-completions",
+		APIKey:  apiKey,
+		BaseURL: baseURL,
+		Model:   model,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create provider: %v", err)
+	}
+
+	// Define an echo tool
+	echoTool := chat.Tool{
+		Definition: chat.ToolDefinition{
+			Name:        "echo",
+			Description: "Echo back a message",
+			Schema: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"message": {"type": "string", "description": "Message to echo"}
+				},
+				"required": ["message"]
+			}`),
+		},
+		Execute: func(_ context.Context, input json.RawMessage) ([]chat.ContentPart, error) {
+			var params struct {
+				Message string `json:"message"`
+			}
+			if unmarshalErr := json.Unmarshal(input, &params); unmarshalErr != nil {
+				return []chat.ContentPart{&chat.TextPart{Text: "invalid input"}}, nil
+			}
+			return []chat.ContentPart{&chat.TextPart{Text: "Echo: " + params.Message}}, nil
+		},
+	}
+
+	// Create loop
+	loop := chat.NewLoop(chat.LoopConfig{
+		Provider:     provider,
+		Tools:        []chat.Tool{echoTool},
+		SystemPrompt: "You are a helpful assistant.",
+		MaxSteps:     10,
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	// First query - uses tool
+	allContents := testMsg(chat.RoleUser, &chat.TextPart{Text: "Use the echo tool to say 'first query'"})
+
+	var toolCalls []string
+	result, err := loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	if err != nil {
+		t.Fatalf("First query failed: %v", err)
+	}
+
+	t.Logf("First query - Tool calls: %v", toolCalls)
+	t.Logf("First query - Result messages: %d", len(result.Contents))
+
+	if len(toolCalls) == 0 {
+		t.Error("First query should have made a tool call")
+	}
+
+	// Use the returned messages for the next query
+	allContents = result.Contents
+
+	// Second query - should also work
+	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "Now use the echo tool to say 'second query'"})...)
+
+	toolCalls = nil
+	result, err = loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	if err != nil {
+		t.Fatalf("Second query failed: %v", err)
+	}
+
+	t.Logf("Second query - Tool calls: %v", toolCalls)
+	t.Logf("Second query - Result messages: %d", len(result.Contents))
+
+	// Third query - simple text, no tool
+	allContents = result.Contents
+	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "What is 2+2? Just answer with the number."})...)
+
+	var textReceived strings.Builder
+	_, err = loop.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
+	if err != nil {
+		t.Fatalf("Third query failed: %v", err)
+	}
+
+	t.Logf("Third query - Text received: %q", textReceived.String())
+}

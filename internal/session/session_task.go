@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -74,8 +74,8 @@ const (
 // internals (prompt, response, and any tool calls of its own) must not
 // transiently pollute Contents, and it must not compact again or take steering
 // into a history that will be discarded.
-func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, kind promptKind) ([]llm.ContentPart, int64, error) {
-	var fullContents []llm.ContentPart
+func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart, kind promptKind) ([]chat.ContentPart, int64, error) {
+	var fullContents []chat.ContentPart
 	var outputTokens int64
 
 	// The facts a step boundary shares — what run() has been told about, the
@@ -119,7 +119,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// difference, the same approximation the task-start check has always used.
 	var contextTokens int64
 
-	onStepFinish := func(contents []llm.ContentPart, usage llm.Usage) {
+	onStepFinish := func(contents []chat.ContentPart, usage chat.Usage) {
 		fullContents = cleanIncompleteToolInputs(contents)
 
 		if n := usage.InputTokens + usage.OutputTokens + usage.CacheReadTokens + usage.CacheCreationTokens; n > 0 {
@@ -187,7 +187,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// (Loop.resumable). And the one semantic retry a textless reply gets has already
 	// happened inside summarizeContents. What arrives is permanent or exhausted,
 	// and the next step's context would only be larger.
-	onBeforeSend := func(_ context.Context, contents []llm.ContentPart) ([]llm.ContentPart, error) {
+	onBeforeSend := func(_ context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
 		// Compaction first, steering second — never the other way round. A
 		// compaction replaces the history wholesale, so a steering part
 		// appended before it would vanish from Contents while the adapter kept
@@ -242,10 +242,10 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 
 	// A userPrompt gets a step boundary; a summarize does not. The boundary is
 	// what rewrites the history between steps (compact, splice in steering) and
-	// what lets a cut step be resumed — see llm.Prepare for why one implies the
+	// what lets a cut step be resumed — see chat.Prepare for why one implies the
 	// other, and for why a summarize that discarded its history would spend a
 	// continuation on words nobody would ever read.
-	var prepare llm.Prepare
+	var prepare chat.Prepare
 	if kind == userPrompt {
 		prepare = onBeforeSend
 	}
@@ -284,12 +284,12 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 // instead of resuming the work. A compaction's replacement ends on the assistant
 // summary, so it needs the trailing user message; a boundary that did not
 // compact ends on the tool results the model just asked for, and needs nothing.
-func (s *Session) stepUserParts(contents []llm.ContentPart) (parts []llm.ContentPart, steering bool) {
+func (s *Session) stepUserParts(contents []chat.ContentPart) (parts []chat.ContentPart, steering bool) {
 	if p := s.takeSteering(); len(p) > 0 {
 		return p, true
 	}
-	if len(contents) > 0 && contents[len(contents)-1].GetRole() == llm.RoleAssistant {
-		return []llm.ContentPart{&llm.TextPart{Text: "Continue"}}, false
+	if len(contents) > 0 && contents[len(contents)-1].GetRole() == chat.RoleAssistant {
+		return []chat.ContentPart{&chat.TextPart{Text: "Continue"}}, false
 	}
 	return nil, false
 }
@@ -320,8 +320,8 @@ func (s *Session) stepUserParts(contents []llm.ContentPart) (parts []llm.Content
 // history by role and attaches that role to its wire messages, so a part whose
 // role is still unset goes out as an empty-role message and the API rejects the
 // whole request.
-func (s *Session) spliceUserParts(parts []llm.ContentPart) []llm.ContentPart {
-	parts = llm.ShrinkImages(parts)
+func (s *Session) spliceUserParts(parts []chat.ContentPart) []chat.ContentPart {
+	parts = chat.ShrinkImages(parts)
 	for _, part := range parts {
 		s.finalizeUserPart(part)
 	}
@@ -334,8 +334,8 @@ func (s *Session) spliceUserParts(parts []llm.ContentPart) []llm.ContentPart {
 // own fps/res and serialization never consults global state), numbers it, and
 // writes the echo frame. Doing all of it here is what keeps the echoed shape
 // and the stored shape from drifting apart.
-func (s *Session) finalizeUserPart(part llm.ContentPart) {
-	part.SetRole(llm.RoleUser)
+func (s *Session) finalizeUserPart(part chat.ContentPart) {
+	part.SetRole(chat.RoleUser)
 	part.SetTime(s.now())
 	s.applyVideoDefault(part)
 	id := s.histIncAndGet()
@@ -352,9 +352,9 @@ func (s *Session) finalizeUserPart(part llm.ContentPart) {
 // at whatever sampling rate the provider defaults to and the resolution it
 // named, not a preset that forgot to say fps, so the default must not overwrite
 // it. Tool results nest their content, so it recurses.
-func (s *Session) applyVideoDefault(part llm.ContentPart) {
+func (s *Session) applyVideoDefault(part chat.ContentPart) {
 	switch v := part.(type) {
-	case *llm.VideoPart:
+	case *chat.VideoPart:
 		if v.FPS == 0 && v.Res == 0 && s.modelService != nil {
 			// One load for the pair: :video-config-set can land while a task runs,
 			// so the task goroutine can be filling in a video while run() swaps the
@@ -362,7 +362,7 @@ func (s *Session) applyVideoDefault(part llm.ContentPart) {
 			d := s.modelService.VideoConfig()
 			v.FPS, v.Res = d.FPS, d.Res
 		}
-	case *llm.ToolOutputPart:
+	case *chat.ToolOutputPart:
 		for _, sub := range v.Output {
 			s.applyVideoDefault(sub)
 		}
@@ -385,7 +385,7 @@ func (s *Session) applyVideoDefault(part llm.ContentPart) {
 // handoff would race the other goroutine reading the part back, and every
 // reader below serialization must see a part that is already complete: a later
 // serialization reads only the part and never consults live state.
-func (s *Session) applyVideoDefaults(parts []llm.ContentPart) {
+func (s *Session) applyVideoDefaults(parts []chat.ContentPart) {
 	for _, p := range parts {
 		s.applyVideoDefault(p)
 	}
@@ -438,7 +438,7 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 
 // Confirm asks about one tool call and waits for the answer.
 //
-// It is the session's half of llm.Confirmer. The wait ends three ways and only
+// It is the session's half of chat.Confirmer. The wait ends three ways and only
 // one of them is the user answering:
 //
 //   - the answer arrives, through :tool-confirm or :tool-decline
@@ -454,7 +454,7 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 // the one command the plane has, :tool-confirm <call-id>, cannot tell two calls
 // sharing an id apart, so answering the shown one must not release the other —
 // and overwriting its channel would park that goroutine forever.
-func (s *Session) Confirm(ctx context.Context, req llm.ToolConfirmRequest) (bool, error) {
+func (s *Session) Confirm(ctx context.Context, req chat.ToolConfirmRequest) (bool, error) {
 	ch := make(chan bool, 1)
 
 	if s.outputBroken.Load() {
@@ -509,7 +509,7 @@ func (s *Session) NeedsConfirm(name string) bool {
 // The parts are already finalized — video defaults were applied where the part
 // was built, and the time on it is the moment the tool ended. So this only
 // serializes and writes; nothing here decides what the result says.
-func (s *Session) writeToolResult(e llm.ToolResult) error {
+func (s *Session) writeToolResult(e chat.ToolResult) error {
 	for _, part := range e.Parts {
 		s.applyVideoDefault(part)
 	}
@@ -535,39 +535,39 @@ func (s *Session) writeToolResult(e llm.ToolResult) error {
 // failure on an authoritative frame marks the output broken and cancels the
 // session. Whether a delta is sent at all is decided here, so --no-delta is one
 // condition in one place.
-func (s *Session) renderBlock(dw *deltaWriter, ev llm.Event) error {
+func (s *Session) renderBlock(dw *deltaWriter, ev chat.Event) error {
 	{
 		switch e := ev.(type) {
-		case llm.BlockOpen:
+		case chat.BlockOpen:
 			switch e.Kind {
-			case llm.BlockText:
+			case chat.BlockText:
 				return s.writeContentFrame(protocol.TypeText, "", e.ID, e.At)
-			case llm.BlockReasoning:
+			case chat.BlockReasoning:
 				return s.writeContentFrame(protocol.TypeReasoning, "", e.ID, e.At)
-			case llm.BlockToolInput:
+			case chat.BlockToolInput:
 				return s.writeToolInputFrame(e.CallID, e.Name, nil, e.ID, e.At)
 			}
 
-		case llm.BlockDelta:
+		case chat.BlockDelta:
 			if s.NoDelta {
 				return nil
 			}
 			switch e.Kind {
-			case llm.BlockText:
+			case chat.BlockText:
 				return dw.handleContentDelta(protocol.TypeText, e.Text, e.ID)
-			case llm.BlockReasoning:
+			case chat.BlockReasoning:
 				return dw.handleContentDelta(protocol.TypeReasoning, e.Text, e.ID)
-			case llm.BlockToolInput:
+			case chat.BlockToolInput:
 				return dw.handleToolInputDelta(e.CallID, e.Text, e.ID)
 			}
 
-		case llm.BlockClose:
+		case chat.BlockClose:
 			switch e.Kind {
-			case llm.BlockText:
+			case chat.BlockText:
 				return s.writeContentFrame(protocol.TypeText, s.closeText(e.Text), e.ID, e.At)
-			case llm.BlockReasoning:
+			case chat.BlockReasoning:
 				return s.writeContentFrame(protocol.TypeReasoning, s.closeText(e.Text), e.ID, e.At)
-			case llm.BlockToolInput:
+			case chat.BlockToolInput:
 				return s.writeToolInputFrame(e.CallID, "", e.Input, e.ID, e.At)
 			}
 		}
@@ -616,7 +616,7 @@ func (s *Session) writeToolInputFrame(callID, name string, input json.RawMessage
 // happens instead of looking like a hang. It is deliberately a notice, not an
 // error: the task has not failed. Only when every attempt is exhausted does the
 // ordinary error path (writeError / the final failed step) report a failure.
-func (s *Session) handleRetry(n llm.RetryNotice) error {
+func (s *Session) handleRetry(n chat.RetryNotice) error {
 	s.writeNoticef("%s — retrying in %s (retry %d/%d)",
 		n.Reason, n.Wait.Round(time.Second), n.Retry, n.MaxRetries)
 	return nil
@@ -635,7 +635,7 @@ func (s *Session) handleRetry(n llm.RetryNotice) error {
 // count and leaves the cause to whoever knows it.
 //
 // The wording follows the count: "left without a result", not "were still
-// running" — llm.Unfinished says what the count covers.
+// running" — chat.Unfinished says what the count covers.
 func (s *Session) handleUnfinishedToolCalls(count int) error {
 	word, verb := "call", "was"
 	if count != 1 {
@@ -652,13 +652,13 @@ func (s *Session) handleUnfinishedToolCalls(count int) error {
 // a stream cut mid-answer leaves the same shape. Only the most recent
 // assistant content parts can have orphaned calls; earlier steps are already
 // complete.
-func cleanIncompleteToolInputs(contents []llm.ContentPart) []llm.ContentPart {
+func cleanIncompleteToolInputs(contents []chat.ContentPart) []chat.ContentPart {
 	if len(contents) == 0 {
 		return contents
 	}
 
 	lastIdx := len(contents) - 1
-	for lastIdx >= 0 && contents[lastIdx].GetRole() != llm.RoleAssistant {
+	for lastIdx >= 0 && contents[lastIdx].GetRole() != chat.RoleAssistant {
 		lastIdx--
 	}
 	if lastIdx < 0 {
@@ -668,19 +668,19 @@ func cleanIncompleteToolInputs(contents []llm.ContentPart) []llm.ContentPart {
 	// If there are ToolOutputParts after the last assistant segment,
 	// the tools were actually executed — keep everything.
 	for _, part := range contents[lastIdx+1:] {
-		if _, ok := part.(*llm.ToolOutputPart); ok {
+		if _, ok := part.(*chat.ToolOutputPart); ok {
 			return contents
 		}
 	}
 
 	startIdx := lastIdx
-	for startIdx > 0 && contents[startIdx-1].GetRole() == llm.RoleAssistant {
+	for startIdx > 0 && contents[startIdx-1].GetRole() == chat.RoleAssistant {
 		startIdx--
 	}
 
 	hasToolCalls := false
 	for _, part := range contents[startIdx : lastIdx+1] {
-		if _, ok := part.(*llm.ToolInputPart); ok {
+		if _, ok := part.(*chat.ToolInputPart); ok {
 			hasToolCalls = true
 			break
 		}
@@ -689,10 +689,10 @@ func cleanIncompleteToolInputs(contents []llm.ContentPart) []llm.ContentPart {
 		return contents
 	}
 
-	filtered := make([]llm.ContentPart, 0, len(contents))
+	filtered := make([]chat.ContentPart, 0, len(contents))
 	filtered = append(filtered, contents[:startIdx]...)
 	for _, part := range contents[startIdx : lastIdx+1] {
-		if _, ok := part.(*llm.ToolInputPart); !ok {
+		if _, ok := part.(*chat.ToolInputPart); !ok {
 			filtered = append(filtered, part)
 		}
 	}
@@ -717,12 +717,12 @@ const summarizeRetryPrompt = "Your previous reply contained no summary text. Wri
 
 // summarizeAnswer sends one summarize request and reports what came back: its
 // text, whether it carried any, and the tokens the step reported. A reply with no
-// text and a reply with no answer at all (llm.ErrNoAnswer) are the same answer to
+// text and a reply with no answer at all (chat.ErrNoAnswer) are the same answer to
 // this question, and the caller's corrective retry is what both of them get.
 // Any other failure is returned.
-func (s *Session) summarizeAnswer(ctx context.Context, history []llm.ContentPart) (string, int64, bool, error) {
+func (s *Session) summarizeAnswer(ctx context.Context, history []chat.ContentPart) (string, int64, bool, error) {
 	full, tokens, err := s.processPrompt(ctx, history, summarizeCall)
-	if errors.Is(err, llm.ErrNoAnswer) {
+	if errors.Is(err, chat.ErrNoAnswer) {
 		return "", tokens, false, nil
 	}
 	if err != nil {
@@ -735,7 +735,7 @@ func (s *Session) summarizeAnswer(ctx context.Context, history []llm.ContentPart
 // summarizeContents appends the summarize prompt, calls processPrompt,
 // and formats the response as a summary request + the assistant's summary.
 // On any failure, returns the original contents (without the prompt).
-func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentPart) ([]llm.ContentPart, error) {
+func (s *Session) summarizeContents(ctx context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
 	// Build and append the summarize prompt. It is an instruction to the model,
 	// not words the user wrote, so it is never echoed as a user tag: it is not
 	// part of Contents (the callers discard it on failure and the summary
@@ -743,16 +743,16 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 	// record holds is one :fork cannot resolve. The notice frames around the
 	// summarize already say it is happening. It still takes a history ID, like
 	// every finalized part.
-	promptPart := &llm.TextPart{Text: summarizePrompt}
+	promptPart := &chat.TextPart{Text: summarizePrompt}
 	promptPart.SetHistoryID(s.histIncAndGet())
-	promptPart.SetRole(llm.RoleUser)
+	promptPart.SetRole(chat.RoleUser)
 
 	// Send the conversation (with the prompt) to the LLM. The prompt is
 	// appended to a copy: `contents` belongs to the caller (for a mid-task
 	// summarize it is the loop loop's working history), and append into its
 	// spare capacity would write past the caller's length into a backing array
 	// the loop keeps appending to.
-	promptContents := make([]llm.ContentPart, len(contents), len(contents)+1)
+	promptContents := make([]chat.ContentPart, len(contents), len(contents)+1)
 	copy(promptContents, contents)
 	promptContents = append(promptContents, promptPart)
 	text, outputTokens, ok, err := s.summarizeAnswer(ctx, promptContents)
@@ -765,10 +765,10 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 		// attempt's response is not carried — see docs/context-tracking.md →
 		// "When the model writes no summary text".
 		s.writeNotice("Summarization produced no text; retrying once")
-		retryPart := &llm.TextPart{Text: summarizeRetryPrompt}
+		retryPart := &chat.TextPart{Text: summarizeRetryPrompt}
 		retryPart.SetHistoryID(s.histIncAndGet())
-		retryPart.SetRole(llm.RoleUser)
-		retryContents := make([]llm.ContentPart, len(promptContents), len(promptContents)+1)
+		retryPart.SetRole(chat.RoleUser)
+		retryContents := make([]chat.ContentPart, len(promptContents), len(promptContents)+1)
 		copy(retryContents, promptContents)
 		retryContents = append(retryContents, retryPart)
 		text, outputTokens, ok, err = s.summarizeAnswer(ctx, retryContents)
@@ -794,23 +794,23 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 	// would name an instruction nobody gave — the summary answers "summarize the
 	// conversation", not "continue" — and collide with the resume task, which is
 	// the only other thing that word means here.
-	result := make([]llm.ContentPart, 0, 2)
+	result := make([]chat.ContentPart, 0, 2)
 	now := s.now()
 	requestID := s.histIncAndGet()
-	result = append(result, &llm.TextPart{
+	result = append(result, &chat.TextPart{
 		Text: "Summarize the conversation so far.",
-		ContentPartMeta: llm.ContentPartMeta{
+		ContentPartMeta: chat.ContentPartMeta{
 			HistoryID: requestID,
-			Role:      llm.RoleUser,
+			Role:      chat.RoleUser,
 			Time:      now,
 		},
 	})
 	summaryID := s.histIncAndGet()
-	result = append(result, &llm.TextPart{
+	result = append(result, &chat.TextPart{
 		Text: text,
-		ContentPartMeta: llm.ContentPartMeta{
+		ContentPartMeta: chat.ContentPartMeta{
 			HistoryID: summaryID,
-			Role:      llm.RoleAssistant,
+			Role:      chat.RoleAssistant,
 			Time:      now,
 		},
 	})
@@ -847,17 +847,17 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 // summary. Whitespace-only text does not count as text — accepting it would
 // replace the conversation with nothing, and the pre-summarize backup would be
 // the only way back.
-func summaryText(parts []llm.ContentPart) (string, bool) {
+func summaryText(parts []chat.ContentPart) (string, bool) {
 	start := 0
 	for i, p := range parts {
-		if _, ok := p.(*llm.ToolOutputPart); ok {
+		if _, ok := p.(*chat.ToolOutputPart); ok {
 			start = i + 1
 		}
 	}
 	texts := make([]string, 0, len(parts))
 	for _, p := range parts[start:] {
-		tp, ok := p.(*llm.TextPart)
-		if !ok || tp.Role != llm.RoleAssistant || strings.TrimSpace(tp.Text) == "" {
+		tp, ok := p.(*chat.TextPart)
+		if !ok || tp.Role != chat.RoleAssistant || strings.TrimSpace(tp.Text) == "" {
 			continue
 		}
 		texts = append(texts, tp.Text)
@@ -896,7 +896,7 @@ func (s *Session) exceedsAutoSummarizeThreshold(limit, tokens int64) bool {
 // The timestamp carries sub-second precision because a single task can now
 // summarize more than once; a seconds-only timestamp would make the second backup
 // silently overwrite the first.
-func (s *Session) summarizeBackup(contents []llm.ContentPart, contextTokens int64) {
+func (s *Session) summarizeBackup(contents []chat.ContentPart, contextTokens int64) {
 	if s.SessionFile == "" {
 		return
 	}
@@ -920,7 +920,7 @@ func (s *Session) summarizeBackup(contents []llm.ContentPart, contextTokens int6
 // the --auto-summarize threshold exists to prevent (see onBeforeSend for the
 // same rule mid-task). The uncompressed history is returned unchanged and stays
 // the session's, so nothing is lost.
-func (s *Session) doAutoSummarize(ctx context.Context, contents []llm.ContentPart) ([]llm.ContentPart, error) {
+func (s *Session) doAutoSummarize(ctx context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
 	limit := s.contextLimit()
 	usage := float64(s.ContextTokens) * 100 / float64(limit)
 	s.writeNoticef("Context usage at %d/%d tokens (%.0f%%). Auto-summarizing...",
@@ -982,7 +982,7 @@ func autoSummarizationFailed(err error) string {
 //
 // On failure it returns the error, which ends the task: the caller must not
 // continue on the uncompressed history (see onBeforeSend for why).
-func (s *Session) compactForContinuation(ctx context.Context, contents []llm.ContentPart, contextTokens int64) ([]llm.ContentPart, error) {
+func (s *Session) compactForContinuation(ctx context.Context, contents []chat.ContentPart, contextTokens int64) ([]chat.ContentPart, error) {
 	s.writeNotice("Context limit reached. Summarizing to continue...")
 	s.summarizeBackup(contents, contextTokens)
 
@@ -1045,8 +1045,8 @@ func (s *Session) compactForContinuation(ctx context.Context, contents []llm.Con
 // ============================================================================
 
 // runTaskNormal executes a normal prompt in its own goroutine.
-func (s *Session) runTaskNormal(ctx context.Context, parts []llm.ContentPart) {
-	contents := make([]llm.ContentPart, len(s.Contents))
+func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
+	contents := make([]chat.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 
 	defer func() {
@@ -1070,8 +1070,8 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []llm.ContentPart) {
 	// the stored session and the model must all see the same part, and the
 	// shrink should be paid here once rather than on every send. This is the
 	// ingest form — it never substitutes a note, so an attachment this client
-	// cannot decode stays in the session as itself. See internal/llm/media_fit.go.
-	parts = llm.ShrinkImages(parts)
+	// cannot decode stays in the session as itself. See internal/chat/media_fit.go.
+	parts = chat.ShrinkImages(parts)
 
 	// Finalize (role / id / time / video default), echo, then keep in contents.
 	for _, part := range parts {
@@ -1095,7 +1095,7 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []llm.ContentPart) {
 // a normal user message.  If the last message was from the assistant,
 // a "Continue" text is appended; otherwise the last prompt is resent.
 func (s *Session) runTaskContinue(ctx context.Context) {
-	contents := make([]llm.ContentPart, len(s.Contents))
+	contents := make([]chat.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 
 	defer func() {
@@ -1123,13 +1123,13 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 	}
 
 	lastPart := contents[len(contents)-1]
-	if lastPart.GetRole() == llm.RoleAssistant {
+	if lastPart.GetRole() == chat.RoleAssistant {
 		// Assistant message — LLM was interrupted mid-response.
-		part := &llm.TextPart{Text: "Continue"}
+		part := &chat.TextPart{Text: "Continue"}
 		s.finalizeUserPart(part)
 		contents = append(contents, part)
 		// Finalized — publish so :save during the task sees it.
-		s.sendEvent(promptPartsEvent{Parts: []llm.ContentPart{part}})
+		s.sendEvent(promptPartsEvent{Parts: []chat.ContentPart{part}})
 	}
 
 	fullContents, _, err := s.processPrompt(ctx, contents, userPrompt)
@@ -1144,7 +1144,7 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 // runTaskSummarize constructs a summarization prompt and processes it.
 // After the LLM responds, the conversation is replaced with a summary.
 func (s *Session) runTaskSummarize(ctx context.Context) {
-	contents := make([]llm.ContentPart, len(s.Contents))
+	contents := make([]chat.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 
 	defer func() {
@@ -1177,18 +1177,18 @@ type taskEvents struct {
 	s    *Session
 	dw   *deltaWriter
 	kind promptKind
-	done func(contents []llm.ContentPart, usage llm.Usage)
+	done func(contents []chat.ContentPart, usage chat.Usage)
 }
 
-func (t *taskEvents) handle(ev llm.Event) error {
+func (t *taskEvents) handle(ev chat.Event) error {
 	switch e := ev.(type) {
-	case llm.StepOpen:
+	case chat.StepOpen:
 		if t.kind == userPrompt {
 			t.s.sendEvent(stepStartEvent{Step: e.Index})
 		}
 		return nil
 
-	case llm.StepDone:
+	case chat.StepDone:
 		// Speed rides the step's end, so it is stored here rather than arriving as
 		// an event of its own ahead of this one.
 		if t.kind == userPrompt {
@@ -1200,13 +1200,13 @@ func (t *taskEvents) handle(ev llm.Event) error {
 		t.done(e.Parts, e.Usage)
 		return nil
 
-	case llm.Retrying:
+	case chat.Retrying:
 		return t.s.handleRetry(e.Notice)
 
-	case llm.Unfinished:
+	case chat.Unfinished:
 		return t.s.handleUnfinishedToolCalls(e.Count)
 
-	case llm.ToolPreview:
+	case chat.ToolPreview:
 		// Ephemeral: shown while the tool runs, never persisted. Whether
 		// previews are shown at all is the consumer's call, exactly as it is
 		// for a text delta.
@@ -1215,7 +1215,7 @@ func (t *taskEvents) handle(ev llm.Event) error {
 		}
 		return t.dw.handleToolOutputDelta(e.CallID, e.Text, e.ID)
 
-	case llm.ToolResult:
+	case chat.ToolResult:
 		return t.s.writeToolResult(e)
 
 	default:

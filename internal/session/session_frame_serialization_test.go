@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // An adapter is handed bytes and reads them as a sequence of frames. Two frames
@@ -57,13 +57,13 @@ func (o *frameIntegrityOutput) Write(p []byte) (int, error) {
 
 // overlappingStream sends its events slowly, so the walk is still reading while
 // a tool that started earlier is still running.
-func overlappingStream(gap time.Duration, events ...llm.StreamEvent) llm.Stream {
-	ch := make(chan llm.StreamResult, len(events))
+func overlappingStream(gap time.Duration, events ...chat.StreamEvent) chat.Stream {
+	ch := make(chan chat.StreamResult, len(events))
 	go func() {
 		defer close(ch)
 		for _, e := range events {
 			time.Sleep(gap)
-			ch <- llm.StreamResult{Event: e}
+			ch <- chat.StreamResult{Event: e}
 		}
 	}()
 	return ch
@@ -74,25 +74,25 @@ func overlappingStream(gap time.Duration, events ...llm.StreamEvent) llm.Stream 
 // overlap. Later requests end the task.
 type overlapProvider struct{ step int }
 
-func (p *overlapProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *overlapProvider) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.step++
 	if p.step > 1 {
-		return llm.Events(
-			llm.TextDeltaEvent{Delta: "done", Key: "b9"},
-			llm.TextCompleteEvent{Key: "b9"},
-			llm.StepCompleteEvent{Usage: llm.Usage{OutputTokens: 1}, StopReason: "stop"},
+		return chat.Events(
+			chat.TextDeltaEvent{Delta: "done", Key: "b9"},
+			chat.TextCompleteEvent{Key: "b9"},
+			chat.StepCompleteEvent{Usage: chat.Usage{OutputTokens: 1}, StopReason: "stop"},
 		), nil
 	}
 	return overlappingStream(5*time.Millisecond,
-		llm.ToolInputStartEvent{ID: "c1", Name: "chatty", Key: "b0"},
-		llm.ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "b0"},
-		llm.ToolInputCompleteEvent{ID: "c1", Key: "b0"},
-		llm.TextDeltaEvent{Delta: "while ", Key: "b1"},
-		llm.TextDeltaEvent{Delta: "the ", Key: "b1"},
-		llm.TextDeltaEvent{Delta: "tool ", Key: "b1"},
-		llm.TextDeltaEvent{Delta: "runs", Key: "b1"},
-		llm.TextCompleteEvent{Key: "b1"},
-		llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 1}, StopReason: "tool_use"},
+		chat.ToolInputStartEvent{ID: "c1", Name: "chatty", Key: "b0"},
+		chat.ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "b0"},
+		chat.ToolInputCompleteEvent{ID: "c1", Key: "b0"},
+		chat.TextDeltaEvent{Delta: "while ", Key: "b1"},
+		chat.TextDeltaEvent{Delta: "the ", Key: "b1"},
+		chat.TextDeltaEvent{Delta: "tool ", Key: "b1"},
+		chat.TextDeltaEvent{Delta: "runs", Key: "b1"},
+		chat.TextCompleteEvent{Key: "b1"},
+		chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 1}, StopReason: "tool_use"},
 	), nil
 }
 
@@ -100,17 +100,17 @@ func (overlapProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 func TestTheSessionNeverWritesTwoFramesAtOnce(t *testing.T) {
 	out := &frameIntegrityOutput{}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: &overlapProvider{},
 		MaxSteps: 4,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "chatty", Schema: json.RawMessage(`{"type":"object"}`)},
-			ExecuteStreaming: func(_ context.Context, _ json.RawMessage, onDelta func(string)) ([]llm.ContentPart, error) {
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "chatty", Schema: json.RawMessage(`{"type":"object"}`)},
+			ExecuteStreaming: func(_ context.Context, _ json.RawMessage, onDelta func(string)) ([]chat.ContentPart, error) {
 				for i := 0; i < 8; i++ {
 					onDelta("preview line")
 					time.Sleep(3 * time.Millisecond)
 				}
-				return []llm.ContentPart{&llm.TextPart{Text: "tool ran"}}, nil
+				return []chat.ContentPart{&chat.TextPart{Text: "tool ran"}}, nil
 			},
 		}},
 	})
@@ -128,10 +128,10 @@ func TestTheSessionNeverWritesTwoFramesAtOnce(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 64),
 		},
 	}
-	session.taskResultCh = make(chan []llm.ContentPart, 1)
+	session.taskResultCh = make(chan []chat.ContentPart, 1)
 
-	session.runTaskNormal(context.Background(), []llm.ContentPart{
-		&llm.TextPart{Text: "do it", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.runTaskNormal(context.Background(), []chat.ContentPart{
+		&chat.TextPart{Text: "do it", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 	<-session.taskResultCh
 

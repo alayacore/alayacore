@@ -52,8 +52,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -97,7 +97,7 @@ type taskHandle struct {
 // runState groups fields owned exclusively by the run() goroutine.
 // All reads and writes happen in the run() event loop.
 type runState struct {
-	Contents []llm.ContentPart // flat, ordered, 1:1 with frame — set from task result
+	Contents []chat.ContentPart // flat, ordered, 1:1 with frame — set from task result
 
 	activeTask *taskHandle // non-nil when a task is running; nil when idle
 
@@ -105,7 +105,7 @@ type runState struct {
 	// still running), waiting for the one transition that makes it runnable.
 	// A single slot, not a queue: while it is occupied no task is running, so
 	// nothing could be executing behind it.
-	pending []llm.ContentPart
+	pending []chat.ContentPart
 
 	// quitting is set by :quit (handleQuit). The session stops accepting
 	// new work and run() returns once nothing is in flight, so a task that
@@ -130,7 +130,7 @@ type runState struct {
 
 	inputMsgCh   chan inputMsg // inputPump → run: parsed frames
 	taskEventCh  chan taskEvent
-	taskResultCh chan []llm.ContentPart // task → run: the final contents, on completion
+	taskResultCh chan []chat.ContentPart // task → run: the final contents, on completion
 
 	// cancelReqCh lets adapters request a task cancellation from any
 	// goroutine. The request carries a channel for the outcome (true if a
@@ -206,7 +206,7 @@ type sharedState struct {
 	// boundary. Parts in here are deliberately unnumbered and unechoed — that
 	// happens at the splice, once they are out of the queue, and a part that is
 	// spliced never comes back here; see session_steering.go.
-	steering   []llm.ContentPart
+	steering   []chat.ContentPart
 	steeringMu sync.Mutex
 
 	// steeringDrained records that a cancel already settled this task's
@@ -375,7 +375,7 @@ func LoadOrNew(cfg Config) (*Session, string, error) {
 func buildSession(cfg Config, data *sessionData) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
 
-	var contents []llm.ContentPart
+	var contents []chat.ContentPart
 	createdAt := time.Now()
 	if data != nil {
 		contents = data.Contents
@@ -396,7 +396,7 @@ func buildSession(cfg Config, data *sessionData) *Session {
 		runState: runState{
 			Contents:     contents,
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -576,6 +576,6 @@ func (s *Session) announceUnmatchedToolConfirms() {
 // read back afterwards. A task that ended for any other reason carries a
 // different cause or none, and the step then says only what it can see.
 //
-// It is llm's sentinel, not a local one: the reader of this cause is the loop's
+// It is chat's sentinel, not a local one: the reader of this cause is the loop's
 // settlement path, and a second value that looks alike would compare unequal.
-var errCanceledByUser = llm.ErrCanceledByUser
+var errCanceledByUser = chat.ErrCanceledByUser

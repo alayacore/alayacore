@@ -16,13 +16,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
 )
 
-// testMaxEdge mirrors llm's unexported maxImageEdge.
+// testMaxEdge mirrors chat's unexported maxImageEdge.
 const testMaxEdge = 4096
 
 func fitTestDataURI(t *testing.T, w, h int) string {
@@ -36,7 +36,7 @@ func fitTestDataURI(t *testing.T, w, h int) string {
 
 func fitTestDims(t *testing.T, uri string) (int, int) {
 	t.Helper()
-	_, b64, ok := llm.ParseDataURI(uri)
+	_, b64, ok := chat.ParseDataURI(uri)
 	if !ok {
 		t.Fatalf("not a data URI: %.60s", uri)
 	}
@@ -55,7 +55,7 @@ func fitTestDims(t *testing.T, uri string) (int, int) {
 // request anyway. What it would hide is the cost — the shrink would be paid on
 // every send instead of once.
 func TestRunTaskNormalFitsOversizeImagesBeforeStoring(t *testing.T) {
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}},
 		MaxSteps: 10,
 	})
@@ -72,15 +72,15 @@ func TestRunTaskNormalFitsOversizeImagesBeforeStoring(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan []llm.ContentPart, 1)
+	session.taskResultCh = make(chan []chat.ContentPart, 1)
 
 	oversize := fitTestDataURI(t, testMaxEdge+1, 3)
-	session.runTaskNormal(context.Background(), []llm.ContentPart{&llm.ImagePart{URI: oversize}})
+	session.runTaskNormal(context.Background(), []chat.ContentPart{&chat.ImagePart{URI: oversize}})
 	result := <-session.taskResultCh
 
-	var stored *llm.ImagePart
+	var stored *chat.ImagePart
 	for _, p := range result {
-		if img, ok := p.(*llm.ImagePart); ok {
+		if img, ok := p.(*chat.ImagePart); ok {
 			stored = img
 		}
 	}
@@ -121,7 +121,7 @@ func outFrames(t *testing.T, raw []byte) []outFrame {
 // "[Unreadable image…]" text rather than as the attachment they sent — the
 // substitution belongs on the wire, per request, not in the record.
 func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}},
 		MaxSteps: 10,
 	})
@@ -139,15 +139,15 @@ func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan []llm.ContentPart, 1)
+	session.taskResultCh = make(chan []chat.ContentPart, 1)
 
-	webp := &llm.ImagePart{URI: "data:image/webp;base64,AAAA"}
-	session.runTaskNormal(context.Background(), []llm.ContentPart{webp})
+	webp := &chat.ImagePart{URI: "data:image/webp;base64,AAAA"}
+	session.runTaskNormal(context.Background(), []chat.ContentPart{webp})
 	result := <-session.taskResultCh
 
-	var stored *llm.ImagePart
+	var stored *chat.ImagePart
 	for _, p := range result {
-		if img, ok := p.(*llm.ImagePart); ok {
+		if img, ok := p.(*chat.ImagePart); ok {
 			stored = img
 		}
 	}

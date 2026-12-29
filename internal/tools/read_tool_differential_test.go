@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // Differential test: the new lineReader-based paths must agree with the
@@ -209,11 +209,11 @@ func TestTruncatedReadMatchesOldScannerSemantics(t *testing.T) {
 	}
 }
 
-func firstText(t *testing.T, parts []llm.ContentPart) string {
+func firstText(t *testing.T, parts []chat.ContentPart) string {
 	t.Helper()
 	var b strings.Builder
 	for _, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok {
+		if tp, ok := p.(*chat.TextPart); ok {
 			b.WriteString(tp.Text)
 		}
 	}

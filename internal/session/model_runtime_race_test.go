@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // TestPublishedSnapshotIsReplacedNotMutated: a task that captured its runtime
@@ -18,8 +18,8 @@ import (
 // running step cannot have the model changed under it, because the switch
 // publishes a new snapshot rather than writing into the one it is reading.
 func TestPublishedSnapshotIsReplacedNotMutated(t *testing.T) {
-	first := &llm.Loop{}
-	second := &llm.Loop{}
+	first := &chat.Loop{}
+	second := &chat.Loop{}
 
 	s := &Session{sessionConfig: sessionConfig{
 		modelService: testModelService(first, nil, 1000),
@@ -58,7 +58,7 @@ func TestActiveModelNameSnapshotIsRaceFree(t *testing.T) {
 		activeID: 1,
 	}}
 	ms.contextLimit.Store(1000)
-	ms.publishRuntime(&llm.Loop{})
+	ms.publishRuntime(&chat.Loop{})
 	s := &Session{sessionConfig: sessionConfig{modelService: ms}}
 
 	stop := make(chan struct{})
@@ -82,7 +82,7 @@ func TestActiveModelNameSnapshotIsRaceFree(t *testing.T) {
 		if err := ms.manager.setActive(1 + i%2); err != nil {
 			t.Fatalf("setActive: %v", err)
 		}
-		ms.publishRuntime(&llm.Loop{})
+		ms.publishRuntime(&chat.Loop{})
 	}
 	close(stop)
 	wg.Wait()
@@ -98,7 +98,7 @@ func TestActiveModelNameSnapshotIsRaceFree(t *testing.T) {
 // fields, one written by run() while the task reads them — which is a data race,
 // not a stale value.
 func TestModelRuntimeSnapshotIsRaceFree(t *testing.T) {
-	agents := []*llm.Loop{{}, {}}
+	agents := []*chat.Loop{{}, {}}
 	ms := testModelService(agents[0], nil, 100)
 	s := &Session{sessionConfig: sessionConfig{modelService: ms}}
 

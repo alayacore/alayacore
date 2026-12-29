@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alayacore/alayacore/internal/atomicfile"
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // ReadInput represents the input for the read tool
@@ -26,13 +26,13 @@ type ReadInput struct {
 	NumLines  int    `json:"num-lines" jsonschema_desc:"Number of lines to read from start-line"`
 }
 
-func NewReadTool() llm.Tool {
-	return llm.NewTool(
+func NewReadTool() chat.Tool {
+	return chat.NewTool(
 		"read",
 		`Read file contents. For media files (image, video, audio, document/PDF), returns the content directly for you to see. For text files, supports optional line range using start-line and num-lines parameters (1-indexed). A text read returns at most 64KB; when a range is cut at that budget the reply names the start-line that continues it.`,
 	).
-		WithSchema(llm.MustGenerateSchema(ReadInput{})).
-		WithExecute(llm.TypedExecute(executeRead)).
+		WithSchema(chat.MustGenerateSchema(ReadInput{})).
+		WithExecute(chat.TypedExecute(executeRead)).
 		Build()
 }
 
@@ -127,7 +127,7 @@ func openFileForRead(path string) (*os.File, error) {
 	return file, nil
 }
 
-func executeRead(ctx context.Context, args ReadInput) ([]llm.ContentPart, error) {
+func executeRead(ctx context.Context, args ReadInput) ([]chat.ContentPart, error) {
 	// The deadline this call runs under, and the limit that is in force — the
 	// same one every tool call gets. A read that blocks on a FIFO or a slow
 	// mount is otherwise waited on for as long as the session lives.
@@ -197,7 +197,7 @@ func executeRead(ctx context.Context, args ReadInput) ([]llm.ContentPart, error)
 		if err != nil {
 			return nil, err
 		}
-		return []llm.ContentPart{&llm.TextPart{Text: string(content)}}, nil
+		return []chat.ContentPart{&chat.TextPart{Text: string(content)}}, nil
 	}
 
 	// Line range case: stream from file to avoid loading entire file into memory.
@@ -219,14 +219,14 @@ func executeRead(ctx context.Context, args ReadInput) ([]llm.ContentPart, error)
 	// empty file, which invites a model to "restore" content by overwriting a
 	// file it merely mis-indexed. Say which it was.
 	if msg, ok := rangeDiagnostic(rng.lines, startLine, rng.scanned); ok {
-		return []llm.ContentPart{&llm.TextPart{Text: msg}}, nil
+		return []chat.ContentPart{&chat.TextPart{Text: msg}}, nil
 	}
 
 	text := strings.Join(rng.lines, "\n")
 	if rng.truncated {
 		text = rng.cutHeader(startLine) + "\n\n" + text
 	}
-	return []llm.ContentPart{&llm.TextPart{Text: text}}, nil
+	return []chat.ContentPart{&chat.TextPart{Text: text}}, nil
 }
 
 // lineRange is what one start-line/num-lines read produced.
@@ -289,7 +289,7 @@ func rangeDiagnostic(lines []string, startLine, totalSeen int) (string, bool) {
 // the request is a range or the file is text, so the caller goes on to the text
 // paths; an error means the sniff could not rewind the handle, and the read
 // fails instead of continuing from the middle of the file.
-func readMediaIfFullRead(file *os.File, path string, info os.FileInfo, args ReadInput) (parts []llm.ContentPart, handled bool, err error) {
+func readMediaIfFullRead(file *os.File, path string, info os.FileInfo, args ReadInput) (parts []chat.ContentPart, handled bool, err error) {
 	if args.StartLine != 0 || args.NumLines != 0 {
 		return nil, false, nil
 	}
@@ -346,9 +346,9 @@ func MediaOverLimitNote(what string, size int64, remedy string) string {
 //
 // Why the returned part stands alone is docs/tool-execution.md → "What a Tool's
 // Text May Say".
-func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string) ([]llm.ContentPart, error) {
+func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string) ([]chat.ContentPart, error) {
 	if info.Size() > MaxMediaBytes {
-		return []llm.ContentPart{&llm.TextPart{Text: MediaOverLimitNote(
+		return []chat.ContentPart{&chat.TextPart{Text: MediaOverLimitNote(
 			"File "+path, info.Size(),
 			"Use a smaller file or process it with shell instead.",
 		)}}, nil
@@ -362,7 +362,7 @@ func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string
 	b64 := base64.StdEncoding.EncodeToString(data)
 	dataURI := fmt.Sprintf("data:%s;base64,%s", mimeType, b64)
 
-	return []llm.ContentPart{llm.MediaContentPart(mimeType, dataURI)}, nil
+	return []chat.ContentPart{chat.MediaContentPart(mimeType, dataURI)}, nil
 }
 
 // newLineReader wraps a file for logical-line reading with bounded memory.
@@ -461,7 +461,7 @@ func (lr *lineReader) finish() string {
 // readLargeFileTruncated reads a large file and returns up to maxToolTextBytes
 // bytes of content with a metadata header showing total line count and size.
 // Single-pass: collects lines until the byte limit, then continues counting.
-func readLargeFileTruncated(file *os.File, totalSize int64) ([]llm.ContentPart, error) {
+func readLargeFileTruncated(file *os.File, totalSize int64) ([]chat.ContentPart, error) {
 	lr := newLineReader(file)
 
 	var lines []string
@@ -508,7 +508,7 @@ func readLargeFileTruncated(file *os.File, totalSize int64) ([]llm.ContentPart, 
 		float64(bytesRead)/1024, float64(totalSize)/1024,
 	)
 
-	return []llm.ContentPart{&llm.TextPart{Text: header + "\n" + content}}, nil
+	return []chat.ContentPart{&chat.TextPart{Text: header + "\n" + content}}, nil
 }
 
 // budgetTruncationMarker is appended when the read budget cuts into a line.

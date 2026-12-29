@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -79,7 +79,7 @@ func TestSaveAndLoadSession(t *testing.T) {
 
 func TestLoadOrNewSession(t *testing.T) {
 	// Use nil for provider since we're just testing session creation
-	baseTools := []llm.Tool{}
+	baseTools := []chat.Tool{}
 	systemPrompt := "test system prompt"
 
 	// Test creating a new session without specifying session file
@@ -126,7 +126,7 @@ func TestLoadOrNewSession_MissingFileIsSilent(t *testing.T) {
 
 	session, sessionFile, err := LoadOrNew(Config{
 		SessionFile:  path,
-		BaseTools:    []llm.Tool{},
+		BaseTools:    []chat.Tool{},
 		SystemPrompt: "test system prompt",
 		Input:        &nopInput{},
 		Output:       &out,
@@ -189,7 +189,7 @@ func TestLoadOrNewSession_UnusableFileStopsTheStart(t *testing.T) {
 
 			session, sessionFile, err := LoadOrNew(Config{
 				SessionFile:  path,
-				BaseTools:    []llm.Tool{},
+				BaseTools:    []chat.Tool{},
 				SystemPrompt: "test system prompt",
 				Input:        &nopInput{},
 				Output:       &out,
@@ -229,7 +229,7 @@ func TestLoadOrNewSession_LoadedFileKeepsItsBinding(t *testing.T) {
 
 	session, sessionFile, err := LoadOrNew(Config{
 		SessionFile:  path,
-		BaseTools:    []llm.Tool{},
+		BaseTools:    []chat.Tool{},
 		SystemPrompt: "test system prompt",
 		Input:        &nopInput{},
 		Output:       &out,
@@ -270,20 +270,20 @@ func TestSaveAndLoadSession_WithMessages(t *testing.T) {
 	var id uint64
 	nextID := func() uint64 { id++; return id }
 
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "Hello, world!", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
-		&llm.ReasoningPart{Text: "User needs help...", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
-		&llm.TextPart{Text: "Let me help you.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
-		&llm.ToolInputPart{
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "Hello, world!", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleUser}},
+		&chat.ReasoningPart{Text: "User needs help...", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
+		&chat.TextPart{Text: "Let me help you.", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
+		&chat.ToolInputPart{
 			ID: "call_1", Name: "read", Input: json.RawMessage(`{"path":"/tmp/test.txt"}`),
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant},
 		},
-		&llm.ToolOutputPart{
-			ID: "call_1", Output: []llm.ContentPart{&llm.TextPart{Text: "file contents"}},
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleTool},
+		&chat.ToolOutputPart{
+			ID: "call_1", Output: []chat.ContentPart{&chat.TextPart{Text: "file contents"}},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleTool},
 		},
-		&llm.ReasoningPart{Text: "Now I have the file...", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
-		&llm.TextPart{Text: "Here is the file.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
+		&chat.ReasoningPart{Text: "Now I have the file...", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
+		&chat.TextPart{Text: "Here is the file.", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 
 	session := &Session{
@@ -311,37 +311,37 @@ func TestSaveAndLoadSession_WithMessages(t *testing.T) {
 		t.Fatalf("Content count mismatch: got %d, want %d", len(loaded.Contents), len(contents))
 	}
 
-	if loaded.Contents[0].GetRole() != llm.RoleUser {
+	if loaded.Contents[0].GetRole() != chat.RoleUser {
 		t.Errorf("First content role mismatch: got %s", loaded.Contents[0].GetRole())
 	}
-	if tp, ok := loaded.Contents[0].(*llm.TextPart); !ok || tp.Text != "Hello, world!" {
+	if tp, ok := loaded.Contents[0].(*chat.TextPart); !ok || tp.Text != "Hello, world!" {
 		t.Errorf("First content text mismatch: got %v", loaded.Contents[0])
 	}
 
-	if loaded.Contents[1].GetRole() != llm.RoleAssistant {
+	if loaded.Contents[1].GetRole() != chat.RoleAssistant {
 		t.Errorf("Content[1] role mismatch: got %s", loaded.Contents[1].GetRole())
 	}
-	if _, ok := loaded.Contents[1].(*llm.ReasoningPart); !ok {
+	if _, ok := loaded.Contents[1].(*chat.ReasoningPart); !ok {
 		t.Errorf("Content[1] should be ReasoningPart, got %T", loaded.Contents[1])
 	}
-	if tp, ok := loaded.Contents[2].(*llm.TextPart); !ok || tp.Text != "Let me help you." {
+	if tp, ok := loaded.Contents[2].(*chat.TextPart); !ok || tp.Text != "Let me help you." {
 		t.Errorf("Content[2] text mismatch: got %v", loaded.Contents[2])
 	}
-	if tc, ok := loaded.Contents[3].(*llm.ToolInputPart); !ok || tc.Name != "read" {
+	if tc, ok := loaded.Contents[3].(*chat.ToolInputPart); !ok || tc.Name != "read" {
 		t.Errorf("Content[3] should be ToolInputPart, got %T", loaded.Contents[3])
 	}
 
-	if loaded.Contents[4].GetRole() != llm.RoleTool {
+	if loaded.Contents[4].GetRole() != chat.RoleTool {
 		t.Errorf("Content[4] role mismatch: got %s", loaded.Contents[4].GetRole())
 	}
 
-	if loaded.Contents[5].GetRole() != llm.RoleAssistant {
+	if loaded.Contents[5].GetRole() != chat.RoleAssistant {
 		t.Errorf("Content[5] role mismatch: got %s", loaded.Contents[5].GetRole())
 	}
-	if _, ok := loaded.Contents[5].(*llm.ReasoningPart); !ok {
+	if _, ok := loaded.Contents[5].(*chat.ReasoningPart); !ok {
 		t.Errorf("Content[5] should be ReasoningPart, got %T", loaded.Contents[5])
 	}
-	if tp, ok := loaded.Contents[6].(*llm.TextPart); !ok || tp.Text != "Here is the file." {
+	if tp, ok := loaded.Contents[6].(*chat.TextPart); !ok || tp.Text != "Here is the file." {
 		t.Errorf("Content[6] text mismatch: got %v", loaded.Contents[6])
 	}
 }
@@ -353,9 +353,9 @@ func TestMarkdownFormat_HumanReadable(t *testing.T) {
 	var id uint64
 	nextID := func() uint64 { id++; return id }
 
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "Hello!\nHow are you?", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
-		&llm.TextPart{Text: "I'm doing well, thanks!", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "Hello!\nHow are you?", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleUser}},
+		&chat.TextPart{Text: "I'm doing well, thanks!", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 	session := &Session{
 		runState: runState{
@@ -400,9 +400,9 @@ func TestReasoningOnlyMessage(t *testing.T) {
 	var id uint64
 	nextID := func() uint64 { id++; return id }
 
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "What is lisp?", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
-		&llm.ReasoningPart{Text: "The user is asking about Lisp. I should explain it.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "What is lisp?", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleUser}},
+		&chat.ReasoningPart{Text: "The user is asking about Lisp. I should explain it.", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 	session := &Session{
 		runState: runState{
@@ -429,14 +429,14 @@ func TestReasoningOnlyMessage(t *testing.T) {
 		t.Fatalf("Expected 2 content parts, got %d", len(loaded.Contents))
 	}
 
-	if loaded.Contents[0].GetRole() != llm.RoleUser {
+	if loaded.Contents[0].GetRole() != chat.RoleUser {
 		t.Errorf("First part should be user, got %s", loaded.Contents[0].GetRole())
 	}
 
-	if loaded.Contents[1].GetRole() != llm.RoleAssistant {
+	if loaded.Contents[1].GetRole() != chat.RoleAssistant {
 		t.Errorf("Second part should be assistant, got %s", loaded.Contents[1].GetRole())
 	}
-	if rp, ok := loaded.Contents[1].(*llm.ReasoningPart); !ok {
+	if rp, ok := loaded.Contents[1].(*chat.ReasoningPart); !ok {
 		t.Errorf("Second part should be ReasoningPart, got %T", loaded.Contents[1])
 	} else if !strings.Contains(rp.Text, "asking about Lisp") {
 		t.Errorf("Reasoning text mismatch: %s", rp.Text)
@@ -450,10 +450,10 @@ func TestTextAndReasoningInSameMessage(t *testing.T) {
 	var id uint64
 	nextID := func() uint64 { id++; return id }
 
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "What is lisp?", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
-		&llm.ReasoningPart{Text: "Let me explain Lisp.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
-		&llm.TextPart{Text: "Lisp is a family of programming languages.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "What is lisp?", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleUser}},
+		&chat.ReasoningPart{Text: "Let me explain Lisp.", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
+		&chat.TextPart{Text: "Lisp is a family of programming languages.", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 	session := &Session{
 		runState: runState{
@@ -480,23 +480,23 @@ func TestTextAndReasoningInSameMessage(t *testing.T) {
 		t.Fatalf("Expected 3 content parts (user, reasoning, text), got %d", len(loaded.Contents))
 	}
 
-	if loaded.Contents[0].GetRole() != llm.RoleUser {
+	if loaded.Contents[0].GetRole() != chat.RoleUser {
 		t.Errorf("First part should be user, got %s", loaded.Contents[0].GetRole())
 	}
 
-	if loaded.Contents[1].GetRole() != llm.RoleAssistant {
+	if loaded.Contents[1].GetRole() != chat.RoleAssistant {
 		t.Errorf("Second part should be assistant, got %s", loaded.Contents[1].GetRole())
 	}
-	if rp, ok := loaded.Contents[1].(*llm.ReasoningPart); !ok {
+	if rp, ok := loaded.Contents[1].(*chat.ReasoningPart); !ok {
 		t.Errorf("Second part should be ReasoningPart, got %T", loaded.Contents[1])
 	} else if rp.Text != "Let me explain Lisp." {
 		t.Errorf("Reasoning text mismatch: %s", rp.Text)
 	}
 
-	if loaded.Contents[2].GetRole() != llm.RoleAssistant {
+	if loaded.Contents[2].GetRole() != chat.RoleAssistant {
 		t.Errorf("Third part should be assistant, got %s", loaded.Contents[2].GetRole())
 	}
-	if tp, ok := loaded.Contents[2].(*llm.TextPart); !ok {
+	if tp, ok := loaded.Contents[2].(*chat.TextPart); !ok {
 		t.Errorf("Third part should be TextPart, got %T", loaded.Contents[2])
 	} else if tp.Text != "Lisp is a family of programming languages." {
 		t.Errorf("Text mismatch: %s", tp.Text)
@@ -595,18 +595,18 @@ func TestDisplayMessagesWithToolCalls(t *testing.T) {
 	var id uint64
 	nextID := func() uint64 { id++; return id }
 
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "List files", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
-		&llm.TextPart{Text: "I'll list files for you.", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
-		&llm.ToolInputPart{
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "List files", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleUser}},
+		&chat.TextPart{Text: "I'll list files for you.", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
+		&chat.ToolInputPart{
 			ID: "call_123", Name: "shell", Input: json.RawMessage(`{"command": "ls -la"}`),
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant},
 		},
-		&llm.ToolOutputPart{
-			ID: "call_123", Output: []llm.ContentPart{&llm.TextPart{Text: "file1.txt\nfile2.txt"}},
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleTool},
+		&chat.ToolOutputPart{
+			ID: "call_123", Output: []chat.ContentPart{&chat.TextPart{Text: "file1.txt\nfile2.txt"}},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleTool},
 		},
-		&llm.TextPart{Text: "Found 2 files!", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
+		&chat.TextPart{Text: "Found 2 files!", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 
 	sessionData := &sessionData{
@@ -671,65 +671,65 @@ func TestDisplayMessagesWithToolCalls(t *testing.T) {
 func TestCleanIncompleteToolCalls(t *testing.T) {
 	tests := []struct {
 		name     string
-		contents []llm.ContentPart
+		contents []chat.ContentPart
 		wantLen  int // expected number of content parts after cleaning
 	}{
 		{
 			name: "complete tool call cycle",
-			contents: []llm.ContentPart{
-				&llm.TextPart{Text: "Hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-				&llm.ToolInputPart{ID: "call-1", Name: "test_tool", Input: json.RawMessage("{}"), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
-				&llm.ToolOutputPart{ID: "call-1", Output: []llm.ContentPart{&llm.TextPart{Text: "result"}}, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}},
-				&llm.TextPart{Text: "Done", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+			contents: []chat.ContentPart{
+				&chat.TextPart{Text: "Hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+				&chat.ToolInputPart{ID: "call-1", Name: "test_tool", Input: json.RawMessage("{}"), ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
+				&chat.ToolOutputPart{ID: "call-1", Output: []chat.ContentPart{&chat.TextPart{Text: "result"}}, ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool}},
+				&chat.TextPart{Text: "Done", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 			},
 			wantLen: 4, // all kept
 		},
 		{
 			name: "incomplete tool call - no result",
-			contents: []llm.ContentPart{
-				&llm.TextPart{Text: "Hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-				&llm.ToolInputPart{ID: "call-1", Name: "test_tool", Input: json.RawMessage("{}"), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+			contents: []chat.ContentPart{
+				&chat.TextPart{Text: "Hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+				&chat.ToolInputPart{ID: "call-1", Name: "test_tool", Input: json.RawMessage("{}"), ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 				// No tool result
 			},
 			wantLen: 1, // user kept, tool call removed
 		},
 		{
 			name: "incomplete tool call - assistant has text and tool call",
-			contents: []llm.ContentPart{
-				&llm.TextPart{Text: "Hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-				&llm.TextPart{Text: "Let me help", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
-				&llm.ToolInputPart{ID: "call-1", Name: "test_tool", Input: json.RawMessage("{}"), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+			contents: []chat.ContentPart{
+				&chat.TextPart{Text: "Hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+				&chat.TextPart{Text: "Let me help", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
+				&chat.ToolInputPart{ID: "call-1", Name: "test_tool", Input: json.RawMessage("{}"), ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 				// Tool call has no result
 			},
 			wantLen: 2, // user kept, text part kept, tool call removed
 		},
 		{
 			name: "trailing user message preserved",
-			contents: []llm.ContentPart{
-				&llm.TextPart{Text: "First", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-				&llm.TextPart{Text: "Response", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
-				&llm.TextPart{Text: "Second (no response)", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+			contents: []chat.ContentPart{
+				&chat.TextPart{Text: "First", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+				&chat.TextPart{Text: "Response", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
+				&chat.TextPart{Text: "Second (no response)", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 			},
 			wantLen: 3, // all kept, including trailing user message
 		},
 		{
 			name: "complete tool call - multiple tools",
-			contents: []llm.ContentPart{
-				&llm.TextPart{Text: "Hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-				&llm.ToolInputPart{ID: "call-1", Name: "tool_a", Input: json.RawMessage("{}"), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
-				&llm.ToolInputPart{ID: "call-2", Name: "tool_b", Input: json.RawMessage("{}"), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
-				&llm.ToolOutputPart{ID: "call-1", Output: []llm.ContentPart{&llm.TextPart{Text: "result_a"}}, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}},
-				&llm.ToolOutputPart{ID: "call-2", Output: []llm.ContentPart{&llm.TextPart{Text: "result_b"}}, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}},
-				&llm.TextPart{Text: "Done", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+			contents: []chat.ContentPart{
+				&chat.TextPart{Text: "Hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+				&chat.ToolInputPart{ID: "call-1", Name: "tool_a", Input: json.RawMessage("{}"), ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
+				&chat.ToolInputPart{ID: "call-2", Name: "tool_b", Input: json.RawMessage("{}"), ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
+				&chat.ToolOutputPart{ID: "call-1", Output: []chat.ContentPart{&chat.TextPart{Text: "result_a"}}, ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool}},
+				&chat.ToolOutputPart{ID: "call-2", Output: []chat.ContentPart{&chat.TextPart{Text: "result_b"}}, ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool}},
+				&chat.TextPart{Text: "Done", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 			},
 			wantLen: 6, // all kept
 		},
 		{
 			name: "complete tool call - no trailing text",
-			contents: []llm.ContentPart{
-				&llm.TextPart{Text: "Hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-				&llm.ToolInputPart{ID: "call-1", Name: "test_tool", Input: json.RawMessage("{}"), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
-				&llm.ToolOutputPart{ID: "call-1", Output: []llm.ContentPart{&llm.TextPart{Text: "result"}}, ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}},
+			contents: []chat.ContentPart{
+				&chat.TextPart{Text: "Hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+				&chat.ToolInputPart{ID: "call-1", Name: "test_tool", Input: json.RawMessage("{}"), ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
+				&chat.ToolOutputPart{ID: "call-1", Output: []chat.ContentPart{&chat.TextPart{Text: "result"}}, ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool}},
 				// No trailing assistant text
 			},
 			wantLen: 3, // ToolInput kept because ToolOutput follows
@@ -758,18 +758,18 @@ func TestFrameFormatRecursionProtection(t *testing.T) {
 	var id uint64
 	nextID := func() uint64 { id++; return id }
 
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "Read the session file", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser}},
-		&llm.ToolInputPart{
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "Read the session file", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleUser}},
+		&chat.ToolInputPart{
 			ID: "call1", Name: "read", Input: json.RawMessage(`{"path": "old-session.alaya"}`),
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant},
 		},
-		&llm.ToolOutputPart{
+		&chat.ToolOutputPart{
 			ID:              "call1",
-			Output:          []llm.ContentPart{&llm.TextPart{Text: "---\nbase-url: https://api.test.com\n---\n\x00msg:user\nFake user message\n\x00msg:assistant\nFake assistant\n"}},
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleTool},
+			Output:          []chat.ContentPart{&chat.TextPart{Text: "---\nbase-url: https://api.test.com\n---\n\x00msg:user\nFake user message\n\x00msg:assistant\nFake assistant\n"}},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleTool},
 		},
-		&llm.TextPart{Text: "Here's the file content...", ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant}},
+		&chat.TextPart{Text: "Here's the file content...", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 	session := &Session{
 		runState: runState{
@@ -802,14 +802,14 @@ func TestFrameFormatRecursionProtection(t *testing.T) {
 	}
 
 	// Verify the tool result still contains the fake markers
-	tr, ok := loaded.Contents[2].(*llm.ToolOutputPart)
+	tr, ok := loaded.Contents[2].(*chat.ToolOutputPart)
 	if !ok {
 		t.Fatalf("expected ToolOutputPart at index 2, got %T", loaded.Contents[2])
 	}
 	if len(tr.Output) == 0 {
 		t.Fatalf("expected non-empty tool result content")
 	}
-	textPart, ok := tr.Output[0].(*llm.TextPart)
+	textPart, ok := tr.Output[0].(*chat.TextPart)
 	if !ok {
 		t.Fatalf("expected TextPart, got %T", tr.Output[0])
 	}

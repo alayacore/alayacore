@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // TestMediaBlockBecomesThePartItsMimeTypeNames: the MIME type decides the part,
@@ -24,22 +24,22 @@ func TestMediaBlockBecomesThePartItsMimeTypeNames(t *testing.T) {
 	cases := []struct {
 		kind string
 		mime string
-		want func(llm.ContentPart) bool
+		want func(chat.ContentPart) bool
 	}{
-		{"video", "video/mp4", func(p llm.ContentPart) bool {
-			_, ok := p.(*llm.VideoPart)
+		{"video", "video/mp4", func(p chat.ContentPart) bool {
+			_, ok := p.(*chat.VideoPart)
 			return ok
 		}},
-		{"image", "image/png", func(p llm.ContentPart) bool {
-			_, ok := p.(*llm.ImagePart)
+		{"image", "image/png", func(p chat.ContentPart) bool {
+			_, ok := p.(*chat.ImagePart)
 			return ok
 		}},
-		{"audio", "audio/mpeg", func(p llm.ContentPart) bool {
-			_, ok := p.(*llm.AudioPart)
+		{"audio", "audio/mpeg", func(p chat.ContentPart) bool {
+			_, ok := p.(*chat.AudioPart)
 			return ok
 		}},
-		{"image", "application/pdf", func(p llm.ContentPart) bool {
-			_, ok := p.(*llm.DocumentPart)
+		{"image", "application/pdf", func(p chat.ContentPart) bool {
+			_, ok := p.(*chat.DocumentPart)
 			return ok
 		}},
 	}
@@ -85,7 +85,7 @@ func TestABlockWithNothingInItSaysSo(t *testing.T) {
 		{Type: "resource", Resource: &ResourceContents{}},
 	} {
 		part := convertToolContent(block, "srv")
-		text, ok := part.(*llm.TextPart)
+		text, ok := part.(*chat.TextPart)
 		if !ok {
 			t.Errorf("block %+v became %T, want a note", block, part)
 			continue
@@ -101,7 +101,7 @@ func TestABlockWithNothingInItSaysSo(t *testing.T) {
 // label is unfamiliar would lose content the server did send.
 func TestAnUnknownLabelKeepsItsText(t *testing.T) {
 	part := convertToolContent(ToolContent{Type: "structured", Text: "the answer"}, "srv")
-	text, ok := part.(*llm.TextPart)
+	text, ok := part.(*chat.TextPart)
 	if !ok {
 		t.Fatalf("part = %T, want the block's text", part)
 	}
@@ -115,7 +115,7 @@ func TestAnUnknownLabelKeepsItsText(t *testing.T) {
 // will describe content it never received.
 func TestUnconvertibleBlockSaysItWasNotDelivered(t *testing.T) {
 	part := convertToolContent(ToolContent{Type: "image", Data: "AAAA"}, "srv")
-	text, ok := part.(*llm.TextPart)
+	text, ok := part.(*chat.TextPart)
 	if !ok {
 		t.Fatalf("part = %T, want a note", part)
 	}

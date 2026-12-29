@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/chat"
+	"github.com/alayacore/alayacore/internal/chat/factory"
+	"github.com/alayacore/alayacore/internal/chat/providers"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
-	"github.com/alayacore/alayacore/internal/llm/factory"
-	"github.com/alayacore/alayacore/internal/llm/providers"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -26,7 +26,7 @@ import (
 // runs the steps, the context window they are measured against, and the model's
 // name.
 type modelRuntime struct {
-	loop         *llm.Loop
+	loop         *chat.Loop
 	contextLimit int64
 
 	// modelName is the display name of the model this runtime belongs to. A
@@ -52,7 +52,7 @@ type modelService struct {
 
 	// Provider — written and read by run() only. The task goroutine never
 	// touches it; it reaches the model through the published runtime below.
-	provider llm.Provider
+	provider chat.Provider
 
 	// runtime is what a task reads, and it is one snapshot rather than two
 	// fields because a step belongs to one model: the loop it runs on and the
@@ -75,12 +75,12 @@ type modelService struct {
 	// has to be visible to it from its next request on.
 	//
 	// reasoningLevel is shared, not copied: this is the one instance, and the
-	// provider reads through a pointer to it (llm.ReasoningLevel) instead of
+	// provider reads through a pointer to it (chat.ReasoningLevel) instead of
 	// holding a second copy that every provider construction had to be told about.
 	// videoDefault has no second reader — nothing pushes it anywhere — so it is a
 	// plain swapped snapshot; the pair travels together because applyVideoDefault
 	// sets fps and res at once (see videoConfig).
-	reasoningLevel llm.ReasoningLevel
+	reasoningLevel chat.ReasoningLevel
 	videoDefault   atomic.Pointer[videoConfig]
 
 	// Context limit derived from active model config. Atomic because two
@@ -112,7 +112,7 @@ type modelService struct {
 // A parameter means the caller states what it wants at the one place the service
 // is built, and the compiler is what says so when it does not.
 type loopDeps struct {
-	confirmer llm.Confirmer
+	confirmer chat.Confirmer
 	ids       func() uint64
 	clock     func() time.Time
 }
@@ -249,7 +249,7 @@ func (ms *modelService) setActiveFromCliFlag() {
 // ============================================================================
 
 // SwitchModel creates a new provider and loop for the given model config.
-func (ms *modelService) SwitchModel(modelConfig *modelConfig, baseTools []llm.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
+func (ms *modelService) SwitchModel(modelConfig *modelConfig, baseTools []chat.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
 	provider, loop, err := ms.createProviderAndLoop(modelConfig, baseTools, systemPrompt, extraSystemPrompt, maxSteps)
 	if err != nil {
 		return err
@@ -267,14 +267,14 @@ func (ms *modelService) SwitchModel(modelConfig *modelConfig, baseTools []llm.To
 // it, naming the active model. The limit lives on the service — run() stores it
 // while resolving the active model, before any loop exists — so this is where
 // the two are married into the one value a task reads.
-func (ms *modelService) publishRuntime(loop *llm.Loop) {
+func (ms *modelService) publishRuntime(loop *chat.Loop) {
 	ms.publishRuntimeFor(loop, ms.ActiveModelName())
 }
 
 // publishRuntimeFor is publishRuntime with the model's name stated by the
 // caller: SwitchModel knows which model it just built, and must not depend on
 // the manager already naming it as active.
-func (ms *modelService) publishRuntimeFor(loop *llm.Loop, modelName string) {
+func (ms *modelService) publishRuntimeFor(loop *chat.Loop, modelName string) {
 	ms.runtime.Store(&modelRuntime{
 		loop:         loop,
 		contextLimit: ms.contextLimit.Load(),
@@ -293,7 +293,7 @@ func (ms *modelService) currentRuntime() *modelRuntime { return ms.runtime.Load(
 // initialized, or the model subsystem refusing to build. Returning them bare
 // would put the command plane's internal-unclassified fallback on the wire, which tells
 // a caller nothing about whether to fix its config or its provider.
-func (ms *modelService) EnsureInitialized(baseTools []llm.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
+func (ms *modelService) EnsureInitialized(baseTools []chat.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
 	if rt := ms.currentRuntime(); rt != nil && rt.loop != nil && ms.provider != nil {
 		return nil
 	}
@@ -354,7 +354,7 @@ type videoConfig struct {
 // that enter a session. It is a session-level *default*: each VideoPart
 // snapshots the value when it is ingested, so changing the default never
 // rewrites a message already in the record. Nothing is pushed to the provider —
-// there is no global video state to push (see llm.VideoPart).
+// there is no global video state to push (see chat.VideoPart).
 //
 // Callable from run() while a task runs (:video-config-set can arrive mid-task): the task
 // goroutine fills the video it is producing from whichever snapshot it loads,
@@ -367,7 +367,7 @@ func (ms *modelService) SetVideoConfig(fps float64, resolution int) {
 //
 // Safe from the task goroutine. Unset (never configured) and 0/0 are the same
 // thing: a part with no settings of its own carries 0/0, which is how "let
-// the provider decide" travels (see llm.VideoPart).
+// the provider decide" travels (see chat.VideoPart).
 func (ms *modelService) VideoConfig() videoConfig {
 	if d := ms.videoDefault.Load(); d != nil {
 		return *d
@@ -381,15 +381,15 @@ func (ms *modelService) VideoConfig() videoConfig {
 
 func (ms *modelService) createProviderAndLoop(
 	modelConfig *modelConfig,
-	baseTools []llm.Tool,
+	baseTools []chat.Tool,
 	systemPrompt, extraSystemPrompt string,
 	maxSteps int,
-) (llm.Provider, *llm.Loop, error) {
+) (chat.Provider, *chat.Loop, error) {
 	provider, err := ms.createProviderFromConfig(modelConfig)
 	if err != nil {
 		return nil, nil, err
 	}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider:          provider,
 		Tools:             baseTools,
 		SystemPrompt:      systemPrompt,
@@ -416,7 +416,7 @@ func (ms *modelService) createProviderAndLoop(
 // session state at construction: the reasoning level object it will read on every
 // request. Handing over the address of ms.reasoningLevel is what makes the level
 // one value instead of a copy each side has to keep in step.
-func (ms *modelService) createProviderFromConfig(modelCfg *modelConfig) (llm.Provider, error) {
+func (ms *modelService) createProviderFromConfig(modelCfg *modelConfig) (chat.Provider, error) {
 	client, err := providers.NewHTTPClient(ms.proxyURL, ms.debugDir)
 	if err != nil {
 		return nil, fmt.Errorf("provider: failed to create HTTP client: %w", err)

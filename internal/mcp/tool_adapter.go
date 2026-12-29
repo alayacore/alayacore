@@ -11,18 +11,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/tools"
 )
 
 // AdaptTools converts a map of server→tools into a flat list
-// of llm.Tool instances. Tool names are prefixed with the server name
+// of chat.Tool instances. Tool names are prefixed with the server name
 // to avoid collisions (e.g. "db__query" for server "db", tool "query").
 //
 // The returned tools delegate execution to the original MCP server
 // via the Manager.
-func AdaptTools(serverTools map[string][]Tool, manager *Manager) []llm.Tool {
-	var result []llm.Tool
+func AdaptTools(serverTools map[string][]Tool, manager *Manager) []chat.Tool {
+	var result []chat.Tool
 	for serverName, tools := range serverTools {
 		for _, tool := range tools {
 			adapted, err := adaptTool(serverName, tool, manager)
@@ -50,7 +50,7 @@ func AdaptTools(serverTools map[string][]Tool, manager *Manager) []llm.Tool {
 // under one name. Order in the input slice decides who keeps the plain name,
 // and the mapping is deterministic across runs — important for saved sessions
 // that reference tool names.
-func dedupeToolNames(tools []llm.Tool) []llm.Tool {
+func dedupeToolNames(tools []chat.Tool) []chat.Tool {
 	seen := make(map[string]bool, len(tools))
 	for i := range tools {
 		name := tools[i].Definition.Name
@@ -76,21 +76,21 @@ func dedupeToolNames(tools []llm.Tool) []llm.Tool {
 	return tools
 }
 
-// adaptTool converts a single MCP tool to an llm.Tool.
+// adaptTool converts a single MCP tool to an chat.Tool.
 // Returns a zero-value Tool and an error if the tool has an invalid schema.
-func adaptTool(serverName string, tool Tool, manager *Manager) (llm.Tool, error) {
+func adaptTool(serverName string, tool Tool, manager *Manager) (chat.Tool, error) {
 	name := buildToolName(serverName, tool.Name)
 	description := buildDescription(serverName, tool.Description, tool.Annotations)
 
 	schema, err := sanitizeInputSchema(tool.InputSchema)
 	if err != nil {
-		return llm.Tool{}, fmt.Errorf("tool %q on server %q: invalid inputSchema: %w",
+		return chat.Tool{}, fmt.Errorf("tool %q on server %q: invalid inputSchema: %w",
 			tool.Name, serverName, err)
 	}
 
-	return llm.NewTool(name, description).
+	return chat.NewTool(name, description).
 		WithSchema(schema).
-		WithExecute(func(ctx context.Context, input json.RawMessage) ([]llm.ContentPart, error) {
+		WithExecute(func(ctx context.Context, input json.RawMessage) ([]chat.ContentPart, error) {
 			return executeMCPTool(ctx, manager, serverName, tool.Name, input)
 		}).
 		Build(), nil
@@ -389,7 +389,7 @@ func toolTimeoutNote(callCtx context.Context, limit time.Duration, err error) er
 }
 
 // executeMCPTool calls a tool and bounds what it may contribute.
-func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName string, input json.RawMessage) ([]llm.ContentPart, error) {
+func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName string, input json.RawMessage) ([]chat.ContentPart, error) {
 	// The same deadline every tool call runs under. A server that stops answering
 	// is otherwise waited on for as long as the session lives, and the client
 	// tells it to stand down when the deadline fires (methodNotificationsCanceled,
@@ -402,7 +402,7 @@ func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName 
 		return nil, toolTimeoutNote(callCtx, limit, err)
 	}
 
-	parts := make([]llm.ContentPart, 0, len(result.Content))
+	parts := make([]chat.ContentPart, 0, len(result.Content))
 	textBytes := 0
 	truncated := false
 
@@ -414,7 +414,7 @@ func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName 
 		// Media is bounded on its own: it cannot be truncated meaningfully, so a
 		// payload over the ceiling is described instead of attached.
 		if content.Data != "" && len(content.Data) > tools.MaxMediaBytes {
-			parts = append(parts, &llm.TextPart{Text: tools.MediaOverLimitNote(
+			parts = append(parts, &chat.TextPart{Text: tools.MediaOverLimitNote(
 				fmt.Sprintf("%s content from %s", content.Type, serverName),
 				int64(len(content.Data)), "")})
 			continue
@@ -425,13 +425,13 @@ func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName 
 			continue
 		}
 
-		if text, ok := part.(*llm.TextPart); ok {
+		if text, ok := part.(*chat.TextPart); ok {
 			remaining := maxToolResultText - textBytes
 			if len(text.Text) > remaining {
 				// Cut on a rune boundary, then say what happened and where the
 				// rest went.
 				kept := strings.ToValidUTF8(text.Text[:remaining], "")
-				parts = append(parts, &llm.TextPart{Text: kept + fmt.Sprintf(
+				parts = append(parts, &chat.TextPart{Text: kept + fmt.Sprintf(
 					"\n[MCP tool output truncated: %dKB of %dKB shown]", maxToolResultText>>10, (textBytes+len(text.Text))>>10)})
 				truncated = true
 				continue
@@ -456,10 +456,10 @@ func executeMCPTool(ctx context.Context, manager *Manager, serverName, toolName 
 // defines, and a server may carry media in a type of its own (video, say), so
 // what decides the part is the block's own MIME type and not the label it
 // arrived under.
-func convertToolContent(content ToolContent, serverName string) llm.ContentPart {
+func convertToolContent(content ToolContent, serverName string) chat.ContentPart {
 	switch content.Type {
 	case "text":
-		return &llm.TextPart{Text: content.Text}
+		return &chat.TextPart{Text: content.Text}
 	case "resource":
 		return convertResourceContent(content, serverName)
 	case "resource_link":
@@ -475,7 +475,7 @@ func convertToolContent(content ToolContent, serverName string) llm.ContentPart 
 // Every way out says something, and that is the point: a block returned as nil is
 // skipped by its caller, and a result with a hole in it and no account of the hole
 // is indistinguishable from a server that said nothing.
-func convertMediaContent(content ToolContent, serverName string) llm.ContentPart {
+func convertMediaContent(content ToolContent, serverName string) chat.ContentPart {
 	kind := content.Type
 	if kind == "" {
 		kind = "content"
@@ -483,39 +483,39 @@ func convertMediaContent(content ToolContent, serverName string) llm.ContentPart
 	switch {
 	case content.Data != "" && content.MIMEType != "":
 		dataURI := fmt.Sprintf("data:%s;base64,%s", content.MIMEType, content.Data)
-		return llm.MediaContentPart(content.MIMEType, dataURI)
+		return chat.MediaContentPart(content.MIMEType, dataURI)
 	case content.Data != "":
-		return &llm.TextPart{Text: fmt.Sprintf(
+		return &chat.TextPart{Text: fmt.Sprintf(
 			"[%s from %s: %d bytes of base64 data with no MIME type — the content was NOT delivered to you "+
 				"and you have not perceived it. Do not describe or quote it.]",
 			kind, serverName, len(content.Data))}
 	case content.Text != "":
 		// A block whose payload is text under a label this build does not know.
 		// The words arrived, so they are the content.
-		return &llm.TextPart{Text: content.Text}
+		return &chat.TextPart{Text: content.Text}
 	default:
-		return &llm.TextPart{Text: fmt.Sprintf(
+		return &chat.TextPart{Text: fmt.Sprintf(
 			"[%s from %s carried no content.]", kind, serverName)}
 	}
 }
 
 // convertResourceContent converts an embedded resource content part.
-func convertResourceContent(content ToolContent, serverName string) llm.ContentPart {
+func convertResourceContent(content ToolContent, serverName string) chat.ContentPart {
 	if content.Resource == nil {
-		return &llm.TextPart{Text: fmt.Sprintf(
+		return &chat.TextPart{Text: fmt.Sprintf(
 			"[Resource from %s carried no content.]", serverName)}
 	}
 	return convertResourceContents(content.Resource, serverName)
 }
 
 // convertResourceContents converts a ResourceContents to an AlayaCore ContentPart.
-func convertResourceContents(rc *ResourceContents, serverName string) llm.ContentPart {
+func convertResourceContents(rc *ResourceContents, serverName string) chat.ContentPart {
 	switch {
 	case rc.Blob != "" && rc.MIMEType != "":
 		// Text MIME → decode base64 and return as text.
 		if strings.HasPrefix(rc.MIMEType, "text/") {
 			if decoded, err := base64.StdEncoding.DecodeString(rc.Blob); err == nil {
-				return &llm.TextPart{Text: string(decoded)}
+				return &chat.TextPart{Text: string(decoded)}
 			}
 		}
 		// A blob over the media ceiling is described rather than attached: it
@@ -524,44 +524,44 @@ func convertResourceContents(rc *ResourceContents, serverName string) llm.Conten
 		// executeMCPTool uses for a top-level block, applied here because an
 		// embedded resource bypasses that loop's check.
 		if len(rc.Blob) > tools.MaxMediaBytes {
-			return &llm.TextPart{Text: tools.MediaOverLimitNote(
+			return &chat.TextPart{Text: tools.MediaOverLimitNote(
 				fmt.Sprintf("%s content from %s", rc.MIMEType, serverName),
 				int64(len(rc.Blob)), "")}
 		}
 		// Known media type (image, video, audio, etc.) → data URI.
 		dataURI := fmt.Sprintf("data:%s;base64,%s", rc.MIMEType, rc.Blob)
-		return llm.MediaContentPart(rc.MIMEType, dataURI)
+		return chat.MediaContentPart(rc.MIMEType, dataURI)
 
 	case rc.Blob != "":
 		// Blob without MIME type.
-		return &llm.TextPart{
+		return &chat.TextPart{
 			Text: fmt.Sprintf("[Resource from %s: %s (base64, %d bytes)]",
 				serverName, rc.URI, len(rc.Blob)),
 		}
 
 	case rc.Text != "":
 		// Text content.
-		return &llm.TextPart{Text: rc.Text}
+		return &chat.TextPart{Text: rc.Text}
 
 	case rc.URI != "":
 		// URI reference only.
-		return &llm.TextPart{
+		return &chat.TextPart{
 			Text: fmt.Sprintf("[Resource from %s: %s]", serverName, rc.URI),
 		}
 
 	default:
 		// A resource that carried no blob, no text and no URI has nothing to
 		// report but that it was empty.
-		return &llm.TextPart{Text: fmt.Sprintf(
+		return &chat.TextPart{Text: fmt.Sprintf(
 			"[Resource from %s carried no content.]", serverName)}
 	}
 }
 
 // convertResourceLinkContent converts a ResourceLink content to a ContentPart.
 // ResourceLink is a reference to a resource without its content inline.
-func convertResourceLinkContent(content ToolContent, serverName string) llm.ContentPart {
+func convertResourceLinkContent(content ToolContent, serverName string) chat.ContentPart {
 	if content.URI == "" {
-		return &llm.TextPart{Text: fmt.Sprintf(
+		return &chat.TextPart{Text: fmt.Sprintf(
 			"[Resource from %s carried no content.]", serverName)}
 	}
 	name := content.Name
@@ -572,22 +572,22 @@ func convertResourceLinkContent(content ToolContent, serverName string) llm.Cont
 	if content.MIMEType != "" {
 		label = fmt.Sprintf("[Resource from %s: %s (%s)]", serverName, name, content.MIMEType)
 	}
-	return &llm.TextPart{
+	return &chat.TextPart{
 		Text: fmt.Sprintf("%s\nURI: %s", label, content.URI),
 	}
 }
 
 // newReadResourceTool creates a read_resource tool for a server that
 // supports the Resource capability.
-func newReadResourceTool(serverName string, manager *Manager) llm.Tool {
+func newReadResourceTool(serverName string, manager *Manager) chat.Tool {
 	name := injectedToolName(serverName, verbReadResource)
 	description := fmt.Sprintf("Read a resource from MCP server %q by URI. "+
 		"Call %s first when you do not already know which URIs exist.", serverName, injectedToolName(serverName, verbListResources))
 	schema := json.RawMessage(`{"type":"object","properties":{"uri":{"type":"string","description":"Resource URI to read"}},"required":["uri"]}`)
 
-	return llm.NewTool(name, description).
+	return chat.NewTool(name, description).
 		WithSchema(schema).
-		WithExecute(func(ctx context.Context, input json.RawMessage) ([]llm.ContentPart, error) {
+		WithExecute(func(ctx context.Context, input json.RawMessage) ([]chat.ContentPart, error) {
 			var params struct {
 				URI string `json:"uri"`
 			}
@@ -612,22 +612,22 @@ const catalogEntries = 200
 // rather than every request for the life of the session. Templates come back with
 // it — both answer "what can I read", and a second tool for the second half would
 // be a step with no decision in it.
-func newListResourcesTool(serverName string, manager *Manager) llm.Tool {
+func newListResourcesTool(serverName string, manager *Manager) chat.Tool {
 	name := injectedToolName(serverName, verbListResources)
 	description := fmt.Sprintf("List the resources and resource templates MCP server %q exposes. "+
 		"Call this before %s when you need a resource whose URI you do not know.",
 		serverName, injectedToolName(serverName, verbReadResource))
 
-	return llm.NewTool(name, description).
+	return chat.NewTool(name, description).
 		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
-		WithExecute(func(ctx context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+		WithExecute(func(ctx context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			return executeListResources(ctx, manager, serverName)
 		}).
 		Build()
 }
 
 // executeListResources renders a server's catalog for the model.
-func executeListResources(ctx context.Context, manager *Manager, serverName string) ([]llm.ContentPart, error) {
+func executeListResources(ctx context.Context, manager *Manager, serverName string) ([]chat.ContentPart, error) {
 	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
 	defer releaseDeadline()
 
@@ -641,10 +641,10 @@ func executeListResources(ctx context.Context, manager *Manager, serverName stri
 		// the catalog, and losing them is worth a line rather than the answer.
 		// The line is where the limit is named when the limit is what lost
 		// them, as everywhere else a stop is reported (see toolTimeoutNote).
-		return []llm.ContentPart{&llm.TextPart{Text: renderResourceCatalog(resources, nil) +
+		return []chat.ContentPart{&chat.TextPart{Text: renderResourceCatalog(resources, nil) +
 			fmt.Sprintf("\n\n[templates unavailable: %v]", toolTimeoutNote(callCtx, limit, err))}}, nil
 	}
-	return []llm.ContentPart{&llm.TextPart{Text: renderResourceCatalog(resources, templates)}}, nil
+	return []chat.ContentPart{&chat.TextPart{Text: renderResourceCatalog(resources, templates)}}, nil
 }
 
 // renderResourceCatalog writes one entry per line, then says how many were left.
@@ -681,22 +681,22 @@ func renderResourceCatalog(resources []Resource, templates []ResourceTemplate) s
 
 // newListPromptsTool creates a list_prompts tool for a server that declares the
 // Prompt capability.
-func newListPromptsTool(serverName string, manager *Manager) llm.Tool {
+func newListPromptsTool(serverName string, manager *Manager) chat.Tool {
 	name := injectedToolName(serverName, verbListPrompts)
 	description := fmt.Sprintf("List the prompts MCP server %q exposes, with their arguments. "+
 		"Call this before %s when you need a prompt whose name you do not know.",
 		serverName, injectedToolName(serverName, verbGetPrompt))
 
-	return llm.NewTool(name, description).
+	return chat.NewTool(name, description).
 		WithSchema(json.RawMessage(`{"type":"object","properties":{}}`)).
-		WithExecute(func(ctx context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+		WithExecute(func(ctx context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			return executeListPrompts(ctx, manager, serverName)
 		}).
 		Build()
 }
 
 // executeListPrompts renders a server's prompt catalog for the model.
-func executeListPrompts(ctx context.Context, manager *Manager, serverName string) ([]llm.ContentPart, error) {
+func executeListPrompts(ctx context.Context, manager *Manager, serverName string) ([]chat.ContentPart, error) {
 	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
 	defer releaseDeadline()
 
@@ -704,7 +704,7 @@ func executeListPrompts(ctx context.Context, manager *Manager, serverName string
 	if err != nil {
 		return nil, toolTimeoutNote(callCtx, limit, err)
 	}
-	return []llm.ContentPart{&llm.TextPart{Text: renderPromptCatalog(prompts)}}, nil
+	return []chat.ContentPart{&chat.TextPart{Text: renderPromptCatalog(prompts)}}, nil
 }
 
 // renderPromptCatalog writes one entry per prompt, then says how many were left.
@@ -768,11 +768,11 @@ func promptEntry(p Prompt) string {
 // turn, so the server must not be able to decide how much context the read
 // costs. The text part that crosses the budget is cut on a rune boundary and
 // says so; parts after it are dropped, as they are in executeMCPTool.
-func boundMCPTextParts(parts []llm.ContentPart) []llm.ContentPart {
+func boundMCPTextParts(parts []chat.ContentPart) []chat.ContentPart {
 	total := 0
-	out := make([]llm.ContentPart, 0, len(parts))
+	out := make([]chat.ContentPart, 0, len(parts))
 	for _, part := range parts {
-		tp, ok := part.(*llm.TextPart)
+		tp, ok := part.(*chat.TextPart)
 		if !ok {
 			out = append(out, part)
 			continue
@@ -780,7 +780,7 @@ func boundMCPTextParts(parts []llm.ContentPart) []llm.ContentPart {
 		remaining := maxToolResultText - total
 		if len(tp.Text) > remaining {
 			kept := strings.ToValidUTF8(tp.Text[:remaining], "")
-			out = append(out, &llm.TextPart{Text: kept + fmt.Sprintf(
+			out = append(out, &chat.TextPart{Text: kept + fmt.Sprintf(
 				"\n[MCP tool output truncated: %dKB of %dKB shown]", maxToolResultText>>10, (total+len(tp.Text))>>10)})
 			break
 		}
@@ -791,7 +791,7 @@ func boundMCPTextParts(parts []llm.ContentPart) []llm.ContentPart {
 }
 
 // executeReadResource reads a resource and converts the result to content parts.
-func executeReadResource(ctx context.Context, manager *Manager, serverName, uri string) ([]llm.ContentPart, error) {
+func executeReadResource(ctx context.Context, manager *Manager, serverName, uri string) ([]chat.ContentPart, error) {
 	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
 	defer releaseDeadline()
 
@@ -800,7 +800,7 @@ func executeReadResource(ctx context.Context, manager *Manager, serverName, uri 
 		return nil, toolTimeoutNote(callCtx, limit, err)
 	}
 
-	parts := make([]llm.ContentPart, 0, len(result.Contents))
+	parts := make([]chat.ContentPart, 0, len(result.Contents))
 	for _, rc := range result.Contents {
 		part := convertResourceContents(&rc, serverName)
 		if part != nil {
@@ -812,7 +812,7 @@ func executeReadResource(ctx context.Context, manager *Manager, serverName, uri 
 
 // newGetPromptTool creates a get_prompt tool for a server that supports
 // the Prompt capability.
-func newGetPromptTool(serverName string, manager *Manager) llm.Tool {
+func newGetPromptTool(serverName string, manager *Manager) chat.Tool {
 	name := injectedToolName(serverName, verbGetPrompt)
 	description := fmt.Sprintf("Get a prompt from MCP server %q by name. "+
 		"Prompts are templated message sequences that can be injected into the conversation. "+
@@ -826,9 +826,9 @@ func newGetPromptTool(serverName string, manager *Manager) llm.Tool {
 		"required":["name"]
 	}`)
 
-	return llm.NewTool(name, description).
+	return chat.NewTool(name, description).
 		WithSchema(schema).
-		WithExecute(func(ctx context.Context, input json.RawMessage) ([]llm.ContentPart, error) {
+		WithExecute(func(ctx context.Context, input json.RawMessage) ([]chat.ContentPart, error) {
 			var params struct {
 				Name      string            `json:"name"`
 				Arguments map[string]string `json:"arguments,omitempty"`
@@ -842,7 +842,7 @@ func newGetPromptTool(serverName string, manager *Manager) llm.Tool {
 }
 
 // executeGetPrompt fetches a prompt and converts the messages to content parts.
-func executeGetPrompt(ctx context.Context, manager *Manager, serverName, name string, args map[string]string) ([]llm.ContentPart, error) {
+func executeGetPrompt(ctx context.Context, manager *Manager, serverName, name string, args map[string]string) ([]chat.ContentPart, error) {
 	callCtx, releaseDeadline, limit := tools.BoundCall(ctx)
 	defer releaseDeadline()
 
@@ -851,18 +851,18 @@ func executeGetPrompt(ctx context.Context, manager *Manager, serverName, name st
 		return nil, toolTimeoutNote(callCtx, limit, err)
 	}
 
-	var parts []llm.ContentPart
+	var parts []chat.ContentPart
 	if result.Description != "" {
-		parts = append(parts, &llm.TextPart{Text: fmt.Sprintf("[Prompt: %s]", result.Description)})
+		parts = append(parts, &chat.TextPart{Text: fmt.Sprintf("[Prompt: %s]", result.Description)})
 	}
 	for _, msg := range result.Messages {
 		role := msg.Role
 		content := convertToolContent(msg.Content, serverName)
 		if content != nil {
 			if role == RoleAssistant {
-				parts = append(parts, &llm.TextPart{Text: "[Assistant]"}, content)
+				parts = append(parts, &chat.TextPart{Text: "[Assistant]"}, content)
 			} else {
-				parts = append(parts, &llm.TextPart{Text: "[User]"}, content)
+				parts = append(parts, &chat.TextPart{Text: "[User]"}, content)
 			}
 		}
 	}

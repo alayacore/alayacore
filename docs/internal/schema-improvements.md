@@ -12,10 +12,10 @@ type WriteInput struct {
 	Content string `json:"content" jsonschema:"required" jsonschema_desc:"Content to write to the file"`
 }
 
-func NewWriteTool() llm.Tool {
-	return llm.NewTool("write", "Create a new file or replace the entire content of an existing file. …").
-		WithSchema(llm.MustGenerateSchema(WriteInput{})).
-		WithExecute(llm.TypedExecute(executeWrite)).
+func NewWriteTool() chat.Tool {
+	return chat.NewTool("write", "Create a new file or replace the entire content of an existing file. …").
+		WithSchema(chat.MustGenerateSchema(WriteInput{})).
+		WithExecute(chat.TypedExecute(executeWrite)).
 		Build()
 }
 ```
@@ -48,7 +48,7 @@ type Example struct {
 
 Each directive is its own tag key rather than a comma-separated list inside one,
 because a description is free text: a flat format makes any comma or `=` in it
-delimiter syntax. `parseSchemaTag` in `internal/llm/schema.go` is the parser, and
+delimiter syntax. `parseSchemaTag` in `internal/chat/schema.go` is the parser, and
 its doc comment is the authority on the keys — prose here cannot fail a build,
 while a tag the parser does not look up silently DROPS the description.
 
@@ -80,14 +80,14 @@ No `jsonschema_type` tag is needed — just use the appropriate Go type and the 
 For simple tools:
 
 ```go
-func NewMyTool() llm.Tool {
-	return llm.NewTool("name", "description").
-		WithSchema(llm.MustGenerateSchema(MyInput{})).
-		WithExecute(llm.TypedExecute(executeMyTool)).
+func NewMyTool() chat.Tool {
+	return chat.NewTool("name", "description").
+		WithSchema(chat.MustGenerateSchema(MyInput{})).
+		WithExecute(chat.TypedExecute(executeMyTool)).
 		Build()
 }
 
-func executeMyTool(_ context.Context, args MyInput) ([]llm.ContentPart, error) {
+func executeMyTool(_ context.Context, args MyInput) ([]chat.ContentPart, error) {
 	// Just the business logic
 }
 ```
@@ -95,10 +95,10 @@ func executeMyTool(_ context.Context, args MyInput) ([]llm.ContentPart, error) {
 For tools needing closure variables:
 
 ```go
-func NewMyTool(dep *Dependency) llm.Tool {
-	return llm.NewTool("name", "description").
-		WithSchema(llm.MustGenerateSchema(MyInput{})).
-		WithExecute(llm.TypedExecute(func(_ context.Context, args MyInput) ([]llm.ContentPart, error) {
+func NewMyTool(dep *Dependency) chat.Tool {
+	return chat.NewTool("name", "description").
+		WithSchema(chat.MustGenerateSchema(MyInput{})).
+		WithExecute(chat.TypedExecute(func(_ context.Context, args MyInput) ([]chat.ContentPart, error) {
 			// Can use dep here
 		})).
 		Build()
@@ -109,11 +109,11 @@ func NewMyTool(dep *Dependency) llm.Tool {
 
 | File | Purpose |
 |------|---------|
-| `internal/llm/toolbuilder.go` | `ToolBuilder` — fluent tool definition construction (`NewTool`, `WithSchema`, `WithExecute`, `Build`) |
-| `internal/llm/provider_helpers.go` | `GroupByRole`, `ParseDataURI` — shared helpers used by the providers |
-| `internal/llm/schema.go` | `MustGenerateSchema()` — reads struct tags, produces JSON schema |
-| `internal/llm/typed.go` | `TypedExecute[T]()` — generic unmarshaling + execution wrapper |
-| `internal/llm/schema_test.go` | Tests for schema generator |
+| `internal/chat/toolbuilder.go` | `ToolBuilder` — fluent tool definition construction (`NewTool`, `WithSchema`, `WithExecute`, `Build`) |
+| `internal/chat/provider_helpers.go` | `GroupByRole`, `ParseDataURI` — shared helpers used by the providers |
+| `internal/chat/schema.go` | `MustGenerateSchema()` — reads struct tags, produces JSON schema |
+| `internal/chat/typed.go` | `TypedExecute[T]()` — generic unmarshaling + execution wrapper |
+| `internal/chat/schema_test.go` | Tests for schema generator |
 
 All four built-in tools use this pattern:
 

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -65,10 +65,10 @@ func TestLoadSession_ConsecutiveContentFramesLoad(t *testing.T) {
 	if len(data.Contents) != 2 {
 		t.Fatalf("loaded %d parts, want 2", len(data.Contents))
 	}
-	if tp, ok := data.Contents[0].(*llm.TextPart); !ok || tp.Text != "first question" {
+	if tp, ok := data.Contents[0].(*chat.TextPart); !ok || tp.Text != "first question" {
 		t.Errorf("part 0 = %#v, want the user's text", data.Contents[0])
 	}
-	if tp, ok := data.Contents[1].(*llm.TextPart); !ok || tp.Text != "an answer" {
+	if tp, ok := data.Contents[1].(*chat.TextPart); !ok || tp.Text != "an answer" {
 		t.Errorf("part 1 = %#v, want the assistant's text", data.Contents[1])
 	}
 }
@@ -92,7 +92,7 @@ func TestLoadSession_ReadsCRLF(t *testing.T) {
 	if len(data.Contents) != 1 {
 		t.Fatalf("loaded %d parts, want 1", len(data.Contents))
 	}
-	if tp, ok := data.Contents[0].(*llm.TextPart); !ok || tp.Text != "hello" {
+	if tp, ok := data.Contents[0].(*chat.TextPart); !ok || tp.Text != "hello" {
 		t.Errorf("part 0 = %#v, want the user's text", data.Contents[0])
 	}
 }
@@ -182,10 +182,10 @@ func TestLoadSession_AcceptsAPairedToolCallAndResult(t *testing.T) {
 	if len(data.Contents) != 3 {
 		t.Fatalf("loaded %d parts, want the prompt, the call and its result", len(data.Contents))
 	}
-	if _, ok := data.Contents[1].(*llm.ToolInputPart); !ok {
+	if _, ok := data.Contents[1].(*chat.ToolInputPart); !ok {
 		t.Errorf("part 1 = %#v, want the tool call", data.Contents[1])
 	}
-	if _, ok := data.Contents[2].(*llm.ToolOutputPart); !ok {
+	if _, ok := data.Contents[2].(*chat.ToolOutputPart); !ok {
 		t.Errorf("part 2 = %#v, want the tool result", data.Contents[2])
 	}
 }

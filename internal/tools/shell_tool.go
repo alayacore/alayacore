@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
@@ -25,8 +25,8 @@ type ShellInput struct {
 	WorkDir string `json:"workdir" jsonschema_desc:"Directory to run the command in: absolute, or relative to the current working directory. Omit it to run in the current directory. workdir applies to this call only: a later call without it starts in the current working directory again."`
 }
 
-func NewShellTool() llm.Tool {
-	return llm.NewTool(
+func NewShellTool() chat.Tool {
+	return chat.NewTool(
 		"shell",
 		// The description is the shell's PromptFragment — syntax plus the
 		// stable working-directory sentence — and nothing a startup flag sets:
@@ -35,9 +35,9 @@ func NewShellTool() llm.Tool {
 		// in the result of the call it stops — see timeoutSuffix.
 		shell.Detect().PromptFragment,
 	).
-		WithSchema(llm.MustGenerateSchema(ShellInput{})).
-		WithExecute(llm.TypedExecute(executeShell)).
-		WithExecuteStreaming(llm.TypedExecuteStreaming(executeShellStreaming)).
+		WithSchema(chat.MustGenerateSchema(ShellInput{})).
+		WithExecute(chat.TypedExecute(executeShell)).
+		WithExecuteStreaming(chat.TypedExecuteStreaming(executeShellStreaming)).
 		Build()
 }
 
@@ -170,7 +170,7 @@ func runCommand(ctx context.Context, args ShellInput, dir string, stdout, stderr
 	return exitCode, execErr
 }
 
-func executeShell(ctx context.Context, args ShellInput) ([]llm.ContentPart, error) {
+func executeShell(ctx context.Context, args ShellInput) ([]chat.ContentPart, error) {
 	dir, err := resolveWorkDir(args.WorkDir)
 	if err != nil {
 		return nil, err
@@ -408,7 +408,7 @@ func (w *streamingWriter) combinedPreview() string {
 	return w.err.text()
 }
 
-func executeShellStreaming(ctx context.Context, args ShellInput, onDelta func(string)) ([]llm.ContentPart, error) {
+func executeShellStreaming(ctx context.Context, args ShellInput, onDelta func(string)) ([]chat.ContentPart, error) {
 	dir, err := resolveWorkDir(args.WorkDir)
 	if err != nil {
 		return nil, err
@@ -485,7 +485,7 @@ func timeoutSuffix(execErr error) string {
 	return fmt.Sprintf(" (%s)", FormatDuration(te.limit))
 }
 
-func handleCommandOutput(stdout, stderr *capture, exitCode int, execErr error) ([]llm.ContentPart, error) {
+func handleCommandOutput(stdout, stderr *capture, exitCode int, execErr error) ([]chat.ContentPart, error) {
 	// Decided once, here, so that everything this command's result becomes —
 	// the inline text, the saved-file message, and the saved file itself —
 	// reports the same reason for the same stop.
@@ -501,7 +501,7 @@ func handleCommandOutput(stdout, stderr *capture, exitCode int, execErr error) (
 	return handleLargeCommandOutput(stdout, stderr, header, execErr)
 }
 
-func inlineCommandOutput(output string, execErr error) ([]llm.ContentPart, error) {
+func inlineCommandOutput(output string, execErr error) ([]chat.ContentPart, error) {
 	if execErr != nil {
 		if output == "" {
 			// Nothing to show and nothing classified to name: the error is all
@@ -510,12 +510,12 @@ func inlineCommandOutput(output string, execErr error) ([]llm.ContentPart, error
 			// because its exit status would not have said so.
 			output = execErr.Error()
 		}
-		return []llm.ContentPart{&llm.TextPart{Text: output}}, execErr
+		return []chat.ContentPart{&chat.TextPart{Text: output}}, execErr
 	}
 	if output == "" {
-		return []llm.ContentPart{&llm.TextPart{Text: "Command completed successfully (no output)"}}, nil
+		return []chat.ContentPart{&chat.TextPart{Text: "Command completed successfully (no output)"}}, nil
 	}
-	return []llm.ContentPart{&llm.TextPart{Text: output}}, nil
+	return []chat.ContentPart{&chat.TextPart{Text: output}}, nil
 }
 
 // handleLargeCommandOutput saves the full output to a file and reports the
@@ -527,7 +527,7 @@ func inlineCommandOutput(output string, execErr error) ([]llm.ContentPart, error
 // that reads the file instead of the message is told why the command stopped
 // in the same words — which is the case that matters, since it is the large
 // output the model has to read back through read.
-func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr error) ([]llm.ContentPart, error) {
+func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr error) ([]chat.ContentPart, error) {
 	filePath, err := saveCommandOutput(stdout, stderr, header)
 	if err != nil {
 		// No file: fall back to the in-memory prefix rather than discarding a
@@ -549,9 +549,9 @@ func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr er
 	}
 
 	if execErr != nil {
-		return []llm.ContentPart{&llm.TextPart{Text: msg}}, execErr
+		return []chat.ContentPart{&chat.TextPart{Text: msg}}, execErr
 	}
-	return []llm.ContentPart{&llm.TextPart{Text: msg}}, nil
+	return []chat.ContentPart{&chat.TextPart{Text: msg}}, nil
 }
 
 // writeCommandOutput is the single definition of the command output layout.

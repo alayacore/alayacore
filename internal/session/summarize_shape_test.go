@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // summaryStep is one scripted answer to a summarize call — one loop step. A
@@ -34,12 +34,12 @@ type summaryStep struct {
 type scriptedSummarizer struct {
 	mu        sync.Mutex
 	steps     []summaryStep
-	histories [][]llm.ContentPart
+	histories [][]chat.ContentPart
 }
 
-func (p *scriptedSummarizer) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *scriptedSummarizer) StreamMessages(_ context.Context, history []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.mu.Lock()
-	cp := make([]llm.ContentPart, len(history))
+	cp := make([]chat.ContentPart, len(history))
 	copy(cp, history)
 	p.histories = append(p.histories, cp)
 	idx := len(p.histories) - 1
@@ -51,21 +51,21 @@ func (p *scriptedSummarizer) StreamMessages(_ context.Context, history []llm.Con
 
 	// The order the two deltas arrive in is what this script exists to vary, so
 	// both orders are written out rather than derived.
-	var events []llm.StreamEvent
+	var events []chat.StreamEvent
 	textFirst := func() {
 		if step.text != "" {
-			events = append(events, llm.TextDeltaEvent{Delta: step.text, Key: "text"})
+			events = append(events, chat.TextDeltaEvent{Delta: step.text, Key: "text"})
 		}
 		if step.reasoning != "" {
-			events = append(events, llm.ReasoningDeltaEvent{Delta: step.reasoning, Key: "reasoning"})
+			events = append(events, chat.ReasoningDeltaEvent{Delta: step.reasoning, Key: "reasoning"})
 		}
 	}
 	reasoningFirst := func() {
 		if step.reasoning != "" {
-			events = append(events, llm.ReasoningDeltaEvent{Delta: step.reasoning, Key: "reasoning"})
+			events = append(events, chat.ReasoningDeltaEvent{Delta: step.reasoning, Key: "reasoning"})
 		}
 		if step.text != "" {
-			events = append(events, llm.TextDeltaEvent{Delta: step.text, Key: "text"})
+			events = append(events, chat.TextDeltaEvent{Delta: step.text, Key: "text"})
 		}
 	}
 	if step.textFirst {
@@ -75,15 +75,15 @@ func (p *scriptedSummarizer) StreamMessages(_ context.Context, history []llm.Con
 	}
 	if step.toolCall {
 		events = append(events,
-			llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "tool"},
-			llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "tool"},
-			llm.ToolInputCompleteEvent{ID: "c1", Key: "tool"},
-			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}, StopReason: "tool_use"},
+			chat.ToolInputStartEvent{ID: "c1", Name: "t", Key: "tool"},
+			chat.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "tool"},
+			chat.ToolInputCompleteEvent{ID: "c1", Key: "tool"},
+			chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 5}, StopReason: "tool_use"},
 		)
-		return llm.Events(events...), nil
+		return chat.Events(events...), nil
 	}
-	events = append(events, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}})
-	return llm.Events(events...), nil
+	events = append(events, chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 5}})
+	return chat.Events(events...), nil
 }
 
 func (p *scriptedSummarizer) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -94,7 +94,7 @@ func (p *scriptedSummarizer) calls() int {
 	return len(p.histories)
 }
 
-func (p *scriptedSummarizer) lastHistory() []llm.ContentPart {
+func (p *scriptedSummarizer) lastHistory() []chat.ContentPart {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if len(p.histories) == 0 {
@@ -105,13 +105,13 @@ func (p *scriptedSummarizer) lastHistory() []llm.ContentPart {
 
 // summarizeShapeSession builds the smallest session a summarize needs: a loop
 // over provider, and the event channel sendEvent writes to.
-func summarizeShapeSession(provider llm.Provider) *Session {
-	loop := llm.NewLoop(llm.LoopConfig{
+func summarizeShapeSession(provider chat.Provider) *Session {
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-				return []llm.ContentPart{&llm.TextPart{Text: "tool output", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}}}, nil
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
+				return []chat.ContentPart{&chat.TextPart{Text: "tool output", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool}}}, nil
 			},
 		}},
 		MaxSteps: 5,
@@ -126,9 +126,9 @@ func summarizeShapeSession(provider llm.Provider) *Session {
 	}
 }
 
-func summarizeInput() []llm.ContentPart {
-	return []llm.ContentPart{
-		&llm.TextPart{Text: "original", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+func summarizeInput() []chat.ContentPart {
+	return []chat.ContentPart{
+		&chat.TextPart{Text: "original", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 }
 
@@ -150,7 +150,7 @@ func TestSummarizeRetriesWhenTheModelWritesNoText(t *testing.T) {
 	if len(result) != 2 {
 		t.Fatalf("result has %d parts, want the request and the summary: %#v", len(result), result)
 	}
-	if tp, ok := result[1].(*llm.TextPart); !ok || tp.Text != "SUMMARY" {
+	if tp, ok := result[1].(*chat.TextPart); !ok || tp.Text != "SUMMARY" {
 		t.Errorf("result[1] = %#v, want the retried summary", result[1])
 	}
 	if got := provider.calls(); got != 2 {
@@ -167,16 +167,16 @@ func TestSummarizeRetriesWhenTheModelWritesNoText(t *testing.T) {
 		t.Fatalf("retry history has %d parts, want %d (the conversation, the prompt, the corrective part): %#v",
 			len(history), want, history)
 	}
-	prompt, ok := history[len(history)-2].(*llm.TextPart)
-	if !ok || prompt.Role != llm.RoleUser || prompt.Text != summarizePrompt {
+	prompt, ok := history[len(history)-2].(*chat.TextPart)
+	if !ok || prompt.Role != chat.RoleUser || prompt.Text != summarizePrompt {
 		t.Errorf("retry history's prompt = %#v, want the summarize prompt", history[len(history)-2])
 	}
-	last, ok := history[len(history)-1].(*llm.TextPart)
-	if !ok || last.Role != llm.RoleUser || last.Text != summarizeRetryPrompt {
+	last, ok := history[len(history)-1].(*chat.TextPart)
+	if !ok || last.Role != chat.RoleUser || last.Text != summarizeRetryPrompt {
 		t.Errorf("retry history ends with %#v, want the corrective part", history[len(history)-1])
 	}
 	for _, p := range history {
-		if _, ok := p.(*llm.ReasoningPart); ok {
+		if _, ok := p.(*chat.ReasoningPart); ok {
 			t.Error("retry history carries the failed attempt's reasoning; the retry must not grow past the request that fit")
 		}
 	}
@@ -200,7 +200,7 @@ func TestSummarizeAcceptsTextBeforeReasoning(t *testing.T) {
 	if len(result) != 2 {
 		t.Fatalf("result has %d parts, want the request and the summary: %#v", len(result), result)
 	}
-	if tp, ok := result[1].(*llm.TextPart); !ok || tp.Text != "SUMMARY" {
+	if tp, ok := result[1].(*chat.TextPart); !ok || tp.Text != "SUMMARY" {
 		t.Errorf("result[1] = %#v, want the summary that preceded its reasoning", result[1])
 	}
 	if got := provider.calls(); got != 1 {
@@ -222,7 +222,7 @@ func TestSummarizeDoesNotAcceptWhitespaceText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("doAutoSummarize: %v", err)
 	}
-	if tp, ok := result[1].(*llm.TextPart); !ok || tp.Text != "SUMMARY" {
+	if tp, ok := result[1].(*chat.TextPart); !ok || tp.Text != "SUMMARY" {
 		t.Errorf("result[1] = %#v, want the retried summary, not whitespace", result[1])
 	}
 	if got := provider.calls(); got != 2 {
@@ -249,7 +249,7 @@ func TestSummarizeIgnoresTextFromAnEarlierStep(t *testing.T) {
 	if len(result) != 2 {
 		t.Fatalf("result has %d parts, want the request and the summary: %#v", len(result), result)
 	}
-	if tp, ok := result[1].(*llm.TextPart); !ok || tp.Text != "SUMMARY" {
+	if tp, ok := result[1].(*chat.TextPart); !ok || tp.Text != "SUMMARY" {
 		t.Errorf("result[1] = %#v, want the retried summary, not the earlier step's chatter", result[1])
 	}
 	if got := provider.calls(); got != 3 {
@@ -279,7 +279,7 @@ func TestSummarizeGivesUpAfterOneRetry(t *testing.T) {
 	if len(result) != 1 {
 		t.Fatalf("expected the original contents back, got %#v", result)
 	}
-	if tp, ok := result[0].(*llm.TextPart); !ok || tp.Text != "original" {
+	if tp, ok := result[0].(*chat.TextPart); !ok || tp.Text != "original" {
 		t.Errorf("result[0] = %#v, want the original content", result[0])
 	}
 }

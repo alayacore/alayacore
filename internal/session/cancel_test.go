@@ -12,7 +12,7 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
@@ -34,9 +34,9 @@ func newCancelTestSession(t *testing.T, withTask bool) (*Session, chan struct{},
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -129,11 +129,11 @@ type blockingProvider struct {
 	once    sync.Once
 }
 
-func (m *blockingProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (m *blockingProvider) StreamMessages(ctx context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	m.once.Do(func() { close(m.started) })
 	// A real provider's stream ends when its request context does, and it reports
 	// that as its error rather than as an exhausted body.
-	return llm.StreamFunc(func() (llm.StreamEvent, error) {
+	return chat.StreamFunc(func() (chat.StreamEvent, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}), nil
@@ -173,7 +173,7 @@ func TestCancelTask_EndToEnd(t *testing.T) {
 	defer w.Close()
 
 	provider := &blockingProvider{started: make(chan struct{})}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
 		MaxSteps: 10,
 	})
@@ -188,9 +188,9 @@ func TestCancelTask_EndToEnd(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -258,20 +258,20 @@ type toolThenBlockProvider struct {
 	once         sync.Once
 }
 
-func (m *toolThenBlockProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (m *toolThenBlockProvider) StreamMessages(ctx context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	m.once.Do(func() { close(m.started) })
 	i := 0
-	return llm.StreamFunc(func() (llm.StreamEvent, error) {
+	return chat.StreamFunc(func() (chat.StreamEvent, error) {
 		switch i {
 		case 0:
 			i++
-			return llm.ToolInputStartEvent{ID: "c1", Name: "exec", Key: "block:0"}, nil
+			return chat.ToolInputStartEvent{ID: "c1", Name: "exec", Key: "block:0"}, nil
 		case 1:
 			i++
-			return llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:0"}, nil
+			return chat.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:0"}, nil
 		case 2:
 			i++
-			return llm.ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil
+			return chat.ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil
 		}
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -298,15 +298,15 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 		started:      make(chan struct{}),
 		toolExecuted: make(chan struct{}),
 	}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
 		MaxSteps: 10,
-		Tools: []llm.Tool{
+		Tools: []chat.Tool{
 			{
-				Definition: llm.ToolDefinition{Name: "exec"},
-				Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+				Definition: chat.ToolDefinition{Name: "exec"},
+				Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 					close(provider.toolExecuted)
-					return []llm.ContentPart{&llm.TextPart{Text: "done"}}, nil
+					return []chat.ContentPart{&chat.TextPart{Text: "done"}}, nil
 				},
 			},
 		},
@@ -322,9 +322,9 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -405,12 +405,12 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 	if len(s.Contents) != 3 {
 		t.Fatalf("Contents has %d parts, want 3 (prompt, tool_use, tool_result): %#v", len(s.Contents), s.Contents)
 	}
-	tc, ok := s.Contents[1].(*llm.ToolInputPart)
-	if !ok || tc.ID != "c1" || tc.GetRole() != llm.RoleAssistant {
+	tc, ok := s.Contents[1].(*chat.ToolInputPart)
+	if !ok || tc.ID != "c1" || tc.GetRole() != chat.RoleAssistant {
 		t.Errorf("Contents[1] = %#v, want ToolInputPart c1 with assistant role", s.Contents[1])
 	}
-	tr, ok := s.Contents[2].(*llm.ToolOutputPart)
-	if !ok || tr.ID != "c1" || tr.GetRole() != llm.RoleTool {
+	tr, ok := s.Contents[2].(*chat.ToolOutputPart)
+	if !ok || tr.ID != "c1" || tr.GetRole() != chat.RoleTool {
 		t.Errorf("Contents[2] = %#v, want ToolOutputPart c1 with tool role", s.Contents[2])
 	}
 }
@@ -462,14 +462,14 @@ func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
 
 	release := make(chan struct{})
 	provider := &toolThenBlockProvider{started: make(chan struct{})}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
 		MaxSteps: 10,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "exec"},
-			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "exec"},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 				<-release // still running when the cancel lands
-				return []llm.ContentPart{&llm.TextPart{Text: "done"}}, nil
+				return []chat.ContentPart{&chat.TextPart{Text: "done"}}, nil
 			},
 		}},
 	})
@@ -482,9 +482,9 @@ func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -552,14 +552,14 @@ func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
 	const late = "LATE-REAL-RESULT"
 	release := make(chan struct{})
 	provider := &toolThenBlockProvider{started: make(chan struct{})}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
 		MaxSteps: 10,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "exec"},
-			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "exec"},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 				<-release // still running when the cancel lands
-				return []llm.ContentPart{&llm.TextPart{Text: late}}, nil
+				return []chat.ContentPart{&chat.TextPart{Text: late}}, nil
 			},
 		}},
 	})
@@ -572,9 +572,9 @@ func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -629,12 +629,12 @@ func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
 	}
 
 	for _, p := range s.Contents {
-		tr, ok := p.(*llm.ToolOutputPart)
+		tr, ok := p.(*chat.ToolOutputPart)
 		if !ok {
 			continue
 		}
 		for _, o := range tr.Output {
-			if tp, ok := o.(*llm.TextPart); ok && strings.Contains(tp.Text, late) {
+			if tp, ok := o.(*chat.TextPart); ok && strings.Contains(tp.Text, late) {
 				t.Error("the late result entered history — a call already answered must not be answered twice")
 			}
 		}

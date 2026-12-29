@@ -9,7 +9,7 @@ package session
 import (
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -23,13 +23,13 @@ import (
 // owns that field. The task goroutine must use saveContentToFileWithContext
 // instead, passing a count it owns — run() writes ContextTokens while the task
 // runs, so a task-goroutine read of it is a data race.
-func (s *Session) saveContentToFile(path string, contents []llm.ContentPart) error {
+func (s *Session) saveContentToFile(path string, contents []chat.ContentPart) error {
 	return s.saveContentToFileWithContext(path, contents, s.ContextTokens)
 }
 
 // saveContentToFileWithContext is saveContentToFile with an explicit context
 // size, for callers that do not own — or must not read — s.ContextTokens.
-func (s *Session) saveContentToFileWithContext(path string, contents []llm.ContentPart, contextTokens int64) error {
+func (s *Session) saveContentToFileWithContext(path string, contents []chat.ContentPart, contextTokens int64) error {
 	reasoningLevel := 0
 	if s.modelService != nil {
 		// Atomic: this runs on the task goroutine when a mid-task summarize backs

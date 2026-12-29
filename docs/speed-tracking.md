@@ -32,7 +32,7 @@ terminal can draw two cells wide, and the segments are separated by an ASCII
 policy in `internal/adapters/terminal/constants.go` pins what may appear in
 a column the layout reserves as exactly one cell.
 
-Two metrics per step, both computed in `internal/llm` (provider-agnostic, one
+Two metrics per step, both computed in `internal/chat` (provider-agnostic, one
 implementation for every protocol):
 
 | Metric | Formula | Meaning |

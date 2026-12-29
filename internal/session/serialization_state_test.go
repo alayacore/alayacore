@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -81,17 +81,17 @@ func TestSessionFileKeepsProtocolStateByteForByte(t *testing.T) {
 // carries is written from one type and read into the other. The keys are the
 // contract, so they are compared rather than trusted to stay in step.
 func TestProtocolStateJSONKeysMatch(t *testing.T) {
-	domain := jsonFieldNames(reflect.TypeOf(llm.ProtocolState{}))
+	domain := jsonFieldNames(reflect.TypeOf(chat.ProtocolState{}))
 	wire := jsonFieldNames(reflect.TypeOf(protocol.PartState{}))
 
 	for name := range domain {
 		if !wire[name] {
-			t.Errorf("llm.ProtocolState serializes %q but protocol.PartState does not — the file would lose it", name)
+			t.Errorf("chat.ProtocolState serializes %q but protocol.PartState does not — the file would lose it", name)
 		}
 	}
 	for name := range wire {
 		if !domain[name] {
-			t.Errorf("protocol.PartState serializes %q but llm.ProtocolState does not — a file could carry what the domain cannot hold", name)
+			t.Errorf("protocol.PartState serializes %q but chat.ProtocolState does not — a file could carry what the domain cannot hold", name)
 		}
 	}
 	if len(domain) == 0 || len(wire) == 0 {
@@ -103,8 +103,8 @@ func TestProtocolStateJSONKeysMatch(t *testing.T) {
 // so the state stays out of it. The id argument is the same switch read the other
 // way — a live history id never reaches a file, a signature never reaches a frame.
 func TestContentFrameNeverCarriesProtocolState(t *testing.T) {
-	part := &llm.ReasoningPart{Text: "thinking"}
-	part.SetState(&llm.ProtocolState{Protocol: protocol.ProtocolAnthropicMessages, Data: []byte(`{"kind":"signature","value":"x"}`)})
+	part := &chat.ReasoningPart{Text: "thinking"}
+	part.SetState(&chat.ProtocolState{Protocol: protocol.ProtocolAnthropicMessages, Data: []byte(`{"kind":"signature","value":"x"}`)})
 
 	_, frame, err := contentPartJSON(part, "7")
 	if err != nil {
@@ -173,15 +173,15 @@ func TestLoadSessionRejectsUnusableProtocolState(t *testing.T) {
 // that produced those calls, or it is a file that loads and then cannot ask
 // anything.
 func TestForkKeepsProtocolState(t *testing.T) {
-	reasoning := &llm.ReasoningPart{Text: "think", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 2}}
-	reasoning.SetState(&llm.ProtocolState{
+	reasoning := &chat.ReasoningPart{Text: "think", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 2}}
+	reasoning.SetState(&chat.ProtocolState{
 		Protocol: protocol.ProtocolAnthropicMessages,
 		Data:     json.RawMessage(`{"kind":"signature","value":"EqQBCgIYAhIM"}`),
 	})
-	s := newForkTestSession([]llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 1}},
+	s := newForkTestSession([]chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1}},
 		reasoning,
-		&llm.TextPart{Text: "answer", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 3}},
+		&chat.TextPart{Text: "answer", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 3}},
 	})
 
 	outPath := tempSessionPath(t, "fork-state")

@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/commands"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -41,9 +41,9 @@ func newQuitTestSession(t *testing.T, withTask bool) (*Session, *syncOutput, *io
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -156,7 +156,7 @@ func TestHandleInputMsg_PromptAfterQuitIsRejected(t *testing.T) {
 		},
 	}
 
-	s.handleInputMsg(inputMsg{contentParts: []llm.ContentPart{&llm.TextPart{Text: "hi"}}})
+	s.handleInputMsg(inputMsg{contentParts: []chat.ContentPart{&chat.TextPart{Text: "hi"}}})
 
 	joined := strings.Join(output.Messages, "")
 	if !strings.Contains(joined, "the session is shutting down") {

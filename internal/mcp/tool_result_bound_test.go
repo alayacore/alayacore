@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/tools"
 )
 
@@ -55,7 +55,7 @@ func TestToolResultTextIsBounded(t *testing.T) {
 	var total int
 	var text string
 	for _, p := range parts {
-		tp, ok := p.(*llm.TextPart)
+		tp, ok := p.(*chat.TextPart)
 		if !ok {
 			t.Fatalf("part = %T, want text", p)
 		}
@@ -86,7 +86,7 @@ func TestToolResultMediaIsBoundedRatherThanAttached(t *testing.T) {
 	if len(parts) != 1 {
 		t.Fatalf("got %d parts, want the report", len(parts))
 	}
-	text, ok := parts[0].(*llm.TextPart)
+	text, ok := parts[0].(*chat.TextPart)
 	if !ok {
 		t.Fatalf("part = %T, want text describing the omission", parts[0])
 	}
@@ -108,7 +108,7 @@ func TestToolResultWithinBudgetIsUntouched(t *testing.T) {
 	if len(parts) != 1 {
 		t.Fatalf("got %d parts, want 1", len(parts))
 	}
-	text, ok := parts[0].(*llm.TextPart)
+	text, ok := parts[0].(*chat.TextPart)
 	if !ok || text.Text != "SELECT 1 → 1" {
 		t.Errorf("part = %#v, want the server's text unchanged", parts[0])
 	}

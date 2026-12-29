@@ -27,7 +27,7 @@ import (
 
 	"github.com/alayacore/alayacore/internal/wiretest"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
@@ -40,23 +40,23 @@ import (
 // field: once a summarize request has been seen, usage is reported as zero.
 type recordProvider struct {
 	mu             sync.Mutex
-	calls          [][]llm.ContentPart
+	calls          [][]chat.ContentPart
 	summarizeCount int
 	omitUsage      bool
 	silentAfter    bool // once a summarize is seen, stop reporting usage
 }
 
-func (m *recordProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (m *recordProvider) StreamMessages(_ context.Context, history []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	isSummarize := false
 	for _, p := range history {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == summarizePrompt {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == summarizePrompt {
 			isSummarize = true
 			break
 		}
 	}
 
 	m.mu.Lock()
-	cp := make([]llm.ContentPart, len(history))
+	cp := make([]chat.ContentPart, len(history))
 	copy(cp, history)
 	m.calls = append(m.calls, cp)
 	omit := m.omitUsage
@@ -71,7 +71,7 @@ func (m *recordProvider) StreamMessages(_ context.Context, history []llm.Content
 
 	var in int64
 	for _, p := range history {
-		if tp, ok := p.(*llm.TextPart); ok {
+		if tp, ok := p.(*chat.TextPart); ok {
 			in += int64(len(tp.Text))
 		}
 	}
@@ -83,7 +83,7 @@ func (m *recordProvider) StreamMessages(_ context.Context, history []llm.Content
 	if isSummarize {
 		text = "SUM"
 	}
-	return llm.Events(llm.TextDeltaEvent{Delta: text, Key: "block:0"}, llm.TextCompleteEvent{Key: "block:0"}, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: in, OutputTokens: 5}}), nil
+	return chat.Events(chat.TextDeltaEvent{Delta: text, Key: "block:0"}, chat.TextCompleteEvent{Key: "block:0"}, chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: in, OutputTokens: 5}}), nil
 }
 
 func (m *recordProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -96,9 +96,9 @@ func (m *recordProvider) summarizeCalls() int {
 
 // runOneTask starts a normal task and drains its events + result the way run()
 // does, returning after handleTaskDone.
-func runOneTask(t *testing.T, s *Session, parts []llm.ContentPart) {
+func runOneTask(t *testing.T, s *Session, parts []chat.ContentPart) {
 	t.Helper()
-	s.taskResultCh = make(chan []llm.ContentPart, 1)
+	s.taskResultCh = make(chan []chat.ContentPart, 1)
 	go s.runTaskNormal(context.Background(), parts)
 	deadline := time.After(5 * time.Second)
 	for {
@@ -114,10 +114,10 @@ func runOneTask(t *testing.T, s *Session, parts []llm.ContentPart) {
 	}
 }
 
-func newAutoSummarizeTestSession(provider llm.Provider, limit int64, tokens int64) *Session {
+func newAutoSummarizeTestSession(provider chat.Provider, limit int64, tokens int64) *Session {
 	return &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10}), provider, limit),
+			modelService: testModelService(chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10}), provider, limit),
 			Config:       Config{NoDelta: true, AutoSummarize: 65},
 		},
 		sharedState: sharedState{
@@ -132,13 +132,13 @@ func newAutoSummarizeTestSession(provider llm.Provider, limit int64, tokens int6
 func TestAutoSummarizeTriggersRepeatedly(t *testing.T) {
 	provider := &recordProvider{}
 	session := newAutoSummarizeTestSession(provider, 100, 70) // 70 >= 65% of 100
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "old user", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-		&llm.TextPart{Text: "old assistant", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "old user", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+		&chat.TextPart{Text: "old assistant", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
 	for round := 1; round <= 3; round++ {
-		runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "p" + string(rune('0'+round))}})
+		runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "p" + string(rune('0'+round))}})
 		if got := provider.summarizeCalls(); got != round {
 			t.Fatalf("round %d: summarizeCalls = %d, want %d (auto-summarize must fire every time it is over threshold)",
 				round, got, round)
@@ -159,7 +159,7 @@ func TestAutoSummarizeEndToEnd_RealRunLoop(t *testing.T) {
 	defer w.Close()
 
 	provider := &recordProvider{}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 
 	s := &Session{
 		sessionConfig: sessionConfig{
@@ -173,9 +173,9 @@ func TestAutoSummarizeEndToEnd_RealRunLoop(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -232,12 +232,12 @@ func TestAutoSummarizeEndToEnd_RealRunLoop(t *testing.T) {
 func TestAutoSummarizeStallWhenUsageOmitted(t *testing.T) {
 	provider := &recordProvider{silentAfter: true}
 	session := newAutoSummarizeTestSession(provider, 100, 70)
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "old user", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-		&llm.TextPart{Text: strings.Repeat("y", 200), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "old user", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+		&chat.TextPart{Text: strings.Repeat("y", 200), ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
-	runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "p1"}})
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "p1"}})
 	if got := provider.summarizeCalls(); got != 1 {
 		t.Fatalf("round 1: summarizeCalls = %d, want 1", got)
 	}
@@ -245,10 +245,10 @@ func TestAutoSummarizeStallWhenUsageOmitted(t *testing.T) {
 
 	// The real conversation keeps growing, but no usage is reported, so the
 	// observed token count cannot move.
-	session.Contents = append(session.Contents, &llm.TextPart{
-		Text: strings.Repeat("z", 400), ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser},
+	session.Contents = append(session.Contents, &chat.TextPart{
+		Text: strings.Repeat("z", 400), ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser},
 	})
-	runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "p2"}})
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "p2"}})
 
 	if got := provider.summarizeCalls(); got != 1 {
 		t.Fatalf("summarizeCalls = %d; this test documents the stall, but usage was reported", got)

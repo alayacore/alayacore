@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -26,13 +26,13 @@ import (
 type midTaskProvider struct {
 	mu             sync.Mutex
 	summarizeCount int
-	requests       [][]llm.ContentPart
+	requests       [][]chat.ContentPart
 }
 
-func (m *midTaskProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (m *midTaskProvider) StreamMessages(_ context.Context, history []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	hasSummarize, hasContinue := false, false
 	for _, p := range history {
-		tp, ok := p.(*llm.TextPart)
+		tp, ok := p.(*chat.TextPart)
 		if !ok {
 			continue
 		}
@@ -50,33 +50,33 @@ func (m *midTaskProvider) StreamMessages(_ context.Context, history []llm.Conten
 	if hasSummarize {
 		m.summarizeCount++
 	}
-	cp := make([]llm.ContentPart, len(history))
+	cp := make([]chat.ContentPart, len(history))
 	copy(cp, history)
 	m.requests = append(m.requests, cp)
 	m.mu.Unlock()
 
-	var events []llm.StreamEvent
+	var events []chat.StreamEvent
 	switch {
 	case hasSummarize:
-		events = []llm.StreamEvent{
-			llm.TextDeltaEvent{Delta: "SUMMARY OF EARLIER WORK", Key: "block:0"},
-			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}},
+		events = []chat.StreamEvent{
+			chat.TextDeltaEvent{Delta: "SUMMARY OF EARLIER WORK", Key: "block:0"},
+			chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 100, OutputTokens: 5}},
 		}
 	case hasContinue:
-		events = []llm.StreamEvent{
-			llm.TextDeltaEvent{Delta: "done", Key: "block:0"},
-			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 20, OutputTokens: 5}},
+		events = []chat.StreamEvent{
+			chat.TextDeltaEvent{Delta: "done", Key: "block:0"},
+			chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 20, OutputTokens: 5}},
 		}
 	default:
-		events = []llm.StreamEvent{
-			llm.TextDeltaEvent{Delta: "working", Key: "block:0"},
-			llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"},
-			llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"},
-			llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"},
-			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}, StopReason: "tool_use"},
+		events = []chat.StreamEvent{
+			chat.TextDeltaEvent{Delta: "working", Key: "block:0"},
+			chat.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"},
+			chat.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"},
+			chat.ToolInputCompleteEvent{ID: "c1", Key: "block:1"},
+			chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 100, OutputTokens: 5}, StopReason: "tool_use"},
 		}
 	}
-	return llm.Events(events...), nil
+	return chat.Events(events...), nil
 }
 
 func (m *midTaskProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -87,7 +87,7 @@ func (m *midTaskProvider) summarizeCalls() int {
 	return m.summarizeCount
 }
 
-func (m *midTaskProvider) lastRequest() []llm.ContentPart {
+func (m *midTaskProvider) lastRequest() []chat.ContentPart {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if len(m.requests) == 0 {
@@ -106,10 +106,10 @@ type compactFailProvider struct {
 	summarizeCount int
 }
 
-func (m *compactFailProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (m *compactFailProvider) StreamMessages(_ context.Context, history []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	hasSummarize := false
 	for _, p := range history {
-		if tp, ok := p.(*llm.TextPart); ok && tp.Text == summarizePrompt {
+		if tp, ok := p.(*chat.TextPart); ok && tp.Text == summarizePrompt {
 			hasSummarize = true
 		}
 	}
@@ -122,28 +122,28 @@ func (m *compactFailProvider) StreamMessages(_ context.Context, history []llm.Co
 	n := m.normalCalls
 	m.mu.Unlock()
 
-	var events []llm.StreamEvent
+	var events []chat.StreamEvent
 	switch {
 	case hasSummarize:
 		// No text, no tool call: summarizeContents retries once, then rejects this.
-		events = []llm.StreamEvent{
-			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 0}},
+		events = []chat.StreamEvent{
+			chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 100, OutputTokens: 0}},
 		}
 	case n == 1:
-		events = []llm.StreamEvent{
-			llm.TextDeltaEvent{Delta: "working", Key: "block:0"},
-			llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"},
-			llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"},
-			llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"},
-			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}, StopReason: "tool_use"},
+		events = []chat.StreamEvent{
+			chat.TextDeltaEvent{Delta: "working", Key: "block:0"},
+			chat.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"},
+			chat.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"},
+			chat.ToolInputCompleteEvent{ID: "c1", Key: "block:1"},
+			chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 100, OutputTokens: 5}, StopReason: "tool_use"},
 		}
 	default:
-		events = []llm.StreamEvent{
-			llm.TextDeltaEvent{Delta: "recovered", Key: "block:0"},
-			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 20, OutputTokens: 5}},
+		events = []chat.StreamEvent{
+			chat.TextDeltaEvent{Delta: "recovered", Key: "block:0"},
+			chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 20, OutputTokens: 5}},
 		}
 	}
-	return llm.Events(events...), nil
+	return chat.Events(events...), nil
 }
 
 func (m *compactFailProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -171,11 +171,11 @@ func (m *compactFailProvider) normalRequestCount() int {
 func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 	provider := &compactFailProvider{}
 	output := &syncOutput{}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-			Execute:    func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) { return nil, nil },
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
 		}},
 		MaxSteps: 10,
 	})
@@ -191,13 +191,13 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
 	// runOneTask has its own 5s deadline and calls t.Fatal from the test
 	// goroutine, so a hang here fails the test rather than blocking forever.
-	runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	if got := provider.summarizeCalls(); got != 2 {
 		t.Fatalf("summarizeCalls = %d, want 2 (the attempt and its retry)", got)
@@ -246,7 +246,7 @@ func TestAutoSummarizationErrorValueIsLowercase(t *testing.T) {
 // ends the task with the prompt never sent and the history untouched.
 func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 	provider := &compactFailProvider{}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
 			modelService: testModelService(loop, nil, 100),
@@ -255,11 +255,11 @@ func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
-	runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	if got := provider.summarizeCalls(); got != 2 {
 		t.Fatalf("summarizeCalls = %d, want 2 (the attempt and its retry)", got)
@@ -280,7 +280,7 @@ func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 // the task-start summarize first, and its failure has to end the task there too.
 func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 	provider := &compactFailProvider{}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
 			modelService: testModelService(loop, nil, 100),
@@ -289,12 +289,12 @@ func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
 		runState: runState{
 			taskEventCh:  make(chan taskEvent, 20),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 		},
 	}
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-		&llm.TextPart{Text: "partial", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+		&chat.TextPart{Text: "partial", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
 	go session.runTaskContinue(context.Background())
@@ -326,10 +326,10 @@ func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 	}
 }
 
-func texts(parts []llm.ContentPart) []string {
+func texts(parts []chat.ContentPart) []string {
 	var out []string
 	for _, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok {
+		if tp, ok := p.(*chat.TextPart); ok {
 			out = append(out, string(tp.Role)+":"+tp.Text)
 		}
 	}
@@ -342,18 +342,18 @@ func texts(parts []llm.ContentPart) []string {
 // send its first request uncompressed.
 func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 	provider := &midTaskProvider{}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
 			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
 		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
-		runState:    runState{taskEventCh: make(chan taskEvent, 20), taskResultCh: make(chan []llm.ContentPart, 1)},
+		runState:    runState{taskEventCh: make(chan taskEvent, 20), taskResultCh: make(chan []chat.ContentPart, 1)},
 	}
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-		&llm.TextPart{Text: "partial", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+		&chat.TextPart{Text: "partial", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
 	go session.runTaskContinue(context.Background())
@@ -386,11 +386,11 @@ func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 	provider := &midTaskProvider{}
 	output := &syncOutput{}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-			Execute:    func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) { return nil, nil },
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
 		}},
 		MaxSteps: 10,
 	})
@@ -412,11 +412,11 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
-	runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	if got := provider.summarizeCalls(); got != 1 {
 		t.Fatalf("summarizeCalls = %d, want 1 (mid-task compaction did not fire)", got)
@@ -436,7 +436,7 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 	// current models), and where one is still accepted it reads as "keep writing
 	// this message" rather than as a task to resume.
 	tail := provider.lastRequest()
-	if len(tail) == 0 || tail[len(tail)-1].GetRole() != llm.RoleUser {
+	if len(tail) == 0 || tail[len(tail)-1].GetRole() != chat.RoleUser {
 		t.Fatalf("post-compaction request ends on %v, want a user message", tail)
 	}
 
@@ -462,11 +462,11 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 // step's context stays under the threshold, no mid-task summarize happens.
 func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 	provider := &midTaskProvider{}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-			Execute:    func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) { return nil, nil },
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
 		}},
 		MaxSteps: 10,
 	})
@@ -484,11 +484,11 @@ func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
-	runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	if got := provider.summarizeCalls(); got != 0 {
 		t.Fatalf("summarizeCalls = %d, want 0 (context never crossed the threshold)", got)

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/tools/shell"
 )
 
@@ -129,7 +129,7 @@ func TestShellCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	done := make(chan struct {
-		content []llm.ContentPart
+		content []chat.ContentPart
 		err     error
 	}, 1)
 	go func() {
@@ -137,7 +137,7 @@ func TestShellCancellation(t *testing.T) {
 			Command: "sleep 60",
 		})
 		done <- struct {
-			content []llm.ContentPart
+			content []chat.ContentPart
 			err     error
 		}{content, err}
 	}()
@@ -634,9 +634,9 @@ func TestLargeCommandOutputFileCarriesTheStopReason(t *testing.T) {
 }
 
 // extractText is a test helper to get the text from a ContentPart slice.
-func extractText(content []llm.ContentPart) string {
+func extractText(content []chat.ContentPart) string {
 	for _, p := range content {
-		if tp, ok := p.(*llm.TextPart); ok {
+		if tp, ok := p.(*chat.TextPart); ok {
 			return tp.Text
 		}
 	}

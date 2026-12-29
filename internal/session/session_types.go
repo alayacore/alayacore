@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
@@ -105,7 +105,7 @@ type sessionMeta struct {
 // sessionData is the persisted form of a Session.
 type sessionData struct {
 	sessionMeta
-	Contents []llm.ContentPart // source of truth on reload
+	Contents []chat.ContentPart // source of truth on reload
 }
 
 // Config bundles all configuration for creating or restoring a session,
@@ -122,7 +122,7 @@ type Config struct {
 	ThemesFolder      string
 
 	// Loop behavior
-	BaseTools         []llm.Tool
+	BaseTools         []chat.Tool
 	SystemPrompt      string
 	ExtraSystemPrompt string
 	MaxSteps          int

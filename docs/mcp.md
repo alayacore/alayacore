@@ -293,7 +293,7 @@ Agent Loop
    them, not fetched to sit unused.
 
 2. **Tool registration**: Each discovered tool is wrapped as an
-   `llm.Tool` with the prefixed name and wired to route calls back
+   `chat.Tool` with the prefixed name and wired to route calls back
    to the originating server. For servers that declare Resources or
    Prompts, the catalog tools are injected: `read-resource` with
    `list-resources`, `get-prompt` with `list-prompts` — the pair per

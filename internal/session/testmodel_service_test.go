@@ -6,12 +6,12 @@ package session
 // that marriage, in the same shape SwitchModel publishes it, so a test cannot
 // leave the two disagreeing.
 
-import "github.com/alayacore/alayacore/internal/llm"
+import "github.com/alayacore/alayacore/internal/chat"
 
 // testModelService returns a service whose published runtime is loop, carrying
 // provider (may be nil) and contextLimit (0 disables the threshold, as --auto-summarize's
 // 0 does).
-func testModelService(loop *llm.Loop, provider llm.Provider, contextLimit int64) *modelService {
+func testModelService(loop *chat.Loop, provider chat.Provider, contextLimit int64) *modelService {
 	ms := &modelService{provider: provider}
 	ms.contextLimit.Store(contextLimit)
 	ms.publishRuntime(loop)
@@ -24,7 +24,7 @@ func testModelService(loop *llm.Loop, provider llm.Provider, contextLimit int64)
 // cannot disagree with the number the test set.
 func setTestContextLimit(s *Session, limit int64) {
 	s.modelService.contextLimit.Store(limit)
-	var loop *llm.Loop
+	var loop *chat.Loop
 	if rt := s.modelService.currentRuntime(); rt != nil {
 		loop = rt.loop
 	}

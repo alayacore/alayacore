@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -29,15 +29,15 @@ func newSaveSession() *Session {
 // message time survives save + load.
 func TestSessionFileOmitsHistoryIDAndRoundTripsTime(t *testing.T) {
 	timestamp := time.Date(2026, 10, 14, 9, 30, 0, 0, time.UTC)
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser, HistoryID: 7, Time: timestamp}},
-		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 8, Time: timestamp}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 7, Time: timestamp}},
+		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 8, Time: timestamp}},
 		// A call for the result below: the loader accepts a tool record only in
 		// its pair (invalidToolPair), and this test is about ids and times.
-		&llm.ToolInputPart{ID: "call_1", Name: "read", Input: []byte("{}"),
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, HistoryID: 9, Time: timestamp}},
-		&llm.ToolOutputPart{ID: "call_1", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, HistoryID: 10, Time: timestamp}},
+		&chat.ToolInputPart{ID: "call_1", Name: "read", Input: []byte("{}"),
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 9, Time: timestamp}},
+		&chat.ToolOutputPart{ID: "call_1", Output: []chat.ContentPart{&chat.TextPart{Text: "ok"}},
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool, HistoryID: 10, Time: timestamp}},
 	}
 
 	s := newSaveSession()
@@ -74,13 +74,13 @@ func TestVideoSettingsSnapshotPerPart(t *testing.T) {
 	s.modelService = &modelService{}
 	s.modelService.SetVideoConfig(5, 1)
 
-	plain := &llm.VideoPart{URI: "data:video/mp4;base64,AAAA"}
+	plain := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA"}
 	s.applyVideoDefault(plain)
 	if plain.FPS != 5 || plain.Res != 1 {
 		t.Fatalf("unset video got fps/res %g/%d, want 5/1", plain.FPS, plain.Res)
 	}
 
-	explicit := &llm.VideoPart{URI: "data:video/mp4;base64,BBBB", FPS: 8, Res: 0}
+	explicit := &chat.VideoPart{URI: "data:video/mp4;base64,BBBB", FPS: 8, Res: 0}
 	s.applyVideoDefault(explicit)
 	if explicit.FPS != 8 {
 		t.Fatalf("video with its own fps was overwritten to %g", explicit.FPS)
@@ -107,9 +107,9 @@ func TestVideoSettingsLiveOnThePartNotTheFrontmatter(t *testing.T) {
 	s.modelService = &modelService{}
 	s.modelService.SetVideoConfig(5, 1)
 
-	contents := []llm.ContentPart{
-		&llm.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 5, Res: 1,
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	contents := []chat.ContentPart{
+		&chat.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 5, Res: 1,
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 	path := filepath.Join(t.TempDir(), "video.alaya")
 	if err := s.saveContentToFile(path, contents); err != nil {
@@ -135,7 +135,7 @@ func TestVideoSettingsLiveOnThePartNotTheFrontmatter(t *testing.T) {
 	if len(loaded.Contents) != 1 {
 		t.Fatalf("loaded %d parts, want 1", len(loaded.Contents))
 	}
-	v, ok := loaded.Contents[0].(*llm.VideoPart)
+	v, ok := loaded.Contents[0].(*chat.VideoPart)
 	if !ok {
 		t.Fatalf("part = %#v, want a VideoPart", loaded.Contents[0])
 	}
@@ -168,10 +168,10 @@ func TestSessionFileRefusesAToolCallFrameWithoutAName(t *testing.T) {
 // frame a record. The loader must not decide by the input being empty: that is
 // exactly the shape a no-argument call has.
 func TestSessionFileRoundTripsAToolCallWithNoArguments(t *testing.T) {
-	contents := []llm.ContentPart{
-		&llm.ToolInputPart{ID: "c1", Name: "noop", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
-		&llm.ToolOutputPart{ID: "c1", Output: []llm.ContentPart{&llm.TextPart{Text: "ok"}},
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool}},
+	contents := []chat.ContentPart{
+		&chat.ToolInputPart{ID: "c1", Name: "noop", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
+		&chat.ToolOutputPart{ID: "c1", Output: []chat.ContentPart{&chat.TextPart{Text: "ok"}},
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool}},
 	}
 	s := newSaveSession()
 	path := filepath.Join(t.TempDir(), "noargs.alaya")
@@ -186,9 +186,9 @@ func TestSessionFileRoundTripsAToolCallWithNoArguments(t *testing.T) {
 	if len(loaded.Contents) != 2 {
 		t.Fatalf("loaded %d parts, want 2", len(loaded.Contents))
 	}
-	tc, ok := loaded.Contents[0].(*llm.ToolInputPart)
+	tc, ok := loaded.Contents[0].(*chat.ToolInputPart)
 	if !ok {
-		t.Fatalf("part 0 = %T, want *llm.ToolInputPart", loaded.Contents[0])
+		t.Fatalf("part 0 = %T, want *chat.ToolInputPart", loaded.Contents[0])
 	}
 	if tc.Name != "noop" || len(tc.Input) != 0 {
 		t.Errorf("round-tripped call = %+v, want name noop with empty input", tc)

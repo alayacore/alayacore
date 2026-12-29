@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // An atomic replace needs write permission on the *directory*, while an in-place
@@ -39,9 +39,9 @@ func TestWriteWritableFileInReadOnlyDir(t *testing.T) {
 	if len(parts) != 1 {
 		t.Fatalf("got %d content parts, want 1", len(parts))
 	}
-	text, ok := parts[0].(*llm.TextPart)
+	text, ok := parts[0].(*chat.TextPart)
 	if !ok {
-		t.Fatalf("result is %T, want *llm.TextPart", parts[0])
+		t.Fatalf("result is %T, want *chat.TextPart", parts[0])
 	}
 	if !strings.Contains(text.Text, "not atomic") {
 		t.Errorf("result = %q, want it to say the write was not atomic", text.Text)

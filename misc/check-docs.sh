@@ -133,7 +133,7 @@ report_name() { printf '%s -> %s\n' "$f" "$name" >>"$stale"; }
 
 # Two indexes for class 4: every basename in the tree (a bare name is a claim
 # about this repo), and every full path with a leading slash (a path a doc writes
-# may start anywhere — `llm/types.go` means internal/llm/types.go — so it passes
+# may start anywhere — `chat/types.go` means internal/chat/types.go — so it passes
 # when it ends a real path).
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 	git ls-files >"$treepaths"

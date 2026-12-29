@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
 )
 
@@ -121,7 +121,7 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 		},
 		runState: runState{
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -290,7 +290,7 @@ func TestSessionState_ReadyBroadcastExactlyOnce(t *testing.T) {
 func TestBeginTask_GatedOnSessionState(t *testing.T) {
 	output := &MockOutput{}
 	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
-	ms.publishRuntime(&llm.Loop{})
+	ms.publishRuntime(&chat.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
@@ -347,9 +347,9 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]llm.ContentPart, 0),
+			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []llm.ContentPart, 1),
+			taskResultCh: make(chan []chat.ContentPart, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{

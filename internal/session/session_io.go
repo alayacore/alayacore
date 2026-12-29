@@ -22,9 +22,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/commands"
 	"github.com/alayacore/alayacore/internal/config"
-	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -63,14 +63,14 @@ import (
 // id, so it is answered with a CO like any other command: the request exists
 // even though the answer is no.
 type inputMsg struct {
-	contentParts []llm.ContentPart // combined user content (media + text)
-	cmd          string            // command name for commands, empty for prompts
-	args         string            // command argument string (from CI frame)
-	commandID    string            // command id (from CI frame), echoed in CO
-	isCmd        bool              // true when cmd is set
-	inputEnd     bool              // true for CE: the adapter has no more input
-	err          error             // non-nil for a frame-level failure (reported as an SM error)
-	reject       *cmdErr           // non-nil for a readable command request that must be refused
+	contentParts []chat.ContentPart // combined user content (media + text)
+	cmd          string             // command name for commands, empty for prompts
+	args         string             // command argument string (from CI frame)
+	commandID    string             // command id (from CI frame), echoed in CO
+	isCmd        bool               // true when cmd is set
+	inputEnd     bool               // true for CE: the adapter has no more input
+	err          error              // non-nil for a frame-level failure (reported as an SM error)
+	reject       *cmdErr            // non-nil for a readable command request that must be refused
 }
 
 // inputPump runs in its own goroutine.  It reads frames from the input
@@ -85,7 +85,7 @@ type inputMsg struct {
 // The reader is local to this goroutine, so it carries the bytes it has read
 // ahead of the frame it returned without any synchronization.
 func (s *Session) inputPump() {
-	var staged []llm.ContentPart
+	var staged []chat.ContentPart
 	frames := wire.NewReader(s.Input)
 
 	for {
@@ -119,7 +119,7 @@ func (s *Session) inputPump() {
 // are sent immediately without staging. CE reports that the adapter has no
 // more input — the same fact as EOF, on a stream that stays open — and
 // flushes whatever is staged before it.
-func (s *Session) handleInputFrame(tag, value string, staged []llm.ContentPart) []llm.ContentPart {
+func (s *Session) handleInputFrame(tag, value string, staged []chat.ContentPart) []chat.ContentPart {
 	switch tag {
 	case wire.TagUserX:
 		part, err := contentPartFromJSON(wire.TagUserX, []byte(value))
@@ -127,7 +127,7 @@ func (s *Session) handleInputFrame(tag, value string, staged []llm.ContentPart) 
 			s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid content frame: %w", err)}
 			return nil
 		}
-		if tp, ok := part.(*llm.TextPart); ok && tp.Text == "" {
+		if tp, ok := part.(*chat.TextPart); ok && tp.Text == "" {
 			return staged // an empty text part contributes nothing
 		}
 		return append(staged, part)
@@ -233,17 +233,17 @@ func (s *Session) handleFork(values []string) (any, error) {
 
 // unpairedToolUse returns the ID of the first tool call in parts that has no
 // matching tool result, or "" when every call is paired.
-func unpairedToolUse(parts []llm.ContentPart) string {
+func unpairedToolUse(parts []chat.ContentPart) string {
 	calls, results := map[string]bool{}, map[string]bool{}
 	var order []string
 	for _, p := range parts {
 		switch v := p.(type) {
-		case *llm.ToolInputPart:
+		case *chat.ToolInputPart:
 			if !calls[v.ID] {
 				calls[v.ID] = true
 				order = append(order, v.ID)
 			}
-		case *llm.ToolOutputPart:
+		case *chat.ToolOutputPart:
 			results[v.ID] = true
 		}
 	}
@@ -261,7 +261,7 @@ func unpairedToolUse(parts []llm.ContentPart) string {
 // The requested entry is located by equality on the history ID and the prefix
 // ends there, which can cut a tool call away from its result: a file ending in
 // a tool_use with no tool_result loads without complaint and is rejected by the
-// API on the *next* prompt — far from the action that caused it. llm's
+// API on the *next* prompt — far from the action that caused it. chat's
 // cleanIncompleteToolInputs guards that shape on the task path only.
 //
 // So the cut is extended forward until every tool call inside the prefix also
@@ -271,7 +271,7 @@ func unpairedToolUse(parts []llm.ContentPart) string {
 // (call1, call2, result1, result2), so no earlier cut can pair the first call
 // without reaching past the second. That is the "up to and including" promise
 // kept rather than quietly narrowed — the named entry is always in the output.
-func forkEndIndex(contents []llm.ContentPart, id uint64) int {
+func forkEndIndex(contents []chat.ContentPart, id uint64) int {
 	end := -1
 	for i, part := range contents {
 		if part.GetHistoryID() == id {
@@ -287,16 +287,16 @@ func forkEndIndex(contents []llm.ContentPart, id uint64) int {
 		calls, results := map[string]bool{}, map[string]bool{}
 		for _, part := range contents[:end+1] {
 			switch v := part.(type) {
-			case *llm.ToolInputPart:
+			case *chat.ToolInputPart:
 				calls[v.ID] = true
-			case *llm.ToolOutputPart:
+			case *chat.ToolOutputPart:
 				results[v.ID] = true
 			}
 		}
 
 		extended := false
 		for i := end + 1; i < len(contents); i++ {
-			if v, ok := contents[i].(*llm.ToolOutputPart); ok && calls[v.ID] && !results[v.ID] {
+			if v, ok := contents[i].(*chat.ToolOutputPart); ok && calls[v.ID] && !results[v.ID] {
 				end, extended = i, true
 			}
 		}
@@ -493,7 +493,7 @@ func (s *Session) startTaskCommand(commandID string, run func(context.Context)) 
 // The holding place is a single slot, not a queue: while it is occupied there
 // is nothing in flight, so a prompt that arrives on top of it can only mean a
 // client that wants two tasks at once — refused, as it always was.
-func (s *Session) submitPrompt(parts []llm.ContentPart) {
+func (s *Session) submitPrompt(parts []chat.ContentPart) {
 	ctx, err := s.beginTask("")
 	switch {
 	case err == nil:

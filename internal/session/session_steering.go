@@ -1,7 +1,7 @@
 package session
 
 import (
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -30,7 +30,7 @@ const maxSteeringParts = 16
 
 // queueSteering appends parts to the steering queue, reporting whether they
 // fitted. Called from run() (submitPrompt) — never from a task goroutine.
-func (s *Session) queueSteering(parts []llm.ContentPart) bool {
+func (s *Session) queueSteering(parts []chat.ContentPart) bool {
 	s.steeringMu.Lock()
 	defer s.steeringMu.Unlock()
 	if len(s.steering)+len(parts) > maxSteeringParts {
@@ -43,7 +43,7 @@ func (s *Session) queueSteering(parts []llm.ContentPart) bool {
 // takeSteering removes and returns everything currently queued, preserving
 // order. Called at a step boundary (the task goroutine) and after a task ends
 // (run()); the two cannot overlap — see deliverLeftoverSteering.
-func (s *Session) takeSteering() []llm.ContentPart {
+func (s *Session) takeSteering() []chat.ContentPart {
 	s.steeringMu.Lock()
 	defer s.steeringMu.Unlock()
 	if len(s.steering) == 0 {

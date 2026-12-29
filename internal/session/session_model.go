@@ -8,7 +8,7 @@ package session
 // and model resolution logic.
 
 import (
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // ============================================================================
@@ -95,8 +95,8 @@ func (s *Session) SetReasoningLevel(level int) {
 // Accessors (for task goroutine)
 // ============================================================================
 
-// Loop returns the current LLM loop. Called from the task goroutine.
-func (s *Session) Loop() *llm.Loop {
+// Loop returns the current chat loop. Called from the task goroutine.
+func (s *Session) Loop() *chat.Loop {
 	if rt := s.modelService.currentRuntime(); rt != nil {
 		return rt.loop
 	}

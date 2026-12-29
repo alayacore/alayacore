@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 	"github.com/alayacore/alayacore/internal/wiretest"
@@ -19,7 +19,7 @@ import (
 
 type stepResponse struct {
 	text      string
-	toolCalls []llm.ToolInputPart
+	toolCalls []chat.ToolInputPart
 	failErr   error
 }
 
@@ -28,7 +28,7 @@ type mockProviderStepFail struct {
 	callCount int
 }
 
-func (m *mockProviderStepFail) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (m *mockProviderStepFail) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	if m.callCount >= len(m.responses) {
 		return nil, errors.New("mock: unexpected call beyond configured responses")
 	}
@@ -37,28 +37,28 @@ func (m *mockProviderStepFail) StreamMessages(_ context.Context, _ []llm.Content
 	if resp.failErr != nil {
 		return nil, resp.failErr
 	}
-	// A stub provider states only what the wire carried. llm.Loop assembles
+	// A stub provider states only what the wire carried. chat.Loop assembles
 	// the step's record from these events, so a fake cannot describe the task
 	// in terms the events do not support.
-	events := make([]llm.StreamEvent, 0, len(resp.toolCalls)*3+2)
+	events := make([]chat.StreamEvent, 0, len(resp.toolCalls)*3+2)
 	if resp.text != "" {
 		events = append(events,
-			llm.TextDeltaEvent{Delta: resp.text, Key: "block:0"},
-			llm.TextCompleteEvent{Key: "block:0"},
+			chat.TextDeltaEvent{Delta: resp.text, Key: "block:0"},
+			chat.TextCompleteEvent{Key: "block:0"},
 		)
 	}
 	for i, tc := range resp.toolCalls {
 		key := fmt.Sprintf("block:%d", i+1) // 0 is the text block
 		events = append(events,
-			llm.ToolInputStartEvent{ID: tc.ID, Name: tc.Name, Key: key},
-			llm.ToolInputDeltaEvent{ID: tc.ID, Delta: string(tc.Input), Key: key},
-			llm.ToolInputCompleteEvent{ID: tc.ID, Key: key},
+			chat.ToolInputStartEvent{ID: tc.ID, Name: tc.Name, Key: key},
+			chat.ToolInputDeltaEvent{ID: tc.ID, Delta: string(tc.Input), Key: key},
+			chat.ToolInputCompleteEvent{ID: tc.ID, Key: key},
 		)
 	}
-	events = append(events, llm.StepCompleteEvent{
-		Usage: llm.Usage{InputTokens: 10, OutputTokens: 20},
+	events = append(events, chat.StepCompleteEvent{
+		Usage: chat.Usage{InputTokens: 10, OutputTokens: 20},
 	})
-	return llm.Events(events...), nil
+	return chat.Events(events...), nil
 }
 
 func (m *mockProviderStepFail) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -66,16 +66,16 @@ func (m *mockProviderStepFail) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 	provider := &mockProviderStepFail{
 		responses: []stepResponse{
-			{text: "Step 1.", toolCalls: []llm.ToolInputPart{{ID: "c1", Name: "t", Input: []byte(`{}`)}}},
-			{text: "Step 2.", toolCalls: []llm.ToolInputPart{{ID: "c2", Name: "t", Input: []byte(`{}`)}}},
+			{text: "Step 1.", toolCalls: []chat.ToolInputPart{{ID: "c1", Name: "t", Input: []byte(`{}`)}}},
+			{text: "Step 2.", toolCalls: []chat.ToolInputPart{{ID: "c2", Name: "t", Input: []byte(`{}`)}}},
 			{failErr: errors.New("provider fail on step 3")},
 		},
 	}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-			Execute:    func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) { return nil, nil },
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
 		}},
 		MaxSteps: 10,
 	})
@@ -93,23 +93,23 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 		},
 	}
 	// runTaskNormal sends results to taskResultCh — read it.
-	session.taskResultCh = make(chan []llm.ContentPart, 1)
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-		&llm.TextPart{Text: "hello", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant}},
+	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
-	session.runTaskNormal(context.Background(), []llm.ContentPart{
-		&llm.TextPart{Text: "do it"},
+	session.runTaskNormal(context.Background(), []chat.ContentPart{
+		&chat.TextPart{Text: "do it"},
 	})
 	result := <-session.taskResultCh
 
 	assistantCount := 0
 	toolCallCount := 0
 	for _, p := range result {
-		if _, ok := p.(*llm.ToolInputPart); ok {
+		if _, ok := p.(*chat.ToolInputPart); ok {
 			toolCallCount++
 		}
-		if p.GetRole() == llm.RoleAssistant {
+		if p.GetRole() == chat.RoleAssistant {
 			assistantCount++
 		}
 	}
@@ -128,7 +128,7 @@ func TestDoAutoSummarizePreservesContentsOnError(t *testing.T) {
 			{failErr: errors.New("provider failed on summarization")},
 		},
 	}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
 		MaxSteps: 1,
 	})
@@ -145,8 +145,8 @@ func TestDoAutoSummarizePreservesContentsOnError(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "existing content", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "existing content", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 	result, err := session.doAutoSummarize(context.Background(), contents)
 	if err == nil {
@@ -156,7 +156,7 @@ func TestDoAutoSummarizePreservesContentsOnError(t *testing.T) {
 	if len(result) == 0 {
 		t.Fatal("doAutoSummarize returned empty on error")
 	}
-	if tp, ok := result[0].(*llm.TextPart); !ok || tp.Text != "existing content" {
+	if tp, ok := result[0].(*chat.TextPart); !ok || tp.Text != "existing content" {
 		t.Errorf("expected original content preserved, got %v", result[0])
 	}
 }
@@ -167,16 +167,16 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 	// attempt — and is scripted empty too, so summarizeContents fails.
 	provider := &mockProviderStepFail{
 		responses: []stepResponse{
-			{toolCalls: []llm.ToolInputPart{{ID: "s1", Name: "t", Input: []byte(`{}`)}}},
+			{toolCalls: []chat.ToolInputPart{{ID: "s1", Name: "t", Input: []byte(`{}`)}}},
 			{}, // empty step — no text, no tool calls
 			{}, // the retry, empty too
 		},
 	}
-	loop := llm.NewLoop(llm.LoopConfig{
+	loop := chat.NewLoop(chat.LoopConfig{
 		Provider: provider,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
-			Execute:    func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) { return nil, nil },
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
 		}},
 		MaxSteps: 5,
 	})
@@ -193,8 +193,8 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	contents := []llm.ContentPart{
-		&llm.TextPart{Text: "original", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "original", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 	result, err := session.doAutoSummarize(context.Background(), contents)
 	if err == nil {
@@ -205,7 +205,7 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 	if len(result) != 1 {
 		t.Fatalf("expected 1 part (original history), got %d", len(result))
 	}
-	if tp, ok := result[0].(*llm.TextPart); !ok || tp.Text != "original" {
+	if tp, ok := result[0].(*chat.TextPart); !ok || tp.Text != "original" {
 		t.Errorf("expected original content preserved, got %v", result[0])
 	}
 }
@@ -245,18 +245,18 @@ func TestDeltaWriterHandleToolOutputDelta(t *testing.T) {
 }
 
 // panicProvider streams a reasoning block and an answer, then panics mid-flight
-// — the shape of a bug in a provider's parser or in llm.Loop's own dispatch.
+// — the shape of a bug in a provider's parser or in chat.Loop's own dispatch.
 type panicProvider struct{}
 
-func (panicProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (panicProvider) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	i := 0
-	return llm.StreamFunc(func() (llm.StreamEvent, error) {
+	return chat.StreamFunc(func() (chat.StreamEvent, error) {
 		i++
 		switch i {
 		case 1:
-			return llm.ReasoningDeltaEvent{Delta: "a thought", Key: "reasoning"}, nil
+			return chat.ReasoningDeltaEvent{Delta: "a thought", Key: "reasoning"}, nil
 		case 2:
-			return llm.TextDeltaEvent{Delta: "half an answ", Key: "text"}, nil
+			return chat.TextDeltaEvent{Delta: "half an answ", Key: "text"}, nil
 		}
 		panic("provider parser exploded")
 	}), nil
@@ -265,13 +265,13 @@ func (panicProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []
 func (panicProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // The content a user watched stream in must survive a panic all the way to the
-// session's history, not just to llm.Loop's return value. llm.Loop converts the
+// session's history, not just to chat.Loop's return value. chat.Loop converts the
 // panic into the step's error (see TestStreamSalvagesContentOnPanic); this covers
 // the other half — that the failed step's parts still travel out through the task
 // result, which is what handleTaskDone assigns to Contents and writes to the
 // session file.
 func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
-	loop := llm.NewLoop(llm.LoopConfig{Provider: panicProvider{}, MaxSteps: 3})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: panicProvider{}, MaxSteps: 3})
 	session := &Session{
 		sessionConfig: sessionConfig{
 			modelService: testModelService(loop, nil, 0),
@@ -280,22 +280,22 @@ func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
 		sharedState: sharedState{histCounter: 100},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	session.taskResultCh = make(chan []llm.ContentPart, 1)
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
-	session.runTaskNormal(context.Background(), []llm.ContentPart{
-		&llm.TextPart{Text: "do it", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.runTaskNormal(context.Background(), []chat.ContentPart{
+		&chat.TextPart{Text: "do it", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
 	var got []string
 	for _, p := range <-session.taskResultCh {
 		switch v := p.(type) {
-		case *llm.ReasoningPart:
+		case *chat.ReasoningPart:
 			got = append(got, "reasoning:"+v.Text)
-		case *llm.TextPart:
-			if p.GetRole() == llm.RoleAssistant {
+		case *chat.TextPart:
+			if p.GetRole() == chat.RoleAssistant {
 				got = append(got, "text:"+v.Text)
 			}
 		}
@@ -313,15 +313,15 @@ func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
 // nothing but "unexpected EOF" on screen.
 type cutStreamProvider struct {
 	calls    int
-	requests [][]llm.ContentPart
+	requests [][]chat.ContentPart
 }
 
-func (p *cutStreamProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *cutStreamProvider) StreamMessages(_ context.Context, history []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.calls++
-	p.requests = append(p.requests, append([]llm.ContentPart(nil), history...))
+	p.requests = append(p.requests, append([]chat.ContentPart(nil), history...))
 	continued := false
 	for _, part := range history {
-		if tp, ok := part.(*llm.TextPart); ok && tp.Text == "Continue" {
+		if tp, ok := part.(*chat.TextPart); ok && tp.Text == "Continue" {
 			continued = true
 		}
 	}
@@ -329,20 +329,20 @@ func (p *cutStreamProvider) StreamMessages(_ context.Context, history []llm.Cont
 		// The first request: the answer is cut after partial text, which is what
 		// leaves the history ending on the assistant's own message.
 		i := 0
-		return llm.StreamFunc(func() (llm.StreamEvent, error) {
+		return chat.StreamFunc(func() (chat.StreamEvent, error) {
 			i++
 			if i == 1 {
-				return llm.TextDeltaEvent{Delta: "half an answer", Key: "block:0"}, nil
+				return chat.TextDeltaEvent{Delta: "half an answer", Key: "block:0"}, nil
 			}
 			return nil, io.ErrUnexpectedEOF
 		}), nil
 	}
 	// The resumed one: the boundary has made the request well-formed and the
 	// model finishes.
-	return llm.Events(
-		llm.TextDeltaEvent{Delta: "the rest", Key: "block:0"},
-		llm.TextCompleteEvent{Key: "block:0"},
-		llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}},
+	return chat.Events(
+		chat.TextDeltaEvent{Delta: "the rest", Key: "block:0"},
+		chat.TextCompleteEvent{Key: "block:0"},
+		chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 5}},
 	), nil
 }
 
@@ -359,26 +359,26 @@ type partialToolCutProvider struct {
 	calls int
 }
 
-func (p *partialToolCutProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+func (p *partialToolCutProvider) StreamMessages(_ context.Context, _ []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
 	p.calls++
 	cut := p.calls == 1
 	if cut {
 		i := 0
-		return llm.StreamFunc(func() (llm.StreamEvent, error) {
+		return chat.StreamFunc(func() (chat.StreamEvent, error) {
 			i++
 			switch i {
 			case 1:
-				return llm.ToolInputStartEvent{ID: "call_1", Name: "edit", Key: "block:0", Position: 1}, nil
+				return chat.ToolInputStartEvent{ID: "call_1", Name: "edit", Key: "block:0", Position: 1}, nil
 			case 2:
-				return llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/x","old`, Key: "block:0"}, nil
+				return chat.ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/x","old`, Key: "block:0"}, nil
 			}
 			return nil, io.ErrUnexpectedEOF
 		}), nil
 	}
-	return llm.Events(
-		llm.TextDeltaEvent{Delta: "carried on", Key: "block:0"},
-		llm.TextCompleteEvent{Key: "block:0"},
-		llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}},
+	return chat.Events(
+		chat.TextDeltaEvent{Delta: "carried on", Key: "block:0"},
+		chat.TextCompleteEvent{Key: "block:0"},
+		chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 5}},
 	), nil
 }
 
@@ -390,7 +390,7 @@ func (p *partialToolCutProvider) SetReasoningConfigs(_ map[int]json.RawMessage) 
 // that notice is a finished window, not a spinner that may still be running.
 func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 	provider := &partialToolCutProvider{}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 	out := &syncOutput{}
 	session := &Session{
 		sessionConfig: sessionConfig{
@@ -400,11 +400,11 @@ func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 		sharedState: sharedState{histCounter: 500, outputBroken: atomic.Bool{}},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
-	runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	if provider.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (the cut step, then its continuation)", provider.calls)
@@ -454,7 +454,7 @@ func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 	// The half-streamed call cannot be replayed, so it is not in the history the
 	// continuation was built from.
 	for _, p := range session.Contents {
-		if tc, ok := p.(*llm.ToolInputPart); ok {
+		if tc, ok := p.(*chat.ToolInputPart); ok {
 			t.Errorf("history holds tool call %q, want none: its arguments never finished", tc.ID)
 		}
 	}
@@ -496,7 +496,7 @@ func smTexts(t *testing.T, out, msgType string) []string {
 // well-formed request rather than prefill.
 func TestRunTaskResumesACutStream(t *testing.T) {
 	provider := &cutStreamProvider{}
-	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
 	out := &syncOutput{}
 	session := &Session{
 		sessionConfig: sessionConfig{
@@ -506,11 +506,11 @@ func TestRunTaskResumesACutStream(t *testing.T) {
 		sharedState: sharedState{histCounter: 500, outputBroken: atomic.Bool{}},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	session.Contents = []llm.ContentPart{
-		&llm.TextPart{Text: "hi", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
-	runOneTask(t, session, []llm.ContentPart{&llm.TextPart{Text: "do it"}})
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	if provider.calls != 2 {
 		t.Fatalf("provider calls = %d, want 2 (the cut step, then its continuation)", provider.calls)
@@ -518,7 +518,7 @@ func TestRunTaskResumesACutStream(t *testing.T) {
 	got := make([]string, 0, len(session.Contents))
 	var continueID uint64
 	for _, p := range session.Contents {
-		tp, ok := p.(*llm.TextPart)
+		tp, ok := p.(*chat.TextPart)
 		if !ok {
 			continue
 		}

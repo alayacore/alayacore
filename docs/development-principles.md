@@ -28,7 +28,7 @@ The adapter (UI layer) and agent (core AI logic) **must be completely isolated**
 │          │ ───────────────────────▶ │          │
 │ Adapter  │      UX/UE (input)       │  Agent   │
 │ (TUI/    │                          │ (session │
-│  plainio/│ ◀─────────────────────── │  + llm)  │
+│  plainio/│ ◀─────────────────────── │  + chat) │
 │  terseio/│                          │          │
 │  rawio)  │  UX/AX/AF/UF + Ax/Af/Uf  │          │
 │          │      + SM  (stdout)      │          │
@@ -577,7 +577,7 @@ quietly started skipping. That is a correctness question; the number is not.
 
 ### Run `-race` when the change could race, not because a test exists
 
-`-race` costs about four times a plain run — the `llm` package alone is ~11s
+`-race` costs about four times a plain run — the `chat` package alone is ~11s
 plain and ~45s under it, and the whole tree is most of a minute against a few
 seconds. Running it after every edit spends that on changes that cannot produce
 what it detects, which is how a loop of small edits stops getting verified at all.
@@ -596,7 +596,7 @@ restructured loop with no shared state — is verified by the plain build and
 `go test`. A nil dereference is a panic, and a plain run panics just as loudly.
 
 The rule that matters is the one about **locks and hand-off**, because those are
-the changes whose failure is invisible until it isn't. `llm.toolEmitter`'s mutex
+the changes whose failure is invisible until it isn't. `chat.toolEmitter`'s mutex
 is the example worth knowing: it claims each call id so two goroutines cannot
 raise a result for one call, and `TestOneFramePerCallIsSafeUnderConcurrentReporters`
 exists precisely because every other test in that area waits for one side before

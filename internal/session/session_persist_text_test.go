@@ -3,7 +3,7 @@ package session
 import (
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -13,29 +13,29 @@ func TestSessionSavePreservesTextWithToolCalls(t *testing.T) {
 	var id uint64
 	nextID := func() uint64 { id++; return id }
 
-	contents := []llm.ContentPart{
-		&llm.TextPart{
+	contents := []chat.ContentPart{
+		&chat.TextPart{
 			Text:            "What's the weather?",
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleUser},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleUser},
 		},
-		&llm.TextPart{
+		&chat.TextPart{
 			Text:            "Let me check that for you.",
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant},
 		},
-		&llm.ToolInputPart{
+		&chat.ToolInputPart{
 			ID:              "call_123",
 			Name:            "get_weather",
 			Input:           []byte(`{"location":"SF"}`),
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant},
 		},
-		&llm.ToolOutputPart{
+		&chat.ToolOutputPart{
 			ID:              "call_123",
-			Output:          []llm.ContentPart{&llm.TextPart{Text: "Sunny, 72F"}},
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleTool},
+			Output:          []chat.ContentPart{&chat.TextPart{Text: "Sunny, 72F"}},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleTool},
 		},
-		&llm.TextPart{
+		&chat.TextPart{
 			Text:            "The weather in SF is sunny and 72F.",
-			ContentPartMeta: llm.ContentPartMeta{HistoryID: nextID(), Role: llm.RoleAssistant},
+			ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant},
 		},
 	}
 
@@ -64,7 +64,7 @@ func TestSessionSavePreservesTextWithToolCalls(t *testing.T) {
 	}
 
 	// Check first assistant part (index 1) - text
-	if tp, ok := loaded.Contents[1].(*llm.TextPart); ok {
+	if tp, ok := loaded.Contents[1].(*chat.TextPart); ok {
 		if tp.Text != "Let me check that for you." {
 			t.Errorf("Assistant text mismatch: %q", tp.Text)
 		}
@@ -73,7 +73,7 @@ func TestSessionSavePreservesTextWithToolCalls(t *testing.T) {
 	}
 
 	// Check assistant tool call (index 2)
-	if tc, ok := loaded.Contents[2].(*llm.ToolInputPart); ok {
+	if tc, ok := loaded.Contents[2].(*chat.ToolInputPart); ok {
 		if tc.Name != "get_weather" {
 			t.Errorf("Tool name mismatch: %s", tc.Name)
 		}
@@ -82,7 +82,7 @@ func TestSessionSavePreservesTextWithToolCalls(t *testing.T) {
 	}
 
 	// Check tool result (index 3)
-	if tr, ok := loaded.Contents[3].(*llm.ToolOutputPart); ok {
+	if tr, ok := loaded.Contents[3].(*chat.ToolOutputPart); ok {
 		if tr.ID != "call_123" {
 			t.Errorf("Tool result ID mismatch: %s", tr.ID)
 		}
@@ -91,7 +91,7 @@ func TestSessionSavePreservesTextWithToolCalls(t *testing.T) {
 	}
 
 	// Check final assistant text (index 4)
-	if tp, ok := loaded.Contents[4].(*llm.TextPart); ok {
+	if tp, ok := loaded.Contents[4].(*chat.TextPart); ok {
 		if tp.Text != "The weather in SF is sunny and 72F." {
 			t.Errorf("Final assistant text mismatch: %q", tp.Text)
 		}

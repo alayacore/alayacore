@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 func TestReadFull(t *testing.T) {
@@ -269,7 +269,7 @@ func TestReadMediaSmall(t *testing.T) {
 	if len(result) != 1 {
 		t.Fatalf("expected the media part alone, got %d parts: %#v", len(result), result)
 	}
-	img, ok := result[0].(*llm.ImagePart)
+	img, ok := result[0].(*chat.ImagePart)
 	if !ok {
 		t.Fatalf("expected ImagePart, got %T", result[0])
 	}
@@ -490,9 +490,9 @@ func itoa(i int) string {
 	return string(b)
 }
 
-func extractFirstText(parts []llm.ContentPart) string {
+func extractFirstText(parts []chat.ContentPart) string {
 	for _, p := range parts {
-		if tp, ok := p.(*llm.TextPart); ok {
+		if tp, ok := p.(*chat.TextPart); ok {
 			return tp.Text
 		}
 	}

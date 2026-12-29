@@ -20,7 +20,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/llm"
+	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
@@ -64,7 +64,7 @@ func parseWireTime(s string) time.Time {
 // protocolStateToWire mirrors the domain's protocol state into the wire shape.
 // The two are the same JSON by construction; this is the boundary the protocol
 // package's copy exists for.
-func protocolStateToWire(s *llm.ProtocolState) *protocol.PartState {
+func protocolStateToWire(s *chat.ProtocolState) *protocol.PartState {
 	if s == nil {
 		return nil
 	}
@@ -79,7 +79,7 @@ func protocolStateToWire(s *llm.ProtocolState) *protocol.PartState {
 // a state on a part no protocol hands state out for. The last is the one a
 // hand-edited file can reach — state is the model's, so a user part or a tool
 // result carrying one has no reader and no meaning.
-func partStateFromWire(st *protocol.PartState, part llm.ContentPart) (*llm.ProtocolState, error) {
+func partStateFromWire(st *protocol.PartState, part chat.ContentPart) (*chat.ProtocolState, error) {
 	if st == nil {
 		return nil, nil
 	}
@@ -89,15 +89,15 @@ func partStateFromWire(st *protocol.PartState, part llm.ContentPart) (*llm.Proto
 	if len(st.Data) == 0 {
 		return nil, fmt.Errorf("protocol state for %q carries no data", st.Protocol)
 	}
-	if part.GetRole() != llm.RoleAssistant {
+	if part.GetRole() != chat.RoleAssistant {
 		return nil, fmt.Errorf("protocol state %q cannot be carried by %s content", st.Protocol, part.GetRole())
 	}
 	switch part.(type) {
-	case *llm.TextPart, *llm.ReasoningPart, *llm.ToolInputPart:
+	case *chat.TextPart, *chat.ReasoningPart, *chat.ToolInputPart:
 	default:
 		return nil, fmt.Errorf("protocol state %q cannot be carried by a %T", st.Protocol, part)
 	}
-	return &llm.ProtocolState{Protocol: st.Protocol, Data: st.Data}, nil
+	return &chat.ProtocolState{Protocol: st.Protocol, Data: st.Data}, nil
 }
 
 // ============================================================================
@@ -130,7 +130,7 @@ func marshalToolInputBody(meta protocol.ContentMeta, callID, name string, input 
 // marshalToolOutputBody builds the JSON body of a UF frame. On a content-item
 // serialization error the body carries a fallback text item, so the caller only
 // sees errors from the outer JSON marshal.
-func marshalToolOutputBody(meta protocol.ContentMeta, callID string, parts []llm.ContentPart, isError bool) (string, error) {
+func marshalToolOutputBody(meta protocol.ContentMeta, callID string, parts []chat.ContentPart, isError bool) (string, error) {
 	items, itemsErr := contentItemsFromParts(parts)
 	if itemsErr != nil {
 		items = []protocol.ContentItem{{Type: protocol.TypeText, Text: "(serialization error)"}}
@@ -153,38 +153,38 @@ func marshalToolOutputBody(meta protocol.ContentMeta, callID string, parts []llm
 // half of the metadata that belongs to it: a live history id never reaches a
 // file (loading re-issues those), and protocol state never reaches a frame (an
 // adapter draws content and has no use for a signature).
-func contentPartJSON(part llm.ContentPart, id string) (tag string, body string, err error) {
+func contentPartJSON(part chat.ContentPart, id string) (tag string, body string, err error) {
 	meta := protocol.ContentMeta{ID: id, Time: rfc3339(part.GetTime())}
 	if id == "" {
 		meta.State = protocolStateToWire(part.GetState())
 	}
 
 	switch v := part.(type) {
-	case *llm.TextPart:
+	case *chat.TextPart:
 		tag = wire.TagUserX
-		if part.GetRole() == llm.RoleAssistant {
+		if part.GetRole() == chat.RoleAssistant {
 			tag = wire.TagAssistantX
 		}
 		body, err = marshalContentBody(meta, protocol.ContentItem{Type: protocol.TypeText, Text: v.Text})
-	case *llm.ReasoningPart:
+	case *chat.ReasoningPart:
 		body, err = marshalContentBody(meta, protocol.ContentItem{Type: protocol.TypeReasoning, Text: v.Text})
 		tag = wire.TagAssistantX
-	case *llm.ImagePart:
+	case *chat.ImagePart:
 		body, err = marshalContentBody(meta, protocol.ContentItem{Type: protocol.TypeImage, URI: v.URI})
 		tag = wire.TagUserX
-	case *llm.VideoPart:
+	case *chat.VideoPart:
 		body, err = marshalContentBody(meta, protocol.ContentItem{Type: protocol.TypeVideo, URI: v.URI, FPS: v.FPS, Res: v.Res})
 		tag = wire.TagUserX
-	case *llm.AudioPart:
+	case *chat.AudioPart:
 		body, err = marshalContentBody(meta, protocol.ContentItem{Type: protocol.TypeAudio, URI: v.URI})
 		tag = wire.TagUserX
-	case *llm.DocumentPart:
+	case *chat.DocumentPart:
 		body, err = marshalContentBody(meta, protocol.ContentItem{Type: protocol.TypeDocument, URI: v.URI})
 		tag = wire.TagUserX
-	case *llm.ToolInputPart:
+	case *chat.ToolInputPart:
 		body, err = marshalToolInputBody(meta, v.ID, v.Name, v.Input)
 		tag = wire.TagAssistantF
-	case *llm.ToolOutputPart:
+	case *chat.ToolOutputPart:
 		body, err = marshalToolOutputBody(meta, v.ID, v.Output, v.IsError)
 		tag = wire.TagUserF
 	default:
@@ -207,7 +207,7 @@ func contentPartJSON(part llm.ContentPart, id string) (tag string, body string, 
 // here where the frame can be named, instead of being dropped and leaving its
 // result to fail the whole file as an orphan ("tool result … answers no tool
 // call").
-func contentPartFromJSON(tag string, body []byte) (llm.ContentPart, error) {
+func contentPartFromJSON(tag string, body []byte) (chat.ContentPart, error) {
 	switch tag {
 	case wire.TagUserX, wire.TagAssistantX:
 		return contentPartFromContentFrame(tag, body)
@@ -219,9 +219,9 @@ func contentPartFromJSON(tag string, body []byte) (llm.ContentPart, error) {
 		if fd.Name == "" {
 			return nil, fmt.Errorf("tool call frame %q carries no name", fd.CallID)
 		}
-		part := &llm.ToolInputPart{
+		part := &chat.ToolInputPart{
 			ID: fd.CallID, Name: fd.Name, Input: fd.Input,
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleAssistant, Time: parseWireTime(fd.Time)},
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, Time: parseWireTime(fd.Time)},
 		}
 		state, err := partStateFromWire(fd.State, part)
 		if err != nil {
@@ -241,9 +241,9 @@ func contentPartFromJSON(tag string, body []byte) (llm.ContentPart, error) {
 		if tr.State != nil {
 			return nil, fmt.Errorf("protocol state %q cannot be carried by a tool result", tr.State.Protocol)
 		}
-		return &llm.ToolOutputPart{
+		return &chat.ToolOutputPart{
 			ID: tr.CallID, Output: parts, IsError: tr.IsError,
-			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleTool, Time: parseWireTime(tr.Time)},
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool, Time: parseWireTime(tr.Time)},
 		}, nil
 	case wire.TagUserEnd, wire.TagInputEnd:
 		// A delimiter, not content: it marks where a message ends on the stream. A
@@ -264,7 +264,7 @@ func contentPartFromJSON(tag string, body []byte) (llm.ContentPart, error) {
 // the side and the item names the kind, and a kind on the wrong side is a malformed
 // frame; the check runs after partFromContentItem so that an unknown kind still
 // reports itself as unknown.
-func contentPartFromContentFrame(tag string, body []byte) (llm.ContentPart, error) {
+func contentPartFromContentFrame(tag string, body []byte) (chat.ContentPart, error) {
 	var d protocol.ContentData
 	if err := json.Unmarshal(body, &d); err != nil {
 		return nil, fmt.Errorf("failed to parse content: %w", err)
@@ -279,9 +279,9 @@ func contentPartFromContentFrame(tag string, body []byte) (llm.ContentPart, erro
 	if tag == wire.TagAssistantX && !protocol.KindAllowed(protocol.PlaneAssistant, d.Type) {
 		return nil, fmt.Errorf("content type %q cannot be assistant content", d.Type)
 	}
-	role := llm.RoleUser
+	role := chat.RoleUser
 	if tag == wire.TagAssistantX {
-		role = llm.RoleAssistant
+		role = chat.RoleAssistant
 	}
 	part.SetRole(role)
 	part.SetTime(parseWireTime(d.Time))

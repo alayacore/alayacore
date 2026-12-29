@@ -14,7 +14,7 @@ package protocol
 // DecodeSystemMsg, so the vocabulary and its decoder cannot disagree about what
 // a type is called, and no adapter has to read one frame itself. The two theme
 // payloads need one concession to stay: theme.Theme lives in internal/theme,
-// which imports the tool and llm layers, so this package must not import it —
+// which imports the tool and chat layers, so this package must not import it —
 // ThemeEntry carries the palette as raw JSON instead, and the agent marshals its
 // theme.Theme into it while an adapter unmarshals it into its own.
 
