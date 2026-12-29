@@ -313,6 +313,42 @@ error code that protocol no longer declares. Those are retired names, so
 `misc/check-terms.sh` carries them — see below — because what they need is a list
 of what has been renamed, not a resolution rule.
 
+### English, except the one page that is a translation
+
+Every file in this tree is written in English. The one exception is
+`README.zh-CN.md`, which is a translation of `README.md` and is Chinese because
+that is what it is for — the exception is that page, not the language. A Go
+comment, a checker's failure message, a doc's prose: English, whoever happens to
+be reading.
+
+A rule that lives in memory instead of in the tree fails the first time it is
+inconvenient. `misc/check-msg.py` is the proof: every check in it was right and
+every message it printed was Chinese, because nothing in the tree said
+otherwise and nothing checked. The script was written in one sitting and read
+correctly for one commit.
+
+The boundary is prose versus data, and it is worth writing down because the rule
+read literally would forbid the terminal's own tests. These are not prose in
+another language; they are the thing being written about:
+
+- a codepoint named as the subject of a sentence — `cellwidth.go` explains a
+  byte range by the character whose value falls in it;
+- an example input a parser is shown — `db数据库` in the MCP server-name checks,
+  where the point is that a tool name cannot hold it;
+- a block of sample output, and a link label pointing at the translated page;
+- the glyphs the terminal tests fold, measure and position the caret against.
+
+Deleting any of those makes the sentence vaguer and the test weaker, so the rule
+is about the language a file is *written in*, not about every codepoint in it.
+
+There is no checker for this, and that is deliberate. Telling prose from data
+needs a list of the data, and this tree does not keep allowlist-shaped checks: a
+check whose allowlist is the answer to every finding is one nobody keeps
+updated, which is why `misc/check-docs.sh` refuses to enumerate the 105 symbol
+names its sweep turned up. What a tool can decide exactly is checked —
+`misc/check-terms.sh` owns the one English spelling of a concept — and the rest
+is review.
+
 ### A commit message names the kind of change, not the size of the diff
 
 `refactor` means the behavior did not change: the same wire bytes, the same

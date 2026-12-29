@@ -74,7 +74,7 @@ if FIX:
     sys.exit(0)
 
 if "\n\n" not in raw.strip():
-    print("FAIL: 标题和正文之间要有一个空行")
+    print("FAIL: the title and the body need a blank line between them")
     sys.exit(1)
 
 title, _, body = raw.partition("\n\n")
@@ -84,7 +84,8 @@ problems = []
 
 
 def wrapped_early(ls):
-    """行数出「还能再接一个词而不超过 85」的行 —— 也就是折早了的行。"""
+    """Lines that could have taken one more word without passing WIDTH — that is,
+    lines wrapped early."""
     out = []
     for i, l in enumerate(ls):
         if not l.strip() or i + 1 >= len(ls) or not ls[i + 1].strip():
@@ -94,42 +95,44 @@ def wrapped_early(ls):
     return out
 
 
-# 标题
+# The title
 if not (TITLE_MIN <= len(title) <= TITLE_MAX):
-    problems.append(f"标题 {len(title)} 字符，要求 {TITLE_MIN}-{TITLE_MAX}")
+    problems.append(f"title is {len(title)} chars, want {TITLE_MIN}-{TITLE_MAX}")
 
 m = re.match(r"^([a-z]+)", title)
 if not m:
-    problems.append(f"标题不以 type 开头 —— {title[:60]}")
+    problems.append(f"the title does not start with a type — {title[:60]}")
 else:
     known = DOCUMENTED | attested_types()
     if m.group(1) not in known:
-        problems.append(f"type '{m.group(1)}' 既不在规范列出之列，历史里也没有先例")
-if ": " not in title:
-    problems.append("标题缺少 ':' 分隔的摘要")
+        problems.append(
+            f"type '{m.group(1)}' is neither listed in the document nor attested in history")
 
-# 正文
+if ": " not in title:
+    problems.append("the title has no ': ' separating it from its summary")
+
+# The body
 over = [l for l in lines if len(l) > WIDTH]
 if over:
-    problems.append(f"{len(over)} 行正文超过 {WIDTH} 字符")
+    problems.append(f"{len(over)} body lines are longer than {WIDTH} chars")
 
 early = wrapped_early(lines)
 if early:
     ln, L, w = early[0]
     problems.append(
-        f"{len(early)} 行折早了：第 {ln} 行 {L} 字符后面还接得下 '{w}'（上限 {WIDTH}）"
-    )
+        f"{len(early)} lines wrapped early: line {ln} is {L} chars and could still "
+        f"have taken '{w}' (limit {WIDTH})")
 
 if "Verified:" not in body:
-    problems.append("没有 Verified: 块")
+    problems.append("there is no Verified: block")
 else:
     if "Claims:" in body and body.index("Claims:") < body.index("Verified:"):
-        problems.append("Claims: 必须在 Verified: 之后")
+        problems.append("Claims: must come after Verified:")
 
 if problems:
-    print("不合格：")
+    print("does not qualify:")
     for p in problems:
         print("  - " + p)
     sys.exit(1)
 
-print(f"合格：标题 {len(title)}，正文最长 {max(len(l) for l in nonblank)}，折早 0 行")
+print(f"qualifies: title {len(title)}, longest body line {max(len(l) for l in nonblank)}, 0 wrapped early")
