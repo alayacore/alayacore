@@ -113,7 +113,7 @@ answer.
 ### Provider-level errors (content filter, refusal, unknown reasons)
 
 1. The provider's parse tree records the failure and the stream ends: `llm.Stream.Next` returns the error
-2. The agent's loop in `streamEvents` gets it from `stream.Next()` and classifies it — re-send if nothing was recorded, cut if the step had already delivered content
+2. The agent's loop in `streamEvents` receives it as a stream result carrying an error, and classifies it — re-send if nothing was recorded, cut if the step had already delivered content
 3. The agent loop terminates and returns the error to the caller
 4. The UI displays the error message to the user
 

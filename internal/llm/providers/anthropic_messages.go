@@ -291,7 +291,7 @@ func (p *AnthropicMessagesProvider) StreamMessages(
 		return nil, err
 	}
 
-	return p.parseStream(bodyReader), nil
+	return p.parseStream(ctx, bodyReader), nil
 }
 
 // SetReasoningConfigs stores per-level provider wire-format JSON that
@@ -319,10 +319,10 @@ func (p *AnthropicMessagesProvider) SetReasoningConfigs(configs map[int]json.Raw
 // nothing to hand the state machine.
 // ============================================================================
 
-// parseStream returns an iterator that yields SSE events from the Anthropic response.
-func (p *AnthropicMessagesProvider) parseStream(reader io.Reader) llm.Stream {
+// parseStream sends the SSE events of the Anthropic response into a Stream.
+func (p *AnthropicMessagesProvider) parseStream(ctx context.Context, reader io.Reader) llm.Stream {
 	state := &anthropicStreamState{}
-	return newSSEStream(reader,
+	return newSSEStream(ctx, reader,
 		func(typ, data string, push pushFn) bool {
 			return p.handleEvent(typ, data, push, state)
 		},

@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -56,25 +55,19 @@ func (o *frameIntegrityOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// overlappingStream hands out its events slowly, so the walk is still reading
-// while a tool that started earlier is still running.
-type overlappingStream struct {
-	events []llm.StreamEvent
-	i      int
-	gap    time.Duration
+// overlappingStream sends its events slowly, so the walk is still reading while
+// a tool that started earlier is still running.
+func overlappingStream(gap time.Duration, events ...llm.StreamEvent) llm.Stream {
+	ch := make(chan llm.StreamResult, len(events))
+	go func() {
+		defer close(ch)
+		for _, e := range events {
+			time.Sleep(gap)
+			ch <- llm.StreamResult{Event: e}
+		}
+	}()
+	return ch
 }
-
-func (s *overlappingStream) Next() (llm.StreamEvent, error) {
-	if s.i >= len(s.events) {
-		return nil, io.EOF
-	}
-	e := s.events[s.i]
-	s.i++
-	time.Sleep(s.gap)
-	return e, nil
-}
-
-func (s *overlappingStream) Close() error { return nil }
 
 // overlapProvider answers the first request with a tool call followed by more
 // prose — what Anthropic does, and the shape that makes a tool and the stream
@@ -90,7 +83,7 @@ func (p *overlapProvider) StreamMessages(_ context.Context, _ []llm.ContentPart,
 			llm.StepCompleteEvent{Usage: llm.Usage{OutputTokens: 1}, StopReason: "stop"},
 		), nil
 	}
-	return &overlappingStream{gap: 5 * time.Millisecond, events: []llm.StreamEvent{
+	return overlappingStream(5*time.Millisecond,
 		llm.ToolInputStartEvent{ID: "c1", Name: "chatty", Key: "b0"},
 		llm.ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "b0"},
 		llm.ToolInputCompleteEvent{ID: "c1", Key: "b0"},
@@ -100,7 +93,7 @@ func (p *overlapProvider) StreamMessages(_ context.Context, _ []llm.ContentPart,
 		llm.TextDeltaEvent{Delta: "runs", Key: "b1"},
 		llm.TextCompleteEvent{Key: "b1"},
 		llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 1}, StopReason: "tool_use"},
-	}}, nil
+	), nil
 }
 
 func (overlapProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

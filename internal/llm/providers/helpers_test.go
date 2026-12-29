@@ -30,18 +30,14 @@ import (
 // arrived in is usually the assertion. A test that needs to stop part-way is
 // testing the consumer, and the consumer is llm.Agent, which has its own tests.
 func drain(s llm.Stream) ([]llm.StreamEvent, error) {
-	defer func() { _ = s.Close() }()
-	var out []llm.StreamEvent
-	for {
-		ev, err := s.Next()
-		if errors.Is(err, io.EOF) {
-			return out, nil
+	out := []llm.StreamEvent{}
+	for res := range s {
+		if res.Err != nil {
+			return out, res.Err
 		}
-		if err != nil {
-			return out, err
-		}
-		out = append(out, ev)
+		out = append(out, res.Event)
 	}
+	return out, nil
 }
 
 // Media fixtures shared by the wire-level provider tests. Every one is a real

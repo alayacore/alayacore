@@ -254,7 +254,7 @@ func (p *GoogleGenerateContentProvider) StreamMessages(
 		return nil, err
 	}
 
-	return p.parseStream(bodyReader), nil
+	return p.parseStream(ctx, bodyReader), nil
 }
 
 // SetReasoningConfigs stores per-level provider wire-format JSON merged into the
@@ -521,10 +521,10 @@ type googleGenerateContentStreamState struct {
 	cur        *googleGenerateContentBlock
 }
 
-// parseStream returns an iterator that yields events from the Gemini stream.
-func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) llm.Stream {
+// parseStream sends the events of the Gemini stream into a Stream.
+func (p *GoogleGenerateContentProvider) parseStream(ctx context.Context, reader io.Reader) llm.Stream {
 	state := &googleGenerateContentStreamState{}
-	return newSSEStream(reader,
+	return newSSEStream(ctx, reader,
 		func(_, data string, push pushFn) bool {
 			if data == "" {
 				return true // a keep-alive has nothing to hand the state machine

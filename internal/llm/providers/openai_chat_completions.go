@@ -334,7 +334,7 @@ func (p *OpenAIChatCompletionsProvider) StreamMessages(
 		return nil, err
 	}
 
-	return p.parseStream(bodyReader), nil
+	return p.parseStream(ctx, bodyReader), nil
 }
 
 // SetReasoningConfigs stores per-level provider wire-format JSON that
@@ -362,11 +362,11 @@ func (p *OpenAIChatCompletionsProvider) SetReasoningConfigs(configs map[int]json
 // that happens to carry "event:" lines is unaffected.
 // ============================================================================
 
-// parseStream returns an iterator that yields SSE events from the OpenAI response.
-func (p *OpenAIChatCompletionsProvider) parseStream(reader io.Reader) llm.Stream {
+// parseStream sends the SSE events of the OpenAI response into a Stream.
+func (p *OpenAIChatCompletionsProvider) parseStream(ctx context.Context, reader io.Reader) llm.Stream {
 	state := &openAIStreamState{}
 	sawDone := false
-	return newSSEStream(reader,
+	return newSSEStream(ctx, reader,
 		func(_, data string, push pushFn) bool {
 			if data == "[DONE]" {
 				sawDone = true

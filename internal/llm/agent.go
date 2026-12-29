@@ -51,7 +51,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"runtime/debug"
 	"sync"
@@ -442,17 +441,26 @@ func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, emitE
 	for attempt := 1; ; attempt++ {
 		attemptStart := time.Now()
 
+		// One context per attempt, and the provider is given it rather than the
+		// caller's. That is what lets a reply end with the step: the provider's
+		// goroutine selects on this context at every send, so canceling it here
+		// stops the reply and releases the body, and there is nothing for a
+		// consumer to Close. The retry wait below still uses the caller's
+		// context — a backoff belongs to the task, not to the attempt that ended.
+		attemptCtx, cancelAttempt := context.WithCancel(ctx)
+
 		var out stepOutcome
 		events, err := a.config.Provider.StreamMessages(
-			ctx, contents, a.toolDefinitions(), a.config.SystemPrompt, a.config.ExtraSystemPrompt)
+			attemptCtx, contents, a.toolDefinitions(), a.config.SystemPrompt, a.config.ExtraSystemPrompt)
 		if err != nil {
 			// The prefix every log and doc has used for a request that never
 			// produced a stream. A stream failure below is reported in the
 			// provider's own words instead.
 			err = fmt.Errorf("provider stream failed: %w", err)
 		} else {
-			out, err = a.streamEvents(ctx, events, emitEvents, attemptStart)
+			out, err = a.streamEvents(attemptCtx, events, emitEvents, attemptStart)
 		}
+		cancelAttempt()
 		if err == nil {
 			return out, nil
 		}
@@ -530,13 +538,6 @@ func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStat
 //
 //nolint:gocyclo // 41: the switch over the 8 event types, each of which assembles
 func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func(Event) error, stepStart time.Time) (out stepOutcome, err error) {
-	// The provider's reply is closed on every way out of the step, including a
-	// panic and an early return. That is the whole of what pulling costs the
-	// consumer: an iterator released its own reader when the range loop unwound
-	// it, and a Stream hands that to whoever holds it. Registered before the
-	// cleanup below so it runs last, after the salvage.
-	defer func() { _ = stream.Close() }()
-
 	var results []ContentPart // tool outputs as they are collected
 	// completed records that the step's terminal event arrived, which is what
 	// makes any later error the stream's epilogue rather than its verdict (see
@@ -650,20 +651,27 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 		reportUnfinishedToolCalls(ctx, emitEvents, assembler, results)
 	}()
 
-	// The provider is asked for one event at a time, and that is what makes this
-	// loop able to leave: nothing runs between two Next calls, so a step that stops
-	// asking has stopped the provider, with no tail to abandon and no buffer
-	// holding authoritative content nobody will read.
+	// The reply arrives as messages, so this loop reads them and nothing more:
+	// it does not fetch, does not close, and does not decide when the provider
+	// stops. The channel closing is the reply ending, and a result carrying an
+	// error is the reply having broken — two different things, which is why
+	// there is one sentinel error fewer than before.
 	//
-	// Tool results are therefore reported by the calls that produced them, not by
+	// Tool results are still reported by the calls that produced them, not by
 	// this loop. The price is that two goroutines can reach for one window — a
 	// tool that answers after the step settled it — which is what claimed makes
 	// that impossible. See the note where it is built.
-	for {
-		event, err := stream.Next()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break // the reply ended; the blocks that closed are the record
+	for res := range stream {
+		if res.Err != nil {
+			err := res.Err
+			// A panic inside the provider is a bug in this program, not a reply
+			// that broke, and it is reported as such: it is not cut, so it is not
+			// resumed, and the task ends with what it salvaged rather than
+			// sending the same request again per resume. This is the same verdict
+			// the recover below reached when the panic arrived on this goroutine.
+			var panicked *providerPanicError
+			if errors.As(err, &panicked) {
+				return stepOutcome{}, err
 			}
 			// An error that arrives *after* the step's terminal event is about
 			// the bytes that follow the answer, not about the answer: the model
@@ -691,6 +699,7 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 			return stepOutcome{}, &streamCutError{err: err}
 		}
 
+		event := res.Event
 		switch e := event.(type) {
 		case TextDeltaEvent:
 			out.stats.setFirstToken(stepStart)

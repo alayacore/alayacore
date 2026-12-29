@@ -252,7 +252,7 @@ func (p *OpenAIResponsesProvider) StreamMessages(
 		return nil, err
 	}
 
-	return p.parseStream(bodyReader), nil
+	return p.parseStream(ctx, bodyReader), nil
 }
 
 // SetReasoningConfigs stores per-level provider wire-format JSON merged into the
@@ -588,10 +588,10 @@ func openAIResponsesItemKey(index int) string {
 	return fmt.Sprintf("item:%d", index)
 }
 
-// parseStream returns an iterator that yields events from the Responses stream.
-func (p *OpenAIResponsesProvider) parseStream(reader io.Reader) llm.Stream {
+// parseStream sends the events of the Responses stream into a Stream.
+func (p *OpenAIResponsesProvider) parseStream(ctx context.Context, reader io.Reader) llm.Stream {
 	state := &openAIResponsesStreamState{}
-	return newSSEStream(reader,
+	return newSSEStream(ctx, reader,
 		func(_, data string, push pushFn) bool {
 			return p.handleEvent(data, push, state)
 		},

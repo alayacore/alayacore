@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"context"
+	"errors"
 	"io"
 
 	"github.com/alayacore/alayacore/internal/llm"
@@ -15,18 +17,22 @@ import (
 // has stopped the stream without telling anyone.
 type pushFn func(llm.StreamEvent, error) bool
 
-// sseStream is the pull side of a provider's SSE parse.
+// sseStream is a provider's SSE parse, driven from a goroutine.
 //
-// It reads the response body a step at a time and hands the consumer one event
-// per call. The parse tree it drives is unchanged: handlers still write what they
-// produce into a sink, because one SSE message genuinely produces several events
-// and a queue is the honest shape for that. What changed is who decides when the
-// reading stops — the consumer, by not asking — instead of a boolean the sink
-// passed back down the tree to say somebody had stopped listening.
+// The parse tree is unchanged: handlers still write what they produce into a
+// sink, because one SSE message genuinely produces several events and a queue is
+// the honest shape for that. What changed is what happens to the queue — it used
+// to wait for the consumer to ask, and now it is sent.
+//
+// The sending stops on the context. That is the whole of the cancellation
+// story: the consumer ends the step, the context ends, the goroutine finds a
+// done context at its next send and returns, and the deferred close releases the
+// body. There is no Close for the consumer to call, and no boolean passed back
+// down the parse tree to say somebody had stopped listening.
 //
 // It stays lazy: fill reads until the queue has something, so a slow body is not
 // buffered ahead of the consumer. The queue holds only what one SSE message
-// produced.
+// produced, and the channel holds one more.
 type sseStream struct {
 	reader io.Reader
 	sse    *sse.Reader
@@ -47,13 +53,59 @@ type sseStream struct {
 	done  bool
 }
 
-func newSSEStream(reader io.Reader, parse func(typ, data string, push pushFn) bool, tail func(push pushFn) error) *sseStream {
-	return &sseStream{
+// newSSEStream sends the provider's parse into a Stream.
+//
+// The goroutine it starts lives exactly as long as the reply or the context,
+// whichever ends first, and it owns the body: it opens nothing and closes what it
+// was given when it returns.
+func newSSEStream(ctx context.Context, reader io.Reader, parse func(typ, data string, push pushFn) bool, tail func(push pushFn) error) llm.Stream {
+	s := &sseStream{
 		reader: reader,
 		sse:    sse.NewReader(reader, maxEventBytes),
 		parse:  parse,
 		tail:   tail,
 	}
+
+	ch := make(chan llm.StreamResult, 1)
+	go func() {
+		defer close(ch)
+		if c, ok := reader.(io.Closer); ok {
+			defer func() { _ = c.Close() }()
+		}
+		// A panic in the parse tree travels as the reply's failure rather than
+		// ending the process: the step is cut, its content is salvaged, and the
+		// stack goes with it. See llm.StreamFunc for why the goroutine needs this.
+		defer func() {
+			if r := recover(); r != nil {
+				select {
+				case ch <- llm.StreamResult{Err: llm.NewProviderPanic(r)}:
+				case <-ctx.Done():
+				}
+			}
+		}()
+		for {
+			if ctx.Err() != nil {
+				return
+			}
+			ev, err := s.next()
+			if err != nil {
+				if errors.Is(err, io.EOF) {
+					return // the reply ended; a closed channel is how that reads
+				}
+				select {
+				case ch <- llm.StreamResult{Err: err}:
+				case <-ctx.Done():
+				}
+				return
+			}
+			select {
+			case ch <- llm.StreamResult{Event: ev}:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return ch
 }
 
 // push is the sink the parse tree writes into. An error ends the reply: it is
@@ -71,8 +123,9 @@ func (s *sseStream) push(ev llm.StreamEvent, err error) bool {
 	return true
 }
 
-// Next returns the next event, or io.EOF when the reply is over.
-func (s *sseStream) Next() (llm.StreamEvent, error) {
+// next returns the next event, or io.EOF when the reply is over. It is the parse
+// side's own stepping stone and nothing outside this goroutine calls it.
+func (s *sseStream) next() (llm.StreamEvent, error) {
 	for len(s.queue) == 0 {
 		if s.done {
 			if s.err != nil {
@@ -117,13 +170,4 @@ func (s *sseStream) fill() {
 			s.err = e
 		}
 	}
-}
-
-// Close releases the body. Called on every way out of a step, including one that
-// never read the stream.
-func (s *sseStream) Close() error {
-	if c, ok := s.reader.(io.Closer); ok {
-		return c.Close()
-	}
-	return nil
 }

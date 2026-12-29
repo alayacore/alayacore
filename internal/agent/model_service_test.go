@@ -132,12 +132,8 @@ func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 		}
 		// The reply is read to its end so the provider has parsed the body; what
 		// this test looks at is the request the provider built, not the answer.
-		for {
-			if _, err := events.Next(); err != nil {
-				break
-			}
+		for range events {
 		}
-		_ = events.Close()
 		outputConfig, ok := lastBody["output_config"].(map[string]any)
 		if !ok {
 			t.Fatalf("the request carries no output_config at all, so the provider is not reading the session's level: %v", lastBody)
