@@ -44,7 +44,7 @@ func TestGenericHandlerCompactsPrettyJSON(t *testing.T) {
 
 // TestEditHandlerBlankLineChangeKeepsItsMarker pins the shape of a diff
 // whose whole change is a blank line. The call is one that actually happened,
-// as recorded: old-string ends with a newline and new-string does not, so the
+// as recorded: old ends with a newline and new does not, so the
 // two lines above it are identical and the entire edit is the removal of one
 // empty line. That row carries "- " like any other removal — the text after the
 // marker is empty, which is why the marker, not the text, has to say what
@@ -52,8 +52,8 @@ func TestGenericHandlerCompactsPrettyJSON(t *testing.T) {
 func TestEditHandlerBlankLineChangeKeepsItsMarker(t *testing.T) {
 	h := &EditHandler{}
 	input := `{"path":"internal/mcp/client.go",` +
-		`"old-string":"// loadTransport returns the current transport, or nil.\nfunc (c *Client) loadTransport() Transport {\n",` +
-		`"new-string":"// loadTransport returns the current transport, or nil.\nfunc (c *Client) loadTransport() Transport {"}`
+		`"old":"// loadTransport returns the current transport, or nil.\nfunc (c *Client) loadTransport() Transport {\n",` +
+		`"new":"// loadTransport returns the current transport, or nil.\nfunc (c *Client) loadTransport() Transport {"}`
 
 	got := h.FormatCall([]byte(input))
 	want := "edit: internal/mcp/client.go\n" +
@@ -83,7 +83,7 @@ func TestEditHandlerFormatCallHugeInput(t *testing.T) {
 	// Both sides exceed the cap (2*text.MaxDiffLines+1 lines each) and share no end
 	// at all, so the whole pair is the undiffable middle.
 	n := 2*text.MaxDiffLines + 1
-	input := `{"path":"f","old-string":"` + makeBlock("old", n) + `","new-string":"` + makeBlock("new", n) + `"}`
+	input := `{"path":"f","old":"` + makeBlock("old", n) + `","new":"` + makeBlock("new", n) + `"}`
 
 	result := h.FormatCall([]byte(input))
 	want := fmt.Sprintf("edit: f\n… %d lines hidden, too large to diff", 2*n)
@@ -98,7 +98,7 @@ func TestEditHandlerFormatCallHugeInput(t *testing.T) {
 func TestReadHandlerFormatCallShowsRange(t *testing.T) {
 	h := &ReadHandler{}
 
-	got := h.FormatCall([]byte(`{"path":"/tmp/a.go","start-line":5,"num-lines":10}`))
+	got := h.FormatCall([]byte(`{"path":"/tmp/a.go","start":5,"count":10}`))
 	if want := "read: /tmp/a.go, start = 5, count = 10\n"; got.Block != want {
 		t.Errorf("FormatCall = %q, want %q", got.Block, want)
 	}

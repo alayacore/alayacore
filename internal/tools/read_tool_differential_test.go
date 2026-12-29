@@ -19,18 +19,18 @@ import (
 // and covered by read_tool_longline_test.go.
 
 // oldReadLinesRange is the pre-fix implementation, verbatim in logic.
-func oldReadLinesRange(file *os.File, startLine, numLines int) ([]string, error) {
+func oldReadLinesRange(file *os.File, start, count int) ([]string, error) {
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
 
 	var lines []string
 	currentLine := 1
 	for scanner.Scan() {
-		if currentLine < startLine {
+		if currentLine < start {
 			currentLine++
 			continue
 		}
-		if numLines > 0 && len(lines) >= numLines {
+		if count > 0 && len(lines) >= count {
 			break
 		}
 		lines = append(lines, scanner.Text())

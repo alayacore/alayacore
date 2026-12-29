@@ -303,11 +303,11 @@ func TestWindowBufferDiff(t *testing.T) {
 
 	t.Run("a removed blank line keeps its marker", func(t *testing.T) {
 		wb := NewWindowBuffer(80, DefaultStyles())
-		// old-string ends with a newline, new-string does not: the whole edit is
+		// old ends with a newline, new does not: the whole edit is
 		// the removal of one empty line. The window has to say so — a blank row
 		// drawn as context says nothing happened, which is what a reader who saw
 		// this call concluded.
-		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"f.go","old-string":"a\nb\n","new-string":"a\nb"}`))
+		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"f.go","old":"a\nb\n","new":"a\nb"}`))
 		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "blank-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
 		wb.HandleToolOutput("blank-1", textRows("File edited successfully"), false, 0)
 		wb.ToggleFold(0)
@@ -326,7 +326,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		// A Windows path contains a colon, and the block's first line is the
 		// bare path: reading that colon as the "name: " framing would print
 		// "\src\a.go".
-		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"C:\\src\\a.go","old-string":"x","new-string":"y"}`))
+		formatted := GetHandler("edit").FormatCall([]byte(`{"path":"C:\\src\\a.go","old":"x","new":"y"}`))
 		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "colon-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
 		wb.ToggleFold(0)
 
@@ -346,7 +346,7 @@ func TestWindowBufferDiff(t *testing.T) {
 		newLines[10] = "new"
 
 		formatted := GetHandler("edit").FormatCall([]byte(
-			`{"path":"f.go","old-string":"` + strings.Join(oldLines, `\n`) + `","new-string":"` + strings.Join(newLines, `\n`) + `"}`))
+			`{"path":"f.go","old":"` + strings.Join(oldLines, `\n`) + `","new":"` + strings.Join(newLines, `\n`) + `"}`))
 		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "fold-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
 		wb.HandleToolOutput("fold-1", textRows("File edited successfully"), false, 0)
 		wb.ToggleFold(0)
@@ -370,7 +370,7 @@ func TestWindowBufferDiff(t *testing.T) {
 			newLines = append(newLines, fmt.Sprintf("new-%d", i))
 		}
 		formatted := GetHandler("edit").FormatCall([]byte(
-			`{"path":"f.go","old-string":"` + strings.Join(oldLines, `\n`) + `","new-string":"` + strings.Join(newLines, `\n`) + `"}`))
+			`{"path":"f.go","old":"` + strings.Join(oldLines, `\n`) + `","new":"` + strings.Join(newLines, `\n`) + `"}`))
 		wb.HandleToolInputEvent(protocol.ToolInputData{CallID: "big-1", Name: "edit", Input: json.RawMessage(formatted.Block)}, 0)
 		wb.HandleToolOutput("big-1", textRows("File edited successfully"), false, 0)
 		wb.ToggleFold(0)

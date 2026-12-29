@@ -96,40 +96,40 @@ func TestReadWithLineRange(t *testing.T) {
 	}{
 		{
 			name:      "read 6 lines from line 5",
-			input:     ReadInput{Path: tmpFile, StartLine: 5, NumLines: 6},
+			input:     ReadInput{Path: tmpFile, Start: 5, Count: 6},
 			wantLines: []string{"line5", "line6", "line7", "line8", "line9", "line10"},
 		},
 		{
 			name:      "read first line",
-			input:     ReadInput{Path: tmpFile, StartLine: 1, NumLines: 1},
+			input:     ReadInput{Path: tmpFile, Start: 1, Count: 1},
 			wantLines: []string{"line1"},
 		},
 		{
 			name:      "read last line",
-			input:     ReadInput{Path: tmpFile, StartLine: 100, NumLines: 1},
+			input:     ReadInput{Path: tmpFile, Start: 100, Count: 1},
 			wantLines: []string{"line100"},
 		},
 		{
 			name:      "read from line to end",
-			input:     ReadInput{Path: tmpFile, StartLine: 98},
+			input:     ReadInput{Path: tmpFile, Start: 98},
 			wantLines: []string{"line98", "line99", "line100"},
 		},
 		{
 			name:      "read first 3 lines",
-			input:     ReadInput{Path: tmpFile, NumLines: 3},
+			input:     ReadInput{Path: tmpFile, Count: 3},
 			wantLines: []string{"line1", "line2", "line3"},
 		},
 		{
-			name:      "invalid negative start-line",
-			input:     ReadInput{Path: tmpFile, StartLine: -1},
+			name:      "invalid negative start",
+			input:     ReadInput{Path: tmpFile, Start: -1},
 			wantError: true,
-			errorMsg:  "start-line must be >= 0",
+			errorMsg:  "start must be >= 0",
 		},
 		{
-			name:      "invalid negative num-lines",
-			input:     ReadInput{Path: tmpFile, NumLines: -1},
+			name:      "invalid negative count",
+			input:     ReadInput{Path: tmpFile, Count: -1},
 			wantError: true,
-			errorMsg:  "num-lines must be >= 0",
+			errorMsg:  "count must be >= 0",
 		},
 	}
 
@@ -298,7 +298,7 @@ func TestReadLargeWithLineRange(t *testing.T) {
 
 	tool := NewReadTool()
 
-	input := ReadInput{Path: tmpFile, StartLine: 1, NumLines: 1}
+	input := ReadInput{Path: tmpFile, Start: 1, Count: 1}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -313,7 +313,7 @@ func TestReadLargeWithLineRange(t *testing.T) {
 		t.Errorf("expected 'first line', got %q", text)
 	}
 
-	input = ReadInput{Path: tmpFile, StartLine: 3, NumLines: 1}
+	input = ReadInput{Path: tmpFile, Start: 3, Count: 1}
 	inputJSON, err = json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +335,7 @@ func TestReadLargeWithLineRange(t *testing.T) {
 // arbitrarily large file into the context and into memory at once.
 //
 // The second half is what makes paging usable: the header names the next
-// start-line, and reading from it continues exactly where the previous reply
+// start, and reading from it continues exactly where the previous reply
 // stopped — no gap and no second copy of a line. A header that named the wrong
 // number would be the same bug in a quieter shape.
 func TestReadRangePagesAtTheTextBudget(t *testing.T) {
@@ -359,7 +359,7 @@ func TestReadRangePagesAtTheTextBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := readText(t, ReadInput{Path: tmpFile, StartLine: 1})
+	first, err := readText(t, ReadInput{Path: tmpFile, Start: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,17 +367,17 @@ func TestReadRangePagesAtTheTextBudget(t *testing.T) {
 		t.Errorf("a range read returned %d bytes for a %d byte budget", len(first), maxToolTextBytes)
 	}
 
-	const cutAt = "the read stopped at the 64KB text budget; pass start-line="
+	const cutAt = "the read stopped at the 64KB text budget; pass start="
 	idx := strings.Index(first, cutAt)
 	if idx < 0 {
 		t.Fatalf("range read did not say the budget cut it: %.200q…", first)
 	}
 	var next int
 	if _, err := fmt.Sscanf(first[idx+len(cutAt):], "%d", &next); err != nil {
-		t.Fatalf("the cut header names no usable start-line: %.200q…", first)
+		t.Fatalf("the cut header names no usable start: %.200q…", first)
 	}
 	if next < 2 || next > lineCount {
-		t.Fatalf("the cut header says start-line=%d, which is not a line of this file", next)
+		t.Fatalf("the cut header says start=%d, which is not a line of this file", next)
 	}
 	// The line before the cut is the last one shown, so nothing was skipped.
 	// The joined text ends on that line without a trailing newline.
@@ -385,7 +385,7 @@ func TestReadRangePagesAtTheTextBudget(t *testing.T) {
 		t.Errorf("page 1 does not end on %s, the line before the cut: %.60q…", want, first[max(0, len(first)-60):])
 	}
 
-	second, err := readText(t, ReadInput{Path: tmpFile, StartLine: next})
+	second, err := readText(t, ReadInput{Path: tmpFile, Start: next})
 	if err != nil {
 		t.Fatal(err)
 	}

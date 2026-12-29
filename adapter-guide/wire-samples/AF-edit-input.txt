@@ -1,1 +1,1 @@
-AF{"call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"},"id":"8","time":"2026-10-14T10:00:00Z"}
+AF{"call-id":"t2","input":{"new":"fmt.Printf","old":"fmt.Println","path":"main.go"},"id":"8","time":"2026-10-14T10:00:00Z"}

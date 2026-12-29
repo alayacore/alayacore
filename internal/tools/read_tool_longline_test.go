@@ -40,7 +40,7 @@ func writeTemp(t *testing.T, name string, content []byte) string {
 // The regression this guards: read used a bufio.Scanner with a 1MB buffer,
 // so any file containing a longer single line failed with
 // "bufio.Scanner: token too long" — and because the scanner had to tokenize
-// those lines just to count past them, start-line/num-lines failed too. Files
+// those lines just to count past them, start/count failed too. Files
 // like minified bundles and single-line JSON were simply unreadable, and the
 // truncation header told the model to use the workaround that also failed.
 //
@@ -64,15 +64,15 @@ func TestReadLineLongerThanScannerLimit(t *testing.T) {
 
 	// A range that skips the long line must work, and one that includes it
 	// must return a truncated line instead of failing.
-	second, err := readText(t, ReadInput{Path: path, StartLine: 2, NumLines: 1})
+	second, err := readText(t, ReadInput{Path: path, Start: 2, Count: 1})
 	if err != nil {
 		t.Fatalf("range past the long line failed: %v", err)
 	}
 	if second != "second" {
-		t.Errorf("range start-line=2 = %q, want %q", second, "second")
+		t.Errorf("range start=2 = %q, want %q", second, "second")
 	}
 
-	first, err := readText(t, ReadInput{Path: path, StartLine: 1, NumLines: 1})
+	first, err := readText(t, ReadInput{Path: path, Start: 1, Count: 1})
 	if err != nil {
 		t.Fatalf("range on the long line failed: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestReadRespectsTheStatedSizeLimit(t *testing.T) {
 func TestReadOutOfRangeRangeIsExplicit(t *testing.T) {
 	path := writeTemp(t, "three.txt", []byte("a\nb\nc\n"))
 
-	out, err := readText(t, ReadInput{Path: path, StartLine: 99, NumLines: 10})
+	out, err := readText(t, ReadInput{Path: path, Start: 99, Count: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestReadOutOfRangeRangeIsExplicit(t *testing.T) {
 	}
 
 	empty := writeTemp(t, "empty.txt", nil)
-	out, err = readText(t, ReadInput{Path: empty, StartLine: 5})
+	out, err = readText(t, ReadInput{Path: empty, Start: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestReadTruncationKeepsUTF8Valid(t *testing.T) {
 		t.Error("truncated content is not valid UTF-8")
 	}
 
-	ranged, err := readText(t, ReadInput{Path: path, StartLine: 1, NumLines: 1})
+	ranged, err := readText(t, ReadInput{Path: path, Start: 1, Count: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestReadLineReaderParity(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			path := writeTemp(t, "in.txt", []byte(tt.input))
-			got, err := readText(t, ReadInput{Path: path, StartLine: tt.start, NumLines: tt.count})
+			got, err := readText(t, ReadInput{Path: path, Start: tt.start, Count: tt.count})
 			if err != nil {
 				t.Fatal(err)
 			}

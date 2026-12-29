@@ -66,9 +66,9 @@ distracted by reasoning, or when the schema involves deeply nested arrays
 The model sends `null` for an optional field instead of omitting it entirely.
 
 ```json
-// Schema: "start-line" is optional (not in "required")
+// Schema: "start" is optional (not in "required")
 // Model sends:
-{"path": "/foo", "start-line": null}
+{"path": "/foo", "start": null}
 // Repaired:
 {"path": "/foo"}
 ```

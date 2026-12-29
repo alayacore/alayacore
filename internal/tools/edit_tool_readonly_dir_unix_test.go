@@ -36,7 +36,7 @@ func TestEditRefusalInReadOnlyDirSaysTheFileIsUnchanged(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	_, err := executeEdit(context.Background(), EditInput{Path: path, OldString: "original", NewString: "updated"})
+	_, err := executeEdit(context.Background(), EditInput{Path: path, Old: "original", New: "updated"})
 	if err == nil {
 		t.Fatal("edit succeeded in a read-only directory")
 	}

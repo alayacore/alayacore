@@ -23,7 +23,7 @@ func TestComputeDiff(t *testing.T) {
 		newLines: []string{"a", "x", "c", "e"},
 		want:     "  a\n- b\n+ x\n  c\n- d\n+ e",
 	}, {
-		// The trailing newline case: old-string ended with one and new-string
+		// The trailing newline case: old ended with one and new
 		// did not, so the empty line after "b" was removed and nothing else
 		// changed. Its row is a removal with an empty text — a blank line
 		// entering the file is a "+ " row the same way.

@@ -26,9 +26,9 @@ func TestEdit(t *testing.T) {
 				return os.WriteFile(testFile, []byte("hello world"), 0644)
 			},
 			input: EditInput{
-				Path:      testFile,
-				OldString: "hello",
-				NewString: "goodbye",
+				Path: testFile,
+				Old:  "hello",
+				New:  "goodbye",
 			},
 			expected: "goodbye world",
 		},
@@ -38,9 +38,9 @@ func TestEdit(t *testing.T) {
 				return os.WriteFile(testFile, []byte("hello world"), 0644)
 			},
 			input: EditInput{
-				Path:      testFile,
-				OldString: "hello",
-				NewString: "hello",
+				Path: testFile,
+				Old:  "hello",
+				New:  "hello",
 			},
 			expectError: true,
 			errorMsg:    "identical",
@@ -48,22 +48,22 @@ func TestEdit(t *testing.T) {
 		{
 			name: "file not found",
 			input: EditInput{
-				Path:      "/nonexistent/file.txt",
-				OldString: "hello",
-				NewString: "world",
+				Path: "/nonexistent/file.txt",
+				Old:  "hello",
+				New:  "world",
 			},
 			expectError: true,
 			errorMsg:    "not found",
 		},
 		{
-			name: "old-string not found in file",
+			name: "old not found in file",
 			setup: func() error {
 				return os.WriteFile(testFile, []byte("hello world"), 0644)
 			},
 			input: EditInput{
-				Path:      testFile,
-				OldString: "goodbye",
-				NewString: "world",
+				Path: testFile,
+				Old:  "goodbye",
+				New:  "world",
 			},
 			expectError: true,
 			errorMsg:    "not found",
@@ -71,19 +71,19 @@ func TestEdit(t *testing.T) {
 		{
 			name: "path required",
 			input: EditInput{
-				Path:      "",
-				OldString: "hello",
-				NewString: "world",
+				Path: "",
+				Old:  "hello",
+				New:  "world",
 			},
 			expectError: true,
 			errorMsg:    "required",
 		},
 		{
-			name: "old-string required",
+			name: "old required",
 			input: EditInput{
-				Path:      testFile,
-				OldString: "",
-				NewString: "world",
+				Path: testFile,
+				Old:  "",
+				New:  "world",
 			},
 			expectError: true,
 			errorMsg:    "required",
@@ -129,16 +129,16 @@ func TestEdit(t *testing.T) {
 
 // TestStreamEditorBufferCapacity verifies the initial buffer pre-allocation
 // is capped: normal old_strings keep the 2× + chunk hint, but a huge
-// LLM-supplied old-string cannot trigger a proportional allocation.
+// LLM-supplied old cannot trigger a proportional allocation.
 func TestStreamEditorBufferCapacity(t *testing.T) {
-	// Normal old-string — the 2× + chunk hint applies (no cap hit).
+	// Normal old — the 2× + chunk hint applies (no cap hit).
 	small := newStreamEditor("abc", "x")
 	want := 2*len("abc") + 4096
 	if cap(small.buffer) != want {
 		t.Errorf("small buffer capacity = %d, want %d", cap(small.buffer), want)
 	}
 
-	// Huge old-string — the pre-allocation is capped, not proportional.
+	// Huge old — the pre-allocation is capped, not proportional.
 	huge := strings.Repeat("a", 2*maxEditBufferCapacity)
 	big := newStreamEditor(huge, "x")
 	if cap(big.buffer) > maxEditBufferCapacity {
@@ -156,7 +156,7 @@ func TestEditEdgeCases(t *testing.T) {
 		errorMsg    string
 	}{
 		{
-			name:        "old-string not found",
+			name:        "old not found",
 			content:     "hello world",
 			oldString:   "not found",
 			newString:   "replacement",
@@ -164,7 +164,7 @@ func TestEditEdgeCases(t *testing.T) {
 			errorMsg:    "not found",
 		},
 		{
-			name:        "old-string appears multiple times",
+			name:        "old appears multiple times",
 			content:     "foo bar foo",
 			oldString:   "foo",
 			newString:   "baz",
@@ -179,7 +179,7 @@ func TestEditEdgeCases(t *testing.T) {
 			shouldError: false,
 		},
 		{
-			name:        "empty new-string (deletion)",
+			name:        "empty new (deletion)",
 			content:     "hello world",
 			oldString:   " world",
 			newString:   "",
@@ -196,9 +196,9 @@ func TestEditEdgeCases(t *testing.T) {
 			}
 
 			_, err := executeEdit(context.Background(), EditInput{
-				Path:      testFile,
-				OldString: tt.oldString,
-				NewString: tt.newString,
+				Path: testFile,
+				Old:  tt.oldString,
+				New:  tt.newString,
 			})
 
 			if tt.shouldError {
@@ -248,9 +248,9 @@ func TestEditPreservesFileMode(t *testing.T) {
 			}
 
 			if _, err := executeEdit(context.Background(), EditInput{
-				Path:      f,
-				OldString: "hello",
-				NewString: "goodbye",
+				Path: f,
+				Old:  "hello",
+				New:  "goodbye",
 			}); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}

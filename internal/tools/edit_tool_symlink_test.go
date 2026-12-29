@@ -26,7 +26,7 @@ func TestEditFollowsSymlink(t *testing.T) {
 	}
 
 	if _, err := executeEdit(context.Background(), EditInput{
-		Path: link, OldString: "beta", NewString: "gamma",
+		Path: link, Old: "beta", New: "gamma",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestEditSymlinkPreservesTargetMode(t *testing.T) {
 	}
 
 	if _, err := executeEdit(context.Background(), EditInput{
-		Path: link, OldString: "hi", NewString: "there",
+		Path: link, Old: "hi", New: "there",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestEditDanglingSymlinkNamesTheTarget(t *testing.T) {
 	}
 
 	_, err := executeEdit(context.Background(), EditInput{
-		Path: link, OldString: "x", NewString: "y",
+		Path: link, Old: "x", New: "y",
 	})
 	if err == nil {
 		t.Fatal("expected an error for a symlink whose target does not exist")
@@ -131,7 +131,7 @@ func TestEditDanglingSymlinkResolvesARelativeTarget(t *testing.T) {
 				t.Chdir(dir)
 			}
 			_, err := executeEdit(context.Background(), EditInput{
-				Path: arg, OldString: "x", NewString: "y",
+				Path: arg, Old: "x", New: "y",
 			})
 			if err == nil {
 				t.Fatal("expected an error for a symlink whose target does not exist")

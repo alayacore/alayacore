@@ -129,11 +129,11 @@ func (h *ReadHandler) FormatCall(input json.RawMessage) ToolCallDisplay {
 	}
 
 	parts := []string{args.Path}
-	if args.StartLine > 0 {
-		parts = append(parts, fmt.Sprintf("start = %d", args.StartLine))
+	if args.Start > 0 {
+		parts = append(parts, fmt.Sprintf("start = %d", args.Start))
 	}
-	if args.NumLines > 0 {
-		parts = append(parts, fmt.Sprintf("count = %d", args.NumLines))
+	if args.Count > 0 {
+		parts = append(parts, fmt.Sprintf("count = %d", args.Count))
 	}
 	return ToolCallDisplay{Block: fmt.Sprintf("read: %s\n", strings.Join(parts, ", "))}
 }
@@ -163,12 +163,12 @@ func (h *EditHandler) FormatCall(input json.RawMessage) ToolCallDisplay {
 		return ToolCallDisplay{Block: "edit: <parse error>"}
 	}
 
-	if args.OldString == "" && args.NewString == "" {
+	if args.Old == "" && args.New == "" {
 		// Empty content — just show the path
 		return ToolCallDisplay{Block: fmt.Sprintf("edit: %s\n", args.Path)}
 	}
 
-	rows := text.ComputeDiff(strings.Split(args.OldString, "\n"), strings.Split(args.NewString, "\n"))
+	rows := text.ComputeDiff(strings.Split(args.Old, "\n"), strings.Split(args.New, "\n"))
 
 	lines := make([]string, 0, len(rows)+1)
 	lines = append(lines, fmt.Sprintf("edit: %s", args.Path))

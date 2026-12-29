@@ -2,8 +2,8 @@ package text
 
 import "fmt"
 
-// Line-level diff for the edit window: the model's old-string and
-// new-string are split into lines, matched with an LCS, and drawn as rows — the
+// Line-level diff for the edit window: the model's old and
+// new are split into lines, matched with an LCS, and drawn as rows — the
 // change, its context, and one chrome row for every stretch the block does not
 // draw.
 
@@ -28,8 +28,8 @@ type diffRowKind uint8
 
 const (
 	rowContext         diffRowKind = iota // a line both inputs have, drawn
-	rowRemoved                            // a line only old-string has
-	rowAdded                              // a line only new-string has
+	rowRemoved                            // a line only old has
+	rowAdded                              // a line only new has
 	rowElidedUnchanged                    // unchanged lines, not drawn
 	rowElidedTooLarge                     // the arguments undiffed: too large to diff
 )

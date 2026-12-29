@@ -15,16 +15,16 @@ import (
 
 // EditInput represents the input for the edit tool
 type EditInput struct {
-	Path      string `json:"path" jsonschema:"required" jsonschema_desc:"File path to edit"`
-	OldString string `json:"old-string" jsonschema:"required" jsonschema_desc:"Text to find and replace. Matched exactly, byte for byte, including all whitespace and indentation."`
-	NewString string `json:"new-string" jsonschema:"required" jsonschema_desc:"Replacement text"`
+	Path string `json:"path" jsonschema:"required" jsonschema_desc:"File path to edit"`
+	Old  string `json:"old" jsonschema:"required" jsonschema_desc:"Text to find and replace. Matched exactly, byte for byte, including all whitespace and indentation."`
+	New  string `json:"new" jsonschema:"required" jsonschema_desc:"Replacement text"`
 }
 
 // NewEditTool creates a tool for editing files using search/replace
 func NewEditTool() chat.Tool {
 	return chat.NewTool(
 		"edit",
-		`Apply a string replacement to a file (not regex). old-string is matched exactly, byte for byte, including all whitespace and indentation. If old-string appears multiple times, the edit fails. A symlink is followed to its target, so editing a link updates the file it points at rather than replacing the link.`,
+		`Apply a string replacement to a file (not regex). The old argument is matched exactly, byte for byte, including all whitespace and indentation. If it appears more than once, the edit fails. A symlink is followed to its target, so editing a link updates the file it points at rather than replacing the link.`,
 	).
 		WithSchema(chat.MustGenerateSchema(EditInput{})).
 		WithExecute(chat.TypedExecute(executeEdit)).
@@ -190,7 +190,7 @@ type streamEditor struct {
 // maxEditBufferCapacity caps the stream editor's initial buffer
 // pre-allocation. The capacity is only a hint — append grows the buffer as
 // needed, so correctness is unaffected by the cap — but without it a huge
-// LLM-supplied old-string would allocate 2× its length up front (a
+// LLM-supplied old would allocate 2× its length up front (a
 // proportional allocation, a minor DoS surface).
 const maxEditBufferCapacity = 1 << 20 // 1MB
 
@@ -219,7 +219,7 @@ func (se *streamEditor) processChunk(src io.Reader, dst io.Writer) (bool, error)
 
 	se.buffer = append(se.buffer, se.chunk[:n]...)
 
-	// Search for old-string in buffer
+	// Search for old in buffer
 	for {
 		idx := bytes.Index(se.buffer, se.oldBytes)
 		if idx == -1 {
@@ -228,7 +228,7 @@ func (se *streamEditor) processChunk(src io.Reader, dst io.Writer) (bool, error)
 
 		se.occurrences++
 		if se.occurrences > 1 {
-			return false, fmt.Errorf("old-string found multiple times in file. Include more surrounding context to make it unique, or use a different portion of text")
+			return false, fmt.Errorf("old found multiple times in file. Include more surrounding context to make it unique, or use a different portion of text")
 		}
 
 		if _, err = dst.Write(se.buffer[:idx]); err != nil {
@@ -262,7 +262,7 @@ func (se *streamEditor) flushRemaining(dst io.Writer) error {
 	return nil
 }
 
-// hasOccurrences returns true if the old-string was found (exactly once).
+// hasOccurrences returns true if the old was found (exactly once).
 func (se *streamEditor) hasOccurrences() bool {
 	return se.occurrences > 0
 }
@@ -275,11 +275,11 @@ func validateEditInput(args EditInput) (string, error) {
 	if args.Path == "" {
 		return "", fmt.Errorf("path is required")
 	}
-	if args.OldString == "" {
-		return "", fmt.Errorf("old-string is required")
+	if args.Old == "" {
+		return "", fmt.Errorf("old is required")
 	}
-	if args.OldString == args.NewString {
-		return "", fmt.Errorf("old-string and new-string are identical — no changes would be made. If you intended to modify the file, make sure new-string is different from old-string")
+	if args.Old == args.New {
+		return "", fmt.Errorf("old and new are identical — no changes would be made. If you intended to modify the file, make sure new is different from old")
 	}
 	return args.Path, nil
 }
@@ -307,7 +307,7 @@ func executeEdit(ctx context.Context, args EditInput) ([]chat.ContentPart, error
 	}
 	defer session.Close()
 
-	editor := newStreamEditor(args.OldString, args.NewString)
+	editor := newStreamEditor(args.Old, args.New)
 
 	for {
 		select {
@@ -331,7 +331,7 @@ func executeEdit(ctx context.Context, args EditInput) ([]chat.ContentPart, error
 
 	if !editor.hasOccurrences() {
 		return nil, fmt.Errorf(
-			"old-string not found in the file. It must match exactly, every byte including whitespace — read the file and copy the text from what the read returned")
+			"old not found in the file. It must match exactly, every byte including whitespace — read the file and copy the text from what the read returned")
 	}
 
 	if err := session.commit(); err != nil {

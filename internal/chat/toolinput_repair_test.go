@@ -15,7 +15,7 @@ func TestRepairToolInput_NullOptionalField(t *testing.T) {
 		"type": "object",
 		"properties": {
 			"path": {"type": "string"},
-			"start-line": {"type": "integer"}
+			"start": {"type": "integer"}
 		},
 		"required": ["path"]
 	}`)
@@ -27,7 +27,7 @@ func TestRepairToolInput_NullOptionalField(t *testing.T) {
 	}{
 		{
 			name:  "null optional field removed",
-			input: json.RawMessage(`{"path":"/foo","start-line":null}`),
+			input: json.RawMessage(`{"path":"/foo","start":null}`),
 			want:  json.RawMessage(`{"path":"/foo"}`),
 		},
 		{
@@ -37,17 +37,17 @@ func TestRepairToolInput_NullOptionalField(t *testing.T) {
 		},
 		{
 			name:  "multiple null optionals removed",
-			input: json.RawMessage(`{"path":"/foo","start-line":null,"num-lines":null}`),
+			input: json.RawMessage(`{"path":"/foo","start":null,"count":null}`),
 			want:  json.RawMessage(`{"path":"/foo"}`),
 		},
 		{
 			name:  "no null fields unchanged",
-			input: json.RawMessage(`{"path":"/foo","start-line":5}`),
-			want:  json.RawMessage(`{"path":"/foo","start-line":5}`),
+			input: json.RawMessage(`{"path":"/foo","start":5}`),
+			want:  json.RawMessage(`{"path":"/foo","start":5}`),
 		},
 		{
 			name:  "empty input with required field null",
-			input: json.RawMessage(`{"path":null,"start-line":null}`),
+			input: json.RawMessage(`{"path":null,"start":null}`),
 			want:  json.RawMessage(`{"path":null}`),
 		},
 	}
@@ -370,7 +370,7 @@ func TestRepairToolInput_CombinedPatterns(t *testing.T) {
 		"type": "object",
 		"properties": {
 			"path": {"type": "string"},
-			"start-line": {"type": "integer"},
+			"start": {"type": "integer"},
 			"files": {"type": "array", "items": {"type": "string"}}
 		},
 		"required": ["path"]
@@ -383,12 +383,12 @@ func TestRepairToolInput_CombinedPatterns(t *testing.T) {
 	}{
 		{
 			name:  "null optional + stringified array + bare string all at once",
-			input: json.RawMessage(`{"path":"/foo","start-line":null,"files":"[\"a\",\"b\"]"}`),
+			input: json.RawMessage(`{"path":"/foo","start":null,"files":"[\"a\",\"b\"]"}`),
 			want:  json.RawMessage(`{"path":"/foo","files":["a","b"]}`),
 		},
 		{
 			name:  "null optional + bare string as array",
-			input: json.RawMessage(`{"path":"/foo","start-line":null,"files":"README.md"}`),
+			input: json.RawMessage(`{"path":"/foo","start":null,"files":"README.md"}`),
 			want:  json.RawMessage(`{"path":"/foo","files":["README.md"]}`),
 		},
 	}
@@ -492,14 +492,14 @@ func TestRepairToolInput_UnchangedInputKeepsItsBytes(t *testing.T) {
 		"type": "object",
 		"properties": {
 			"path": {"type": "string"},
-			"start-line": {"type": "integer"}
+			"start": {"type": "integer"}
 		},
 		"required": ["path"]
 	}`)
 
 	// Deliberately not in sorted key order, and not spelled the way
 	// json.Marshal would: an unchanged input may not be re-encoded at all.
-	in := `{"start-line":5,"path":"/foo"}`
+	in := `{"start":5,"path":"/foo"}`
 
 	if got := RepairToolInput(json.RawMessage(in), schema); string(got) != in {
 		t.Errorf("unchanged input was re-encoded:\n got: %s\nwant: %s", got, in)
@@ -515,17 +515,17 @@ func TestRepairToolInput_Idempotent(t *testing.T) {
 		"type": "object",
 		"properties": {
 			"path": {"type": "string"},
-			"start-line": {"type": "integer"},
+			"start": {"type": "integer"},
 			"files": {"type": "array", "items": {"type": "string"}}
 		},
 		"required": ["path"]
 	}`)
 
 	inputs := []json.RawMessage{
-		json.RawMessage(`{"path":"/foo","start-line":null}`),
+		json.RawMessage(`{"path":"/foo","start":null}`),
 		json.RawMessage(`{"path":"/foo","files":"[\"a\",\"b\"]"}`),
 		json.RawMessage(`{"path":"/foo","files":"README.md"}`),
-		json.RawMessage(`{"path":"/foo","start-line":null,"files":"[\"a\"]"}`),
+		json.RawMessage(`{"path":"/foo","start":null,"files":"[\"a\"]"}`),
 	}
 
 	for _, input := range inputs {

@@ -573,7 +573,7 @@ When **no `reasoning-*` block is configured for the current level**, the request
 			"role": "assistant",
 			"tool_calls": [{
 				"function": {
-					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"num-lines\":5}",
+					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"count\":5}",
 					"name": "read"
 				},
 				"id": "call_ca6eef24512147a6a9dae7bd",
@@ -604,7 +604,7 @@ When the user configures `reasoning-2: {"thinking":{"type":"enabled"},"reasoning
 			"reasoning_content": "",
 			"tool_calls": [{
 				"function": {
-					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"num-lines\":5}",
+					"arguments": "{\"path\":\"/home/wallace/playground/alayacore/go.mod\",\"count\":5}",
 					"name": "read"
 				},
 				"id": "call_ca6eef24512147a6a9dae7bd",
@@ -645,7 +645,7 @@ With `reasoning-2: {"thinking":{"type":"enabled"},"output_config":{"effort":"max
 				{
 					"id": "call_ca6eef24512147a6a9dae7bd",
 					"input": {
-						"num-lines": 5,
+						"count": 5,
 						"path": "/home/wallace/playground/alayacore/go.mod"
 					},
 					"name": "read",

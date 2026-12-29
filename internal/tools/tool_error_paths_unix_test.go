@@ -47,7 +47,7 @@ func TestFileToolsReportTheirTempFileAbsolutely(t *testing.T) {
 			return err
 		}},
 		{"edit", func() error {
-			_, err := executeEdit(context.Background(), EditInput{Path: "ro/exists.txt", OldString: "x", NewString: "y"})
+			_, err := executeEdit(context.Background(), EditInput{Path: "ro/exists.txt", Old: "x", New: "y"})
 			return err
 		}},
 	}

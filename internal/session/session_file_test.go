@@ -65,6 +65,50 @@ func TestSessionFileOmitsHistoryIDAndRoundTripsTime(t *testing.T) {
 	}
 }
 
+// TestStoredToolArgumentsAreNotRevalidated pins the compatibility half of a
+// tool argument rename: what a session file holds is replayed as it was written.
+// Nothing on the load path reads a stored argument against the current schema —
+// the repair layer runs where the model's *new* input arrives, and the loader
+// checks only that a call has its result (invalidToolPair) — so a file written
+// by a generation that spelled the arguments differently still loads, and its
+// arguments reach the model under the spelling they were sent with.
+//
+// The bytes below are deliberately the retired ones: `start-line`/`num-lines`
+// are what v26 wrote, and a v27 core must hand them back untouched rather than
+// reject the file or quietly rewrite it.
+func TestStoredToolArgumentsAreNotRevalidated(t *testing.T) {
+	const oldArgs = `{"path":"main.go","start-line":10,"num-lines":20}`
+	timestamp := time.Date(2026, 10, 14, 9, 30, 0, 0, time.UTC)
+	contents := []chat.ContentPart{
+		&chat.TextPart{Text: "read it", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser, HistoryID: 1, Time: timestamp}},
+		&chat.ToolInputPart{ID: "call_1", Name: "read", Input: []byte(oldArgs),
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant, HistoryID: 2, Time: timestamp}},
+		&chat.ToolOutputPart{ID: "call_1", Output: []chat.ContentPart{&chat.TextPart{Text: "ok"}},
+			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleTool, HistoryID: 3, Time: timestamp}},
+	}
+
+	s := newSaveSession()
+	path := filepath.Join(t.TempDir(), "old-args.alaya")
+	if err := s.saveContentToFile(path, contents); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	loaded, err := loadSession(path)
+	if err != nil {
+		t.Fatalf("a file from an earlier generation must still load: %v", err)
+	}
+
+	var got string
+	for _, p := range loaded.Contents {
+		if in, ok := p.(*chat.ToolInputPart); ok {
+			got = string(in.Input)
+		}
+	}
+	if got != oldArgs {
+		t.Errorf("stored arguments = %q, want them byte for byte as written (%q)", got, oldArgs)
+	}
+}
+
 // TestVideoSettingsSnapshotPerPart pins the reason this whole change exists: a
 // video's fps/resolution is fixed on the part, so it cannot be rewritten by a
 // later default change. A part that already carries settings is left alone by

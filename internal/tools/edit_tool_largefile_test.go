@@ -67,9 +67,9 @@ func TestEditLargeFileMemoryBounded(t *testing.T) {
 	runtime.ReadMemStats(&m1)
 
 	_, err = executeEdit(context.Background(), EditInput{
-		Path:      testFile,
-		OldString: string(pattern),
-		NewString: "REPLACED_SUCCESSFULLY",
+		Path: testFile,
+		Old:  string(pattern),
+		New:  "REPLACED_SUCCESSFULLY",
 	})
 
 	var m2 runtime.MemStats

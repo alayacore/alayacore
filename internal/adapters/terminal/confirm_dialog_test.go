@@ -71,7 +71,7 @@ func TestConfirmDialogAnnouncesEKey(t *testing.T) {
 
 	// With tool input: the dialog must show the hint row telling the
 	// user 'e' opens the full input, and the title stays clean.
-	withInput := openToolDialog(t, "edit", `{"path": "/tmp/a.go", "old-string": "x"}`)
+	withInput := openToolDialog(t, "edit", `{"path": "/tmp/a.go", "old": "x"}`)
 	rows := confirmDialogRows(t, withInput)
 	got := strings.Join(rows, "\n")
 	if !strings.Contains(got, `Allow "edit" to run?`) {
@@ -104,7 +104,7 @@ func TestConfirmToolPreviewWrapAndEllipsis(t *testing.T) {
 
 	// Single-line input longer than two preview rows. Pure ASCII so the
 	// wrap boundaries are exact character positions.
-	input := `{"file_path": "/home/user/project/main.go", "old-string": "` +
+	input := `{"file_path": "/home/user/project/main.go", "old": "` +
 		strings.Repeat("x", 300) + `"}`
 	cd := openToolDialog(t, "edit", input)
 	rows := confirmDialogRows(t, cd)
@@ -170,7 +170,7 @@ func TestConfirmToolPreviewSpendsItsTabs(t *testing.T) {
 }
 
 func TestConfirmToolPreviewNoEllipsisWhenFits(t *testing.T) {
-	cd := openToolDialog(t, "read", `{"path": "/tmp/a.go", "start-line": 1}`)
+	cd := openToolDialog(t, "read", `{"path": "/tmp/a.go", "start": 1}`)
 	got := strings.Join(confirmDialogRows(t, cd), "\n")
 	if strings.Contains(got, "…") {
 		t.Errorf("short tool input fully visible in the preview must not show '…':\n%s", got)
@@ -196,7 +196,7 @@ func TestConfirmDialogNarrowWidthMarkers(t *testing.T) {
 	const boxW = 40
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(boxW, 24).OpenTool(
 		"1", "some_very_long_tool_name_here",
-		`{"file_path":"/home/user/project/main.go","old-string":"`+strings.Repeat("x", 400)+`"}`,
+		`{"file_path":"/home/user/project/main.go","old":"`+strings.Repeat("x", 400)+`"}`,
 	)
 	rows := confirmDialogRows(t, cd)
 	for i, row := range rows {
@@ -238,7 +238,7 @@ func TestConfirmDialogPreviewEmittedAsSoftRun(t *testing.T) {
 	// command head without fake newlines, exactly like a message
 	// window's soft-wrap fragment.
 	const screenW = 60
-	input := `{"file_path":"/home/user/project/main.go","old-string":"` + strings.Repeat("x", 300) + `"}`
+	input := `{"file_path":"/home/user/project/main.go","old":"` + strings.Repeat("x", 300) + `"}`
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(screenW, 24).OpenTool(
 		"1", "edit", "edit: "+input+"\n")
 	base := strings.Repeat("BASE\n", 23) + "BASE"
@@ -264,7 +264,7 @@ func TestConfirmDialogPreviewHardRowsWhenNarrow(t *testing.T) {
 	// width): it must fall back to per-row CUP emission, which keeps the
 	// geometry correct at the cost of hard row separation.
 	const screenW = 80
-	input := `{"file_path":"/home/user/project/main.go","old-string":"` + strings.Repeat("x", 300) + `"}`
+	input := `{"file_path":"/home/user/project/main.go","old":"` + strings.Repeat("x", 300) + `"}`
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(40, 24).OpenTool(
 		"1", "edit", "edit: "+input+"\n")
 	base := strings.Repeat("BASE\n", 23) + "BASE"
@@ -282,7 +282,7 @@ func TestConfirmDialogPreviewKeepsOriginalLineBreaks(t *testing.T) {
 	// original lines hard-separated, so the rows must NOT merge into one
 	// soft run even on a full-width dialog.
 	const screenW = 60
-	desc := "abc\n" + `{"file_path":"/home/user/project/main.go","old-string":"` +
+	desc := "abc\n" + `{"file_path":"/home/user/project/main.go","old":"` +
 		strings.Repeat("x", 300) + `"}`
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(screenW, 24).OpenTool(
 		"1", "edit", "edit: "+desc+"\n")
@@ -325,7 +325,7 @@ func TestConfirmDialogCloseClearsBothPreviewRows(t *testing.T) {
 	base := strings.Join(baseRows, "\n")
 	anchor := "\x1b[24;1HANCHOR"
 
-	input := `{"file_path":"/home/user/project/main.go","old-string":"` + strings.Repeat("x", 300) + `"}`
+	input := `{"file_path":"/home/user/project/main.go","old":"` + strings.Repeat("x", 300) + `"}`
 	cd := NewConfirmDialog(DefaultStyles()).WithSize(W, H).OpenTool(
 		"1", "edit", "edit: "+input+"\n")
 

@@ -38,7 +38,7 @@ func TestUnfoldedToolBodyNameLine(t *testing.T) {
 			head: "shell workdir = /tmp", body: []string{"ls -la"}, plain: []string{"ls -la"},
 		},
 		{
-			name: "read", args: `{"path":"/tmp/x.go","start-line":1,"num-lines":20}`,
+			name: "read", args: `{"path":"/tmp/x.go","start":1,"count":20}`,
 			head: "read /tmp/x.go, start = 1, count = 20",
 		},
 		{
@@ -46,7 +46,7 @@ func TestUnfoldedToolBodyNameLine(t *testing.T) {
 			head: "write /tmp/x.md", body: []string{"hello", "world"}, plain: []string{"hello", "world"},
 		},
 		{
-			name: "edit", args: `{"path":"/tmp/x.go","old-string":"a\nb","new-string":"a\nc"}`,
+			name: "edit", args: `{"path":"/tmp/x.go","old":"a\nb","new":"a\nc"}`,
 			head: "edit /tmp/x.go", styled: []string{"- b", "+ c"},
 		},
 		{

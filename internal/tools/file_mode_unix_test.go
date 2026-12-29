@@ -30,7 +30,7 @@ func TestFileToolsPreserveSetuid(t *testing.T) {
 			return err
 		}},
 		{"edit", func(path string) error {
-			_, err := executeEdit(context.Background(), EditInput{Path: path, OldString: "old", NewString: "new"})
+			_, err := executeEdit(context.Background(), EditInput{Path: path, Old: "old", New: "new"})
 			return err
 		}},
 	}

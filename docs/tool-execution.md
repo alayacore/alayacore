@@ -109,7 +109,7 @@ granularity.
 **The lock removes interleaving; it does not impose order.** Two calls that take
 it run one at a time, but which goes first is whichever the scheduler reaches
 first, and a mutex has no way to say "the order the model made them in". For two
-edits the gap is usually audible — when one's `old-string` lives in what the
+edits the gap is usually audible — when one's `old` lives in what the
 other introduced, the one that ran too early fails, and the model is told. For a
 `write` followed by an `edit` on the same file it is silent: the edit
 reads and rewrites the pre-write content, the write then replaces the whole
@@ -404,7 +404,7 @@ and nothing else.**
 
 - **Nothing the caller sent comes back.** The arguments are in the model's own
   history, so echoing them adds bytes without adding information. `edit`
-  used to append the whole `old-string` to a failed match — re-sending, escaped,
+  used to append the whole `old` to a failed match — re-sending, escaped,
   a payload the model had just written, in a message whose only reader already
   knew its contents. The rule is about payloads: a single path is the exception,
   because it is what the message is *about* (see below).
@@ -439,7 +439,7 @@ and nothing else.**
   failing, so `internal/atomicfile` says the previous content is lost. Neither
   state is derivable from the failure or from the file's permissions, which look
   fine in both cases.
-- **A next step is not a diagnosis.** `old-string not found` has several causes —
+- **A next step is not a diagnosis.** `old not found` has several causes —
   a stale read, a mis-transcription, differing whitespace — and every one of them
   has the same remedy, so the message states the remedy (read the file, copy from
   what came back) instead of guessing at a cause. A guess that is wrong sends the

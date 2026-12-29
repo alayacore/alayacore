@@ -59,7 +59,7 @@ be read as a complete one.
 The first `SM` frame of a session is the version frame:
 
 ```
-SM{"type":"version","data":{"message-version":26,"core-version":"<build-time version>"}}
+SM{"type":"version","data":{"message-version":27,"core-version":"<build-time version>"}}
 ```
 
 `message-version` identifies the wire format described in this document — the
@@ -650,7 +650,7 @@ stdout: UX-echo-read.txt       UX{"id":"5","time":"...","type":"text","text":"Re
         UF-read-failed.txt     UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"file not found"}],"is-error":true}
 ```
 
-The `AF-read-input-range.txt` sample is an **alternative** to `AF-read-input.txt` — it demonstrates the `start-line` and `num-lines` optional parameters. Only one input frame is sent per tool invocation.
+The `AF-read-input-range.txt` sample is an **alternative** to `AF-read-input.txt` — it demonstrates the `start` and `count` optional parameters. Only one input frame is sent per tool invocation.
 
 ### write
 
@@ -671,9 +671,9 @@ stdin:  UX-edit.txt            UX{"type":"text","text":"Edit main.go to fix the 
                                UE
 stdout: (echo)                 UX{"id":"7","time":"...","type":"text","text":"Edit main.go to fix the greeting"}
         AF-edit-start.txt      AF{"id":"8","time":"...","call-id":"t2","name":"edit"}
-        AF-edit-input.txt      AF{"id":"8","time":"...","call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"}}
+        AF-edit-input.txt      AF{"id":"8","time":"...","call-id":"t2","input":{"new":"fmt.Printf","old":"fmt.Println","path":"main.go"}}
         UF-edit-success.txt    UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
-        UF-edit-failed.txt     UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
+        UF-edit-failed.txt     UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old not found"}],"is-error":true}
 ```
 
 ### shell
@@ -735,13 +735,13 @@ AX-reasoning.txt               AX{"id":"3","time":"...","type":"reasoning","text
 ```
 AF-read-start.txt              AF{"id":"6","time":"...","call-id":"t1","name":"read"}
 AF-read-input.txt              AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go"}}
-AF-read-input-range.txt        AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go","start-line":10,"num-lines":20}}
+AF-read-input-range.txt        AF{"id":"6","time":"...","call-id":"t1","input":{"path":"main.go","start":10,"count":20}}
 UF-read-success.txt            UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"package main..."}]}
 UF-read-failed.txt             UF{"id":"7","time":"...","call-id":"t1","output":[{"type":"text","text":"file not found"}],"is-error":true}
 AF-edit-start.txt              AF{"id":"8","time":"...","call-id":"t2","name":"edit"}
-AF-edit-input.txt              AF{"id":"8","time":"...","call-id":"t2","input":{"new-string":"fmt.Printf","old-string":"fmt.Println","path":"main.go"}}
+AF-edit-input.txt              AF{"id":"8","time":"...","call-id":"t2","input":{"new":"fmt.Printf","old":"fmt.Println","path":"main.go"}}
 UF-edit-success.txt            UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"File edited successfully"}]}
-UF-edit-failed.txt             UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old-string not found"}],"is-error":true}
+UF-edit-failed.txt             UF{"id":"9","time":"...","call-id":"t2","output":[{"type":"text","text":"old not found"}],"is-error":true}
 AF-write-start.txt             AF{"id":"10","time":"...","call-id":"t3","name":"write"}
 AF-write-input.txt             AF{"id":"10","time":"...","call-id":"t3","input":{"content":"package main","path":"main.go"}}
 UF-write-success.txt           UF{"id":"11","time":"...","call-id":"t3","output":[{"type":"text","text":"File written successfully"}]}
@@ -781,7 +781,7 @@ The system-message samples follow with their schema.
 Complete wire values:
 
 ```
-SM-message-version.txt         {"type":"version","data":{"message-version":26,"core-version":"(set at build time)"}}
+SM-message-version.txt         {"type":"version","data":{"message-version":27,"core-version":"(set at build time)"}}
 SM-model.txt                   {"type":"model","data":{"active-id":4,"active-name":"DeepSeek / DeepSeek-V4 Flash","context-limit":1000000}}
 SM-model-list.txt              {"type":"model-list","data":{"models":[{"id":0,"name":"Anthropic / Claude Haiku 4","protocol-type":"anthropic-messages","base-url":"https://api.anthropic.com","api-key":"sk-ant-...","model-id":"claude-haiku-4-20260515","context-limit":200000,"max-tokens":0,"input-modalities":null},{"id":4,"name":"DeepSeek / DeepSeek-V4 Flash","protocol-type":"openai-chat-completions","base-url":"https://api.deepseek.com/v1","api-key":"sk-ds-...","model-id":"deepseek-v4-flash","context-limit":1000000,"max-tokens":0,"input-modalities":null}]}}
 SM-theme.txt                   {"type":"theme","data":{"name":"theme-dark"}}

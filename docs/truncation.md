@@ -28,10 +28,10 @@ Files larger than 64KB are truncated at a line boundary with metadata:
 [file content...]
 ```
 
-- Agent can use `start-line`/`num-lines` to read specific ranges. A range is
+- Agent can use `start`/`count` to read specific ranges. A range is
   paged, not exempt: it holds the same 64KB budget, and when the range is larger
-  the reply says which `start-line` continues (`[Lines 1-5957 | the read stopped
-  at the 64KB text budget; pass start-line=5958 to continue]`). Naming a start
+  the reply says which `start` continues (`[Lines 1-5957 | the read stopped
+  at the 64KB text budget; pass start=5958 to continue]`). Naming a start
   line used to be the cheap way around the budget, which put an arbitrarily large
   file into the context in one reply
 - No file is created; truncation happens in-memory
@@ -39,16 +39,16 @@ Files larger than 64KB are truncated at a line boundary with metadata:
   to the cap and the remainder is dropped without being buffered, still counting
   as one line — that is what keeps a file made of very long single lines readable
   at all, because a line has to be tokenized just to be counted, so an uncapped
-  one would fail the whole read, `start-line`/`num-lines` ranges included. The 64KB budget
+  one would fail the whole read, `start`/`count` ranges included. The 64KB budget
   is the smaller bound on what a reply carries, so a line cut by the cap is
-  reported by the budget's wording — including the one case a `start-line` cannot
+  reported by the budget's wording — including the one case a `start` cannot
   reach: a first line longer than the whole budget says its remainder needs
   `shell` (e.g. `cut -c`)
 - The 64KB budget is enforced even when the *first* line is larger: it is cut
   to the budget rather than emitted whole
 - An empty result is explained rather than left ambiguous, so the agent cannot
   mistake a bad index for an empty file and overwrite it:
-  `[start-line 99 is past the end of the file (3 lines); no content to read]`
+  `[start 99 is past the end of the file (3 lines); no content to read]`
   or `[file is empty — 0 lines]`
 - Media files (image/video/audio/document) are embedded as base64 and
   cannot be truncated: a file above 16MB (`tools.MaxMediaBytes`) is reported

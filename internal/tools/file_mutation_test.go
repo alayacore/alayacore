@@ -51,9 +51,9 @@ func TestConcurrentEditsToSameFileDoNotLoseUpdates(t *testing.T) {
 			defer wg.Done()
 			<-start
 			_, errs[i] = executeEdit(context.Background(), EditInput{
-				Path:      path,
-				OldString: marker(i),
-				NewString: strings.ToUpper(marker(i)),
+				Path: path,
+				Old:  marker(i),
+				New:  strings.ToUpper(marker(i)),
 			})
 		}(i)
 	}

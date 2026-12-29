@@ -21,15 +21,15 @@ import (
 
 // ReadInput represents the input for the read tool
 type ReadInput struct {
-	Path      string `json:"path" jsonschema:"required" jsonschema_desc:"File path to read"`
-	StartLine int    `json:"start-line" jsonschema_desc:"Starting line number (1-indexed)"`
-	NumLines  int    `json:"num-lines" jsonschema_desc:"Number of lines to read from start-line"`
+	Path  string `json:"path" jsonschema:"required" jsonschema_desc:"File path to read"`
+	Start int    `json:"start" jsonschema_desc:"Starting line number (1-indexed)"`
+	Count int    `json:"count" jsonschema_desc:"Number of lines to read from start"`
 }
 
 func NewReadTool() chat.Tool {
 	return chat.NewTool(
 		"read",
-		`Read file contents. For media files (image, video, audio, document/PDF), returns the content directly for you to see. For text files, supports optional line range using start-line and num-lines parameters (1-indexed). A text read returns at most 64KB; when a range is cut at that budget the reply names the start-line that continues it.`,
+		`Read file contents. For media files (image, video, audio, document/PDF), returns the content directly for you to see. For text files, supports an optional line range with the start and count arguments (1-indexed). A text read returns at most 64KB; when a range is cut at that budget the reply names the start to continue from.`,
 	).
 		WithSchema(chat.MustGenerateSchema(ReadInput{})).
 		WithExecute(chat.TypedExecute(executeRead)).
@@ -176,7 +176,7 @@ func executeRead(ctx context.Context, args ReadInput) ([]chat.ContentPart, error
 	}
 
 	// Validate line parameters
-	if valErr := validateLineParams(args.StartLine, args.NumLines); valErr != nil {
+	if valErr := validateLineParams(args.Start, args.Count); valErr != nil {
 		return nil, valErr
 	}
 
@@ -188,7 +188,7 @@ func executeRead(ctx context.Context, args ReadInput) ([]chat.ContentPart, error
 	}
 
 	// Full file read case
-	if args.StartLine == 0 && args.NumLines == 0 {
+	if args.Start == 0 && args.Count == 0 {
 		if info.Size() > maxToolTextBytes {
 			return readLargeFileTruncated(file, info.Size())
 		}
@@ -201,13 +201,13 @@ func executeRead(ctx context.Context, args ReadInput) ([]chat.ContentPart, error
 	}
 
 	// Line range case: stream from file to avoid loading entire file into memory.
-	// Normalize: start-line=0 means start at line 1.
-	startLine := args.StartLine
-	if startLine == 0 {
-		startLine = 1
+	// Normalize: start=0 means start at line 1.
+	start := args.Start
+	if start == 0 {
+		start = 1
 	}
 
-	rng, err := readLinesRange(callCtx, file, startLine, args.NumLines)
+	rng, err := readLinesRange(callCtx, file, start, args.Count)
 	if err != nil {
 		if stopped := stoppedBy(callCtx, limit); stopped != nil {
 			return nil, stopped
@@ -218,68 +218,68 @@ func executeRead(ctx context.Context, args ReadInput) ([]chat.ContentPart, error
 	// An empty range used to come back as "" — indistinguishable from an
 	// empty file, which invites a model to "restore" content by overwriting a
 	// file it merely mis-indexed. Say which it was.
-	if msg, ok := rangeDiagnostic(rng.lines, startLine, rng.scanned); ok {
+	if msg, ok := rangeDiagnostic(rng.lines, start, rng.scanned); ok {
 		return []chat.ContentPart{&chat.TextPart{Text: msg}}, nil
 	}
 
 	text := strings.Join(rng.lines, "\n")
 	if rng.truncated {
-		text = rng.cutHeader(startLine) + "\n\n" + text
+		text = rng.cutHeader(start) + "\n\n" + text
 	}
 	return []chat.ContentPart{&chat.TextPart{Text: text}}, nil
 }
 
-// lineRange is what one start-line/num-lines read produced.
+// lineRange is what one start/count read produced.
 type lineRange struct {
 	lines []string
 
 	// scanned is how many lines were read from the top of the file. It is the
 	// file's line count only when the range produced nothing — that read goes on
-	// to the end, because "start-line 99 is past the end of the file (3 lines)"
+	// to the end, because "start 99 is past the end of the file (3 lines)"
 	// cannot be said without it. A range that produced content stops at the byte
 	// budget and does not keep scanning to count what it will not return.
 	scanned int
 
-	// truncated reports that the 64KB text budget — not num-lines, and not the
+	// truncated reports that the 64KB text budget — not count, and not the
 	// end of the file — is what stopped the read.
 	truncated bool
 
 	// cutMidLine reports that the stop fell inside a single line: that line is
 	// longer than the whole budget, so its remainder is reachable by no
-	// start-line, and the header says where it is reachable instead.
+	// start, and the header says where it is reachable instead.
 	cutMidLine bool
 }
 
-// cutHeader explains a range the text budget cut short. The next start-line is
+// cutHeader explains a range the text budget cut short. The next start is
 // named because it is the whole reason the budget is not a wall: a range read
 // stops at the budget and the model pages on from the number it is given, so a
 // file of any size is read deliberately, a page at a time, instead of arriving
 // in one reply.
-func (r lineRange) cutHeader(startLine int) string {
-	last := startLine + len(r.lines) - 1
+func (r lineRange) cutHeader(start int) string {
+	last := start + len(r.lines) - 1
 	if r.cutMidLine {
 		return fmt.Sprintf(
-			"[Line %d is longer than the 64KB text budget, so only its beginning is shown | the rest of that line is reachable only with shell (e.g. cut -c); the lines after it start at start-line=%d]",
+			"[Line %d is longer than the 64KB text budget, so only its beginning is shown | the rest of that line is reachable only with shell (e.g. cut -c); the lines after it start at start=%d]",
 			last, last+1)
 	}
 	return fmt.Sprintf(
-		"[Lines %d-%d | the read stopped at the 64KB text budget; pass start-line=%d to continue]",
-		startLine, last, last+1)
+		"[Lines %d-%d | the read stopped at the 64KB text budget; pass start=%d to continue]",
+		start, last, last+1)
 }
 
 // rangeDiagnostic explains an empty line-range result, returning ok=false when
 // there is nothing to explain (the range produced content).
-func rangeDiagnostic(lines []string, startLine, totalSeen int) (string, bool) {
+func rangeDiagnostic(lines []string, start, totalSeen int) (string, bool) {
 	if len(lines) > 0 {
 		return "", false
 	}
 	switch {
 	case totalSeen == 0:
 		return "[file is empty — 0 lines]", true
-	case startLine > totalSeen:
+	case start > totalSeen:
 		return fmt.Sprintf(
-			"[start-line %d is past the end of the file (%d lines); no content to read]",
-			startLine, totalSeen), true
+			"[start %d is past the end of the file (%d lines); no content to read]",
+			start, totalSeen), true
 	}
 	return "", false
 }
@@ -290,7 +290,7 @@ func rangeDiagnostic(lines []string, startLine, totalSeen int) (string, bool) {
 // paths; an error means the sniff could not rewind the handle, and the read
 // fails instead of continuing from the middle of the file.
 func readMediaIfFullRead(file *os.File, path string, info os.FileInfo, args ReadInput) (parts []chat.ContentPart, handled bool, err error) {
-	if args.StartLine != 0 || args.NumLines != 0 {
+	if args.Start != 0 || args.Count != 0 {
 		return nil, false, nil
 	}
 	mimeType, ok, err := sniffMedia(file, path)
@@ -370,7 +370,7 @@ func readMediaFile(file *os.File, path string, info os.FileInfo, mimeType string
 // bufio.Scanner was used here with a 1MB buffer, which meant any file
 // containing a single longer line failed the read outright with
 // "bufio.Scanner: token too long" — and because the range path had to
-// tokenize those lines just to count past them, start-line/num-lines could
+// tokenize those lines just to count past them, start/count could
 // not recover either. Real files hit this constantly (minified bundles,
 // single-line JSON, base64 blobs, notebooks), and the message the model got
 // pointed it at the one workaround that also failed.
@@ -544,21 +544,21 @@ func truncateToBudget(s string, room int64) (string, bool) {
 	return s[:cut], true
 }
 
-func validateLineParams(startLine, numLines int) error {
-	if startLine < 0 {
-		return fmt.Errorf("start-line must be >= 0")
+func validateLineParams(start, count int) error {
+	if start < 0 {
+		return fmt.Errorf("start must be >= 0")
 	}
-	if numLines < 0 {
-		return fmt.Errorf("num-lines must be >= 0")
+	if count < 0 {
+		return fmt.Errorf("count must be >= 0")
 	}
 	// 0 means "not specified" (default int value)
-	// Positive startLine values are 1-indexed line numbers
+	// Positive start values are 1-indexed line numbers
 	return nil
 }
 
 // readLinesRange streams from the file to avoid loading it whole into memory,
-// collecting at most numLines lines starting at startLine (1-indexed; 0 means
-// from the beginning when numLines is also 0 it is the full-file case handled
+// collecting at most count lines starting at start (1-indexed; 0 means
+// from the beginning when count is also 0 it is the full-file case handled
 // elsewhere).
 //
 // It holds the same 64KB text budget the full read holds. A range is the
@@ -568,7 +568,7 @@ func validateLineParams(startLine, numLines int) error {
 // cheapest way around the budget was to name a start line, and one mis-specified
 // range put an arbitrarily large file into the context and into memory in a
 // single reply.
-func readLinesRange(ctx context.Context, file *os.File, startLine, numLines int) (lineRange, error) {
+func readLinesRange(ctx context.Context, file *os.File, start, count int) (lineRange, error) {
 	lr := newLineReader(file)
 
 	var out lineRange
@@ -591,8 +591,8 @@ func readLinesRange(ctx context.Context, file *os.File, startLine, numLines int)
 		}
 		out.scanned = currentLine
 
-		if currentLine >= startLine {
-			if numLines > 0 && len(out.lines) >= numLines {
+		if currentLine >= start {
+			if count > 0 && len(out.lines) >= count {
 				break
 			}
 
