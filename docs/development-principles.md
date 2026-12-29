@@ -309,6 +309,34 @@ or flag.
 One question decides it: **could a program built against the previous generation
 keep working unchanged?** If not, the commit is not a refactor.
 
+### What a commit message looks like
+
+The rule above says which word to reach for. This one says the shape it sits in,
+because the shape is the half with no test and no rule behind it — it is carried
+by the existing history alone, and a message that ignores it is wrong in a way
+nothing will report.
+
+- **Title:** `type(scope),scope: summary — clause`, then a blank line. `fix`,
+  `refactor`, `docs`, `feat`, `test`, `chore`, `perf` and `remove` are the types
+  in use; a new one needs a precedent first, and `lint` was tried once and is not
+  one. Scopes are package paths, comma-separated, most affected first. The dash
+  carries the second half — what changed *and* why it was worth it — and about
+  half the history uses it.
+- **Length:** 90–125 characters, median 106. Shorter than that and the title is
+  summarizing a diff instead of stating a change; the longest in the last sixty
+  is 124.
+- **Body:** wrapped at **85 characters**, which is what every commit in the
+  history uses. Prose, not bullets, and it says why — the same standard the
+  comments are held to.
+- **`Verified:`** then **`Claims:`**, in that order, each its own block. See
+  "A claim is checked in the change, not in the release note" for what a `Claims:`
+  line has to contain. A breaking change adds a `BREAKING CHANGE:` footer, which
+  twelve commits carry.
+
+None of this is enforced by anything, which is why it is written here rather than
+left to be copied: a form is only as strong as the next person's attention, and
+inventing a type or halving the wrap is invisible to every gate in `make check`.
+
 The rule is not "write less" — this repo's comments explain *why*, and that is the
 point. It is "do not write the same thing twice".
 
