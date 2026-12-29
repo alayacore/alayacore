@@ -146,6 +146,7 @@ AlayaCore **不在请求体中发送** Anthropic 专用的 `cache_control` 字�
 | [MCP](docs/mcp.md) | Model Context Protocol — 连接外部 MCP 服务器扩展工具集 |
 | [MCP OAuth](docs/oauth.md) | MCP 服务器的 OAuth 2.1 authorization_code 授权流程 |
 | [架构](docs/architecture.md) | 分层架构、帧协议（frame protocol）、数据流、设计决策 |
+| [消息版本](docs/message-versions.md) | 线路版本历史 — 每个 `message-version` 各改动了什么 |
 | [步骤消息](docs/step-messages.md) | 智能体步骤中的消息结构（assistant + tool 结果） |
 | [提供商](docs/providers.md) | 提供商特定的注意事项（多模态媒体能力矩阵、tool call 分块、null 参数、推理模式） |
 | [工具输入修复](docs/tool-input-repair.md) | 如何根据 JSON Schema 修复 LLM 的错误工具输入 |

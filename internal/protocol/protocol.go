@@ -130,7 +130,7 @@ func WriteSystemMsg(w io.Writer, msg SystemMsg) error {
 }
 
 // ModelInfo is the wire format for a model in system messages (model-list).
-// It mirrors the agent's ModelConfig JSON tags exactly (including the
+// It mirrors the session's modelConfig JSON tags exactly (including the
 // absence of omitempty on core fields) so the wire bytes stay identical
 // to the previous format for backward compatibility.
 //

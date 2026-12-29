@@ -261,8 +261,9 @@ func unpairedToolUse(parts []chat.ContentPart) string {
 // The requested entry is located by equality on the history ID and the prefix
 // ends there, which can cut a tool call away from its result: a file ending in
 // a tool_use with no tool_result loads without complaint and is rejected by the
-// API on the *next* prompt — far from the action that caused it. chat's
-// cleanIncompleteToolInputs guards that shape on the task path only.
+// API on the *next* prompt — far from the action that caused it.
+// cleanIncompleteToolInputs strips orphans from the tail only, so it cannot
+// reach one that sits mid-history.
 //
 // So the cut is extended forward until every tool call inside the prefix also
 // has its result inside it. This writes whole groups rather than halves of one:

@@ -201,9 +201,9 @@ func restValue(s string) (string, bool) {
 // show — most-used first, the housekeeping last — which is not the dispatcher's
 // order: that is a lookup and does not care.
 //
-// The two task commands (:continue, :summarize) are here and not in the agent's
-// handler table: the dispatcher starts them before it reaches the registry, but
-// they are commands an adapter sends and a help list shows.
+// The two task commands (:continue, :summarize) are here and not in the
+// session's handler table: the dispatcher starts them before it reaches the
+// registry, but they are commands an adapter sends and a help list shows.
 var Defs = []Definition{
 	def(CommandNameMCPAuthorize, "Complete the pending MCP authorization",
 		Token("server"), Token("code"), Token("redirect_uri"), Optional(Token("iss"))),

@@ -152,7 +152,7 @@ func (SteeringMsg) SystemMsgType() string { return string(MsgTypeSteering) }
 // (MessageVersionMsg) is the first TagSystemMsg of a session, so a client can
 // check compatibility before reading anything else; `--version` prints it, so a
 // check needs no session at all; and a session file's frontmatter records it,
-// where the loader demands an exact match (agent's parseSessionMeta) — a side
+// where the loader demands an exact match (the session's parseSessionMeta) — a side
 // effect of the file carrying the protocol version, not a statement about the
 // file's contents.
 //
