@@ -126,7 +126,7 @@ type SessionMsg struct {
 func (SessionMsg) SystemMsgType() string { return string(MsgTypeSession) }
 
 // SteeringMsg reports the lifecycle of steering — prompts a user sends while a
-// task is already running (type "steering"). The agent's session_steering.go
+// task is already running (type "steering"). The session's session_steering.go
 // owns the mechanism; this only reports it.
 //
 // Phase is machine-readable: one of the Steering* values. Granularity is

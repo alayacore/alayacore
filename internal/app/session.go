@@ -9,19 +9,19 @@ import (
 	"fmt"
 	"io"
 
-	agentpkg "github.com/alayacore/alayacore/internal/agent"
 	"github.com/alayacore/alayacore/internal/protocol"
+	"github.com/alayacore/alayacore/internal/session"
 )
 
 // StartSession loads (or creates) a session, validates it, and starts the
 // session goroutine. On success the returned session is ready to use.
 //
 // It handles:
-//   - LoadOrNewSession
+//   - LoadOrNew
 //   - InitError check (--model flag validation)
 //   - Model load error messages (unknown protocol-type, missing fields)
 //   - HasModels check (no usable models → fatal)
-//   - session.Start()
+//   - sess.Start()
 //
 // input is an optional pre-created input reader. If nil, an io.Pipe is
 // created internally and the PipeWriter is returned so the adapter can
@@ -29,7 +29,7 @@ import (
 // WriteCloser is nil — the caller manages the pipe writer itself.
 //
 // Returns nil, nil, and an error if the session cannot be used.
-func StartSession(cfg *Config, output io.Writer, input io.Reader) (*agentpkg.Session, io.WriteCloser, error) {
+func StartSession(cfg *Config, output io.Writer, input io.Reader) (*session.Session, io.WriteCloser, error) {
 	var pipeWriter io.WriteCloser
 	if input == nil {
 		var r *io.PipeReader
@@ -37,7 +37,7 @@ func StartSession(cfg *Config, output io.Writer, input io.Reader) (*agentpkg.Ses
 		input = r
 	}
 
-	session, _, err := agentpkg.LoadOrNewSession(agentpkg.SessionConfig{
+	sess, _, err := session.LoadOrNew(session.Config{
 		Input:               input,
 		Output:              output,
 		SessionFile:         cfg.Cfg.Session,
@@ -64,20 +64,20 @@ func StartSession(cfg *Config, output io.Writer, input io.Reader) (*agentpkg.Ses
 	}
 
 	// --model CLI flag: fail immediately if the named model doesn't exist.
-	if err := session.InitError(); err != nil {
+	if err := sess.InitError(); err != nil {
 		return nil, nil, err
 	}
 
 	// Display config validation messages (unknown protocol-type, missing fields, duplicate names, etc.)
 	// Must come before HasModels() check so specific errors are shown even when
 	// all models are rejected.
-	if msgs := session.GetLoadErrors(); len(msgs) > 0 {
+	if msgs := sess.GetLoadErrors(); len(msgs) > 0 {
 		for _, m := range msgs {
 			_ = protocol.WriteSystemMsg(output, protocol.ErrorMsg{Text: m})
 		}
 	}
 
-	for _, w := range session.GetRuntimeLoadErrors() {
+	for _, w := range sess.GetRuntimeLoadErrors() {
 		_ = protocol.WriteSystemMsg(output, protocol.ErrorMsg{Text: w})
 	}
 
@@ -93,11 +93,11 @@ func StartSession(cfg *Config, output io.Writer, input io.Reader) (*agentpkg.Ses
 		_ = protocol.WriteSystemMsg(output, protocol.NoticeMsg{Text: n})
 	}
 
-	if !session.HasModels() {
-		return nil, nil, fmt.Errorf("%s", agentpkg.NoModelsErrorMessage(session.ModelConfigPath(), session.HasRejected()))
+	if !sess.HasModels() {
+		return nil, nil, fmt.Errorf("%s", session.NoModelsErrorMessage(sess.ModelConfigPath(), sess.HasRejected()))
 	}
 
-	session.Start()
+	sess.Start()
 
-	return session, pipeWriter, nil
+	return sess, pipeWriter, nil
 }

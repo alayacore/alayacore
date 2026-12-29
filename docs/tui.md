@@ -463,7 +463,7 @@ uses for line endings:
   ends its lines with `\r\n`, and CR *is* the Enter key. Each line in a pasted
   block submits in turn: the first line starts the task, and the rest are
   spliced into it as **steering** at the next step boundary
-  (`agent/session_steering.go`). So the model receives the block's lines as one
+  (`session/session_steering.go`). So the model receives the block's lines as one
   or two user tasks rather than as the single message that was pasted — and no
   line is left in the prompt box to be sent a second time. Past the steering
   queue's bound (`maxSteeringParts`) the extra lines are refused (a `steering`

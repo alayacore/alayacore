@@ -153,7 +153,7 @@ func TestWriteCreatesNewFile(t *testing.T) {
 // came into being is not a weaker guarantee, and "created the directory" is a
 // claim this process cannot make without racing the very creation it describes.
 //
-// The strict behavior stays with AlayaCore's own writers — internal/agent's tests
+// The strict behavior stays with AlayaCore's own writers — internal/session's tests
 // pin that a save into a missing directory fails
 // (TestSaveSessionErrorNamesTheOperationOnce).
 func TestWriteCreatesMissingParentDirs(t *testing.T) {

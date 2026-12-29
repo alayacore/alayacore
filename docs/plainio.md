@@ -40,7 +40,7 @@ prompt that spans two lines.
 > **⚠️ One task at a time.** Plain IO processes prompts **one at a time**
 > and has no task queue. If you pipe multiple prompts into stdin, the **first**
 > one starts the task; the ones that arrive while it runs are **steered** into
-> it — spliced in at the next step boundary (`agent/session_steering.go`) rather
+> it — spliced in at the next step boundary (`session/session_steering.go`) rather
 > than refused — so the model sees them as one or two tasks, not as separate
 > exchanges. Anything left when the task ends is delivered as the next prompt.
 > Which refusal you see depends on how far along the session is:

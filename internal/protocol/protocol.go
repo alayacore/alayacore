@@ -77,7 +77,7 @@ var MCPStatuses = []string{
 
 // Steering phases — the "phase" field of a "steering" system message, which
 // reports the lifecycle of prompts a user sends while a task is running (see
-// the agent package's session_steering.go). Granularity differs by design:
+// the session package's session_steering.go). Granularity differs by design:
 // Queued and Refused are per submission (one per accepted / rejected prompt),
 // while Delivered and Dropped are per batch — the whole steering queue is
 // spliced or discarded together, never in part.
@@ -203,7 +203,7 @@ type ContentMeta struct {
 
 // PartState mirrors llm.ProtocolState across the adapter/agent boundary and into
 // the session file; the domain type is the one this decodes into, and the two
-// are the same JSON by construction (agent.serialization converts, and the key
+// are the same JSON by construction (session.serialization converts, and the key
 // parity is pinned by a test). It is named for where it hangs rather than what it
 // is, as ModelInfo is: the protocol package does not import the domain, so it
 // carries the shape while the domain carries the meaning.

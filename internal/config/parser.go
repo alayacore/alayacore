@@ -113,7 +113,7 @@ func ParseKeyValue(content string, target any) []ParseError {
 // appears only in a comment, that carries an empty value (the parser's "unset"
 // spelling) or whose value failed to parse is not in the set — which is how a
 // caller tells "the file said 0" from "the file said nothing" without searching
-// the text for the key (see agent.parseSessionMeta).
+// the text for the key (see session.parseSessionMeta).
 func ParseKeyValueSet(content string, target any) ([]ParseError, map[string]bool) {
 	v := reflect.ValueOf(target)
 	if v.Kind() != reflect.Ptr || v.Elem().Kind() != reflect.Struct {

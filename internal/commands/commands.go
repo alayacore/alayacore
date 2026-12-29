@@ -1,9 +1,9 @@
 // Package commands defines the command-plane vocabulary shared between
-// the session core (internal/agent) and its UI adapters (terminal,
+// the session core (internal/session) and its UI adapters (terminal,
 // plainio, terseio): the canonical command names carried in CI/CO frames.
 // rawio clients use the same names when constructing CI frames.
 //
-// The agent owns command semantics and handlers (internal/agent/
+// The session owns command semantics and handlers (internal/session/
 // command_registry.go); adapters use these names to build CI frames (Writer)
 // and render CO results (RenderResult). Keeping the names here — instead of in
 // protocol — reflects that commands are session-domain vocabulary, not wire

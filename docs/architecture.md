@@ -20,7 +20,7 @@ Four things run, and each owns one thing:
 
 | Process | Owns |
 |---------|------|
-| The session (`internal/agent`) | The wire: every frame that reaches an adapter |
+| The session (`internal/session`) | The wire: every frame that reaches an adapter |
 | The walk (`llm.Agent.Run`) | One step: the record being assembled, which tool calls have answered, the history |
 | Each tool call | Its own execution and its own output |
 | Each provider reply | Its own response body and its own parsing |
@@ -96,7 +96,7 @@ The entry point wires together all components:
    - System prompt (default + skills section/fragment when configured + current working directory)
 3. **Adapter creation** — Starts the terminal, PlainIO, TerseIO, or RawIO adapter
 
-### Session Layer (`internal/agent/`)
+### Session Layer (`internal/session/`)
 
 The session layer manages conversation state, task execution, and model interaction.
 
@@ -168,7 +168,7 @@ input ends (EOF or CE) ──▶ run() records it ──┐
 #### Steering — a prompt that arrives mid-task
 
 One task runs at a time, and there is no task queue (see the `run()` comment in
-`internal/agent/session_loop.go`). A prompt that arrives while a task is in
+`internal/session/session_loop.go`). A prompt that arrives while a task is in
 flight is therefore neither parked as a second task nor refused: it is **spliced
 into the running task** at that task's next step boundary, so a correction
 reaches the model without canceling the step in flight and paying for a repeat
@@ -227,7 +227,7 @@ Only a `userPrompt` is given the hook that can reach the queue, so a
 and that has to be so: its history is a copy that either replaces the conversation
 or is thrown away, so words consumed by it would vanish with nothing to report,
 because from the queue's point of view they had been delivered. See
-`internal/agent/session_steering.go` and `session_task.go`'s `processPrompt`.
+`internal/session/session_steering.go` and `session_task.go`'s `processPrompt`.
 
 
 ### Session Persistence
@@ -496,7 +496,7 @@ whether an in-flight answer is withheld.
 Consequences worth knowing before changing any of this:
 
 - Writing `SystemPrompt` or `BaseTools` after initialization would re-bill the
-  conversation. `internal/agent/mcp_prompt_freeze_test.go` pins the gate that
+  conversation. `internal/session/mcp_prompt_freeze_test.go` pins the gate that
   prevents it.
 - Refreshing the tool list on a notification — what the MCP spec suggests for
   clients generally — is incompatible with the freeze. It is not the road

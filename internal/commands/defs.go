@@ -33,7 +33,7 @@ func Optional(a Arg) Arg { a.optional = true; return a }
 
 // Definition is one command's vocabulary: what it is called, what it does, and
 // what arguments it takes. The session owns the handler and its policy
-// (internal/agent/command_registry.go); an adapter that shows a list of commands
+// (internal/session/command_registry.go); an adapter that shows a list of commands
 // reads this table, and the dispatcher refuses a request whose tail does not
 // match it, so the three cannot disagree and none keeps a copy.
 type Definition struct {

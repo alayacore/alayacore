@@ -617,7 +617,7 @@ type localCommand struct {
 // localCommands is every command the TUI answers itself, in the order the help
 // list shows them: a slice for the order, with localHandlers built from it for
 // the lookup — the same shape as the session's own table (see
-// internal/agent/command_registry.go), because it is the same kind of thing.
+// internal/session/command_registry.go), because it is the same kind of thing.
 var localCommands = []localCommand{
 	// Wrappers around a session command: they add the dialog and leave the
 	// arguments to the session.

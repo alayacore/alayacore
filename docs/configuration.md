@@ -46,7 +46,7 @@ alayacore --config-path ./my-project-config
 
 **Location**: `<config-path>/model.conf`
 
-This file defines one or more LLM models that AlayaCore can use. It is auto-created with a default covering every wire protocol on first run — the shipped text is `internal/agent/model.conf`, embedded by `embed.go` — and it is the only place models are written: edit it and send `:model-load` to apply the change to a running session.
+This file defines one or more LLM models that AlayaCore can use. It is auto-created with a default covering every wire protocol on first run — the shipped text is `internal/session/model.conf`, embedded by `embed.go` — and it is the only place models are written: edit it and send `:model-load` to apply the change to a running session.
 
 ### Format
 

@@ -158,7 +158,7 @@ replaces the history wholesale, so words appended before it would vanish from
 `Contents` while the adapter kept the history ID it was shown.
 
 A summarize is a `summarizeCall`, not a `userPrompt` (see `promptKind` in
-`internal/agent/session_task.go`), and it is never given a `Prepare` boundary at
+`internal/session/session_task.go`), and it is never given a `Prepare` boundary at
 all: `processPrompt` passes one for a task only, so the steering queue
 is not reachable from one, at any of its steps. That is not bookkeeping: a summarize
 drives the same multi-step tool loop as a task, but its history is a copy that
@@ -245,7 +245,7 @@ The `:summarize` command is a **task command** — it runs in a task goroutine a
    else of this conversation survives), nothing unverified may read as done, the
    user's wording for requirements and constraints is carried forward verbatim,
    and an approach that was tried and rejected is kept with its reason. The
-   wording is `internal/agent/summarize_prompt.md` (embedded by `embed.go`) —
+   wording is `internal/session/summarize_prompt.md` (embedded by `embed.go`) —
    one source, so this page does not restate it.
 2. Calls the LLM to generate the summary
 3. **Replaces the entire conversation history** with the summary, preceded by the user message it answers (the summary request) — the summary is an assistant message, so a task has to come in front of it

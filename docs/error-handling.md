@@ -305,8 +305,9 @@ provider answered nothing — retrying in 1s (retry 1/3)
 ```
 
 If every retry is exhausted, the ordinary failed-step path reports the final
-failure as it always has. Because the retry lives in the session/agent layer,
-all four adapters inherit it. The last line is the one the next section is about.
+failure as it always has. Because the retry lives in the agent layer
+(`internal/llm`), all four adapters inherit it. The last line is the one the
+next section is about.
 
 ### A Step That Answered Nothing
 
@@ -515,7 +516,7 @@ Automatic retry is tested in `internal/llm/retry_test.go`,
 `internal/llm/providers/base_retry_test.go`, the edges where a stream stops in
 `internal/llm/agent_salvage_test.go`, and the session's half of the resume — the
 `Continue` part, its numbering and echo — in
-`internal/agent/session_task_test.go`:
+`internal/session/session_task_test.go`:
 
 | Test | Verifies |
 |------|----------|

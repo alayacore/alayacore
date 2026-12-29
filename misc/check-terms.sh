@@ -97,7 +97,7 @@ report "$hits" 'the folded state is folded/unfolded'
 # (:tool-confirm <id> against a <call-id>; the v19-removed :model_sync spelled
 # <json> where the vocabulary said <content>).
 # The renderer itself lives in internal/commands and is the one allowed spelling.
-hits=$(grep -rn '"usage: :' --include=*.go internal/agent internal/adapters 2>/dev/null)
+hits=$(grep -rn '"usage: :' --include=*.go internal/session internal/adapters 2>/dev/null)
 report "$hits" 'a usage line spelled in a handler — render it with commands.UsageLine'
 
 # ── 4b. …and the same line in prose ─────────────────────────────────────────
@@ -135,7 +135,7 @@ report "$hits" 'a wire value spelled as a literal in an adapter — use the prot
 # field or map value): a definition is where the literal belongs, so
 # `InitCanceled = "canceled"` passes and `case "canceled"` does not.
 wire_use="(case[[:space:]]+|==[[:space:]]*|!=[[:space:]]*|:[[:space:]]*)"$wires
-hits=$(grep -rnE "$wire_use" --include=*.go internal/agent internal/mcp 2>/dev/null |
+hits=$(grep -rnE "$wire_use" --include=*.go internal/session internal/mcp 2>/dev/null |
 	grep -vE '_test\.go:' | grep -vE ':[0-9]+:[[:space:]]*//')
 report "$hits" 'a wire value spelled as a literal outside an adapter — use the constant'
 

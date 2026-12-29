@@ -77,7 +77,7 @@ func TestModelListSampleMatchesModelInfo(t *testing.T) {
 // terminal caches its palettes from. It gets a full-fidelity check rather than
 // the framing/JSON-only sweep below — theme-list's payload is a name plus a
 // theme.Theme, and Theme is the one wire struct that lives outside
-// internal/agent, so the round-trip needs no import this package cannot take. A
+// internal/session, so the round-trip needs no import this package cannot take. A
 // palette role added to or dropped from Theme changes the re-marshal, which is
 // the point: the schema table, the wire-value example, and this shipped frame
 // must move together. They did not when `selection` went — the table and example

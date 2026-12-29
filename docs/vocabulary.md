@@ -46,7 +46,7 @@ exception to the rule — the rule is about the names **we** choose:
 | what a user or server supplies | `env` keys, `args`, the JSON inside `reasoning-0/1/2`, a server's own tool names |
 | a shell variable | `ALAYACORE_SHELL` — a shell name cannot hold a hyphen |
 
-`TestNamesWeChooseAreKebabCase` (`internal/agent/naming_test.go`) is the
+`TestNamesWeChooseAreKebabCase` (`internal/session/naming_test.go`) is the
 mechanical half: it reflects over the struct tags and reads the value lists the
 producers keep, so a name that leaves this rule fails `go test` and not a
 reader's patience.

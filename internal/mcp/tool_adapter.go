@@ -133,7 +133,7 @@ func injectedToolName(serverName, verb string) string {
 // The four verbs this client adds on top of a server's own tools. The names are
 // this project's, so they are spelled the way docs/vocabulary.md says every name
 // we choose is, and they live here once: the constructors below, the naming
-// check in internal/agent and docs/mcp.md's Injected Tools table all read this
+// check in internal/session and docs/mcp.md's Injected Tools table all read this
 // list rather than a copy of it.
 const (
 	verbListResources = "list-resources"

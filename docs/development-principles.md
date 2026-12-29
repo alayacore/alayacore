@@ -42,8 +42,8 @@ The adapter (UI layer) and agent (core AI logic) **must be completely isolated**
 Adapters may reference agent **types** (struct definitions) for convenience, but must never call agent **functions** or **methods**.
 
 ```go
-// ❌ FORBIDDEN: adapter calls an agent function
-blocks = append(blocks, agentpkg.SerializeModelConfig(m))
+// ❌ FORBIDDEN: adapter calls a session function
+path := sess.ModelConfigPath()
 
 // ✅ OK: adapter uses wire types from the protocol layer
 models := make([]protocol.ModelInfo, ...)
@@ -90,8 +90,8 @@ Every capability available to built-in adapters must be achievable through frame
 Types that cross the adapter/agent boundary in frames are **wire types**:
 they live in `internal/protocol` (e.g. `ModelInfo` for the `model-list`
 message). Domain types used only inside the agent (e.g. `modelConfig`) stay
-in their domain package (`internal/agent`). Adapters decode wire types; they
-never import the agent package.
+in their domain package (`internal/session`). Adapters decode wire types; they
+never import the session package.
 
 That applies to every system-message payload an adapter reads, not only to
 `ModelInfo`, and `protocol.DecodeSystemMsg` is the one decoder: the agent
@@ -117,7 +117,7 @@ internal/commands/  ← Command name constants (CI/CO vocabulary), the writer an
                       adapter sends a CI frame through, and the renderer for a
                       command's CO result
 internal/config/    ← Key-value parsing primitives, CLI Settings (no domain types)
-internal/agent/     ← Domain types: modelConfig, runtimeConfig
+internal/session/   ← Domain types: modelConfig, runtimeConfig
 ```
 
 This prevents circular dependencies and keeps the boundary clean. When a
@@ -128,10 +128,10 @@ protocol stays byte-compatible.
 
 | Scenario | Allowed? | Reason |
 |----------|----------|--------|
-| `internal/app/session.go` imports agent | ✅ Yes | Bootstrap layer, not an adapter |
-| Adapter imports agent (types, constants, functions) | ❌ **No** | Use wire types from `internal/protocol` — importing agent bypasses the frame boundary |
+| `internal/app/session.go` imports session | ✅ Yes | Bootstrap layer, not an adapter |
+| Adapter imports session (types, constants, functions) | ❌ **No** | Use wire types from `internal/protocol` — importing session bypasses the frame boundary |
 | Adapter uses command-name string literals (`"cancel"`) | ⚠️ Avoid | Use `commands.CommandNameCancel` — the shared `internal/commands` package is the single source of truth for CI/CO names |
-| Adapter calls agent's functions | ❌ **No** | Bypasses the frame boundary |
+| Adapter calls session's functions | ❌ **No** | Bypasses the frame boundary |
 | Adapter calls `session.CancelTask()` (plainio/terseio/rawio, on SIGINT or SIGTERM) | ⚠️ Yes — the only such call | A *request*, not an observation: it has to work whether or not the session is reading frames, and the signal exit codes (130 for SIGINT, 143 for SIGTERM) are defined around this call rather than around a CO result. Everything an adapter *observes* comes from the wire. The terminal adapter is not a caller: it has a write end on the session's input, so it sends a `:cancel` frame like any other command |
 | `rawio` waits on `session.Done()` | ⚠️ Yes | rawio interprets no frames by definition — that is its contract — so it cannot learn "the session ended" from the wire. Waiting for the session goroutine is the process-level equivalent of the exit its controlling process observes anyway |
 | Agent imports adapter | ❌ **Never** | One-way dependency — agent must not know adapters exist |
@@ -143,7 +143,7 @@ When reviewing a change, ask:
 1. **Does this call an agent function from an adapter?** → Move the function to a neutral package or find a frame-based approach.
 2. **Can a rawio client do this?** → If not, the frame protocol needs a new message type.
 3. **Does this create a reverse dependency (agent → adapter)?** → Restructure immediately; this is never acceptable.
-4. **Does this type cross the adapter/agent boundary?** → Define the wire type in `internal/protocol` (e.g. `ModelInfo`); domain-only types stay in the agent package.
+4. **Does this type cross the adapter/agent boundary?** → Define the wire type in `internal/protocol` (e.g. `ModelInfo`); domain-only types stay in their domain package.
 
 ## Code Style
 
