@@ -340,7 +340,8 @@ nothing will report.
   in use; a new one needs a precedent first, and `lint` was tried once and is not
   one. Scopes are package paths, comma-separated, most affected first. The dash
   carries the second half — what changed *and* why it was worth it — and about
-  half the history uses it.
+  half the history uses it. It is not decoration: a summary that lands at 89
+  characters is one clause short of the range, and the clause is where it goes.
 - **Length:** 90–125 characters, median 106. Shorter than that and the title is
   summarizing a diff instead of stating a change; the longest in the last sixty
   is 124.
@@ -362,6 +363,92 @@ inventing a type or halving the wrap is invisible to every gate in `make check`.
 
 The rule is not "write less" — this repo's comments explain *why*, and that is the
 point. It is "do not write the same thing twice".
+
+#### The shape is checkable, so it is checked
+
+Every number above is a number, and a number can be measured. `misc/check-msg.py`
+measures them and exits non-zero when one is out of range:
+
+```
+git log -1 --format=%B | python3 misc/check-msg.py     # a verdict on a message
+python3 misc/check-msg.py --fix < message              # the same, rewrapped
+```
+
+It checks the title's type against history rather than a list, so a type with a
+precedent is accepted and one without is not; it checks the length range in both
+directions; it checks that no body line could have taken one more word without
+passing 85, which is the early break stated as a test rather than as advice; and
+it checks that `Verified:` is present and comes before `Claims:`.
+
+**It runs before the commit, not after.** A verdict on a message that already
+exists is a post-mortem: it tells you what was wrong with something you have
+already published, which is the one time the answer cannot be used. Writing the
+prose by hand and reading it back is how the wrap goes wrong, four times running,
+because the eye cannot see that a line had room left — only a measurement can.
+
+That is also why the fix mode lives in the same file rather than as a separate
+script: the tool that reports a line broke early and the tool that fills lines to
+85 are the same judgment, and implemented twice they drift, with the second copy
+the one that quietly does nothing.
+
+#### Correct, and the four ways it goes wrong
+
+Right — the title states a change and why it was worth it, 99 characters; every
+body line runs to 85; `Verified:` comes first. This is the real message of a real
+commit, rewrapped by the fix mode, because the first version of it here was hand-
+wrapped and failed the checker:
+
+```
+fix(agent),test: the session serializes its own frames — six write paths, no lock, two goroutines
+
+An adapter reads what it is handed as a sequence of frames, so two frames interleaved
+are not two frames: they are one that cannot be parsed, and the adapter cannot tell
+where the damage starts.
+
+Two goroutines were writing. The walk reports blocks and step boundaries; each tool
+call reports its own result from the goroutine it ran on. That is the design, not an
+accident of it — what was missing was anyone owning the consequence.
+
+Verified: go build, go vet and gofmt clean; go test ./... passes; golangci-lint clean
+on both packages.
+```
+
+**Too short to say what changed.** The checker rejects it on length, and the
+length is not bureaucracy:
+
+```
+docs(architecture): neighbors
+```
+
+34 characters, and it names a diff. A reader cannot tell whether one word in one
+sentence matters, so they have to open the commit to find out — which is the work
+the title exists to save.
+
+**Wrapped early.** Nothing is out of range, so nothing complains, and that is the
+danger:
+
+```
+An adapter reads what it is handed as a sequence of frames, so two frames
+interleaved are not two frames: they are one that cannot be parsed, and the
+adapter cannot tell where the damage starts.
+```
+
+Every line has room left. It reads as fine prose, which is exactly why it survives
+review — nothing in the text says a word was withheld. The judgment is per line:
+could the next word have fit? Here `interleaved` would have, on the first line.
+
+**Past 85.** The other direction, and the one that shows:
+
+```
+An adapter reads what it is handed as a sequence of frames, so two frames interleaved are not two frames — they are one that cannot be parsed at all.
+```
+
+**The two blocks the wrong way round.** `Claims:` before `Verified:` reads as a
+conclusion ahead of its evidence.
+
+Each of these is one line of output from the checker, which is the reason they are
+written here as examples rather than described: a rule about length is only
+obeyed by someone who measures, and measuring is the part nobody does by hand.
 
 ## Tests
 
