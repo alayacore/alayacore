@@ -1,6 +1,6 @@
 package llm
 
-// Tests for the tool-output ingest hook in agent_execution.go. newToolOutput
+// Tests for the tool-output ingest hook in loop_execution.go. newToolOutput
 // builds the one value that becomes both the UF frame the adapter sees and the
 // part stored in history, so the fit has to run there — once, and before either
 // of them is derived from it.

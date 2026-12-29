@@ -42,10 +42,10 @@ func streamAnthropic(t *testing.T, body func(io.Writer)) ([]llm.ContentPart, err
 	}
 	var published []llm.ContentPart
 	var nextID uint64
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		IDs:      func() uint64 { nextID++; return nextID },
 		Provider: provider, MaxSteps: 1})
-	_, streamErr := agent.Run(context.Background(),
+	_, streamErr := loop.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		func(ev llm.Event) error {
 			d, ok := ev.(llm.StepDone)
@@ -74,7 +74,7 @@ func mustStreamAnthropic(t *testing.T, withStop bool) []llm.ContentPart {
 // place StepCompleteEvent is emitted. Without it a stream that simply stops
 // returns no events and no error: the task would be reported successful while
 // the reasoning and text streamed to the display never reached history, so they
-// would vanish on save-and-reopen. The premature end is an error, and llm.Agent's
+// would vanish on save-and-reopen. The premature end is an error, and llm.Loop's
 // failed-step path still contributes the streamed blocks.
 func TestAnthropicMessagesStreamWithoutMessageStopIsAnError(t *testing.T) {
 	_, err := streamAnthropic(t, anthropicEvents(false))

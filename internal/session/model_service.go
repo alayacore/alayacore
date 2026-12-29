@@ -1,8 +1,8 @@
 package session
 
-// Model service: model management, provider/agent creation, reasoning level.
+// Model service: model management, provider/loop creation, reasoning level.
 //
-// Owns modelManager, runtimeManager, and the agent/provider pair. The run() goroutine owns the service; the task
+// Owns modelManager, runtimeManager, and the loop/provider pair. The run() goroutine owns the service; the task
 // goroutine reaches the model through the published runtime snapshot, which is
 // the one piece of state a switch and a running step share — see the field's
 // comment in the struct.
@@ -22,11 +22,11 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
-// modelRuntime is one model's live runtime as a task sees it: the agent that
+// modelRuntime is one model's live runtime as a task sees it: the loop that
 // runs the steps, the context window they are measured against, and the model's
 // name.
 type modelRuntime struct {
-	agent        *llm.Agent
+	loop         *llm.Loop
 	contextLimit int64
 
 	// modelName is the display name of the model this runtime belongs to. A
@@ -38,7 +38,7 @@ type modelRuntime struct {
 	modelName string
 }
 
-// modelService manages model configuration, provider/agent lifecycle, and
+// modelService manages model configuration, provider/loop lifecycle, and
 // reasoning/video settings. All owned by the run() goroutine, except the two
 // atomically held settings a running task reads.
 type modelService struct {
@@ -55,7 +55,7 @@ type modelService struct {
 	provider llm.Provider
 
 	// runtime is what a task reads, and it is one snapshot rather than two
-	// fields because a step belongs to one model: the agent it runs on and the
+	// fields because a step belongs to one model: the loop it runs on and the
 	// context limit its auto-summarize threshold is measured against have to be
 	// the same model's. Two independent atomics would let a switch land between
 	// the loads and pair a new, smaller window with the old threshold — which
@@ -65,8 +65,8 @@ type modelService struct {
 	// exists), read once per task by processPrompt.
 	runtime atomic.Pointer[modelRuntime]
 
-	// What every agent this service builds is configured with. See agentDeps.
-	deps agentDeps
+	// What every loop this service builds is configured with. See loopDeps.
+	deps loopDeps
 
 	// Settings read by a task while it runs.
 	//
@@ -91,17 +91,17 @@ type modelService struct {
 	// running. The number a task actually measures against is the snapshot's.
 	contextLimit atomic.Int64
 
-	// Configuration passed through from Session for agent creation
+	// Configuration passed through from Session for loop creation
 	debugDir string
 	proxyURL string
 }
 
-// agentDeps is what every agent a model service builds is configured with.
+// loopDeps is what every loop a model service builds is configured with.
 //
 // It is a parameter rather than fields set afterwards because the alternative
-// fails quietly, and quietly is the worst available outcome here. An agent with
+// fails quietly, and quietly is the worst available outcome here. A loop with
 // no Clock reads the wall clock, so a test that pins times has to say so; an
-// agent with no IDs numbers from a counter of its own, which is right for a
+// loop with no IDs numbers from a counter of its own, which is right for a
 // caller that keeps no conversation and wrong for one that persists — its
 // numbers would not continue past the ones a reopened session file holds.
 // Neither case crashes and neither complains: they produce frames and parts
@@ -111,15 +111,15 @@ type modelService struct {
 //
 // A parameter means the caller states what it wants at the one place the service
 // is built, and the compiler is what says so when it does not.
-type agentDeps struct {
+type loopDeps struct {
 	confirmer llm.Confirmer
 	ids       func() uint64
 	clock     func() time.Time
 }
 
 // newModelService creates a modelService with the given managers and the
-// dependencies every agent it builds will carry.
-func newModelService(manager *modelManager, runtimeMgr *runtimeManager, deps agentDeps) *modelService {
+// dependencies every loop it builds will carry.
+func newModelService(manager *modelManager, runtimeMgr *runtimeManager, deps loopDeps) *modelService {
 	ms := &modelService{
 		manager:    manager,
 		runtimeMgr: runtimeMgr,
@@ -203,7 +203,7 @@ func (ms *modelService) GetModels() []modelConfig {
 // runtime.conf → session file frontmatter → --model CLI flag.
 // It also syncs the derived context limit from the resolved model so
 // the startup model broadcast (sendSystemInfo(systemInfoAll)) carries
-// the correct limit before SwitchModel runs — agent creation is lazy
+// the correct limit before SwitchModel runs — loop creation is lazy
 // (first task), so SwitchModel alone would leave the limit at 0 for the
 // entire startup broadcast and break the status bar's "tokens/limit".
 func (ms *modelService) ResolveActiveModel() {
@@ -248,9 +248,9 @@ func (ms *modelService) setActiveFromCliFlag() {
 // Model Switching
 // ============================================================================
 
-// SwitchModel creates a new provider and agent for the given model config.
+// SwitchModel creates a new provider and loop for the given model config.
 func (ms *modelService) SwitchModel(modelConfig *modelConfig, baseTools []llm.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
-	provider, agent, err := ms.createProviderAndAgent(modelConfig, baseTools, systemPrompt, extraSystemPrompt, maxSteps)
+	provider, loop, err := ms.createProviderAndLoop(modelConfig, baseTools, systemPrompt, extraSystemPrompt, maxSteps)
 	if err != nil {
 		return err
 	}
@@ -259,34 +259,34 @@ func (ms *modelService) SwitchModel(modelConfig *modelConfig, baseTools []llm.To
 	if ms.provider != nil {
 		ms.provider.SetReasoningConfigs(modelConfig.ReasoningConfigs())
 	}
-	ms.publishRuntimeFor(agent, modelConfig.Name)
+	ms.publishRuntimeFor(loop, modelConfig.Name)
 	return nil
 }
 
-// publishRuntime swaps in an agent together with the context limit in force for
+// publishRuntime swaps in a loop together with the context limit in force for
 // it, naming the active model. The limit lives on the service — run() stores it
-// while resolving the active model, before any agent exists — so this is where
+// while resolving the active model, before any loop exists — so this is where
 // the two are married into the one value a task reads.
-func (ms *modelService) publishRuntime(agent *llm.Agent) {
-	ms.publishRuntimeFor(agent, ms.ActiveModelName())
+func (ms *modelService) publishRuntime(loop *llm.Loop) {
+	ms.publishRuntimeFor(loop, ms.ActiveModelName())
 }
 
 // publishRuntimeFor is publishRuntime with the model's name stated by the
 // caller: SwitchModel knows which model it just built, and must not depend on
 // the manager already naming it as active.
-func (ms *modelService) publishRuntimeFor(agent *llm.Agent, modelName string) {
+func (ms *modelService) publishRuntimeFor(loop *llm.Loop, modelName string) {
 	ms.runtime.Store(&modelRuntime{
-		agent:        agent,
+		loop:         loop,
 		contextLimit: ms.contextLimit.Load(),
 		modelName:    modelName,
 	})
 }
 
 // currentRuntime is the snapshot a task works from, or nil before the first
-// agent is built.
+// loop is built.
 func (ms *modelService) currentRuntime() *modelRuntime { return ms.runtime.Load() }
 
-// EnsureInitialized checks if agent/provider are ready; if not, creates them
+// EnsureInitialized checks if loop/provider are ready; if not, creates them
 // from the active model. Safe to call multiple times — fast path when ready.
 //
 // Each failure carries the code a client acts on: nothing configured, nothing
@@ -294,7 +294,7 @@ func (ms *modelService) currentRuntime() *modelRuntime { return ms.runtime.Load(
 // would put the command plane's internal-unclassified fallback on the wire, which tells
 // a caller nothing about whether to fix its config or its provider.
 func (ms *modelService) EnsureInitialized(baseTools []llm.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
-	if rt := ms.currentRuntime(); rt != nil && rt.agent != nil && ms.provider != nil {
+	if rt := ms.currentRuntime(); rt != nil && rt.loop != nil && ms.provider != nil {
 		return nil
 	}
 	if ms.manager == nil {
@@ -310,7 +310,7 @@ func (ms *modelService) EnsureInitialized(baseTools []llm.Tool, systemPrompt, ex
 	return nil
 }
 
-// Reset clears the agent and provider (e.g. after MCP init updates tools/prompt).
+// Reset clears the loop and provider (e.g. after MCP init updates tools/prompt).
 func (ms *modelService) Reset() {
 	ms.publishRuntime(nil)
 	ms.provider = nil
@@ -376,26 +376,26 @@ func (ms *modelService) VideoConfig() videoConfig {
 }
 
 // ============================================================================
-// Provider/Agent Creation
+// Provider/Loop Creation
 // ============================================================================
 
-func (ms *modelService) createProviderAndAgent(
+func (ms *modelService) createProviderAndLoop(
 	modelConfig *modelConfig,
 	baseTools []llm.Tool,
 	systemPrompt, extraSystemPrompt string,
 	maxSteps int,
-) (llm.Provider, *llm.Agent, error) {
+) (llm.Provider, *llm.Loop, error) {
 	provider, err := ms.createProviderFromConfig(modelConfig)
 	if err != nil {
 		return nil, nil, err
 	}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider:          provider,
 		Tools:             baseTools,
 		SystemPrompt:      systemPrompt,
 		ExtraSystemPrompt: extraSystemPrompt,
 		MaxSteps:          maxSteps,
-		// nil stays nil: "not declared" must reach the agent as the zero value
+		// nil stays nil: "not declared" must reach the loop as the zero value
 		// it already treats as "the protocol decides", and an empty declaration
 		// ("no media") must not be confused with it.
 		InputModalities: modelConfig.InputModalities,
@@ -403,7 +403,7 @@ func (ms *modelService) createProviderAndAgent(
 		IDs:             ms.deps.ids,
 		Clock:           ms.deps.clock,
 	})
-	return provider, agent, nil
+	return provider, loop, nil
 }
 
 // ============================================================================

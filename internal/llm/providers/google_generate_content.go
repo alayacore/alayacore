@@ -566,7 +566,7 @@ func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(llm.
 	}
 	if fb := chunk.PromptFeedback; fb != nil && fb.BlockReason != "" {
 		// A blocked prompt comes back as a 200 with no candidates: reporting it
-		// as an empty answer would make the agent retry a prompt the API refused.
+		// as an empty answer would make the loop retry a prompt the API refused.
 		yield(nil, fmt.Errorf("prompt blocked by safety filter: %s", fb.BlockReason))
 		return false
 	}
@@ -673,7 +673,7 @@ func (p *GoogleGenerateContentProvider) handleFunctionCall(part googleGenerateCo
 	state.toolCalled = true
 	// A call with no id is the older behavior — the field is optional on this
 	// wire — so the id travels as it came, empty included. Identity is the
-	// agent's (llm's streamAssembler.claimCallID): it mints one for a call the
+	// loop's (llm's streamAssembler.claimCallID): it mints one for a call the
 	// provider left unnamed and replays it on the call and on the result that
 	// answers it, so nothing here has to.
 	id := fc.ID
@@ -713,7 +713,7 @@ func googleGenerateContentState(signature string) *llm.ProtocolState {
 }
 
 // googleGenerateContentStopReason maps the candidate's finish reason onto the stop reason
-// llm.Agent reads, or reports the ones that are failures.
+// llm.Loop reads, or reports the ones that are failures.
 func googleGenerateContentStopReason(state *googleGenerateContentStreamState) (string, error) {
 	// Called only once a finish reason has arrived — parseStream errors on a
 	// stream that ends without one — so every case here names a value the API

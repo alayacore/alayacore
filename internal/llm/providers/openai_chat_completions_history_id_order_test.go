@@ -10,7 +10,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm/providers"
 )
 
-// HistoryIDs are minted by llm.Agent's assembler at the first streamed event of
+// HistoryIDs are minted by llm.Loop's assembler at the first streamed event of
 // each content block, whether or not the consumer publishes it, so numbering
 // tracks arrival. What must still line up with the record is the *closure* order
 // providers deliver (see openai_chat_completions_event_order_test.go): an assistant message is
@@ -38,15 +38,15 @@ func TestOpenAIChatCompletionsHistoryIDsMonotonicWithContentPositions(t *testing
 	}
 
 	next := uint64(100)
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 2,
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 2,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
 
-	res, err := agent.Run(context.Background(),
+	res, err := loop.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		nil, nil)
 	if err != nil {
-		t.Fatalf("agent stream: %v", err)
+		t.Fatalf("loop stream: %v", err)
 	}
 
 	var reasonID, textID uint64
@@ -96,10 +96,10 @@ func TestOpenAIChatCompletionsNonContiguousToolIndicesAllGetIDs(t *testing.T) {
 
 	next := uint64(100)
 	var got []llm.ContentPart
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 2,
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 2,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	_, err = agent.Run(context.Background(),
+	_, err = loop.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		func(ev llm.Event) error {
 			if d, ok := ev.(llm.StepDone); ok {

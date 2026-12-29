@@ -70,7 +70,7 @@ func TestTextWithToolCalls(t *testing.T) {
 	}
 
 	// Verify the recorded task holds both text AND the tool call. The record is
-	// assembled by llm.Agent from the stream, so it is taken from a real step.
+	// assembled by llm.Loop from the stream, so it is taken from a real step.
 	msg := stepRecord(t, provider)
 
 	hasText := false

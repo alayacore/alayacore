@@ -24,7 +24,7 @@ func TestToolCallWithoutNameFailsTheStep(t *testing.T) {
 	}}
 	var ran int32
 	var finished []ContentPart
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
@@ -36,7 +36,7 @@ func TestToolCallWithoutNameFailsTheStep(t *testing.T) {
 		MaxSteps: 1,
 	})
 
-	_, err := agent.Run(context.Background(), nil, func(ev Event) error {
+	_, err := loop.Run(context.Background(), nil, func(ev Event) error {
 		if d, ok := ev.(StepDone); ok {
 			finished = append([]ContentPart(nil), d.Parts...)
 		}

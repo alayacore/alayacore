@@ -49,14 +49,14 @@ func (m *timedProvider) StreamMessages(
 
 func (m *timedProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-// TestAgentStepStats verifies that the walk computes per-step speed
+// TestLoopStepStats verifies that the walk computes per-step speed
 // metrics from the provider's authoritative usage and reports them on the
 // StepDone event, exactly once per step.
 //
 // TokensPerSec is the END-TO-END throughput: 100 tokens over the whole
 // round trip (Duration ≈ 300ms) → ≈ 333 tok/s. No reliability gates.
-func TestAgentStepStats(t *testing.T) {
-	a := NewAgent(AgentConfig{Provider: &timedProvider{}, MaxSteps: 5})
+func TestLoopStepStats(t *testing.T) {
+	a := NewLoop(LoopConfig{Provider: &timedProvider{}, MaxSteps: 5})
 
 	var gotStats []StepStats
 	steps := 0
@@ -82,11 +82,11 @@ func TestAgentStepStats(t *testing.T) {
 	}
 }
 
-// TestAgentStepStatsToolOnlyStep verifies that a tool-call-only step still
+// TestLoopStepStatsToolOnlyStep verifies that a tool-call-only step still
 // records TTFT (from the tool input delta) and a Duration, while TPS is 0
 // when the provider reports no output tokens.
-func TestAgentStepStatsToolOnlyStep(t *testing.T) {
-	a := NewAgent(AgentConfig{
+func TestLoopStepStatsToolOnlyStep(t *testing.T) {
+	a := NewLoop(LoopConfig{
 		Provider: &toolOnlyTimedProvider{},
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -133,12 +133,12 @@ func TestAgentStepStatsToolOnlyStep(t *testing.T) {
 	}
 }
 
-// TestAgentStepStatsAlwaysShows verifies the "simple and stable" contract:
+// TestLoopStepStatsAlwaysShows verifies the "simple and stable" contract:
 // every completed step with output tokens reports a TokensPerSec — short
 // outputs, burst deliveries, and normal streaming alike. No reliability
 // gates, no blank display.
-func TestAgentStepStatsAlwaysShows(t *testing.T) {
-	a := NewAgent(AgentConfig{
+func TestLoopStepStatsAlwaysShows(t *testing.T) {
+	a := NewLoop(LoopConfig{
 		Provider: &variedProvider{},
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},

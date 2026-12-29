@@ -8,7 +8,7 @@ package providers
 //    but correct `"index"`. Must use `index` (not `id`) to associate argument chunks
 //    with their tool call. The provider recalls each call's identity by index
 //    (openAIStreamState.toolAccumulator) and emits the fragments as
-//    ToolInputDeltaEvent; llm.Agent's streamAssembler (assemble.go) joins them.
+//    ToolInputDeltaEvent; llm.Loop's streamAssembler (assemble.go) joins them.
 //
 // 2. TOOL CALL ARGUMENTS IN REQUESTS: When sending tool calls back in conversation
 //    history, arguments must be marshaled to a JSON string (not raw JSON).
@@ -27,13 +27,13 @@ package providers
 //
 // 4. NULL ARGUMENTS IN TOOL CALL CHUNKS: Some providers emit no-op deltas
 //    with "arguments": null. unquoteToolArg tasks such a chunk into the empty
-//    string, so it contributes nothing to the arguments llm.Agent assembles.
+//    string, so it contributes nothing to the arguments llm.Loop assembles.
 //    See docs/providers.md → "Null arguments in tool call chunks".
 //
 // 5. CONTENT BLOCK INDEXING: Delta event indices always use fixed positions:
 //    reasoning=0, text=1, tools=2+wire_index. The final message always includes
 //    reasoning and text content blocks (even if empty) so that indices match
-//    content array positions. The agent strips empty placeholders in
+//    content array positions. The loop strips empty placeholders in
 //    StepCompleteEvent after assigning history IDs. This avoids the need for
 //    dynamic index computation and works regardless of streaming order.
 //
@@ -394,7 +394,7 @@ func (p *OpenAIChatCompletionsProvider) parseStream(ctx context.Context, reader 
 			// ORDER MATTERS: the order these arrive in is the order the step is
 			// persisted in, because the assembler lays the record out by close
 			// order. Blocks the stream never opened are closed anyway rather than
-			// skipped: llm.Agent ignores a boundary for a block it never saw.
+			// skipped: llm.Loop ignores a boundary for a block it never saw.
 			if !push(llm.ReasoningCompleteEvent{Key: openAIReasoningKey, Position: openAIReasoningPos}, nil) {
 				return nil
 			}
@@ -423,7 +423,7 @@ func (p *OpenAIChatCompletionsProvider) parseStream(ctx context.Context, reader 
 // deltas. OpenAI sends the ID and name on one event and argument fragments keyed
 // by index afterwards, with an empty ID on the continuations, so the ID has to be
 // recalled to label every later delta. The arguments themselves are not kept
-// here: they reach llm.Agent as deltas and are assembled there.
+// here: they reach llm.Loop as deltas and are assembled there.
 type openAIToolAccumulator struct {
 	id   string
 	name string
@@ -496,7 +496,7 @@ func (s *openAIStreamState) toolIndices() []int {
 //
 // The order is the wire's `tool_calls[].index`, not the order fragments
 // happened to arrive in: a server that streams index 1 before index 0 still gets
-// its calls laid out as it asked for them. That ordering is what llm.Agent's
+// its calls laid out as it asked for them. That ordering is what llm.Loop's
 // assembler uses for the persisted record, so switching this to first-appearance
 // order would decide, by streaming luck, the sequence a model sees its own
 // parallel calls in on the next task. Nothing here may do that.

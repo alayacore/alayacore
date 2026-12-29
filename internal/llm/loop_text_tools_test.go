@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// TestAgentPreservesTextWithToolCalls verifies that the agent preserves
+// TestLoopPreservesTextWithToolCalls verifies that the loop preserves
 // text content when tool calls are present in the assistant message
-func TestAgentPreservesTextWithToolCalls(t *testing.T) {
+func TestLoopPreservesTextWithToolCalls(t *testing.T) {
 	// Create mock provider that returns text + tool call
 	provider := &mockProviderWithTextAndTools{
 		responses: []mockResponse{
@@ -25,8 +25,8 @@ func TestAgentPreservesTextWithToolCalls(t *testing.T) {
 		},
 	}
 
-	// Create agent
-	agent := NewAgent(AgentConfig{
+	// Create loop
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools: []Tool{
 			{
@@ -41,7 +41,7 @@ func TestAgentPreservesTextWithToolCalls(t *testing.T) {
 
 	// The parts each step published, in order.
 	var allStepContents [][]ContentPart
-	_, err := agent.Run(context.Background(), []ContentPart{
+	_, err := loop.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "What's the weather?", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, func(ev Event) error {
 		d, ok := ev.(StepDone)
@@ -108,7 +108,7 @@ func (m *mockProviderWithTextAndTools) StreamMessages(_ context.Context, _ []Con
 	m.callCount++
 
 	// Send tool call events — identity, arguments, then where they ended.
-	// A stub provider states only what the wire carried: llm.Agent assembles
+	// A stub provider states only what the wire carried: llm.Loop assembles
 	// the step's record from these, so there is no second copy to build and
 	// no way for this fake to describe the task differently from the events
 	// it sent.

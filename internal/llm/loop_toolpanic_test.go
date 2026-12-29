@@ -38,7 +38,7 @@ func boomTool() []Tool {
 // A panic in a tool must end the step, not the process. The call runs on a
 // goroutine of its own, where the runtime's answer to an unrecovered panic is to
 // end the program — taking the conversation with it, which is the one thing the
-// agent's own recover refuses to allow.
+// loop's own recover refuses to allow.
 //
 // The panic must not become a tool result either: a result is model-visible text
 // that history keeps and every later request re-sends. The frame asserted below
@@ -49,13 +49,13 @@ func TestToolPanicEndsTheStepNotTheProcess(t *testing.T) {
 		finished []ContentPart
 		settled  []string
 	)
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: panickingProvider(),
 		Tools:    boomTool(),
 		MaxSteps: 3,
 	})
 
-	_, err := agent.Run(context.Background(), userText(), func(ev Event) error {
+	_, err := loop.Run(context.Background(), userText(), func(ev Event) error {
 		switch e := ev.(type) {
 		case StepDone:
 			finished = e.Parts

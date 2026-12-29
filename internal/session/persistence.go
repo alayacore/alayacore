@@ -191,13 +191,13 @@ func parseSessionData(data []byte) (*sessionData, error) {
 // what pairs the two — so a body that contains one is not a conversation this
 // program can continue from.
 //
-// An id has to be there and has to be used once: the agent names every call
+// An id has to be there and has to be used once: the loop names every call
 // before it runs (the assembler mints an id for a provider's missing or repeated
 // one, and a result answers its call by that id), so a file that names a call
 // twice, or names it not at all, was not written by this program's live path and
 // describes two calls no request can be built from.
 //
-// The agent loop cannot produce anything else here: every step finish trims
+// The loop loop cannot produce anything else here: every step finish trims
 // unpaired calls (cleanIncompleteToolInputs), and :fork refuses to write a
 // prefix with one (unpairedToolUse, the call-side half of this check). That
 // leaves the file itself — hand-edited, truncated, or written by something else

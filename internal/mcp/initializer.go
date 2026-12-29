@@ -618,7 +618,7 @@ func (in *Initializer) buildFinalResults(results map[string]serverResult, evt *I
 		}
 
 		if len(r.tools) > 0 {
-			serverTools := ToolsToAgentTools(map[string][]Tool{cfg.Name: r.tools}, in.manager)
+			serverTools := AdaptTools(map[string][]Tool{cfg.Name: r.tools}, in.manager)
 			allTools = append(allTools, serverTools...)
 			evt.ServerCosts = append(evt.ServerCosts, ServerCost{
 				Name:  cfg.Name,

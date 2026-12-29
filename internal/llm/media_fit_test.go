@@ -280,7 +280,7 @@ func TestJPEGWithoutMetadataIsStillValid(t *testing.T) {
 
 // BenchmarkFitOversizeImage measures the cost of shrinking the kind of image
 // that actually triggers the gate. It is the number that decides whether the
-// hot-path call sites (agent ingest) are worth having.
+// hot-path call sites (loop ingest) are worth having.
 func BenchmarkFitOversizeImage(b *testing.B) {
 	uri := mustPNGDataURI(6000, 4000) // 24 MP
 	in := []llm.ContentPart{&llm.ImagePart{URI: uri}}

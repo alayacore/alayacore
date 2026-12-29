@@ -32,15 +32,15 @@ type streamAssembler struct {
 	// nextID hands out history IDs. Nil means number nothing, and every block
 	// comes out carrying ID 0.
 	//
-	// Only a caller exercising the assembler directly can ask for that: an Agent
+	// Only a caller exercising the assembler directly can ask for that: an Loop
 	// always supplies a numbering, its own counter when its config has none (see
-	// Agent.historyIDs), because for an Agent "number nothing" means "number
+	// Loop.historyIDs), because for an Loop "number nothing" means "number
 	// every block the same" and a consumer correlating by ID cannot tell.
 	nextID func() uint64
 	// nextCallID names a tool call the provider left without a usable id (see
 	// claimCallID), or is nil when the assembler mints from its own counter.
 	nextCallID func() string
-	// now reads the clock a block's time is taken from: AgentConfig.Clock,
+	// now reads the clock a block's time is taken from: LoopConfig.Clock,
 	// or time.Now when the caller gave none (newStreamAssembler defaults it).
 	now func() time.Time
 	// callIDs holds the tool call ids this step already gave out, so a second
@@ -75,7 +75,7 @@ type assembledBlock struct {
 	body   strings.Builder
 	histID uint64
 	// at is the block's time: the moment the stream opened it, taken with the
-	// history ID from the run's clock (AgentConfig.Clock; time.Now when none
+	// history ID from the run's clock (LoopConfig.Clock; time.Now when none
 	// was given). It is the one time the block carries — the frames that open
 	// and close it and the part it becomes all read this value — so a row on
 	// screen and the part in the record cannot disagree, and a step's blocks do
@@ -203,7 +203,7 @@ func (a *streamAssembler) claimCallID(id string) string {
 		a.callIDs[id] = true
 		return id
 	}
-	// A minted id is fresh by construction — the agent's generator counts up,
+	// A minted id is fresh by construction — the loop's generator counts up,
 	// and so does the local fallback — so this loop is a collision check and
 	// not a search: it ends on the first id this step has not used.
 	for {
@@ -215,8 +215,8 @@ func (a *streamAssembler) claimCallID(id string) string {
 	}
 }
 
-// mintCallID names one call. The generator the agent passes is a counter with a
-// per-agent random prefix, which keeps a minted id from meeting one that is
+// mintCallID names one call. The generator the loop passes is a counter with a
+// per-loop random prefix, which keeps a minted id from meeting one that is
 // already in the conversation — an earlier step's, or one an earlier process
 // wrote into a session file that was reopened. A caller with no generator gets
 // the local counter, which is enough to keep the step's own ids apart.

@@ -15,7 +15,7 @@ package session
 // again (see submitPrompt).
 //
 // What lives where:
-//   - session_task.go:        prompt processing, agent loop, auto-summarization
+//   - session_task.go:        prompt processing, the loop, auto-summarization
 //   - session_loop.go:        event loop
 //   - session_io.go:          input pump, command dispatch
 
@@ -178,8 +178,8 @@ func (s *Session) handleMCPEvent(evt *mcp.InitEvent) {
 		if action.SysFragment != "" {
 			s.SystemPrompt += action.SysFragment
 		}
-		// Recreate agent if it was already initialized.
-		if s.Agent() != nil {
+		// Recreate loop if it was already initialized.
+		if s.Loop() != nil {
 			s.modelService.Reset()
 		}
 		serverCount := 0

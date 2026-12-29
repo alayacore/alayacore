@@ -165,9 +165,9 @@ func TestAssemblerSkipsEmptyBlocks(t *testing.T) {
 // does not depend on anything numbering it.
 //
 // This is the assembler's own contract, reached by a caller constructing one
-// directly. It is not what an Agent does with an unconfigured AgentConfig.IDs:
-// an Agent supplies its own counter there, because at that level "number nothing"
-// means every block carries ID 0 (see Agent.historyIDs).
+// directly. It is not what an Loop does with an unconfigured LoopConfig.IDs:
+// an Loop supplies its own counter there, because at that level "number nothing"
+// means every block carries ID 0 (see Loop.historyIDs).
 func TestAssemblerToleratesNoNumbering(t *testing.T) {
 	a := newStreamAssembler(nil, nil, nil)
 	a.reasoning(0, "r", "thought")

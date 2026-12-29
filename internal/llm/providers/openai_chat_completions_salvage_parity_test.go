@@ -33,7 +33,7 @@ func openAIStepBody(terminate, withTool bool) func(io.Writer) {
 	}
 }
 
-// runOpenAIStep streams a body through a real agent step and reports what
+// runOpenAIStep streams a body through a real loop step and reports what
 // reached history, formatted so that a difference between two runs is legible
 // straight out of the failure message.
 func runOpenAIStep(t *testing.T, body func(io.Writer)) (record []string, ranTool int32, err error) {
@@ -57,10 +57,10 @@ func runOpenAIStep(t *testing.T, body func(io.Writer)) (record []string, ranTool
 	}
 
 	var nextID uint64
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		IDs:      func() uint64 { nextID++; return nextID },
 		Provider: provider, Tools: []llm.Tool{noop}, MaxSteps: 1})
-	_, streamErr := agent.Run(context.Background(),
+	_, streamErr := loop.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		func(ev llm.Event) error {
 			d, ok := ev.(llm.StepDone)

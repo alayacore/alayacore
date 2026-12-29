@@ -52,7 +52,7 @@ func newAnthropicOrdered(t *testing.T, body func(io.Writer)) *providers.Anthropi
 	return provider
 }
 
-// boundaryOrder lists the block boundaries in the order they reach llm.Agent.
+// boundaryOrder lists the block boundaries in the order they reach llm.Loop.
 func boundaryOrder(t *testing.T, provider *providers.AnthropicMessagesProvider) []string {
 	t.Helper()
 	events, err := provider.StreamMessages(context.Background(),

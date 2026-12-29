@@ -315,7 +315,7 @@ func TestAnthropicMessagesThinkingOmittedMode(t *testing.T) {
 		textParts      int
 		state          *llm.ProtocolState
 	)
-	// The task's record, assembled by llm.Agent from this provider's stream.
+	// The task's record, assembled by llm.Loop from this provider's stream.
 	for _, part := range stepRecord(t, provider) {
 		switch part.(type) {
 		case *llm.ReasoningPart:

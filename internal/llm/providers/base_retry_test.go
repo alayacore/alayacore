@@ -231,7 +231,7 @@ func TestStreamMessagesDialTimeoutIsRetryable(t *testing.T) {
 }
 
 // A non-200 response must arrive as a typed *llm.APIError carrying the status
-// and the Retry-After hint, so the agent can decide structurally whether to
+// and the Retry-After hint, so the loop can decide structurally whether to
 // re-send.
 func TestDoRequestReturnsTypedAPIError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

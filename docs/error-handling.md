@@ -181,7 +181,7 @@ cheaper: past the auto-summarize threshold it summarizes first). So the ambiguit
 is a reason to keep the retry bounded, visible and interruptible, not a reason to
 skip it.
 
-**Where.** `llm.Agent.sendWithRetry` (`internal/llm/agent.go`) re-sends a step's
+**Where.** `llm.Loop.sendWithRetry` (`internal/llm/loop.go`) re-sends a step's
 **attempt** — its request *and* its stream — as one unit, and the safety argument
 is a single condition: the attempt delivered nothing — no block was opened, so the
 adapter was told nothing, no history ID was minted and nothing entered history.
@@ -501,7 +501,7 @@ and `internal/llm/providers/anthropic_messages_test.go`:
 | `TestAnthropicMessagesUnknownStopReason` | Unknown stop reasons trigger error |
 | `TestAnthropicMessagesValidStopReasons` | All valid reasons don't trigger errors, `StopReason` is populated |
 
-Max steps and truncation behavior is tested in `internal/llm/agent_maxsteps_test.go`:
+Max steps and truncation behavior is tested in `internal/llm/loop_maxsteps_test.go`:
 
 | Test | Verifies |
 |------|----------|
@@ -512,9 +512,9 @@ Max steps and truncation behavior is tested in `internal/llm/agent_maxsteps_test
 | `TestAgentNoTruncationOnEndTurn` | Agent does not return `ErrResponseTruncated` for `end_turn` |
 
 Automatic retry is tested in `internal/llm/retry_test.go`,
-`internal/llm/agent_retry_test.go`, and
+`internal/llm/loop_retry_test.go`, and
 `internal/llm/providers/base_retry_test.go`, the edges where a stream stops in
-`internal/llm/agent_salvage_test.go`, and the session's half of the resume — the
+`internal/llm/loop_salvage_test.go`, and the session's half of the resume — the
 `Continue` part, its numbering and echo — in
 `internal/session/session_task_test.go`:
 

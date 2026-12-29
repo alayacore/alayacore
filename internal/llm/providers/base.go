@@ -265,7 +265,7 @@ func parseRetryAfter(v string) time.Duration {
 // Returns the response body reader (caller must close).
 //
 // A non-200 response becomes an *llm.APIError rather than a plain error: its
-// status and Retry-After are what let llm.Agent decide, structurally, whether a
+// status and Retry-After are what let llm.Loop decide, structurally, whether a
 // transient failure may be re-sent (see llm.IsRetryable). The Error() text is
 // unchanged from the previous fmt.Errorf, so logs and user-facing messages read
 // the same.

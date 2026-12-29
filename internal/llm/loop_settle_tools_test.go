@@ -17,7 +17,7 @@ import (
 	"testing"
 )
 
-// settledCall is one tool window the agent closed for a call it never answered.
+// settledCall is one tool window the loop closed for a call it never answered.
 type settledCall struct {
 	id      string
 	history uint64
@@ -25,7 +25,7 @@ type settledCall struct {
 	isErr   bool
 }
 
-// settleRecorder collects the ToolResult frames the agent fires, so a test can
+// settleRecorder collects the ToolResult frames the loop fires, so a test can
 // tell a result from a settlement.
 type settleRecorder struct {
 	outputs []settledCall
@@ -82,11 +82,11 @@ func TestCutStreamSettlesTheHalfStreamedToolCall(t *testing.T) {
 	// under the same number it was opened with.
 	var nextID uint64
 	var openedWith uint64
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3,
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3,
 		IDs: func() uint64 { nextID++; return nextID },
 	})
 	rec := &settleRecorder{}
-	result, err := runResuming(context.Background(), agent, userText(), func(ev Event) error {
+	result, err := runResuming(context.Background(), loop, userText(), func(ev Event) error {
 		if o, ok := ev.(BlockOpen); ok && o.Kind == BlockToolInput {
 			openedWith = o.ID
 		}
@@ -131,7 +131,7 @@ func TestAnsweredToolCallIsNotSettled(t *testing.T) {
 		},
 		err: errors.New("stream vanished after the call completed"),
 	}}}
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: p,
 		MaxSteps: 3,
 		Tools: []Tool{{
@@ -143,7 +143,7 @@ func TestAnsweredToolCallIsNotSettled(t *testing.T) {
 	})
 	rec := &settleRecorder{}
 
-	result, err := runResuming(context.Background(), agent, userText(), rec.onToolOutput)
+	result, err := runResuming(context.Background(), loop, userText(), rec.onToolOutput)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}

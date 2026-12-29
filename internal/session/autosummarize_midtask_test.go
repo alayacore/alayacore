@@ -171,7 +171,7 @@ func (m *compactFailProvider) normalRequestCount() int {
 func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 	provider := &compactFailProvider{}
 	output := &syncOutput{}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
 			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -181,7 +181,7 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 100), // 65% = 65
+			modelService: testModelService(loop, nil, 100), // 65% = 65
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: output, SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
 		},
 		sharedState: sharedState{
@@ -246,10 +246,10 @@ func TestAutoSummarizationErrorValueIsLowercase(t *testing.T) {
 // ends the task with the prompt never sent and the history untouched.
 func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 	provider := &compactFailProvider{}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 100),
+			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
 		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
@@ -280,10 +280,10 @@ func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 // the task-start summarize first, and its failure has to end the task there too.
 func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 	provider := &compactFailProvider{}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 100),
+			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
 		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
@@ -342,10 +342,10 @@ func texts(parts []llm.ContentPart) []string {
 // send its first request uncompressed.
 func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 	provider := &midTaskProvider{}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 100),
+			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
 		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
@@ -386,7 +386,7 @@ func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 	provider := &midTaskProvider{}
 	output := &syncOutput{}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
 			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -396,7 +396,7 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 100),
+			modelService: testModelService(loop, nil, 100),
 			// SessionFile set so the pre-summarize backup actually runs: it is
 			// the path that reads the context size from the task goroutine, and
 			// this test is where a race on that read would surface (-race).
@@ -448,7 +448,7 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 		t.Fatalf("trailing Continue was not echoed to the adapter; output:\n%s", output.String())
 	}
 
-	// The summarize prompt is the one part the agent builds that no record
+	// The summarize prompt is the one part the loop builds that no record
 	// holds: the callers discard it, and the summary replaces the history it was
 	// appended to. So it is not echoed as a user message — an ID the adapter was
 	// shown but Contents does not hold is one :fork cannot resolve.
@@ -462,7 +462,7 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 // step's context stays under the threshold, no mid-task summarize happens.
 func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 	provider := &midTaskProvider{}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
 			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -474,7 +474,7 @@ func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 		sessionConfig: sessionConfig{
 			// 65% of 10000 = 6500, far above the mock's ~105 tokens: the task
 			// runs to its end without a compaction.
-			modelService: testModelService(agent, nil, 10000),
+			modelService: testModelService(loop, nil, 10000),
 			Config:       Config{NoDelta: true, AutoSummarize: 65},
 		},
 		sharedState: sharedState{

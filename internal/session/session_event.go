@@ -22,19 +22,19 @@ type taskEvent interface {
 	taskEvent()
 }
 
-// stepStartEvent signals that a new agent step has started.
+// stepStartEvent signals that a new loop step has started.
 type stepStartEvent struct {
 	Step int
 }
 
 func (stepStartEvent) taskEvent() {}
 
-// stepFinishEvent signals that an agent step has completed. It carries the
+// stepFinishEvent signals that a loop step has completed. It carries the
 // step's newly produced content parts (NewParts) plus token usage metadata.
 //
-// Ownership: NewParts is a view into the agent's internal accumulation.
+// Ownership: NewParts is a view into the loop's internal accumulation.
 // The run() goroutine copies the element pointers into its own Contents
-// slice and never retains the view — the agent may keep appending to the
+// slice and never retains the view — the loop may keep appending to the
 // underlying array afterwards. Every part in NewParts is finalized
 // (history ID, role, repaired tool input) and MUST NOT be mutated after
 // publication; immutability-after-publish is the contract that makes the
@@ -68,7 +68,7 @@ type stepStatsEvent struct {
 func (stepStatsEvent) taskEvent() {}
 
 // promptPartsEvent publishes finalized content parts that entered the
-// task's working copy outside the agent loop (user prompt parts, the
+// task's working copy outside the loop loop (user prompt parts, the
 // "Continue" marker, a steering batch at the splice). run() appends them to
 // Contents. Parts must be finalized (IDs assigned) and immutable after
 // publication.

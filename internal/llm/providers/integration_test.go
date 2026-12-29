@@ -278,8 +278,8 @@ func TestOpenAIChatCompletionsRealAPI(t *testing.T) {
 	t.Logf("Received text: %q", textReceived)
 }
 
-// TestAgentToolLoopRealAPI tests the full agent tool-calling loop with a real API
-func TestAgentToolLoopRealAPI(t *testing.T) {
+// TestLoopToolLoopRealAPI tests the full tool-calling loop with a real API
+func TestLoopToolLoopRealAPI(t *testing.T) {
 	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
 	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
 	model := os.Getenv("ANTHROPIC_TEST_MODEL")
@@ -326,8 +326,8 @@ func TestAgentToolLoopRealAPI(t *testing.T) {
 		},
 	}
 
-	// Create agent
-	agent := llm.NewAgent(llm.AgentConfig{
+	// Create loop
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider:     provider,
 		Tools:        []llm.Tool{echoTool},
 		SystemPrompt: "You are a helpful assistant. When asked to use a tool, use it exactly as requested.",
@@ -342,9 +342,9 @@ func TestAgentToolLoopRealAPI(t *testing.T) {
 	var textReceived strings.Builder
 	var toolCalls []string
 
-	result, err := agent.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
+	result, err := loop.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
 	if err != nil {
-		t.Fatalf("Agent stream failed: %v", err)
+		t.Fatalf("Loop stream failed: %v", err)
 	}
 
 	t.Logf("Text received: %q", textReceived.String())
@@ -374,8 +374,8 @@ func TestAgentToolLoopRealAPI(t *testing.T) {
 	}
 }
 
-// TestAgentMultiToolLoopRealAPI tests multiple sequential tool calls with a real API
-func TestAgentMultiToolLoopRealAPI(t *testing.T) {
+// TestLoopMultiToolLoopRealAPI tests multiple sequential tool calls with a real API
+func TestLoopMultiToolLoopRealAPI(t *testing.T) {
 	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
 	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
 	model := os.Getenv("ANTHROPIC_TEST_MODEL")
@@ -416,7 +416,7 @@ func TestAgentMultiToolLoopRealAPI(t *testing.T) {
 		},
 	}
 
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider:     provider,
 		Tools:        []llm.Tool{counterTool},
 		SystemPrompt: "You are a helpful assistant. When asked to increment, call the increment_counter tool exactly as many times as requested.",
@@ -431,9 +431,9 @@ func TestAgentMultiToolLoopRealAPI(t *testing.T) {
 	var textReceived strings.Builder
 	var toolCalls []string
 
-	result, err := agent.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
+	result, err := loop.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
 	if err != nil {
-		t.Fatalf("Agent stream failed: %v", err)
+		t.Fatalf("Loop stream failed: %v", err)
 	}
 
 	t.Logf("Text received: %q", textReceived.String())
@@ -451,9 +451,9 @@ func TestAgentMultiToolLoopRealAPI(t *testing.T) {
 	}
 }
 
-// TestAgentSequentialQueriesWithTools tests multiple sequential queries with tool calls
+// TestLoopSequentialQueriesWithTools tests multiple sequential queries with tool calls
 // This reproduces the issue where the 2nd query fails after a tool call in the 1st query
-func TestAgentSequentialQueriesWithTools(t *testing.T) {
+func TestLoopSequentialQueriesWithTools(t *testing.T) {
 	baseURL := os.Getenv("ANTHROPIC_TEST_BASE_URL")
 	apiKey := os.Getenv("ANTHROPIC_TEST_API_KEY")
 	model := os.Getenv("ANTHROPIC_TEST_MODEL")
@@ -500,8 +500,8 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 		},
 	}
 
-	// Create agent
-	agent := llm.NewAgent(llm.AgentConfig{
+	// Create loop
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider:     provider,
 		Tools:        []llm.Tool{echoTool},
 		SystemPrompt: "You are a helpful assistant.",
@@ -515,7 +515,7 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Use the echo tool to say 'first query'"})
 
 	var toolCalls []string
-	result, err := agent.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	result, err := loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -534,7 +534,7 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Now use the echo tool to say 'second query'"})...)
 
 	toolCalls = nil
-	result, err = agent.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	result, err = loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -547,7 +547,7 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "What is 2+2? Just answer with the number."})...)
 
 	var textReceived strings.Builder
-	_, err = agent.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
+	_, err = loop.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
 	if err != nil {
 		t.Fatalf("Third query failed: %v", err)
 	}
@@ -600,8 +600,8 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 		},
 	}
 
-	// Create agent
-	agent := llm.NewAgent(llm.AgentConfig{
+	// Create loop
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider:     provider,
 		Tools:        []llm.Tool{echoTool},
 		SystemPrompt: "You are a helpful assistant.",
@@ -615,7 +615,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Use the echo tool to say 'first query'"})
 
 	var toolCalls []string
-	result, err := agent.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	result, err := loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -634,7 +634,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Now use the echo tool to say 'second query'"})...)
 
 	toolCalls = nil
-	result, err = agent.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	result, err = loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -647,7 +647,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "What is 2+2? Just answer with the number."})...)
 
 	var textReceived strings.Builder
-	_, err = agent.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
+	_, err = loop.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
 	if err != nil {
 		t.Fatalf("Third query failed: %v", err)
 	}

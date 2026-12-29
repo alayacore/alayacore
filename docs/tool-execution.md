@@ -19,7 +19,7 @@ several in one response overlap one another
 ## One Lifecycle Behind One Seam
 
 The life of a single call — ask for confirmation when the tool needs it,
-execute, produce the part that answers the call — lives in `llm.Agent.runToolCall`
+execute, produce the part that answers the call — lives in `llm.Loop.runToolCall`
 and nowhere else. `streamEvents` owns the stream and knows nothing about how a
 call is driven: it calls `runner.add(...)` when a tool block closes and
 `runner.finish()` after the stream, and `newParallelToolRunner` is the single
@@ -268,7 +268,7 @@ a stack there would follow the conversation around while telling the model
 nothing it can act on. Nothing about it is retried or resumed — see
 [error-handling.md](error-handling.md#a-cut-stream-is-resumed-not-re-sent), where
 a failure that is this program's own is the one class neither answer covers.
-`internal/llm/agent_toolpanic_test.go` runs the case.
+`internal/llm/loop_toolpanic_test.go` runs the case.
 
 What every call shares is the per-stream context handed to it — the tool is
 still the only thing that decides what cancellation means — and the salvage
@@ -286,7 +286,7 @@ question decides where a tool puts it: does the tool produce output of its own?
 
 - **A tool that fails with nothing else to say returns `(nil, err)`**, and its
   error string becomes the result text (`newToolOutput` in
-  `internal/llm/agent_execution.go`). `read`, `edit`, `write`
+  `internal/llm/loop_execution.go`). `read`, `edit`, `write`
   and the MCP tools all take this path, so whatever they report
   reaches the model as the error's own words — `canceled: context canceled`
   for a stop `edit` or `write` classify with their sentinel, the raw `context

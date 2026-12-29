@@ -51,7 +51,7 @@ func TestStepPublishDeltas(t *testing.T) {
 			{text: "Step 2."},
 		},
 	}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
 			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -61,7 +61,7 @@ func TestStepPublishDeltas(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 1000),
+			modelService: testModelService(loop, nil, 1000),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -133,10 +133,10 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			{text: "Summary of the conversation."},
 		},
 	}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 1000),
+			modelService: testModelService(loop, nil, 1000),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -204,10 +204,10 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 			{text: "Final answer."},                // the actual prompt
 		},
 	}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 1000),
+			modelService: testModelService(loop, nil, 1000),
 			Config:       Config{NoDelta: true, AutoSummarize: 100},
 		},
 		sharedState: sharedState{
@@ -334,7 +334,7 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 	savePath := filepath.Join(t.TempDir(), "session.alaya")
 
 	provider := &stepBlockingProvider{release: make(chan struct{})}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
 			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -345,7 +345,7 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Input:       r,
 				Output:      output,

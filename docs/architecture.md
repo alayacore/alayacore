@@ -21,7 +21,7 @@ Four things run, and each owns one thing:
 | Process | Owns |
 |---------|------|
 | The session (`internal/session`) | The wire: every frame that reaches an adapter |
-| The walk (`llm.Agent.Run`) | One step: the record being assembled, which tool calls have answered, the history |
+| The walk (`llm.Loop.Run`) | One step: the record being assembled, which tool calls have answered, the history |
 | Each tool call | Its own execution and its own output |
 | Each provider reply | Its own response body and its own parsing |
 
@@ -33,7 +33,7 @@ state of the other three matters more than the one that is:
 | provider → walk | **a channel** (`llm.Stream`) | — |
 | walk → session | a callback (`emitEvents`) | The sink's error is the only way a consumer can say "stop", so there are two ways to end a step and only one reaches every goroutine |
 | tool call → walk | a direct call into that sink | **Two goroutines write the session's output**, which is why the emitter carries a mutex and why the session locks its own frames — a lock is what a message would have made unnecessary |
-| session → walk | callbacks (`Prepare`, `Confirmer`) | The walk can be re-entered from inside its own callback, which only works because `llm.Agent` holds no per-step state |
+| session → walk | callbacks (`Prepare`, `Confirmer`) | The walk can be re-entered from inside its own callback, which only works because `llm.Loop` holds no per-step state |
 
 The last three are where the remaining work is. They are not wrong — the code is
 correct as it stands — but each one is a place where a message would remove a

@@ -196,7 +196,7 @@ func TestSessionFileRoundTripsAToolCallWithNoArguments(t *testing.T) {
 }
 
 // A tool call's id is what pairs it with its result, so a body that names one
-// call twice — or names it not at all — is not a conversation. The agent names
+// call twice — or names it not at all — is not a conversation. The loop names
 // every call before it runs (the assembler mints an id a provider left out or
 // repeated), so no live path writes such a file; loading refuses it, by name,
 // rather than at the provider's 400 on the first prompt.

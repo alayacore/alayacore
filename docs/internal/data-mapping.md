@@ -359,7 +359,7 @@ ToolInputPart{
 }
 ```
 
-**Why this works:** `openAIStreamState` remembers the identity of each tool call by index — the protocol sends ID and name once and fragments the arguments afterwards — while the argument fragments and the reasoning text travel out as deltas and are accumulated only by `llm.Agent`. Nothing is kept twice, so the two cannot disagree.
+**Why this works:** `openAIStreamState` remembers the identity of each tool call by index — the protocol sends ID and name once and fragments the arguments afterwards — while the argument fragments and the reasoning text travel out as deltas and are accumulated only by `llm.Loop`. Nothing is kept twice, so the two cannot disagree.
 
 ## Sending (Domain → Wire)
 
@@ -527,7 +527,7 @@ Every wire event carries an `index` (start, delta, stop), just like OpenAI's `to
 
 A block's protocol `index` is a chunk-correlation handle: it says which fragments belong together. It is **not** an identity, and it must never be used as one — the first version of this bound history IDs by position in the array assembled at step end, which quietly assumes `event index == array position`, a thing no provider guarantees. A server whose tool-call indices skipped a number left that tool holding `HistoryID = 0` for the rest of the session, the same value as "never numbered".
 
-Providers therefore name each block, and the name is held by `llm.Agent`'s assembler for the block's whole life:
+Providers therefore name each block, and the name is held by `llm.Loop`'s assembler for the block's whole life:
 
 ```
 streaming event   Key: "tool:0", Position: 3

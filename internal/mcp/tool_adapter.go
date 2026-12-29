@@ -15,13 +15,13 @@ import (
 	"github.com/alayacore/alayacore/internal/tools"
 )
 
-// ToolsToAgentTools converts a map of server→tools into a flat list
+// AdaptTools converts a map of server→tools into a flat list
 // of llm.Tool instances. Tool names are prefixed with the server name
 // to avoid collisions (e.g. "db__query" for server "db", tool "query").
 //
 // The returned tools delegate execution to the original MCP server
 // via the Manager.
-func ToolsToAgentTools(serverTools map[string][]Tool, manager *Manager) []llm.Tool {
+func AdaptTools(serverTools map[string][]Tool, manager *Manager) []llm.Tool {
 	var result []llm.Tool
 	for serverName, tools := range serverTools {
 		for _, tool := range tools {

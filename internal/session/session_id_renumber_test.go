@@ -8,7 +8,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// A live session numbers history IDs by stream arrival (see llm.Agent
+// A live session numbers history IDs by stream arrival (see llm.Loop
 // assembler), while the record lays parts out by protocol shape. The file stores no IDs at
 // all, so loading re-issues them sequentially in record order. This pins that,
 // because docs/architecture.md states it as the reason histCounter may resume

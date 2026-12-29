@@ -826,7 +826,7 @@ func TestOpenAIChatCompletionsReasoningField(t *testing.T) {
 			}
 			// Raw step content always carries both slots — reasoning is block 0,
 			// text block 1 — even when one is empty, so delta indices match
-			// content array positions (gotcha 5). The agent strips the empty
+			// content array positions (gotcha 5). The loop strips the empty
 			// placeholder after assigning history IDs, not the provider.
 			// Only blocks that carried content enter the record: a slot the
 			// stream never filled is not an empty part in the conversation, so

@@ -4,7 +4,7 @@ package providers
 //
 // 1. STATELESS BY CONSTRUCTION: store:false is sent on every request and the
 //    conversation lives here, not on the server — previous_response_id and the
-//    conversations API are never used. That is the whole premise of this agent,
+//    conversations API are never used. That is the whole premise of this loop,
 //    and it is also what makes a stored response an input: the history is rebuilt
 //    from the record each step, so a server-side copy would be a second one.
 //
@@ -798,7 +798,7 @@ func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(llm.Str
 		switch reason {
 		case "max_output_tokens":
 			// The output cap was reached: the same fact the other protocols
-			// report as a stop reason, and llm.Agent treats it as a truncation
+			// report as a stop reason, and llm.Loop treats it as a truncation
 			// rather than an answer.
 			state.stopReason = stopReasonMaxTokens
 		case "content_filter":

@@ -173,14 +173,14 @@ func TestCancelTask_EndToEnd(t *testing.T) {
 	defer w.Close()
 
 	provider := &blockingProvider{started: make(chan struct{})}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		MaxSteps: 10,
 	})
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Input:   r,
 				Output:  output,
@@ -286,7 +286,7 @@ func (m *toolThenBlockProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {
 // resubmits a history consistent with the side effects that already
 // happened. No "Canceled" marker is appended: the tool-result tail is a
 // complete request shape (:continue resends it as-is, exactly like the
-// agent's own step loop sends tool-result tails to the provider).
+// loop's own step loop sends tool-result tails to the provider).
 func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 	output := &syncOutput{}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -298,7 +298,7 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 		started:      make(chan struct{}),
 		toolExecuted: make(chan struct{}),
 	}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		MaxSteps: 10,
 		Tools: []llm.Tool{
@@ -314,7 +314,7 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Input:   r,
 				Output:  output,
@@ -415,7 +415,7 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 	}
 }
 
-// TestCancelRunningTaskRecordsWhoStoppedIt pins the flag the agent reads to name
+// TestCancelRunningTaskRecordsWhoStoppedIt pins the flag the loop reads to name
 // the cause of a cut. cancelRunningTask is the only thing that sets it, so a
 // cancel — and only a cancel — is what earns a step the right to say a person
 // asked for this to stop. Ending the context is not enough: the session tearing
@@ -449,8 +449,8 @@ func TestCancelRunningTaskWithoutATaskRecordsNothing(t *testing.T) {
 // TestCancelTask_SaysWhoStoppedIt reads the frame off the wire for the case the
 // whole chain exists for: a person canceled while a tool was still running.
 //
-// It goes through a real Session rather than the agent alone, because the
-// attestation is the session's to give. The agent sees a context end and cannot
+// It goes through a real Session rather than the loop alone, because the
+// attestation is the session's to give. The loop sees a context end and cannot
 // tell a person's cancel from a teardown; the session knows, and this is the one
 // place that knows can be shown reaching the frame a person reads.
 func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
@@ -462,7 +462,7 @@ func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
 
 	release := make(chan struct{})
 	provider := &toolThenBlockProvider{started: make(chan struct{})}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		MaxSteps: 10,
 		Tools: []llm.Tool{{
@@ -476,7 +476,7 @@ func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Input: r, Output: output, NoDelta: true,
 			},
@@ -552,7 +552,7 @@ func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
 	const late = "LATE-REAL-RESULT"
 	release := make(chan struct{})
 	provider := &toolThenBlockProvider{started: make(chan struct{})}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		MaxSteps: 10,
 		Tools: []llm.Tool{{
@@ -566,7 +566,7 @@ func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Input: r, Output: output, NoDelta: true,
 			},

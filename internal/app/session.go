@@ -44,7 +44,7 @@ func StartSession(cfg *Config, output io.Writer, input io.Reader) (*session.Sess
 		ModelConfigPath:     cfg.Cfg.ModelConfig,
 		RuntimeConfigPath:   cfg.Cfg.RuntimeConfig,
 		ThemesFolder:        cfg.Cfg.ThemesFolder,
-		BaseTools:           cfg.AgentTools,
+		BaseTools:           cfg.Tools,
 		SystemPrompt:        cfg.SystemPrompt,
 		ExtraSystemPrompt:   cfg.ExtraSystemPrompt,
 		MaxSteps:            cfg.MaxSteps,

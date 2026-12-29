@@ -42,7 +42,7 @@ func (m *errorMidStreamProvider) SetReasoningConfigs(_ map[int]json.RawMessage) 
 func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 	tool := &blockingTool{canceled: make(chan struct{})}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: &errorMidStreamProvider{},
 		Tools: []Tool{
 			{
@@ -56,7 +56,7 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := agent.Run(context.Background(), []ContentPart{
+		_, err := loop.Run(context.Background(), []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 		}, nil, nil)
 		if err == nil {
@@ -85,7 +85,7 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 // never responds to the confirmation prompt.
 func TestStreamErrorUnblocksPendingConfirm(t *testing.T) {
 	confirmRequests := make(chan struct{}, 1)
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: &errorMidStreamProvider{},
 		Tools: []Tool{
 			{
@@ -112,7 +112,7 @@ func TestStreamErrorUnblocksPendingConfirm(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := agent.Run(context.Background(), []ContentPart{
+		_, err := loop.Run(context.Background(), []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 		}, func(Event) error { return nil }, nil)
 		if err == nil {

@@ -7,7 +7,7 @@ package session
 // definition) → Initializing (run() started, MCP init pending) → Ready
 // (MCP init settled: done / canceled / aborted, or never configured) →
 // Closed (run() returning; the terminal state, broadcast as the last frame).
-// Agent/provider creation is lazy and NOT part of this state.
+// Loop/provider creation is lazy and NOT part of this state.
 
 import (
 	"context"
@@ -289,8 +289,8 @@ func TestSessionState_ReadyBroadcastExactlyOnce(t *testing.T) {
 // beginTask gates on the lifecycle state, not on MCP internals.
 func TestBeginTask_GatedOnSessionState(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
-	ms.publishRuntime(&llm.Agent{})
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+	ms.publishRuntime(&llm.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())

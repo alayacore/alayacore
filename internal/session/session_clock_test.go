@@ -57,13 +57,13 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 	}
 	s.taskResultCh = make(chan []llm.ContentPart, 1)
 
-	// The session is built first so the agent can be handed the session's own
+	// The session is built first so the loop can be handed the session's own
 	// counter and clock rather than a pair of its own. That is not tidiness: two
 	// counters would number the same blocks differently in the frames and the
-	// parts, and two clocks would put a different time on each. The agent gets
+	// parts, and two clocks would put a different time on each. The loop gets
 	// what the session has, which is the whole reason the numbering is one
 	// sequence.
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		MaxSteps: 2,
 		IDs:      s.histIncAndGet,
@@ -75,7 +75,7 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 			},
 		}},
 	})
-	s.modelService = testModelService(agent, nil, 0)
+	s.modelService = testModelService(loop, nil, 0)
 	s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "hi"}})
 	contents := <-s.taskResultCh
 

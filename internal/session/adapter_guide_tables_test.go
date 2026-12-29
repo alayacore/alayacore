@@ -93,8 +93,8 @@ func dispatchedCommands(t *testing.T) map[string]bool {
 
 // TestCommandVocabularyMatchesTheRegistry is the link between the two halves of
 // a command: commands.Defs holds the name, the description and the usage; the
-// agent's registry holds the handler and its policy. A name in one and not the
-// other is a command that cannot run, or a handler nothing can reach.
+// the session's registry holds the handler and its policy. A name in one and
+// not the other is a command that cannot run, or a handler nothing can reach.
 //
 // The two task commands are the one allowed difference: handleInputMsg starts
 // them before it reaches the registry, so they have no handler entry. The set is
@@ -380,8 +380,8 @@ func TestShortFormsResolveToDispatchedCommands(t *testing.T) {
 }
 
 // TestCommandsDocErrorCodesMatchTheProtocol pins the code vocabulary in both
-// directions: a code the agent can send but the doc omits is one a client
-// cannot branch on, and a row the agent never sends is a promise nothing keeps.
+// directions: a code the loop can send but the doc omits is one a client
+// cannot branch on, and a row the loop never sends is a promise nothing keeps.
 // The doc table is the contract clients read; protocol.CmdErrorCodes is the
 // list the producers use, so the two are compared exactly.
 func TestCommandsDocErrorCodesMatchTheProtocol(t *testing.T) {
@@ -407,7 +407,7 @@ func TestCommandsDocErrorCodesMatchTheProtocol(t *testing.T) {
 		}
 		declared[code] = true
 		if !documented[code] {
-			t.Errorf("%s is sent by the agent but missing from docs/commands.md's table", code)
+			t.Errorf("%s is sent by the loop but missing from docs/commands.md's table", code)
 		}
 	}
 	for code := range documented {

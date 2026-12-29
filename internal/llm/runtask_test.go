@@ -28,10 +28,10 @@ func continueAfterAssistant(_ context.Context, hist []ContentPart) ([]ContentPar
 // caller's is.
 //
 // It is a boundary and a call, not a loop of its own. The rules for ending a task
-// live in exactly one place — Agent.Run — and a test that drives them goes
+// live in exactly one place — Loop.Run — and a test that drives them goes
 // through it rather than through a second implementation that can drift from the
 // first while every test still passes.
-func runResuming(ctx context.Context, a *Agent, contents []ContentPart, events func(Event) error) (*RunResult, error) {
+func runResuming(ctx context.Context, a *Loop, contents []ContentPart, events func(Event) error) (*RunResult, error) {
 	return a.Run(ctx, contents, events, continueAfterAssistant)
 }
 

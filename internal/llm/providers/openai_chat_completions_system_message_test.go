@@ -1,11 +1,11 @@
 package providers_test
 
-// The agent carries two system prompts — its own, and the operator's `--system` text — and this
+// The loop carries two system prompts — its own, and the operator's `--system` text — and this
 // protocol has one slot to put them in. They are sent as one message, joined by a blank line. A
 // server may read the slot literally and refuse a second one: llama.cpp's `--jinja` Qwen3.5
 // templates raise "System message must be at the beginning." and answer every request with 500,
 // which is permanent, so it outlives the retries. The tests below pin the shape at the wire — one
-// system message, both texts, in the order the agent meant them — and that neither half invents a
+// system message, both texts, in the order the loop meant them — and that neither half invents a
 // separator or an empty message when the other is missing.
 
 import (
@@ -32,10 +32,10 @@ func openAIMessages(t *testing.T, body map[string]any) []map[string]any {
 }
 
 func TestOpenAIChatCompletionsSystemPromptsTravelAsOneMessage(t *testing.T) {
-	body := postOpenAI(t, nil, "You are the agent.", "You work on a canvas.")
+	body := postOpenAI(t, nil, "You are the loop.", "You work on a canvas.")
 	messages := openAIMessages(t, body)
 
-	if got, want := messages[0]["content"], "You are the agent.\n\nYou work on a canvas."; got != want {
+	if got, want := messages[0]["content"], "You are the loop.\n\nYou work on a canvas."; got != want {
 		t.Errorf("system content = %q, want %q", got, want)
 	}
 	if role := messages[1]["role"]; role != "user" {
@@ -76,7 +76,7 @@ func TestOpenAIChatCompletionsSystemPromptHalfAlone(t *testing.T) {
 		extra string
 		want  string // the first message's role, or its content when it is the system one
 	}{
-		{name: "base only", base: "You are the agent.", want: "You are the agent."},
+		{name: "base only", base: "You are the loop.", want: "You are the loop."},
 		{name: "extra only", extra: "You work on a canvas.", want: "You work on a canvas."},
 		{name: "neither", want: "user"},
 	}

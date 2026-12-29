@@ -28,12 +28,12 @@ func TestStreamNumbersBlocksAtDeltasNotAtBoundaries(t *testing.T) {
 
 	ids := map[string]uint64{}
 	next := uint64(100)
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1,
+	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
 	// Closes only: exactly what --no-delta shows. Deltas arrive on the same
 	// stream and are ignored here, which is the consumer's call.
-	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
 		if c, ok := ev.(BlockClose); ok {
 			switch c.Kind {
 			case BlockReasoning:
@@ -72,10 +72,10 @@ func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
 	next := uint64(1)
 	var published []ContentPart
 	frames := 0
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1,
+	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
 		switch e := ev.(type) {
 		case BlockClose:
 			frames++
@@ -101,7 +101,7 @@ func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
 	}
 }
 
-// A caller that keeps no conversation registers no numbering, and the agent
+// A caller that keeps no conversation registers no numbering, and the loop
 // numbers for it: every block gets its own number rather than all of them
 // sharing one.
 //
@@ -122,8 +122,8 @@ func TestRunNumbersEveryBlockWhenConfigSuppliesNoIDs(t *testing.T) {
 	}}
 
 	var published []ContentPart
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1})
-	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1})
+	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
 		d, ok := ev.(StepDone)
 		if !ok {
 			return nil
@@ -142,7 +142,7 @@ func TestRunNumbersEveryBlockWhenConfigSuppliesNoIDs(t *testing.T) {
 	for _, p := range published {
 		id := p.GetHistoryID()
 		if id == 0 {
-			t.Errorf("%T got ID 0, which reads as an unnumbered block: the agent numbers for a caller that set none", p)
+			t.Errorf("%T got ID 0, which reads as an unnumbered block: the loop numbers for a caller that set none", p)
 		}
 		if seen[id] {
 			t.Errorf("%T got ID %d, already used by another block: the two cannot be told apart", p, id)

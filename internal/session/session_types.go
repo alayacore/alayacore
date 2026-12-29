@@ -26,10 +26,10 @@ import (
 // run() sets the initial phase, setState()/syncState() (session.go) advance
 // it once MCP init settles, and run()'s exit stores StateClosed.
 //
-// IMPORTANT: agent/provider creation is deliberately lazy (happens on the
-// first task, and MCP init completion resets an already-created agent so it
+// IMPORTANT: loop/provider creation is deliberately lazy (happens on the
+// first task, and MCP init completion resets an already-created loop so it
 // is rebuilt with MCP tools). It is therefore NOT part of State —
-// StateReady does not imply an agent exists.
+// StateReady does not imply a loop exists.
 type State int32
 
 const (
@@ -121,7 +121,7 @@ type Config struct {
 	RuntimeConfigPath string
 	ThemesFolder      string
 
-	// Agent behavior
+	// Loop behavior
 	BaseTools         []llm.Tool
 	SystemPrompt      string
 	ExtraSystemPrompt string

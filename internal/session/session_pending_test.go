@@ -50,12 +50,12 @@ func (p *readyProbeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // newDeferredPromptSession returns a session that is Initializing (MCP
 // configured, init not settled), with the given provider behind an initialized
-// agent so a prompt that is accepted really runs.
+// loop so a prompt that is accepted really runs.
 func newDeferredPromptSession(t *testing.T, output *syncOutput, provider llm.Provider) *Session {
 	t.Helper()
 
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
-	ms.publishRuntime(llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 5}))
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+	ms.publishRuntime(llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 5}))
 	ms.provider = provider
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
@@ -112,7 +112,7 @@ func TestDeferredPromptStartsAfterReady(t *testing.T) {
 
 	// MCP init settles, and the session advances past it. HandleEvent is the
 	// mcpService's own state change; going through handleMCPEvent would also
-	// apply the init result, which resets the agent — throwing away the stub
+	// apply the init result, which resets the loop — throwing away the stub
 	// provider the held prompt is about to run on.
 	s.mcpService.HandleEvent(&mcp.InitEvent{Type: mcp.InitDone})
 	s.syncState()

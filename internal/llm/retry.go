@@ -15,14 +15,14 @@ package llm
 // thrown away either: the step is *resumed* — the salvage stays in history, the
 // caller's step boundary makes the next request well-formed, and the model is
 // asked to carry on. That is the move `:continue` makes on the user's behalf, and
-// it is what a caller driving Step makes too (Agent.resumable), because building
+// it is what a caller driving Step makes too (Loop.resumable), because building
 // the ending a resume needs is the caller's rule (Session.stepUserParts).
 //
 // One arrival is outside all of this: an error that comes *after* the step's
 // terminal event is neither re-sent nor resumed. The step finished, so the error
 // is its epilogue, and the step simply lands (see streamEvents).
 //
-// The agent drives both loops because it is the layer that can tell the adapter
+// The loop drives both loops because it is the layer that can tell the adapter
 // what is happening, through the Retrying event. A non-200 response
 // contributes a typed *APIError; a transport failure is decided by whether the
 // request reached the transport at all and whether a retry could change the
@@ -77,7 +77,7 @@ func (e *streamBreakError) Unwrap() error { return e.err }
 // be done with this failure". A break recorded nothing, so the attempt is re-sent;
 // a cut recorded content the user has already watched and history already holds,
 // so nothing may be re-sent — the step is resumed instead, which is the user's own
-// `:continue` without the human (Agent.resumable, and docs/error-handling.md →
+// `:continue` without the human (Loop.resumable, and docs/error-handling.md →
 // "A Cut Stream Is Resumed, Not Re-sent"). The type exists because that difference
 // is a fact the record has and the error does not: a stream failure carries no
 // status and never arrives inside a *url.Error, so no classifier could recover it.
@@ -139,7 +139,7 @@ func IsRetryable(err error) bool {
 	}
 	// A cut stream already delivered content. Re-sending it would duplicate what
 	// the user watched, whatever the wrapped error looks like — the step is
-	// resumed instead (Agent.resumable).
+	// resumed instead (Loop.resumable).
 	var cut *streamCutError
 	if errors.As(err, &cut) {
 		return false
@@ -258,7 +258,7 @@ func retryReason(err error) string {
 		return reasonStreamEndedEarly
 	}
 	// The same event after content arrived, where the response is a continuation
-	// rather than a re-send (Agent.resumable).
+	// rather than a re-send (Loop.resumable).
 	var cut *streamCutError
 	if errors.As(err, &cut) {
 		return reasonStreamCut

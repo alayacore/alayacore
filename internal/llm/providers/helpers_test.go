@@ -28,7 +28,7 @@ import (
 // It reads to the end rather than letting the caller stop early, because every
 // test that reads a whole reply wants the whole reply — the order the events
 // arrived in is usually the assertion. A test that needs to stop part-way is
-// testing the consumer, and the consumer is llm.Agent, which has its own tests.
+// testing the consumer, and the consumer is llm.Loop, which has its own tests.
 func drain(s llm.Stream) ([]llm.StreamEvent, error) {
 	out := []llm.StreamEvent{}
 	for res := range s {
@@ -366,7 +366,7 @@ func newReasoningCaptureServer(t *testing.T, target *map[string]any, sseEvents s
 
 // streamedToolParts joins what a provider streamed into the tool calls it
 // describes: identity from the block's start event, arguments accumulated from
-// its ToolInputDeltaEvent fragments. That is the same join llm.Agent's assembler
+// its ToolInputDeltaEvent fragments. That is the same join llm.Loop's assembler
 // performs, gathered here so a wire-decoding test can still assert on a call's
 // assembled input.
 //
@@ -411,10 +411,10 @@ func streamedToolParts(events llm.Stream) []llm.ToolInputPart {
 	return out
 }
 
-// stepRecord runs a provider's stream through a real agent step and returns the
+// stepRecord runs a provider's stream through a real loop step and returns the
 // content parts that reached history. Tests asking "what did this task record"
 // need this rather than an inspection of the events: the record is assembled by
-// llm.Agent, so asserting on events alone would not notice a broken assembly, and
+// llm.Loop, so asserting on events alone would not notice a broken assembly, and
 // asserting on a hand-built copy would test the test.
 func stepRecord(t *testing.T, provider llm.Provider) []llm.ContentPart {
 	return stepRecordWithTools(t, provider)
@@ -426,7 +426,7 @@ func stepRecordWithTools(t *testing.T, provider llm.Provider, tools ...llm.Tool)
 	t.Helper()
 	parts, err := recordOfStepWithTools(t, provider, tools...)
 	if err != nil && !errors.Is(err, llm.ErrMaxStepsExceeded) {
-		t.Fatalf("agent step over this stream failed: %v", err)
+		t.Fatalf("loop step over this stream failed: %v", err)
 	}
 	return parts
 }
@@ -443,8 +443,8 @@ func recordOfStepWithTools(t *testing.T, provider llm.Provider, tools ...llm.Too
 	t.Helper()
 	var published []llm.ContentPart
 	var failure error
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, Tools: tools, MaxSteps: 1})
-	if _, err := agent.Run(context.Background(),
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, Tools: tools, MaxSteps: 1})
+	if _, err := loop.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		func(ev llm.Event) error {
 			d, ok := ev.(llm.StepDone)
@@ -490,8 +490,8 @@ func stepEventOf(t *testing.T, provider llm.Provider) *llm.StepCompleteEvent {
 func stepUsage(t *testing.T, provider llm.Provider) llm.Usage {
 	t.Helper()
 	var usage llm.Usage
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
-	_, err := agent.Run(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), func(ev llm.Event) error {
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 1})
+	_, err := loop.Run(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), func(ev llm.Event) error {
 		d, ok := ev.(llm.StepDone)
 		if !ok {
 			return nil

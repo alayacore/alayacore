@@ -55,13 +55,13 @@ func fitTestDims(t *testing.T, uri string) (int, int) {
 // request anyway. What it would hide is the cost — the shrink would be paid on
 // every send instead of once.
 func TestRunTaskNormalFitsOversizeImagesBeforeStoring(t *testing.T) {
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}},
 		MaxSteps: 10,
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true, Output: io.Discard},
 		},
 		sharedState: sharedState{
@@ -121,14 +121,14 @@ func outFrames(t *testing.T, raw []byte) []outFrame {
 // "[Unreadable image…]" text rather than as the attachment they sent — the
 // substitution belongs on the wire, per request, not in the record.
 func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}},
 		MaxSteps: 10,
 	})
 	var out bytes.Buffer
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true, Output: &out},
 		},
 		sharedState: sharedState{

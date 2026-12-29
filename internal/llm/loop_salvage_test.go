@@ -115,7 +115,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 		return nil
 	}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools:    []Tool{fastTool(fastExecuted)},
 		// c2 is gated, so the ask has to exist for the step to be waiting on it
@@ -136,7 +136,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Run(ctx, nil, sink, nil)
+		_, err := loop.Run(ctx, nil, sink, nil)
 		done <- err
 	}()
 
@@ -296,14 +296,14 @@ func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 		return nil
 	}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools:    []Tool{mkTool("tool_a"), mkTool("tool_b")},
 	})
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Run(context.Background(), nil, sink, nil)
+		_, err := loop.Run(context.Background(), nil, sink, nil)
 		done <- err
 	}()
 
@@ -415,13 +415,13 @@ func TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed(t *testing.T) {
 		return nil
 	}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools:    []Tool{fastTool(fastExecuted)},
 		MaxSteps: 3,
 	})
 
-	if _, err := agent.Run(context.Background(), nil, sink, nil); err != nil {
+	if _, err := loop.Run(context.Background(), nil, sink, nil); err != nil {
 		t.Fatalf("Run() error = %v, want none: the step had already completed", err)
 	}
 	if finishCalled != 2 {
@@ -488,12 +488,12 @@ func TestStreamSalvagesExecutedToolsOnStreamError(t *testing.T) {
 		return nil
 	}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools:    []Tool{fastTool(fastExecuted)},
 	})
 
-	_, err := agent.Run(context.Background(), nil, sink, nil)
+	_, err := loop.Run(context.Background(), nil, sink, nil)
 	if !errors.Is(err, providerErr) {
 		t.Fatalf("Run() error = %v, want provider stream failure", err)
 	}
@@ -537,7 +537,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 		)
 	}}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "slow_tool"},
@@ -580,7 +580,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Run(ctx, nil, sink, nil)
+		_, err := loop.Run(ctx, nil, sink, nil)
 		done <- err
 	}()
 
@@ -683,7 +683,7 @@ func (racyProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 // ceremonial. Run it under -race; without the mutex it reports a data race.
 func TestOneFramePerCallIsSafeUnderConcurrentReporters(t *testing.T) {
 	for i := 0; i < 100; i++ {
-		agent := NewAgent(AgentConfig{
+		loop := NewLoop(LoopConfig{
 			Provider: racyProvider{},
 			Tools: []Tool{{
 				Definition: ToolDefinition{Name: "racy"},
@@ -698,7 +698,7 @@ func TestOneFramePerCallIsSafeUnderConcurrentReporters(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			_, _ = agent.Run(ctx, nil, cbs, nil)
+			_, _ = loop.Run(ctx, nil, cbs, nil)
 		}()
 		cancel()
 		<-done

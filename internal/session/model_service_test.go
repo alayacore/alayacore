@@ -18,7 +18,7 @@ import (
 // TestResolveActiveModelSyncsContextLimit guards against the status bar
 // showing context usage without the total limit (e.g. "400.0K" instead of
 // "400.0K/1M 40.0%"): contextLimit must be populated from the resolved
-// model during ResolveActiveModel, because agent creation (SwitchModel) is
+// model during ResolveActiveModel, because loop creation (SwitchModel) is
 // lazy (first task) and the startup model broadcast happens before it.
 func TestResolveActiveModelSyncsContextLimit(t *testing.T) {
 	tmpDir := t.TempDir()
@@ -34,7 +34,7 @@ context-limit: 1000000
 		t.Fatalf("failed to write config: %v", err)
 	}
 
-	ms := newModelService(newModelManager(configPath), newRuntimeManager(""), agentDeps{})
+	ms := newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{})
 	ms.ResolveActiveModel()
 
 	if got := ms.contextLimit.Load(); got != 1000000 {
@@ -107,7 +107,7 @@ func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 	}))
 	defer server.Close()
 
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
 	ms.SetReasoningLevel(config.ReasoningLevelMax)
 
 	provider, err := ms.createProviderFromConfig(&modelConfig{

@@ -14,7 +14,7 @@ import (
 // authoritative result comes from the returned []ContentPart.
 func TestExecuteToolStreamingVariant(t *testing.T) {
 	var gotDeltas []string
-	a := NewAgent(AgentConfig{
+	a := NewLoop(LoopConfig{
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "stream_tool"},
 			ExecuteStreaming: func(_ context.Context, _ json.RawMessage, onDelta func(string)) ([]ContentPart, error) {
@@ -64,7 +64,7 @@ func TestExecuteToolStreamingVariant(t *testing.T) {
 // ToolPreview.
 func TestExecuteToolFallsBackToExecute(t *testing.T) {
 	deltaCalls := 0
-	a := NewAgent(AgentConfig{
+	a := NewLoop(LoopConfig{
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "plain_tool"},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -100,7 +100,7 @@ func TestExecuteToolFallsBackToExecute(t *testing.T) {
 // non-empty one is output and which is the reason. shell therefore
 // states its own reason inside its output (see its commandHeader).
 func TestExecuteToolErrorOnlyBecomesTheModelVisibleText(t *testing.T) {
-	a := NewAgent(AgentConfig{Tools: []Tool{{
+	a := NewLoop(LoopConfig{Tools: []Tool{{
 		Definition: ToolDefinition{Name: "failing_tool"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
 			return nil, errors.New("disk is on fire")
@@ -134,7 +134,7 @@ func TestExecuteToolErrorOnlyBecomesTheModelVisibleText(t *testing.T) {
 // as unanswered would drop the pair, and a step that recorded a tool_use with no
 // tool_result is the conversation the next request cannot build (gotcha 3).
 func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
-	a := NewAgent(AgentConfig{
+	a := NewLoop(LoopConfig{
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "known_tool"},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -200,7 +200,7 @@ func TestToolPreviewReachesTheCallerThroughAWholeStep(t *testing.T) {
 		{toolCalls: []ToolInputPart{{ID: "c1", Name: "stream_tool", Input: json.RawMessage(`{}`)}}},
 		{text: "done"},
 	}}
-	a := NewAgent(AgentConfig{
+	a := NewLoop(LoopConfig{
 		Provider: prov,
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "stream_tool", Schema: json.RawMessage(`{"type":"object"}`)},

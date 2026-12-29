@@ -1,6 +1,6 @@
 package llm
 
-// Agent Tool-Calling Gotchas:
+// Loop Tool-Calling Gotchas:
 //
 // 1. STEPDONE CARRIES FULL HISTORY: a step's StepDone event carries the complete
 //    conversation, not just the step's own parts. The session layer derives the
@@ -10,7 +10,7 @@ package llm
 //    event is for the UI, not for history: the assembler owns the record, and
 //    reporting a result must not append to it a second time.
 //
-// 2. INCOMPLETE TOOL CALLS ON A CUT STEP: a step that ends before the agent ran the
+// 2. INCOMPLETE TOOL CALLS ON A CUT STEP: a step that ends before the loop ran the
 //    calls it announced leaves tool_use without matching tool_result. Clean up these
 //    orphaned tool calls before the next API request to prevent errors.
 //
@@ -34,7 +34,7 @@ package llm
 //
 // 5. ONE TOOL LIFECYCLE: confirm → execute → produce-result lives in
 //    runToolCall alone. The driver decides when a call may start and nothing
-//    else (see the parallelToolRunner comment in agent_execution.go), so anything that
+//    else (see the parallelToolRunner comment in loop_execution.go), so anything that
 //    changes what a tool call does belongs in runToolCall, never in a driver;
 //    anything that changes when calls start belongs in a driver, never in
 //    streamEvents.
@@ -58,9 +58,9 @@ import (
 	"time"
 )
 
-// ErrMaxStepsExceeded is returned when the agent loop reaches the configured maximum number of steps
+// ErrMaxStepsExceeded is returned when the loop loop reaches the configured maximum number of steps
 // without the model producing a final text-only response.
-var ErrMaxStepsExceeded = errors.New("agent loop exceeded maximum steps")
+var ErrMaxStepsExceeded = errors.New("loop loop exceeded maximum steps")
 
 // ErrResponseTruncated is returned when the model's response was cut short
 // due to hitting the output token limit (max_tokens / length).
@@ -77,15 +77,15 @@ type Tool struct {
 	Execute    func(ctx context.Context, input json.RawMessage) ([]ContentPart, error)
 
 	// ExecuteStreaming is an optional streaming variant of Execute.
-	// When set, the agent calls it instead of Execute. The onDelta
+	// When set, the loop calls it instead of Execute. The onDelta
 	// callback delivers ephemeral tool result preview snapshots for
 	// display only (TagUserFDelta/Uf frames) — never used to assemble
 	// the authoritative result, which is the returned []ContentPart.
 	ExecuteStreaming func(ctx context.Context, input json.RawMessage, onDelta func(text string)) ([]ContentPart, error)
 }
 
-// AgentConfig configures the agent
-type AgentConfig struct {
+// LoopConfig configures the loop
+type LoopConfig struct {
 	Provider          Provider
 	Tools             []Tool
 	SystemPrompt      string // Default system prompt (base)
@@ -98,22 +98,22 @@ type AgentConfig struct {
 	//
 	// nil means "not declared", which leaves the protocol's own matrix in
 	// charge; that is what every model.conf without the key means, and it is
-	// also the zero value AgentConfig literals get. An empty non-nil slice
+	// also the zero value LoopConfig literals get. An empty non-nil slice
 	// declares a model that takes no media at all.
 	InputModalities []string
 
 	// Confirmer asks about the tool calls that need asking before they run.
 	// Nil means nothing is gated.
 	//
-	// It is here rather than on each call because it never varies within an
-	// agent: it is a property of the session and its --tool-confirm list, and
-	// the agent outlives any one task.
+	// It is here rather than on each call because it never varies within a
+	// loop: it is a property of the session and its --tool-confirm list, and
+	// the loop outlives any one task.
 	Confirmer Confirmer
 
 	// IDs numbers the content blocks a step produces, one per block, in the
 	// order they first appear.
 	//
-	// Nil means the agent numbers them itself, from a counter it owns — which is
+	// Nil means the loop numbers them itself, from a counter it owns — which is
 	// what a caller that keeps no conversation wants, and it is why nil is safe
 	// here. Numbering nothing would not be the absence of a number: every block
 	// would come out carrying the same one, which is worse than either alternative
@@ -137,39 +137,39 @@ type AgentConfig struct {
 	Clock func() time.Time
 }
 
-// clock is the run's clock: the agent's, or the wall clock when it set none.
-func (a *Agent) clock() time.Time {
-	if a.config.Clock != nil {
-		return a.config.Clock()
+// clock is the run's clock: the loop's, or the wall clock when it set none.
+func (l *Loop) clock() time.Time {
+	if l.config.Clock != nil {
+		return l.config.Clock()
 	}
 	return time.Now()
 }
 
 // historyIDs is the numbering the step's blocks are numbered from: the caller's
-// when it supplied one, and the agent's own counter otherwise.
+// when it supplied one, and the loop's own counter otherwise.
 //
 // It always returns something. The assembler accepts no numbering at all, and a
-// caller exercising it directly can ask for that; an Agent cannot, because for an
-// Agent "number nothing" means "give every block the same number", and the whole
-// point of this method is that there is no path from an AgentConfig to that.
-func (a *Agent) historyIDs() func() uint64 {
-	if a.config.IDs != nil {
-		return a.config.IDs
+// caller exercising it directly can ask for that; an Loop cannot, because for an
+// Loop "number nothing" means "give every block the same number", and the whole
+// point of this method is that there is no path from an LoopConfig to that.
+func (l *Loop) historyIDs() func() uint64 {
+	if l.config.IDs != nil {
+		return l.config.IDs
 	}
-	return a.nextHistoryID
+	return l.nextHistoryID
 }
 
-// nextHistoryID numbers one block from the agent's own counter. It starts at 1
+// nextHistoryID numbers one block from the loop's own counter. It starts at 1
 // so that a caller still reading 0 as "no number" is never handed one by
 // mistake: 0 is what an unnumbered block looks like.
-func (a *Agent) nextHistoryID() uint64 { return a.idSeq.Add(1) }
+func (l *Loop) nextHistoryID() uint64 { return l.idSeq.Add(1) }
 
-// Agent orchestrates tool-calling loops
-type Agent struct {
-	config AgentConfig
+// Loop orchestrates tool-calling loops
+type Loop struct {
+	config LoopConfig
 
 	// callIDPrefix and callIDSeq name the tool calls a provider left without a
-	// usable id (see streamAssembler.claimCallID). A random prefix per agent
+	// usable id (see streamAssembler.claimCallID). A random prefix per loop
 	// plus a counter keeps an invented id from meeting one already in the
 	// conversation — an earlier step's, or one an earlier process wrote into a
 	// session file that was reopened — in the characters every wire accepts
@@ -178,26 +178,26 @@ type Agent struct {
 	callIDSeq    atomic.Uint64
 
 	// idSeq numbers blocks when the caller supplied no numbering of its own (see
-	// historyIDs). It is per agent, which is right for the caller that needs it —
+	// historyIDs). It is per loop, which is right for the caller that needs it —
 	// one that keeps no conversation, so there are no earlier numbers to continue
 	// past — and wrong for one that does, which is why such a caller sets IDs.
 	idSeq atomic.Uint64
 }
 
-// NewAgent creates a new agent
-func NewAgent(config AgentConfig) *Agent {
+// NewLoop creates a new loop
+func NewLoop(config LoopConfig) *Loop {
 	// <= 0 means "no limit". Treating only 0 as unlimited left a negative
 	// bound (from a hand-edited session file, say) to disable the loop
 	// entirely while still reporting ErrMaxStepsExceeded.
 	if config.MaxSteps <= 0 {
 		config.MaxSteps = math.MaxInt
 	}
-	return &Agent{config: config, callIDPrefix: newCallIDPrefix()}
+	return &Loop{config: config, callIDPrefix: newCallIDPrefix()}
 }
 
-// newCallIDPrefix returns the per-agent prefix for invented call ids. Opaque to
+// newCallIDPrefix returns the per-loop prefix for invented call ids. Opaque to
 // everyone: 8 hex characters, or the nanosecond clock if the random source
-// fails — both only need to differ between agents.
+// fails — both only need to differ between loops.
 func newCallIDPrefix() string {
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -208,8 +208,8 @@ func newCallIDPrefix() string {
 
 // nextCallID names one call a provider left without a usable id. A provider's
 // own ids are used untouched; this only fills the gap.
-func (a *Agent) nextCallID() string {
-	return fmt.Sprintf("call_%s_%d", a.callIDPrefix, a.callIDSeq.Add(1))
+func (l *Loop) nextCallID() string {
+	return fmt.Sprintf("call_%s_%d", l.callIDPrefix, l.callIDSeq.Add(1))
 }
 
 // ToolConfirmRequest represents a single tool call awaiting user confirmation.
@@ -235,7 +235,7 @@ type RunResult struct {
 // It runs as the first act of each iteration of the walk, in the walk's own
 // goroutine, and the walk waits for it. That is what lets it do real work —
 // compact the history, splice in words the user typed while the last step ran —
-// rather than being a hook the agent calls and then moves past. A hook that does
+// rather than being a hook the loop calls and then moves past. A hook that does
 // real work is a nested call: this one reaches a compaction, which summarizes,
 // which runs a task of its own, and the walk is simply not going anywhere while
 // it happens.
@@ -274,7 +274,7 @@ type Step struct {
 //
 // Run is a loop over it, and that is the only loop. A caller that wants one round
 // trip calls this; a caller that wants a task calls Run.
-func (a *Agent) Step(ctx context.Context, hist []ContentPart, emitEvents func(Event) error, index int) (Step, error) {
+func (l *Loop) Step(ctx context.Context, hist []ContentPart, emitEvents func(Event) error, index int) (Step, error) {
 	// Applied here and in Run, and nowhere else, so the interior never has to
 	// ask whether there is a sink. See noEvents.
 	emitEvents = noEvents(emitEvents)
@@ -287,7 +287,7 @@ func (a *Agent) Step(ctx context.Context, hist []ContentPart, emitEvents func(Ev
 	// re-sends both as a unit — see its docs for what "delivered nothing" means
 	// and why that is the only thing it retries. A step is announced once, above,
 	// however many attempts it takes.
-	attempt, err := a.sendWithRetry(ctx, hist, emitEvents)
+	attempt, err := l.sendWithRetry(ctx, hist, emitEvents)
 	out.Added = attempt.contents
 	out.Usage = attempt.usage
 
@@ -312,7 +312,7 @@ func (a *Agent) Step(ctx context.Context, hist []ContentPart, emitEvents func(Ev
 		return out, err
 	}
 
-	a.completeStepStats(index, attempt.usage, &attempt.stats)
+	l.completeStepStats(index, attempt.usage, &attempt.stats)
 	out.Stats = attempt.stats
 	out.Truncated = attempt.truncated
 	out.AskedForTools = hasToolInputs(attempt.contents)
@@ -337,14 +337,14 @@ func (a *Agent) Step(ctx context.Context, hist []ContentPart, emitEvents func(Ev
 // prepare is nil for a walk with no step boundary, which is the whole difference
 // between a task and a summarize: see Prepare for what a boundary is for and why
 // a walk without one cannot resume.
-func (a *Agent) Run(ctx context.Context, contents []ContentPart, emitEvents func(Event) error, prepare Prepare) (*RunResult, error) {
+func (l *Loop) Run(ctx context.Context, contents []ContentPart, emitEvents func(Event) error, prepare Prepare) (*RunResult, error) {
 	emitEvents = noEvents(emitEvents)
 	hist := make([]ContentPart, len(contents))
 	copy(hist, contents)
 
 	// resumes counts the continuations this walk has spent. It is counted here
 	// rather than left to the caller because it is a property of one walk: two
-	// callers walking the same agent should not each get a full allowance, and a
+	// callers walking the same loop should not each get a full allowance, and a
 	// caller that forgot to count would resume a broken connection forever.
 	var resumes int
 
@@ -358,7 +358,7 @@ func (a *Agent) Run(ctx context.Context, contents []ContentPart, emitEvents func
 			hist = next
 		}
 
-		out, err := a.Step(ctx, hist, emitEvents, step)
+		out, err := l.Step(ctx, hist, emitEvents, step)
 		hist = append(hist, out.Added...)
 
 		if err != nil {
@@ -368,8 +368,8 @@ func (a *Agent) Run(ctx context.Context, contents []ContentPart, emitEvents func
 			//
 			// Whether to carry on is resumable's to say, and only with a boundary:
 			// see Prepare for why the two are the same question.
-			if prepare != nil && a.resumable(step, resumes, err) {
-				if werr := a.waitForRetry(ctx, resumes+1, err, emitEvents); werr != nil {
+			if prepare != nil && l.resumable(step, resumes, err) {
+				if werr := l.waitForRetry(ctx, resumes+1, err, emitEvents); werr != nil {
 					return nil, werr
 				}
 				resumes++
@@ -388,7 +388,7 @@ func (a *Agent) Run(ctx context.Context, contents []ContentPart, emitEvents func
 		if !out.AskedForTools {
 			return &RunResult{Contents: hist, Usage: total}, nil
 		}
-		if step >= a.config.MaxSteps {
+		if step >= l.config.MaxSteps {
 			return &RunResult{Contents: hist, Usage: total}, ErrMaxStepsExceeded
 		}
 	}
@@ -417,7 +417,7 @@ type stepOutcome struct {
 // died before it recorded anything — which is why both are re-sent. Once a block
 // has been opened the error comes back marked as a streamCutError: nothing is
 // re-sent, because content the user already watched stream in cannot be taken
-// back, and the caller resumes it instead (Agent.resumable).
+// back, and the caller resumes it instead (Loop.resumable).
 //
 // A broken stream is retried by construction rather than by classification: a
 // stream failure never arrives inside a *url.Error and carries no status, so
@@ -427,12 +427,12 @@ type stepOutcome struct {
 // adapter can show what is happening; the wait itself is interruptible, so
 // :cancel is honored during a backoff. The attempt's own start time is what feeds
 // the stats, so retry waits are charged to neither TTFT nor tok/s.
-func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
+func (l *Loop) sendWithRetry(ctx context.Context, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
 	// The model's own declaration is applied once per request, here rather than
 	// in each provider: it is a fact about the model, not about the wire, and
 	// every provider would otherwise need the same walk. It only narrows — the
 	// provider's own media gate still runs and still has the last word.
-	contents = FitInputModalities(contents, a.config.InputModalities)
+	contents = FitInputModalities(contents, l.config.InputModalities)
 
 	for attempt := 1; ; attempt++ {
 		attemptStart := time.Now()
@@ -446,15 +446,15 @@ func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, emitE
 		attemptCtx, cancelAttempt := context.WithCancel(ctx)
 
 		var out stepOutcome
-		events, err := a.config.Provider.StreamMessages(
-			attemptCtx, contents, a.toolDefinitions(), a.config.SystemPrompt, a.config.ExtraSystemPrompt)
+		events, err := l.config.Provider.StreamMessages(
+			attemptCtx, contents, l.toolDefinitions(), l.config.SystemPrompt, l.config.ExtraSystemPrompt)
 		if err != nil {
 			// The prefix every log and doc has used for a request that never
 			// produced a stream. A stream failure below is reported in the
 			// provider's own words instead.
 			err = fmt.Errorf("provider stream failed: %w", err)
 		} else {
-			out, err = a.streamEvents(attemptCtx, events, emitEvents, attemptStart)
+			out, err = l.streamEvents(attemptCtx, events, emitEvents, attemptStart)
 		}
 		cancelAttempt()
 		if err == nil {
@@ -496,7 +496,7 @@ func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, emitE
 // a speed, so the display never blanks out. It is NOT the server-side decode
 // rate, which cannot be observed exactly from the client — subtracting TTFT
 // would inflate short and bursty outputs.
-func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStats) {
+func (l *Loop) completeStepStats(step int, stepUsage Usage, stepStats *StepStats) {
 	stepStats.Step = step
 	stepStats.OutputTokens = stepUsage.OutputTokens
 	if stepStats.Duration > 0 && stepStats.OutputTokens > 0 {
@@ -513,8 +513,8 @@ func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStat
 // *streamBreakError: it means this attempt delivered nothing, which is what lets
 // the caller re-send it (see sendWithRetry). An error that arrives once a block
 // has been opened comes back wrapped in a *streamCutError instead: the attempt
-// cannot be re-sent, and the caller resumes it (Agent.resumable and
-// Agent.waitForRetry, which is what a caller driving Step uses to do so).
+// cannot be re-sent, and the caller resumes it (Loop.resumable and
+// Loop.waitForRetry, which is what a caller driving Step uses to do so).
 //
 // Tool goroutines, started when a call's arguments complete, are tracked with a
 // WaitGroup and run under a per-stream context. On ANY exit path — stream error,
@@ -533,7 +533,7 @@ func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStat
 // branches it removes.
 //
 //nolint:gocyclo // 41: the switch over the 9 event types, each of which assembles
-func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func(Event) error, stepStart time.Time) (out stepOutcome, err error) {
+func (l *Loop) streamEvents(ctx context.Context, stream Stream, emitEvents func(Event) error, stepStart time.Time) (out stepOutcome, err error) {
 	var results []ContentPart // tool outputs as they are collected
 	// completed records that the step's terminal event arrived, which is what
 	// makes any later error the stream's epilogue rather than its verdict (see
@@ -562,12 +562,12 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 	// moment an adapter first hears about it, so a window on screen and the part
 	// that gets persisted are two views of one block.
 	//
-	// The numbering is the caller's or the agent's own, never none — see
-	// historyIDs for why "number nothing" is not a state an Agent can be in.
+	// The numbering is the caller's or the loop's own, never none — see
+	// historyIDs for why "number nothing" is not a state an Loop can be in.
 	// Tool call ids are the assembler's own: a call the provider did not name is
 	// minted one there, so no step reaches execution with an id that cannot pair
 	// its result.
-	assembler := newStreamAssembler(a.historyIDs(), a.nextCallID, a.config.Clock)
+	assembler := newStreamAssembler(l.historyIDs(), l.nextCallID, l.config.Clock)
 
 	var toolWg sync.WaitGroup
 
@@ -580,7 +580,7 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 	// answered or the step settling a call it gave up on. See toolEmitter.
 	emitter := newToolEmitter(emitEvents)
 
-	runner := a.newParallelToolRunner(emitter, resultCh, &toolWg)
+	runner := l.newParallelToolRunner(emitter, resultCh, &toolWg)
 
 	// One cleanup, in the order it has to happen. Every step is load-bearing on
 	// the one before it. cancelStream before the
@@ -606,7 +606,7 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 		panicked := false
 		if r := recover(); r != nil {
 			panicked = true
-			err = fmt.Errorf("agent: panic while streaming the step: %v\n%s", r, debug.Stack())
+			err = fmt.Errorf("loop: panic while streaming the step: %v\n%s", r, debug.Stack())
 		}
 
 		// The step's own context ends here. The provider's goroutine stops at its
@@ -637,7 +637,7 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 			// in flight is taken here so the settlement below can tell an answered
 			// call from one that never will be.
 			results, _ = runner.finish(streamCtx)
-			if contributed, _ := attachToolResults(assembler.parts(), results, a.clock(), incompleteNote(ctx)); len(contributed) > 0 {
+			if contributed, _ := attachToolResults(assembler.parts(), results, l.clock(), incompleteNote(ctx)); len(contributed) > 0 {
 				out.contents = contributed
 			}
 		}
@@ -688,7 +688,7 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 				return stepOutcome{}, &streamBreakError{err: err}
 			}
 			// Something was delivered, so the same failure is marked as a cut:
-			// it is not re-sent, it is resumed (Agent.resumable). Marking
+			// it is not re-sent, it is resumed (Loop.resumable). Marking
 			// it here rather than letting the step loop guess keeps the
 			// distinction structural — a sink that failed, a pairing defect or a
 			// panic is a failure of this program, and no amount of asking the
@@ -775,7 +775,7 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 				return stepOutcome{}, fmt.Errorf("provider streamed a tool call without a name (call-id %q)", id)
 			}
 			input := json.RawMessage(args)
-			repairToolInput(&input, name, a.config.Tools)
+			repairToolInput(&input, name, l.config.Tools)
 			tc, created := assembler.beginToolCall(e.Key, input)
 			if tc == nil {
 				// The key was opened as a different kind of block, so this
@@ -794,7 +794,7 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 			if err := emitEvents(BlockClose{Kind: BlockToolInput, ID: tc.HistoryID, At: tc.Time, CallID: tc.ID, Input: tc.Input}); err != nil {
 				return stepOutcome{}, err
 			}
-			runner.add(streamCtx, tc, a.mintHistoryID())
+			runner.add(streamCtx, tc, l.mintHistoryID())
 
 		case BlockStateEvent:
 			// State is recorded and not displayed: an adapter draws content, and
@@ -1019,7 +1019,7 @@ func emitBlockDelta(emitEvents func(Event) error, as *streamAssembler, kind Bloc
 // model's reply never mentions and which the step's assembler therefore never
 // saw. It takes from the same source as the streamed blocks, so the two kinds
 // stay in one sequence with no gap and no collision.
-func (a *Agent) mintHistoryID() uint64 { return a.historyIDs()() }
+func (l *Loop) mintHistoryID() uint64 { return l.historyIDs()() }
 
 // answered reports whether a step said anything to the user: text, or a tool call,
 // never reasoning alone (see ErrNoAnswer).
@@ -1034,7 +1034,7 @@ func answered(contents []ContentPart) bool {
 }
 
 // hasToolInputs reports whether a step's record contains a tool call, which is
-// what decides whether the agent loop continues to execute it or the task is
+// what decides whether the loop loop continues to execute it or the task is
 // over.
 func hasToolInputs(contents []ContentPart) bool {
 	for _, p := range contents {
@@ -1045,9 +1045,9 @@ func hasToolInputs(contents []ContentPart) bool {
 	return false
 }
 
-func (a *Agent) toolDefinitions() []ToolDefinition {
-	defs := make([]ToolDefinition, len(a.config.Tools))
-	for i, tool := range a.config.Tools {
+func (l *Loop) toolDefinitions() []ToolDefinition {
+	defs := make([]ToolDefinition, len(l.config.Tools))
+	for i, tool := range l.config.Tools {
 		defs[i] = tool.Definition
 	}
 	return defs
@@ -1091,12 +1091,12 @@ func findToolSchema(toolName string, tools []Tool) json.RawMessage {
 // The budget is counted by the walk rather than left to anyone else because it is
 // a property of one walk: an allowance spent by one walk is spent, and a walk that
 // forgot to count would resume a broken connection forever.
-func (a *Agent) resumable(step, resumes int, err error) bool {
+func (l *Loop) resumable(step, resumes int, err error) bool {
 	var cut *streamCutError
 	if !errors.As(err, &cut) && !errors.Is(err, ErrNoAnswer) {
 		return false
 	}
-	return resumes < maxRetries && step < a.config.MaxSteps
+	return resumes < maxRetries && step < l.config.MaxSteps
 }
 
 // waitForRetry announces that a resumed attempt is about to be made, then sleeps
@@ -1105,6 +1105,6 @@ func (a *Agent) resumable(step, resumes int, err error) bool {
 //
 // Announcing before the wait is the point: a rate limit being handled should be
 // visible while it is being handled, not after the fact.
-func (a *Agent) waitForRetry(ctx context.Context, n int, err error, emitEvents func(Event) error) error {
+func (l *Loop) waitForRetry(ctx context.Context, n int, err error, emitEvents func(Event) error) error {
 	return announceAndWait(ctx, n, err, emitEvents)
 }

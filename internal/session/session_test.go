@@ -112,9 +112,9 @@ func TestLoadOrNewSession(t *testing.T) {
 		t.Errorf("Failed to save session: %v", err)
 	}
 
-	// Agent is lazily initialized, so it should be nil at startup
-	if session.Agent() != nil {
-		t.Error("Session agent should be nil at startup (lazy initialization)")
+	// Loop is lazily initialized, so it should be nil at startup
+	if session.Loop() != nil {
+		t.Error("Session loop should be nil at startup (lazy initialization)")
 	}
 }
 
@@ -505,7 +505,7 @@ func TestTextAndReasoningInSameMessage(t *testing.T) {
 
 func TestModelSetWhileTaskRunning(t *testing.T) {
 	// A model switch is not refused while a task runs: the replacement is
-	// published as a snapshot, the running step keeps the agent it started with,
+	// published as a snapshot, the running step keeps the loop it started with,
 	// and the session says which is which. The test drives the real entry point
 	// (handleInputMsg) so the dispatch path is the one that ships.
 	output := &MockOutput{}
@@ -515,7 +515,7 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	session := &Session{
 		runState: runState{},
 		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{}),
+			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
 			Config: Config{
 				Input:  &nopInput{},
 				Output: output,

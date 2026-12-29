@@ -179,12 +179,12 @@ Tool result:    Both can deliver media to the model —
 Tool arguments arrive in chunks across multiple delta events:
 - First chunk: has `id` and `name`
 - Subsequent chunks: `id: ""` but correct `index`
-- **Must use `index` (not `id`) to associate chunks** — the provider recalls each call's identity by index (`openAIStreamState.toolAccumulator`) and emits the fragments as `ToolInputDeltaEvent`; `llm.Agent`'s `streamAssembler` joins them
+- **Must use `index` (not `id`) to associate chunks** — the provider recalls each call's identity by index (`openAIStreamState.toolAccumulator`) and emits the fragments as `ToolInputDeltaEvent`; `llm.Loop`'s `streamAssembler` joins them
 - When sending back in history, arguments must be JSON-string (not raw JSON) — see `openAIConvertToolInputs()`
 
 ## Who accumulates streamed content
 
-One place assembles a step: `internal/llm/assemble.go`'s `streamAssembler`, inside `llm.Agent`. Providers decode their wire format and say where each block ended; they hold no content.
+One place assembles a step: `internal/llm/assemble.go`'s `streamAssembler`, inside `llm.Loop`. Providers decode their wire format and say where each block ended; they hold no content.
 
 One assembler is not tidiness. Two implementations of one fact reproduce a class of bug indefinitely, and this one was found that way: a differential probe over the same body, run terminated and run cut, showed a tool call whose arguments had fully streamed neither executed nor recorded on the cut path — only the provider's tail produced it, while the adapter had already drawn it from its deltas. Two implementations is how that happens; one cannot.
 
@@ -253,15 +253,15 @@ So the remaining residue is OpenAI-only, needs a server to stream against its ow
 
 **An ID does not depend on a position matching.** Blocks are bound by the opaque key they stream under (see [data-mapping.md](internal/data-mapping.md) → "Block keys"), which retired the `2 + index` arithmetic entirely. A server whose tool-call indices skip a number would otherwise leave that tool holding `HistoryID = 0` for the rest of the session — indistinguishable from "never numbered", invisible, and unresolvable by `:fork`, which looks parts up by ID. So it claims its own, and a part naming a block that was never streamed is rejected with an error instead. (The bad value never reached disk: history IDs are not stored in the session file and are re-issued on load — see [architecture.md](architecture.md) → session file format.)
 
-Pinned by `openai_chat_completions_event_order_test.go` (emission order, tools last), `openai_chat_completions_history_id_order_test.go` (ID numbering monotonic with content position; non-contiguous tool indices all get IDs), and `agent_blockkey_test.go` in the llm package (unstreamed block key is an error; an agent built with no `IDs` still numbers every block, from a counter of its own).
+Pinned by `openai_chat_completions_event_order_test.go` (emission order, tools last), `openai_chat_completions_history_id_order_test.go` (ID numbering monotonic with content position; non-contiguous tool indices all get IDs), and `loop_blockkey_test.go` in the llm package (unstreamed block key is an error; an agent built with no `IDs` still numbers every block, from a counter of its own).
 
 ## Stream termination
 
 Each protocol ends a stream differently, and the difference is load-bearing for what reaches history.
 
-**Anthropic** ends a message with `message_stop`, and that event is the only place this provider emits `StepCompleteEvent`. A body that simply stops — a proxy timeout, an upstream close — would therefore yield no events and no error: `llm.Agent` would see a step that produced nothing, report the task as a success, and the reasoning and text the user watched stream in would exist only in the display, gone on save-and-reopen. So `parseStream` tracks whether `message_stop` arrived and, on a clean EOF without it, yields `anthropic-messages stream ended before message_stop`. The error is the point: `llm.Agent`'s failed-step path then contributes the streamed blocks to history (see [step-messages.md](step-messages.md)), so a truncated task is kept *and* known to be truncated. Synthesizing a `StepCompleteEvent` instead was rejected because there would be no stop reason, and a cut connection presented as a normally finished task makes a retry believe the assistant concluded.
+**Anthropic** ends a message with `message_stop`, and that event is the only place this provider emits `StepCompleteEvent`. A body that simply stops — a proxy timeout, an upstream close — would therefore yield no events and no error: `llm.Loop` would see a step that produced nothing, report the task as a success, and the reasoning and text the user watched stream in would exist only in the display, gone on save-and-reopen. So `parseStream` tracks whether `message_stop` arrived and, on a clean EOF without it, yields `anthropic-messages stream ended before message_stop`. The error is the point: `llm.Loop`'s failed-step path then contributes the streamed blocks to history (see [step-messages.md](step-messages.md)), so a truncated task is kept *and* known to be truncated. Synthesizing a `StepCompleteEvent` instead was rejected because there would be no stop reason, and a cut connection presented as a normally finished task makes a retry believe the assistant concluded.
 
-**OpenAI** has no terminal event, but it has two terminal *signals*: the `finish_reason` field on the last chunk, and the `[DONE]` sentinel that closes the stream. Requiring either is what stops a proxy timeout or an upstream close from completing a task with whatever `finish_reason` had arrived — none at all for a cut stream — while `llm.Agent` treats only `max_tokens`/`length` as truncation. Measured: a stream with no `[DONE]`, with no acceptance rule in place, returned `err = nil` and persisted its reasoning and text as a concluded answer, so a retry believed the assistant had finished thinking.
+**OpenAI** has no terminal event, but it has two terminal *signals*: the `finish_reason` field on the last chunk, and the `[DONE]` sentinel that closes the stream. Requiring either is what stops a proxy timeout or an upstream close from completing a task with whatever `finish_reason` had arrived — none at all for a cut stream — while `llm.Loop` treats only `max_tokens`/`length` as truncation. Measured: a stream with no `[DONE]`, with no acceptance rule in place, returned `err = nil` and persisted its reasoning and text as a concluded answer, so a retry believed the assistant had finished thinking.
 
 `parseStream` requires **either** signal and errors on a body carrying neither, which puts all four protocols under one rule: a premature end is an error, and the streamed content still reaches history through the failed-step path (see [step-messages.md](step-messages.md)), kept *and* known to be partial.
 
@@ -312,7 +312,7 @@ Some providers emit no-op deltas with `"arguments": null` (JSON literal null):
 
 After `json.Unmarshal` into `json.RawMessage`, `args` becomes the 4 bytes `null`. `unquoteToolArg` unmarshals it into a string, which succeeds with an empty string — so the chunk contributes nothing to the accumulated arguments. Without that, a null chunk would corrupt the accumulated JSON (e.g. `{"path": "README.md"}null`), causing tool execution to fail.
 
-`unquoteToolArg` handles three shapes: a JSON-string-encoded fragment (`"{\"path\":...}"` → the inner text, the standard OpenAI form), a raw JSON fragment (`{"path":...}` → passed through as-is, used by some compatible providers), and `null` (→ empty string). `OpenAIChatCompletionsProvider.handleDelta` emits each fragment as a `ToolInputDeltaEvent`, and `llm.Agent`'s `streamAssembler` appends it to the call's arguments.
+`unquoteToolArg` handles three shapes: a JSON-string-encoded fragment (`"{\"path\":...}"` → the inner text, the standard OpenAI form), a raw JSON fragment (`{"path":...}` → passed through as-is, used by some compatible providers), and `null` (→ empty string). `OpenAIChatCompletionsProvider.handleDelta` emits each fragment as a `ToolInputDeltaEvent`, and `llm.Loop`'s `streamAssembler` appends it to the call's arguments.
 
 ## One system message on the OpenAI protocols
 

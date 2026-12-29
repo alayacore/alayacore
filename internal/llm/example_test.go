@@ -38,7 +38,7 @@ func (p *scriptedProvider) StreamMessages(_ context.Context, _ []llm.ContentPart
 func (p *scriptedProvider) SetReasoningConfigs(map[int]json.RawMessage) {}
 
 // Example_usage demonstrates the tool-calling loop end to end: the provider asks
-// for the echo tool, the agent executes it, and the next step uses the result.
+// for the echo tool, the loop executes it, and the next step uses the result.
 func Example_usage() {
 	// The tool's input type. GenerateSchema turns it into the JSON Schema the
 	// model is given, and RepairToolInput validates incoming arguments against
@@ -58,12 +58,12 @@ func Example_usage() {
 		}).
 		Build()
 
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: &scriptedProvider{},
 		Tools:    []llm.Tool{tool},
 	})
 
-	result, err := agent.Run(
+	result, err := loop.Run(
 		context.Background(),
 		[]llm.ContentPart{&llm.TextPart{
 			Text:            "echo hi",

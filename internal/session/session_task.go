@@ -1,6 +1,6 @@
 package session
 
-// Session task execution: processing prompts through the agent loop,
+// Session task execution: processing prompts through the loop loop,
 // auto-summarization, and cleaning incomplete tool calls.
 //
 // The main event loop lives in session_loop.go.
@@ -23,7 +23,7 @@ import (
 // ============================================================================
 // Core: processPrompt
 //
-// The central function that walks a conversation through the agent. All task
+// The central function that walks a conversation through the loop. All task
 // goroutines (runTaskNormal, runTaskContinue, runTaskSummarize) ultimately call
 // this function.
 //
@@ -60,7 +60,7 @@ const (
 	summarizeCall
 )
 
-// processPrompt walks the conversation through the agent, handling the events
+// processPrompt walks the conversation through the loop, handling the events
 // it reports: what to draw, what to publish, and what a finished step
 // contributes. Returns the full response contents and total output token usage.
 //
@@ -84,8 +84,8 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// (see stepRecord).
 	rec := newStepRecord(history)
 
-	// The model this task runs on, taken once. The agent loop lives inside this
-	// one agent, so a switch published mid-task cannot change the model under a
+	// The model this task runs on, taken once. The loop loop lives inside this
+	// one loop, so a switch published mid-task cannot change the model under a
 	// step: the task finishes on the model it started with, and the window its
 	// threshold checks compare against is that same model's — which is why the
 	// snapshot carries both (see modelRuntime).
@@ -137,7 +137,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 		// describe parts nobody was told about.
 		newParts := rec.finished(fullContents)
 		if kind == userPrompt {
-			// NewParts is a view into the agent's accumulation; run() copies the
+			// NewParts is a view into the loop's accumulation; run() copies the
 			// pointers out immediately and never retains the view (see
 			// stepFinishEvent docs).
 			//
@@ -184,7 +184,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// streamBreakError) before its error arrives. A stream cut mid-answer is not
 	// resumed either — a resume needs a step boundary that can build the ending the
 	// next request has to end on, and a summarize walk has no prepare step to do it
-	// (Agent.resumable). And the one semantic retry a textless reply gets has already
+	// (Loop.resumable). And the one semantic retry a textless reply gets has already
 	// happened inside summarizeContents. What arrives is permanent or exhausted,
 	// and the next step's context would only be larger.
 	onBeforeSend := func(_ context.Context, contents []llm.ContentPart) ([]llm.ContentPart, error) {
@@ -250,7 +250,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 		prepare = onBeforeSend
 	}
 
-	if _, err := rt.agent.Run(ctx, history, ev.handle, prepare); err != nil {
+	if _, err := rt.loop.Run(ctx, history, ev.handle, prepare); err != nil {
 		turnFailed = true
 		// The parts appended to the step that failed were sent and echoed at the
 		// append, so they are already part of the adapter's conversation. Put
@@ -525,9 +525,9 @@ func (s *Session) writeToolResult(e llm.ToolResult) error {
 //
 // It is one switch where there were six handlers, and the switch is the whole
 // of the decision: which frame a block's open, fragment or close becomes. The
-// agent reports what happened and this decides what to show, which is the
+// loop reports what happened and this decides what to show, which is the
 // division the frame protocol already assumes (the session owns the wire, the
-// agent owns the stream).
+// loop owns the stream).
 //
 // Deltas go through dw and the authoritative frames through writeFrame, and
 // the two are deliberately different: a delta is ephemeral, so a failure to
@@ -648,7 +648,7 @@ func (s *Session) handleUnfinishedToolCalls(count int) error {
 
 // cleanIncompleteToolInputs removes orphaned tool calls from the end of
 // the content slice: the model announced calls and the step ended before the
-// agent ran them. A cancel is the common way to get there, not the only one —
+// loop ran them. A cancel is the common way to get there, not the only one —
 // a stream cut mid-answer leaves the same shape. Only the most recent
 // assistant content parts can have orphaned calls; earlier steps are already
 // complete.
@@ -749,7 +749,7 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 
 	// Send the conversation (with the prompt) to the LLM. The prompt is
 	// appended to a copy: `contents` belongs to the caller (for a mid-task
-	// summarize it is the agent loop's working history), and append into its
+	// summarize it is the loop loop's working history), and append into its
 	// spare capacity would write past the caller's length into a backing array
 	// the loop keeps appending to.
 	promptContents := make([]llm.ContentPart, len(contents), len(contents)+1)
@@ -965,7 +965,7 @@ func autoSummarizationFailed(err error) string {
 	return "Auto-summarization failed: " + err.Error()
 }
 
-// compactForContinuation summarizes the conversation between two agent steps
+// compactForContinuation summarizes the conversation between two loop steps
 // and returns the compacted history to continue from.
 //
 // It is the mid-task counterpart of doAutoSummarize. The history it is given
@@ -1162,7 +1162,7 @@ func (s *Session) runTaskSummarize(ctx context.Context) {
 	}
 }
 
-// taskEvents routes everything the agent reports for one task.
+// taskEvents routes everything the loop reports for one task.
 //
 // It is a type rather than a closure inside processPrompt because what it needs
 // is a fixed set of things — the session, the delta writer, which kind of call

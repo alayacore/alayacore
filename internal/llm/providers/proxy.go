@@ -20,7 +20,7 @@ import (
 // zero-value http.Transport has no dial deadline, no TLS handshake deadline and
 // no idle limit — an endpoint that accepts the connection and then goes quiet
 // would hang there forever, where the default transport fails in 30s (connect)
-// or 10s (handshake) and the agent retries. Losing those rails is not something
+// or 10s (handshake) and the loop retries. Losing those rails is not something
 // a user asked for by naming a proxy, and the failure it produces is the one the
 // retry policy cannot see: no error, so no notice, no re-send, no report.
 func NewHTTPClientWithProxy(proxyURL string) (*http.Client, error) {

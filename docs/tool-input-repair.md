@@ -204,7 +204,7 @@ only converts a value from "wrong form" to "correct form" — never back.
 |------|-------------|
 | `internal/llm/toolinput_repair.go` | Core repair logic + schema parser |
 | `internal/llm/toolinput_repair_test.go` | Table-driven cases covering all four patterns and the edge cases |
-| `internal/llm/agent.go` | Calls `repairToolInput` once, where the block closes and the assembler records it |
+| `internal/llm/loop.go` | Calls `repairToolInput` once, where the block closes and the assembler records it |
 
 ## Relationship to existing fixes
 

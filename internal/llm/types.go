@@ -1,4 +1,3 @@
-// Package llm provides a custom LLM client with streaming support
 package llm
 
 import (
@@ -276,7 +275,7 @@ type TextDeltaEvent struct {
 	Delta string
 
 	// Key identifies which content block this fragment belongs to. Every
-	// streaming event carries it, and llm.Agent assembles the step's blocks
+	// streaming event carries it, and llm.Loop assembles the step's blocks
 	// under it — so a block's content, its history ID and its place in the
 	// record are held by one object from first byte to persisted part, with no
 	// positional assumption and no later binding step. Opaque: only ever
@@ -298,7 +297,7 @@ type TextDeltaEvent struct {
 func (TextDeltaEvent) isStreamEvent() {}
 
 // TextCompleteEvent signals that a text block ended. It carries no content: the
-// body arrived through TextDeltaEvent and llm.Agent's assembler holds it. A
+// body arrived through TextDeltaEvent and llm.Loop's assembler holds it. A
 // provider that receives a whole block at once sends one delta with the entire
 // text and then this boundary.
 type TextCompleteEvent struct {
@@ -358,7 +357,7 @@ func (ToolInputDeltaEvent) isStreamEvent() {}
 
 // ToolInputCompleteEvent signals that a tool call's arguments finished
 // streaming. It carries the call ID for adapter routing but not the arguments:
-// they arrived through ToolInputDeltaEvent and llm.Agent's assembler holds them,
+// they arrived through ToolInputDeltaEvent and llm.Loop's assembler holds them,
 // which is what lets a step that was cut still know the calls it received.
 type ToolInputCompleteEvent struct {
 	ID string
@@ -373,7 +372,7 @@ func (ToolInputCompleteEvent) isStreamEvent() {}
 // StepCompleteEvent represents completion of an agentic step.
 //
 // It reports what the step ended with and nothing about what it contained: the
-// step's content parts are assembled from the events by llm.Agent, on this path
+// step's content parts are assembled from the events by llm.Loop, on this path
 // and on the ones that never reach it, so a provider cannot describe a task
 // differently depending on how it ended.
 type StepCompleteEvent struct {

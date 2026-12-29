@@ -44,11 +44,11 @@ func TestSessionSurvivesConcurrentCallers(t *testing.T) {
 	r, w := io.Pipe()
 
 	provider := stressProvider{}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Input:   r,
 				Output:  output,

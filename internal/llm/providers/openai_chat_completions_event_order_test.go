@@ -12,7 +12,7 @@ import (
 
 // An OpenAI assistant message has one shape — reasoning, content, tool calls — and
 // this provider closes its blocks in it. The closures are what place blocks in
-// the persisted record (llm.Agent's assembler lays out by close order), so when
+// the persisted record (llm.Loop's assembler lays out by close order), so when
 // the tail emitted the boundary events text-then-reasoning the record and the
 // display inverted against the shape the protocol defines.
 //
@@ -49,7 +49,7 @@ func TestOpenAIChatCompletionsCompleteEventsFollowContentPositions(t *testing.T)
 			order = append(order, "text-complete")
 		}
 	}
-	// The record the boundaries describe, assembled by llm.Agent.
+	// The record the boundaries describe, assembled by llm.Loop.
 	contents := stepRecord(t, provider)
 
 	want := []string{"reasoning-complete", "text-complete"}

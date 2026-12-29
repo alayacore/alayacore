@@ -541,7 +541,7 @@ func TestClientInitialize_VersionMismatch(t *testing.T) {
 	}
 }
 
-func TestToolsToAgentTools(t *testing.T) {
+func TestAdaptTools(t *testing.T) {
 	// Create a manager (not connected, just for tool adapter).
 	m := NewManager([]ServerConfig{
 		{Name: "srv1", Command: "echo", Args: []string{"hello"}},
@@ -554,20 +554,20 @@ func TestToolsToAgentTools(t *testing.T) {
 		},
 	}
 
-	agentTools := ToolsToAgentTools(serverTools, m)
-	if len(agentTools) != 2 {
-		t.Fatalf("got %d tools, want 2", len(agentTools))
+	adapted := AdaptTools(serverTools, m)
+	if len(adapted) != 2 {
+		t.Fatalf("got %d tools, want 2", len(adapted))
 	}
 
 	// Check naming with prefix strategy.
 	expectedNames := []string{"srv1--greet", "srv1--farewell"}
 	for i, name := range expectedNames {
-		if agentTools[i].Definition.Name != name {
-			t.Errorf("agentTools[%d].Name = %q, want %q", i, agentTools[i].Definition.Name, name)
+		if adapted[i].Definition.Name != name {
+			t.Errorf("adapted[%d].Name = %q, want %q", i, adapted[i].Definition.Name, name)
 		}
 	}
 
-	for _, tool := range agentTools {
+	for _, tool := range adapted {
 		if tool.Definition.Description == "" {
 			t.Errorf("tool %q has empty description", tool.Definition.Name)
 		}
@@ -798,7 +798,7 @@ func TestSanitizeInputSchema_AdditionalPropertiesObj(t *testing.T) {
 	}
 }
 
-func TestToolsToAgentTools_SkipsInvalidSchema(t *testing.T) {
+func TestAdaptTools_SkipsInvalidSchema(t *testing.T) {
 	m := NewManager([]ServerConfig{
 		{Name: "srv1", Command: "echo", Args: []string{"hello"}},
 	})
@@ -813,14 +813,14 @@ func TestToolsToAgentTools_SkipsInvalidSchema(t *testing.T) {
 		},
 	}
 
-	agentTools := ToolsToAgentTools(serverTools, m)
-	if len(agentTools) != 2 {
-		t.Fatalf("expected 2 valid tools (good, also_good), got %d", len(agentTools))
+	adapted := AdaptTools(serverTools, m)
+	if len(adapted) != 2 {
+		t.Fatalf("expected 2 valid tools (good, also_good), got %d", len(adapted))
 	}
-	if agentTools[0].Definition.Name != "srv1--good" {
-		t.Errorf("first tool name = %q, want %q", agentTools[0].Definition.Name, "srv1--good")
+	if adapted[0].Definition.Name != "srv1--good" {
+		t.Errorf("first tool name = %q, want %q", adapted[0].Definition.Name, "srv1--good")
 	}
-	if agentTools[1].Definition.Name != "srv1--also_good" {
-		t.Errorf("second tool name = %q, want %q", agentTools[1].Definition.Name, "srv1--also_good")
+	if adapted[1].Definition.Name != "srv1--also_good" {
+		t.Errorf("second tool name = %q, want %q", adapted[1].Definition.Name, "srv1--also_good")
 	}
 }

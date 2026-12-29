@@ -44,10 +44,10 @@ func TestOpenAIChatCompletionsKeepsToolOrderFromProtocolIndexNotArrival(t *testi
 	}
 
 	var nextID uint64
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		IDs:      func() uint64 { nextID++; return nextID },
 		Provider: provider, Tools: []llm.Tool{noop}, MaxSteps: 1})
-	_, err = agent.Run(context.Background(),
+	_, err = loop.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		func(ev llm.Event) error {
 			d, ok := ev.(llm.StepDone)

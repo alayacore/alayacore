@@ -10,7 +10,7 @@ const (
 	wireRoleUser = "user"
 
 	// stopReasonMaxTokens is the truncation stop reason, in the spelling
-	// llm.Agent reads (it checks for max_tokens or length).
+	// llm.Loop reads (it checks for max_tokens or length).
 	stopReasonMaxTokens = "max_tokens"
 
 	// stopReasonStop is a completed answer that did not ask for work.

@@ -81,10 +81,10 @@ func TestBlockFramesInBothModes(t *testing.T) {
 			}
 
 			out := &syncOutput{}
-			agent := llm.NewAgent(llm.AgentConfig{Provider: textAndReasoningProvider{}, MaxSteps: 1})
+			loop := llm.NewLoop(llm.LoopConfig{Provider: textAndReasoningProvider{}, MaxSteps: 1})
 			s := &Session{
 				sessionConfig: sessionConfig{
-					modelService: testModelService(agent, nil, 0),
+					modelService: testModelService(loop, nil, 0),
 					Config:       Config{Output: out, NoDelta: tc.noDelta, MaxSteps: 1},
 				},
 				sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
@@ -145,14 +145,14 @@ func TestBlockStartFramePrecedesTheFragments(t *testing.T) {
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	s.taskResultCh = make(chan []llm.ContentPart, 1)
-	// The session's counter, not one of the agent's own: the frames an adapter
+	// The session's counter, not one of the loop's own: the frames an adapter
 	// reads and the parts a record stores have to number a block the same way.
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: textAndReasoningProvider{},
 		MaxSteps: 1,
 		IDs:      s.histIncAndGet,
 	})
-	s.modelService = testModelService(agent, nil, 0)
+	s.modelService = testModelService(loop, nil, 0)
 	s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "hi"}})
 
 	// The ordered stream, as tags: each block is AX (start), Ax* (its

@@ -27,7 +27,7 @@ func openAIChunks(finishReason bool, done bool) func(io.Writer) {
 	}
 }
 
-// streamOpenAI runs one agent step against a body and reports what reached
+// streamOpenAI runs one loop step against a body and reports what reached
 // history alongside the error the caller saw.
 func streamOpenAI(t *testing.T, body func(io.Writer)) ([]llm.ContentPart, error) {
 	t.Helper()
@@ -41,8 +41,8 @@ func streamOpenAI(t *testing.T, body func(io.Writer)) ([]llm.ContentPart, error)
 		t.Fatal(err)
 	}
 	var published []llm.ContentPart
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
-	_, streamErr := agent.Run(context.Background(),
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 1})
+	_, streamErr := loop.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
 		func(ev llm.Event) error {
 			d, ok := ev.(llm.StepDone)

@@ -330,11 +330,11 @@ func (p *AnthropicMessagesProvider) parseStream(ctx context.Context, reader io.R
 			// The body reached EOF with no error and no message_stop. Anthropic
 			// sends message_stop to end a message, and it is the only place
 			// StepCompleteEvent is emitted, so stopping here without it would
-			// return no events and no error: llm.Agent would treat the step as
+			// return no events and no error: llm.Loop would treat the step as
 			// having produced nothing, report the task as a success, and the
 			// reasoning and text the user watched stream in would exist only in
 			// the display -- never saved, gone on reopen. A truncated task is worth
-			// keeping, so this is surfaced as an error and left to llm.Agent, whose
+			// keeping, so this is surfaced as an error and left to llm.Loop, whose
 			// failed-step path contributes the streamed blocks plus any completed
 			// tool pairs to history.
 			//
@@ -351,7 +351,7 @@ func (p *AnthropicMessagesProvider) parseStream(ctx context.Context, reader io.R
 }
 
 // blockAccumulator remembers one open content block: what kind it is and, for a
-// tool_use, its identity. Content itself is not held here — it reaches llm.Agent
+// tool_use, its identity. Content itself is not held here — it reaches llm.Loop
 // as deltas and is assembled there, so the record cannot depend on this provider
 // having also kept a copy.
 type blockAccumulator struct {
@@ -428,7 +428,7 @@ func (s *anthropicStreamState) hasStarted(index int) bool {
 
 // queueCloseReturn records that a block closed and delivers whatever can now be
 // delivered without cutting ahead of an earlier index. A block whose predecessor
-// is still open waits; its content is already with llm.Agent, so nothing is
+// is still open waits; its content is already with llm.Loop, so nothing is
 // buffered here but the fact of closure.
 func (s *anthropicStreamState) queueCloseReturn(index int, c pendingClose, yield func(llm.StreamEvent, error) bool) bool {
 	if s.pendingCloses == nil {
@@ -479,7 +479,7 @@ func (s *anthropicStreamState) deliverCloses(flushAll bool, yield func(llm.Strea
 
 // closeBlock retires an open block and reports what it was, which is all the
 // boundary event needs to say. What the block contained is already with
-// llm.Agent's assembler, delivered as deltas.
+// llm.Loop's assembler, delivered as deltas.
 func (s *anthropicStreamState) closeBlock(index int) (blockType, id string, ok bool) {
 	block, ok := s.blocks[index]
 	if !ok {
@@ -703,7 +703,7 @@ func (p *AnthropicMessagesProvider) handleContentBlockStop(index int, yield func
 	blockType, id, existed := state.closeBlock(index)
 	if !existed {
 		// A stop for a block the server never opened declares the end of
-		// nothing; llm.Agent has no such block and would ignore it anyway.
+		// nothing; llm.Loop has no such block and would ignore it anyway.
 		return true
 	}
 	// Queued rather than emitted: the closure's position in the sequence is the

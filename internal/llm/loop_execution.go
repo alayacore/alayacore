@@ -12,7 +12,7 @@ import (
 // This file is the whole of "run a tool call": the driver that decides when a
 // call starts, the lifecycle every call goes through, and the leaves that execute
 // a tool and turn its output into a history part. Nothing here assembles a step
-// or reads a stream — that is agent.go, and the seam between the two files is
+// or reads a stream — that is loop.go, and the seam between the two files is
 // parallelToolRunner and the two methods streamEvents calls on it.
 //
 // The division of work is the seam, and it holds whatever drives the calls:
@@ -33,7 +33,7 @@ import (
 // It is a concrete type, not an interface with a seam for another driver. There
 // is one way to run a step's calls, one implementation, and streamEvents is its
 // only caller; an interface there bought a second name for the same thing and a
-// contract nobody else signed. What the split between this file and agent.go is
+// contract nobody else signed. What the split between this file and loop.go is
 // still worth saying, so it is said as a comment: streamEvents owns the stream and
 // decides when a call may start, and everything about what a call does lives here.
 //
@@ -44,7 +44,7 @@ import (
 // context, since work launched under one and waited for under the other splits
 // its cancellation. streamEvents passes one local variable to both.
 type parallelToolRunner struct {
-	agent    *Agent
+	loop     *Loop
 	emitter  *toolEmitter
 	resultCh chan ContentPart
 	wg       *sync.WaitGroup
@@ -71,9 +71,9 @@ type parallelToolRunner struct {
 // The channel is bidirectional, not send-only, because the driver both sends
 // results into it and drains it in finish. sendToolResult still takes a
 // send-only view, so the send half keeps its direction check.
-func (a *Agent) newParallelToolRunner(emitter *toolEmitter, resultCh chan ContentPart, wg *sync.WaitGroup) *parallelToolRunner {
+func (l *Loop) newParallelToolRunner(emitter *toolEmitter, resultCh chan ContentPart, wg *sync.WaitGroup) *parallelToolRunner {
 	return &parallelToolRunner{
-		agent:    a,
+		loop:     l,
 		emitter:  emitter,
 		resultCh: resultCh,
 		wg:       wg,
@@ -89,7 +89,7 @@ func (r *parallelToolRunner) add(ctx context.Context, tc *ToolInputPart, history
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
-		result, ran, err := r.agent.callTool(ctx, tc, historyID, r.emitter)
+		result, ran, err := r.loop.callTool(ctx, tc, historyID, r.emitter)
 		if err != nil {
 			r.fail(err)
 			return
@@ -174,13 +174,13 @@ func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) 
 //
 // What a driver runs: the life of one call, then the leaves.
 //
-// These four are here rather than in agent.go because no production code outside
+// These four are here rather than in loop.go because no production code outside
 // this file calls any of them: the drivers reach runToolCall and sendToolResult,
 // runToolCall reaches executeTool and newToolOutput, and executeTool reaches
 // newToolOutput. That closes the group, which is why moving one without the
 // others would split the chain rather than gather it.
 //
-// Tests are the exception, and a deliberate one: agent_streaming_tool_test.go
+// Tests are the exception, and a deliberate one: loop_streaming_tool_test.go
 // drives executeTool and runToolCall directly, because the streaming-variant
 // dispatch and the unknown-tool path are cheaper to pin at that boundary than by
 // composing a whole stream.
@@ -202,14 +202,14 @@ func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) 
 // model-visible text that enters history and is re-sent on every later request,
 // so a stack in it would follow the conversation around; and the model has no use
 // for it — the report the user needs is the one on their screen.
-func (a *Agent) callTool(ctx context.Context, tc *ToolInputPart, historyID uint64, em *toolEmitter) (part ContentPart, ran bool, err error) {
+func (l *Loop) callTool(ctx context.Context, tc *ToolInputPart, historyID uint64, em *toolEmitter) (part ContentPart, ran bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			part, ran = nil, false
-			err = fmt.Errorf("agent: panic in tool %q: %v\n%s", tc.Name, r, debug.Stack())
+			err = fmt.Errorf("loop: panic in tool %q: %v\n%s", tc.Name, r, debug.Stack())
 		}
 	}()
-	part, ran = a.runToolCall(ctx, tc, historyID, em)
+	part, ran = l.runToolCall(ctx, tc, historyID, em)
 	return part, ran, nil
 }
 
@@ -225,12 +225,12 @@ func (a *Agent) callTool(ctx context.Context, tc *ToolInputPart, historyID uint6
 // request cannot build (see gotcha 3). The window the call opened is not left
 // to this function either — the step settles every call it leaves without a
 // result (settleUnansweredToolCalls), so a path that runs nothing owes no frame.
-func (a *Agent) runToolCall(ctx context.Context, tc *ToolInputPart, historyID uint64, em *toolEmitter) (ContentPart, bool) {
-	if a.config.Confirmer == nil || !a.config.Confirmer.NeedsConfirm(tc.Name) {
-		return a.executeTool(ctx, tc, em, historyID), true
+func (l *Loop) runToolCall(ctx context.Context, tc *ToolInputPart, historyID uint64, em *toolEmitter) (ContentPart, bool) {
+	if l.config.Confirmer == nil || !l.config.Confirmer.NeedsConfirm(tc.Name) {
+		return l.executeTool(ctx, tc, em, historyID), true
 	}
 
-	allowed, err := a.config.Confirmer.Confirm(ctx, tc.ToConfirmRequest())
+	allowed, err := l.config.Confirmer.Confirm(ctx, tc.ToConfirmRequest())
 	if err != nil {
 		// The answer could not be had: the wait was canceled, or the ask never
 		// reached anyone who could answer. The call did not run, so it must stay
@@ -245,9 +245,9 @@ func (a *Agent) runToolCall(ctx context.Context, tc *ToolInputPart, historyID ui
 		return nil, false
 	}
 	if !allowed {
-		return newToolOutput(em, tc.ID, nil, errors.New("Tool execution denied by user"), historyID, a.clock()), true
+		return newToolOutput(em, tc.ID, nil, errors.New("Tool execution denied by user"), historyID, l.clock()), true
 	}
-	return a.executeTool(ctx, tc, em, historyID), true
+	return l.executeTool(ctx, tc, em, historyID), true
 }
 
 // sendToolResult delivers a tool result to the collector. It is designed
@@ -294,10 +294,10 @@ func sendToolResult(ctx context.Context, resultCh chan<- ContentPart, result Con
 }
 
 // executeTool executes a single tool call and returns the result.
-func (a *Agent) executeTool(ctx context.Context, tc *ToolInputPart, em *toolEmitter, historyID uint64) ContentPart {
-	at := a.clock()
+func (l *Loop) executeTool(ctx context.Context, tc *ToolInputPart, em *toolEmitter, historyID uint64) ContentPart {
+	at := l.clock()
 	var tool *Tool
-	for _, t := range a.config.Tools {
+	for _, t := range l.config.Tools {
 		if t.Definition.Name == tc.Name {
 			tool = &t
 			break
@@ -305,7 +305,7 @@ func (a *Agent) executeTool(ctx context.Context, tc *ToolInputPart, em *toolEmit
 	}
 
 	if tool == nil {
-		return newToolOutput(em, tc.ID, nil, fmt.Errorf("unknown tool: %s", tc.Name), historyID, a.clock())
+		return newToolOutput(em, tc.ID, nil, fmt.Errorf("unknown tool: %s", tc.Name), historyID, l.clock())
 	}
 
 	var content []ContentPart

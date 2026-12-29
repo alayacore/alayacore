@@ -10,7 +10,7 @@ package llm
 // text-only model behind an OpenAI-compatible URL is the common case; a vision
 // model that takes images but no audio is another.
 //
-// It runs once, in the agent, before any provider sees the parts, so it can only
+// It runs once, in the loop, before any provider sees the parts, so it can only
 // narrow what the protocol gate would have allowed. Nothing here can widen it:
 // declaring `audio` on an Anthropic model changes nothing, because the provider
 // still has no block to put it in.

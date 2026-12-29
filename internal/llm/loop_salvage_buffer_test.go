@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Why the step's content is held by llm.Agent rather than by the provider that
+// Why the step's content is held by llm.Loop rather than by the provider that
 // already accumulated it: once the step stops reading, the provider is never
 // asked again, so whatever it still holds never reaches history.
 //
@@ -42,8 +42,8 @@ func TestProviderIsNotAskedAgainOnceTheStepStopsReading(t *testing.T) {
 		})
 	}}
 
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 2})
-	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 2})
+	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
 		if c, ok := ev.(BlockClose); ok && c.Kind == BlockReasoning {
 			sawComplete = c.Text
 		}

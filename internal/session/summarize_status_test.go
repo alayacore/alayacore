@@ -182,10 +182,10 @@ func startStatusTestSession(t *testing.T, provider llm.Provider, cfg Config, con
 	cfg.Input = r
 	cfg.Output = output
 
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: cfg.MaxSteps})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: cfg.MaxSteps})
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, contextLimit),
+			modelService: testModelService(loop, provider, contextLimit),
 			Config:       cfg,
 		},
 		runState: runState{

@@ -65,8 +65,8 @@ func TestFullIntegration(t *testing.T) {
 		}).
 		Build()
 
-	// 3. Create agent
-	agent := llm.NewAgent(llm.AgentConfig{
+	// 3. Create loop
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider:     provider,
 		Tools:        []llm.Tool{echoTool},
 		SystemPrompt: "You are a helpful assistant.",
@@ -76,8 +76,8 @@ func TestFullIntegration(t *testing.T) {
 	// 4. Create conversation
 	contents := []llm.ContentPart{&llm.TextPart{Text: "Hello!"}}
 
-	// 5. Stream, with one handler for everything the agent reports
-	result, err := agent.Run(context.Background(), contents, func(ev llm.Event) error {
+	// 5. Stream, with one handler for everything the loop reports
+	result, err := loop.Run(context.Background(), contents, func(ev llm.Event) error {
 		switch e := ev.(type) {
 		case llm.BlockDelta:
 			switch e.Kind {
@@ -112,9 +112,9 @@ func TestFullIntegration(t *testing.T) {
 	}
 }
 
-// TestAgentMultiTurnWithTools tests multi-step conversation with tool calls
+// TestLoopMultiTurnWithTools tests multi-step conversation with tool calls
 // This simulates the session pattern where messages are accumulated across queries
-func TestAgentMultiTurnWithTools(t *testing.T) {
+func TestLoopMultiTurnWithTools(t *testing.T) {
 	// Track how many times the API is called
 	callCount := 0
 
@@ -197,7 +197,7 @@ func TestAgentMultiTurnWithTools(t *testing.T) {
 		},
 	}
 
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider:     provider,
 		Tools:        []llm.Tool{echoTool},
 		SystemPrompt: "You are helpful.",
@@ -207,7 +207,7 @@ func TestAgentMultiTurnWithTools(t *testing.T) {
 	// First query - will trigger tool call
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Use echo"})
 
-	result, err := agent.Run(context.Background(), allContents, nil, nil)
+	result, err := loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestAgentMultiTurnWithTools(t *testing.T) {
 	// The second query must build from that history: a tool result that does not
 	// follow its call is a request the API rejects, so this is the query that
 	// proves the pair survived the round trip.
-	_, err = agent.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -253,8 +253,8 @@ func TestAgentMultiTurnWithTools(t *testing.T) {
 	}
 }
 
-// TestAgentMultiTurnSequentialTools tests multiple sequential queries each with tool calls
-func TestAgentMultiTurnSequentialTools(t *testing.T) {
+// TestLoopMultiTurnSequentialTools tests multiple sequential queries each with tool calls
+func TestLoopMultiTurnSequentialTools(t *testing.T) {
 	callCount := 0
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -301,7 +301,7 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 		},
 	}
 
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools:    []llm.Tool{echoTool},
 		MaxSteps: 5,
@@ -310,7 +310,7 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 	// First query
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 1"})
 
-	result, err := agent.Run(context.Background(), allContents, nil, nil)
+	result, err := loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 1 failed: %v", err)
 	}
@@ -319,7 +319,7 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 2"})...)
 
-	_, err = agent.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 2 failed: %v", err)
 	}
@@ -328,7 +328,7 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 3"})...)
 
-	_, err = agent.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 3 failed: %v", err)
 	}
@@ -413,7 +413,7 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 		},
 	}
 
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider:     provider,
 		Tools:        []llm.Tool{echoTool},
 		SystemPrompt: "You are helpful.",
@@ -423,7 +423,7 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 	// First query - will trigger tool call
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Use echo"})
 
-	result, err := agent.Run(context.Background(), allContents, nil, nil)
+	result, err := loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -457,7 +457,7 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 
 	// The second query must build from that history without an ordering error:
 	// this is the query that proves the pair survived the round trip.
-	_, err = agent.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -509,7 +509,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 		},
 	}
 
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools:    []llm.Tool{echoTool},
 		MaxSteps: 5,
@@ -518,7 +518,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	// First query
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 1"})
 
-	result, err := agent.Run(context.Background(), allContents, nil, nil)
+	result, err := loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 1 failed: %v", err)
 	}
@@ -527,7 +527,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 2"})...)
 
-	result, err = agent.Run(context.Background(), allContents, nil, nil)
+	result, err = loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 2 failed: %v", err)
 	}
@@ -536,7 +536,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 3"})...)
 
-	_, err = agent.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 3 failed: %v", err)
 	}

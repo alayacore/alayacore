@@ -21,11 +21,11 @@ func (p *modalityRecordingProvider) StreamMessages(
 
 func (p *modalityRecordingProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-// TestAgentSendsOnlyDeclaredModalities pins the wiring, not the walk: the model's
+// TestLoopSendsOnlyDeclaredModalities pins the wiring, not the walk: the model's
 // declaration is applied at the one place every request goes through, so a part
 // the model does not accept never reaches a provider. Without this the option
 // would be parsed, validated and broadcast while changing nothing.
-func TestAgentSendsOnlyDeclaredModalities(t *testing.T) {
+func TestLoopSendsOnlyDeclaredModalities(t *testing.T) {
 	image := func() *ImagePart {
 		img := &ImagePart{URI: "data:image/png;base64,QUJD"}
 		img.HistoryID = 5
@@ -46,9 +46,9 @@ func TestAgentSendsOnlyDeclaredModalities(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := &modalityRecordingProvider{}
-			agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1, InputModalities: tt.declared})
+			loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1, InputModalities: tt.declared})
 
-			if _, err := agent.Run(context.Background(), []ContentPart{&TextPart{Text: "hi"}, image()}, nil, nil); err != nil {
+			if _, err := loop.Run(context.Background(), []ContentPart{&TextPart{Text: "hi"}, image()}, nil, nil); err != nil {
 				t.Fatalf("Run() error = %v", err)
 			}
 

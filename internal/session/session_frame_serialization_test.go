@@ -100,7 +100,7 @@ func (overlapProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 func TestTheSessionNeverWritesTwoFramesAtOnce(t *testing.T) {
 	out := &frameIntegrityOutput{}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: &overlapProvider{},
 		MaxSteps: 4,
 		Tools: []llm.Tool{{
@@ -117,7 +117,7 @@ func TestTheSessionNeverWritesTwoFramesAtOnce(t *testing.T) {
 
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{Output: out},
 		},
 		sharedState: sharedState{

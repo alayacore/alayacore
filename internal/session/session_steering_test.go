@@ -141,18 +141,18 @@ func (p *steeringProvider) callCount() int {
 }
 
 // steeringSession builds a session that is already Ready with an initialized
-// agent, so a promoted leftover really starts its next task through beginTask —
+// loop, so a promoted leftover really starts its next task through beginTask —
 // exactly as it does under run().
 func steeringSession(t *testing.T, output *syncOutput, provider llm.Provider, tools []llm.Tool, contents []llm.ContentPart) *Session {
 	t.Helper()
 
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, Tools: tools, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, Tools: tools, MaxSteps: 10})
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Output:   output,
 				NoDelta:  true,
@@ -1093,11 +1093,11 @@ func TestSteeringEndToEndThroughInputPipe(t *testing.T) {
 			return []llm.ContentPart{&llm.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, Tools: []llm.Tool{tool}, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, Tools: []llm.Tool{tool}, MaxSteps: 10})
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Input:       r,
 				Output:      output,

@@ -103,7 +103,7 @@ func hasShellTool(list []llm.Tool) bool {
 // Config holds the common app configuration
 type Config struct {
 	Cfg               *config.Settings
-	AgentTools        []llm.Tool
+	Tools             []llm.Tool
 	SystemPrompt      string   // Default system prompt (always present)
 	ExtraSystemPrompt string   // User-provided extra system prompt via --system flag
 	MaxSteps          int      // Maximum agent loop steps
@@ -139,7 +139,7 @@ func Setup(cfg *config.Settings) (*Config, error) {
 	// the default by accident.
 	tools.ToolTimeout = time.Duration(cfg.ToolTimeout) * time.Second
 
-	agentTools, err := tools.DefaultTools(cfg.BuiltinTools)
+	builtinTools, err := tools.DefaultTools(cfg.BuiltinTools)
 	if err != nil {
 		return nil, fmt.Errorf("invalid --builtin-tools: %w", err)
 	}
@@ -160,7 +160,7 @@ func Setup(cfg *config.Settings) (*Config, error) {
 	// System Prompt Construction (base — without MCP sections)
 	// ========================================================================
 
-	shellTool := hasShellTool(agentTools)
+	shellTool := hasShellTool(builtinTools)
 	systemPrompt := baseSystemPrompt(ripgrepOnPath(), shellTool)
 
 	// Only include SKILLS section when skills are actually available
@@ -185,7 +185,7 @@ func Setup(cfg *config.Settings) (*Config, error) {
 
 	return &Config{
 		Cfg:               cfg,
-		AgentTools:        agentTools, // no MCP tools yet
+		Tools:             builtinTools, // no MCP tools yet
 		SystemPrompt:      systemPrompt,
 		ExtraSystemPrompt: cfg.SystemPrompt,
 		MaxSteps:          cfg.MaxSteps,

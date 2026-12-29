@@ -43,7 +43,7 @@ func (p *retryScriptProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // eventsOf returns one handler that runs each fn for every event, in order.
 //
-// The agent reports one stream, so a test that cares about two things about it
+// The loop reports one stream, so a test that cares about two things about it
 // registers one handler rather than two fields of the same name.
 func eventsOf(fns ...func(Event) error) func(Event) error {
 	return func(ev Event) error {
@@ -71,7 +71,7 @@ type streamScript struct {
 
 // streamScriptProvider scripts each call's stream. A call past the end of the
 // script succeeds with a minimal text answer, so a test can assert that a retry
-// recovered; stepStarts counts the step boundaries the agent announced, and
+// recovered; stepStarts counts the step boundaries the loop announced, and
 // requests holds the history each call was sent on, so a test can see what a
 // resumed request actually carried.
 type streamScriptProvider struct {
@@ -156,15 +156,15 @@ func textsOf(parts []ContentPart) []string {
 	return out
 }
 
-func TestAgentRetriesTransientThenSucceeds(t *testing.T) {
+func TestLoopRetriesTransientThenSucceeds(t *testing.T) {
 	fastRetries(t)
 	p := &retryScriptProvider{failures: []error{
 		&APIError{StatusCode: 429},
 		&APIError{StatusCode: 503},
 	}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	result, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
+	result, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want nil", err)
 	}
@@ -188,13 +188,13 @@ func TestAgentRetriesTransientThenSucceeds(t *testing.T) {
 	}
 }
 
-func TestAgentRetriesExhausted(t *testing.T) {
+func TestLoopRetriesExhausted(t *testing.T) {
 	fastRetries(t)
 	always := &APIError{StatusCode: 429}
 	p := &retryScriptProvider{failures: []error{always, always, always, always, always, always}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
+	_, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
 
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != 429 {
@@ -208,12 +208,12 @@ func TestAgentRetriesExhausted(t *testing.T) {
 	}
 }
 
-func TestAgentDoesNotRetryPermanentError(t *testing.T) {
+func TestLoopDoesNotRetryPermanentError(t *testing.T) {
 	fastRetries(t)
 	p := &retryScriptProvider{failures: []error{&APIError{StatusCode: 401}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
+	_, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -225,16 +225,16 @@ func TestAgentDoesNotRetryPermanentError(t *testing.T) {
 	}
 }
 
-// The class rule reaches the agent: an unregistered 5xx spends the budget
+// The class rule reaches the loop: an unregistered 5xx spends the budget
 // instead of ending the task on its first answer. This is the field's
 // `API error (status 550)` — a code no registry names, from a gateway the
 // message cannot identify, and therefore one no list could have anticipated.
-func TestAgentRetriesUnregisteredServerError(t *testing.T) {
+func TestLoopRetriesUnregisteredServerError(t *testing.T) {
 	fastRetries(t)
 	p := &retryScriptProvider{failures: []error{&APIError{StatusCode: 550}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	if _, err := agent.Run(context.Background(), userText(), p.onRetry, nil); err != nil {
+	if _, err := loop.Run(context.Background(), userText(), p.onRetry, nil); err != nil {
 		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
 	if p.calls != 2 {
@@ -257,16 +257,16 @@ func TestAgentRetriesUnregisteredServerError(t *testing.T) {
 // when the body was still going out and its read half noticed the peer first
 // (`readfrom ...: write ...: use of closed network connection`, reported from
 // the field on a summarize).
-func TestAgentRetriesConnectionFailure(t *testing.T) {
+func TestLoopRetriesConnectionFailure(t *testing.T) {
 	t.Run("eof", func(t *testing.T) {
-		testAgentRetriesConnectionFailure(t, &url.Error{
+		testLoopRetriesConnectionFailure(t, &url.Error{
 			Op:  "Post",
 			URL: "http://127.0.0.1:9999/v1/chat/completions",
 			Err: io.EOF,
 		})
 	})
 	t.Run("closed under the write", func(t *testing.T) {
-		testAgentRetriesConnectionFailure(t, &url.Error{
+		testLoopRetriesConnectionFailure(t, &url.Error{
 			Op:  "Post",
 			URL: "http://127.0.0.1:9999/v1/chat/completions",
 			Err: &net.OpError{Op: "readfrom", Net: "tcp", Err: &net.OpError{Op: "write", Net: "tcp", Err: net.ErrClosed}},
@@ -275,7 +275,7 @@ func TestAgentRetriesConnectionFailure(t *testing.T) {
 	// The third costume: nothing answers at all, so the dialer's own deadline
 	// expires.
 	t.Run("dial timeout", func(t *testing.T) {
-		testAgentRetriesConnectionFailure(t, &url.Error{
+		testLoopRetriesConnectionFailure(t, &url.Error{
 			Op:  "Post",
 			URL: "http://192.168.3.233:9999/v1/chat/completions",
 			Err: &net.OpError{Op: "dial", Net: "tcp", Err: timeoutErr{}},
@@ -283,14 +283,14 @@ func TestAgentRetriesConnectionFailure(t *testing.T) {
 	})
 }
 
-func testAgentRetriesConnectionFailure(t *testing.T, shape error) {
+func testLoopRetriesConnectionFailure(t *testing.T, shape error) {
 	t.Helper()
 	fastRetries(t)
 	failure := fmt.Errorf("failed to send request: %w", shape)
 	p := &retryScriptProvider{failures: []error{failure}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	result, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
+	result, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want nil", err)
 	}
@@ -311,16 +311,16 @@ func testAgentRetriesConnectionFailure(t *testing.T, shape error) {
 // A cancel that beats its own connection error must not announce a retry: the
 // next request would refuse it, and the user is owed the cancellation, not a
 // notice about a backoff that will never run.
-func TestAgentCanceledConnectionFailureIsNotRetried(t *testing.T) {
+func TestLoopCanceledConnectionFailureIsNotRetried(t *testing.T) {
 	fastRetries(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	eof := &url.Error{Op: "Post", URL: "http://x/v1", Err: io.EOF}
 	p := &retryScriptProvider{failures: []error{eof, eof}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(ctx, userText(), p.onRetry, nil)
+	_, err := loop.Run(ctx, userText(), p.onRetry, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
 	}
@@ -335,7 +335,7 @@ func TestAgentCanceledConnectionFailureIsNotRetried(t *testing.T) {
 // The other half of the deadline rule, which the classifier cannot answer: the
 // same dial timeout with a caller whose deadline has passed is the caller's
 // decision, so it is reported as one — one call, no notice.
-func TestAgentCallerDeadlineIsNotRetried(t *testing.T) {
+func TestLoopCallerDeadlineIsNotRetried(t *testing.T) {
 	fastRetries(t)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
@@ -346,9 +346,9 @@ func TestAgentCallerDeadlineIsNotRetried(t *testing.T) {
 		Err: &net.OpError{Op: "dial", Net: "tcp", Err: timeoutErr{}},
 	})
 	p := &retryScriptProvider{failures: []error{dialTimeout, dialTimeout}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(ctx, userText(), p.onRetry, nil)
+	_, err := loop.Run(ctx, userText(), p.onRetry, nil)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
 	}
@@ -364,7 +364,7 @@ func TestAgentCallerDeadlineIsNotRetried(t *testing.T) {
 // being spent does not turn the user's decision into a connection failure. A loop
 // that checked the budget first would report whatever the transport said when the
 // context died.
-func TestAgentCancelOnLastAttemptReportsCancellation(t *testing.T) {
+func TestLoopCancelOnLastAttemptReportsCancellation(t *testing.T) {
 	fastRetries(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -375,9 +375,9 @@ func TestAgentCancelOnLastAttemptReportsCancellation(t *testing.T) {
 		cancelOnCall: maxRetries + 1,
 		cancel:       cancel,
 	}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(ctx, userText(), p.onRetry, nil)
+	_, err := loop.Run(ctx, userText(), p.onRetry, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
 	}
@@ -390,16 +390,16 @@ func TestAgentCancelOnLastAttemptReportsCancellation(t *testing.T) {
 }
 
 // A cancel during the backoff wait must stop the loop before the next request.
-func TestAgentRetryCanceledDuringBackoff(t *testing.T) {
+func TestLoopRetryCanceledDuringBackoff(t *testing.T) {
 	old := retryBaseDelay
 	retryBaseDelay = time.Hour // long enough that only cancellation ends the wait
 	t.Cleanup(func() { retryBaseDelay = old })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &retryScriptProvider{failures: []error{&APIError{StatusCode: 429}, &APIError{StatusCode: 429}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(ctx, userText(), func(ev Event) error {
+	_, err := loop.Run(ctx, userText(), func(ev Event) error {
 		if _, ok := ev.(Retrying); !ok {
 			return nil
 		}
@@ -422,12 +422,12 @@ func TestAgentRetryCanceledDuringBackoff(t *testing.T) {
 // *classifier* rejects — a stream failure never arrives inside a *url.Error, and
 // io.EOF is not it either, since a stream ends by being exhausted rather than by
 // failing — so the retry comes from the marker, not from the shape.
-func TestAgentRetriesStreamThatRecordedNothing(t *testing.T) {
+func TestLoopRetriesStreamThatRecordedNothing(t *testing.T) {
 	fastRetries(t)
 	p := &streamScriptProvider{script: []streamScript{{err: errBareStreamFailure}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	result, err := agent.Run(context.Background(), userText(), eventsOf(p.onRetry, p.onStepStart), nil)
+	result, err := loop.Run(context.Background(), userText(), eventsOf(p.onRetry, p.onStepStart), nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
@@ -454,7 +454,7 @@ func TestAgentRetriesStreamThatRecordedNothing(t *testing.T) {
 // reach no callback, so the attempt recorded nothing and is still re-sent. The
 // gate therefore asks the record, not whether an event arrived; counting events
 // looked right and failed on this exact shape.
-func TestAgentRetriesStreamWithBoundariesForUnopenedBlocks(t *testing.T) {
+func TestLoopRetriesStreamWithBoundariesForUnopenedBlocks(t *testing.T) {
 	fastRetries(t)
 	p := &streamScriptProvider{script: []streamScript{{
 		events: []StreamEvent{
@@ -463,9 +463,9 @@ func TestAgentRetriesStreamWithBoundariesForUnopenedBlocks(t *testing.T) {
 		},
 		err: errBareStreamFailure,
 	}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	result, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
+	result, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
@@ -482,12 +482,12 @@ func TestAgentRetriesStreamWithBoundariesForUnopenedBlocks(t *testing.T) {
 
 // An empty step is continued by the caller's own rule, which adds nothing when the
 // history does not end on an assistant part: the continuation is the same request.
-func TestAgentResumesEmptyStep(t *testing.T) {
+func TestLoopResumesEmptyStep(t *testing.T) {
 	fastRetries(t)
 	p := &streamScriptProvider{script: []streamScript{{events: []StreamEvent{StepCompleteEvent{}}}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	result, err := runResuming(context.Background(), agent, userText(), eventsOf(p.onRetry, p.onStepStart))
+	result, err := runResuming(context.Background(), loop, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to recover", err)
 	}
@@ -510,14 +510,14 @@ func TestAgentResumesEmptyStep(t *testing.T) {
 }
 
 // A model that never answers spends the budget and is reported.
-func TestAgentEmptyStepBudgetEndsTheTask(t *testing.T) {
+func TestLoopEmptyStepBudgetEndsTheTask(t *testing.T) {
 	fastRetries(t)
 	empty := streamScript{events: []StreamEvent{StepCompleteEvent{}}}
 	p := &streamScriptProvider{script: []streamScript{empty, empty, empty, empty, empty}}
 	// A continuation is a step, so the step bound caps resumes too.
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 5})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 5})
 
-	_, err := runResuming(context.Background(), agent, userText(), p.onRetry)
+	_, err := runResuming(context.Background(), loop, userText(), p.onRetry)
 	if !errors.Is(err, ErrNoAnswer) {
 		t.Fatalf("Run error = %v, want ErrNoAnswer", err)
 	}
@@ -533,7 +533,7 @@ func TestAgentEmptyStepBudgetEndsTheTask(t *testing.T) {
 }
 
 // Reasoning with no answer: resumed through the caller's boundary, thinking kept once.
-func TestAgentResumesStepThatOnlyReasoned(t *testing.T) {
+func TestLoopResumesStepThatOnlyReasoned(t *testing.T) {
 	fastRetries(t)
 	thought := streamScript{events: []StreamEvent{
 		ReasoningDeltaEvent{Delta: "thinking it over", Key: "reasoning"},
@@ -541,16 +541,16 @@ func TestAgentResumesStepThatOnlyReasoned(t *testing.T) {
 		StepCompleteEvent{},
 	}}
 	p := &streamScriptProvider{script: []streamScript{thought}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	result, err := runResuming(context.Background(), agent, userText(), eventsOf(p.onRetry, p.onStepStart))
+	result, err := runResuming(context.Background(), loop, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 	if p.calls != 2 || p.stepStarts != 2 {
 		t.Fatalf("calls = %d, step starts = %d; want 2 and 2 (the thought-only step, then its continuation)", p.calls, p.stepStarts)
 	}
-	// What the agent guarantees about a continuation is that it is sent: the
+	// What the loop guarantees about a continuation is that it is sent: the
 	// request goes out again. Ending it on something the model will answer is the
 	// caller's rule (Session.stepUserParts appends the "Continue"), and this loop
 	// has no caller to ask — so the shape is asserted where it is decided.
@@ -583,9 +583,9 @@ func TestTruncatedStepWithNothingInItReportsTheLimit(t *testing.T) {
 	p := &streamScriptProvider{script: []streamScript{{events: []StreamEvent{
 		StepCompleteEvent{StopReason: "length"},
 	}}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(context.Background(), userText(), nil, nil)
+	_, err := loop.Run(context.Background(), userText(), nil, nil)
 	if !errors.Is(err, ErrResponseTruncated) {
 		t.Fatalf("Run error = %v, want ErrResponseTruncated", err)
 	}
@@ -600,16 +600,16 @@ func TestTruncatedStepWithNothingInItReportsTheLimit(t *testing.T) {
 // the model is asked to carry on. That is the user's own `:continue` performed for
 // them, which is why it needs no classification of the error: a stream failure
 // carries no status and never arrives inside a *url.Error.
-func TestAgentResumesStreamThatDiedAfterContent(t *testing.T) {
+func TestLoopResumesStreamThatDiedAfterContent(t *testing.T) {
 	fastRetries(t)
 	died := errors.New("stream vanished mid-answer")
 	p := &streamScriptProvider{script: []streamScript{{
 		events: []StreamEvent{TextDeltaEvent{Delta: "partial", Key: "text"}},
 		err:    died,
 	}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	result, err := runResuming(context.Background(), agent, userText(), eventsOf(p.onRetry, p.onStepStart))
+	result, err := runResuming(context.Background(), loop, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
@@ -668,29 +668,29 @@ func TestAgentResumesStreamThatDiedAfterContent(t *testing.T) {
 // that is what the walk's Prepare boundary is: the hook that owns the history the next request is
 // built from. A caller without one (a summarize call) is not resumed — it gets the
 // provider's error in the provider's own words, with no notice and no second
-// The agent's half of the resume rule.
+// The loop's half of the resume rule.
 //
 // Whether a caller may act on it is the other half, and it needs somewhere to put
 // a continuation: a request has to end on something the model will answer, and
 // inventing that is the caller's business (Session.stepUserParts). What this pins
-// is the part the agent owns — which failures are worth continuing at all, and
+// is the part the loop owns — which failures are worth continuing at all, and
 // that the budget bounds them.
 func TestResumableNamesTheFailuresWorthContinuing(t *testing.T) {
-	agent := NewAgent(AgentConfig{Provider: &streamScriptProvider{}, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: &streamScriptProvider{}, MaxSteps: 3})
 
-	if !agent.resumable(1, 0, &streamCutError{err: errors.New("cut")}) {
+	if !loop.resumable(1, 0, &streamCutError{err: errors.New("cut")}) {
 		t.Error("a stream cut after it delivered content is resumable")
 	}
-	if !agent.resumable(1, 0, ErrNoAnswer) {
+	if !loop.resumable(1, 0, ErrNoAnswer) {
 		t.Error("a reply with nothing in it is resumable")
 	}
-	if agent.resumable(1, 0, errors.New("permanent")) {
+	if loop.resumable(1, 0, errors.New("permanent")) {
 		t.Error("a permanent failure is not resumable")
 	}
-	if agent.resumable(1, maxRetries, &streamCutError{err: errors.New("cut")}) {
+	if loop.resumable(1, maxRetries, &streamCutError{err: errors.New("cut")}) {
 		t.Error("the resume budget must bound a broken connection")
 	}
-	if agent.resumable(3, 0, &streamCutError{err: errors.New("cut")}) {
+	if loop.resumable(3, 0, &streamCutError{err: errors.New("cut")}) {
 		t.Error("a step at the limit cannot be resumed")
 	}
 }
@@ -701,7 +701,7 @@ func TestResumableNamesTheFailuresWorthContinuing(t *testing.T) {
 // history ID. The resume keeps it out of history instead, because an unfinished
 // call has no part and a tool_use without its tool_result is a request the next
 // step cannot build.
-func TestAgentResumeLeavesAnUnfinishedToolCallOut(t *testing.T) {
+func TestLoopResumeLeavesAnUnfinishedToolCallOut(t *testing.T) {
 	fastRetries(t)
 	died := errors.New("stream vanished mid-call")
 	p := &streamScriptProvider{script: []streamScript{{
@@ -711,10 +711,10 @@ func TestAgentResumeLeavesAnUnfinishedToolCallOut(t *testing.T) {
 		},
 		err: died,
 	}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
 	starts := 0
-	result, err := runResuming(context.Background(), agent, userText(), eventsOf(p.onRetry, func(ev Event) error {
+	result, err := runResuming(context.Background(), loop, userText(), eventsOf(p.onRetry, func(ev Event) error {
 		if o, ok := ev.(BlockOpen); ok && o.Kind == BlockToolInput {
 			starts++
 		}
@@ -743,7 +743,7 @@ func TestAgentResumeLeavesAnUnfinishedToolCallOut(t *testing.T) {
 
 // A step that keeps being cut spends the resume budget and then reports the
 // provider's error exactly as it arrived — the marker prints as what it wraps.
-func TestAgentResumeStopsWhenTheBudgetIsSpent(t *testing.T) {
+func TestLoopResumeStopsWhenTheBudgetIsSpent(t *testing.T) {
 	fastRetries(t)
 	died := errors.New("stream vanished mid-answer")
 	script := make([]streamScript, maxRetries+2)
@@ -755,9 +755,9 @@ func TestAgentResumeStopsWhenTheBudgetIsSpent(t *testing.T) {
 	}
 	p := &streamScriptProvider{script: script}
 	// Steps are not the bound here; the resume budget is.
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 10})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 10})
 
-	_, err := runResuming(context.Background(), agent, userText(), p.onRetry)
+	_, err := runResuming(context.Background(), loop, userText(), p.onRetry)
 	if err == nil {
 		t.Fatal("Run error = nil, want the stream failure surfaced")
 	}
@@ -775,7 +775,7 @@ func TestAgentResumeStopsWhenTheBudgetIsSpent(t *testing.T) {
 // A continuation is a request, so it spends the step budget as one. A task on its
 // last step has none left to spend, and it reports the stream's own error — not a
 // step maximum it never ran out of by looping.
-func TestAgentResumeCannotOutrunTheStepBudget(t *testing.T) {
+func TestLoopResumeCannotOutrunTheStepBudget(t *testing.T) {
 	fastRetries(t)
 	died := errors.New("stream vanished mid-answer")
 	cut := streamScript{
@@ -783,9 +783,9 @@ func TestAgentResumeCannotOutrunTheStepBudget(t *testing.T) {
 		err:    died,
 	}
 	p := &streamScriptProvider{script: []streamScript{cut, cut, cut}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 2})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 2})
 
-	_, err := runResuming(context.Background(), agent, userText(), p.onRetry)
+	_, err := runResuming(context.Background(), loop, userText(), p.onRetry)
 	if err == nil || !strings.Contains(err.Error(), died.Error()) {
 		t.Fatalf("error = %v, want the provider's own wording, not a step maximum", err)
 	}
@@ -802,7 +802,7 @@ func TestAgentResumeCannotOutrunTheStepBudget(t *testing.T) {
 
 // The resume's wait is interruptible, like the retry's: a :cancel during it stops
 // the loop before the next request rather than after it.
-func TestAgentResumeCanceledDuringBackoff(t *testing.T) {
+func TestLoopResumeCanceledDuringBackoff(t *testing.T) {
 	old := retryBaseDelay
 	retryBaseDelay = time.Hour // long enough that only cancellation ends the wait
 	t.Cleanup(func() { retryBaseDelay = old })
@@ -813,9 +813,9 @@ func TestAgentResumeCanceledDuringBackoff(t *testing.T) {
 		err:    errors.New("stream vanished mid-answer"),
 	}
 	p := &streamScriptProvider{script: []streamScript{cut, cut}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := runResuming(ctx, agent, userText(), func(ev Event) error {
+	_, err := runResuming(ctx, loop, userText(), func(ev Event) error {
 		if _, ok := ev.(Retrying); ok {
 			cancel()
 		}
@@ -832,13 +832,13 @@ func TestAgentResumeCanceledDuringBackoff(t *testing.T) {
 // The gate is the marker, not "content was delivered": an adapter whose write
 // failed has not lost the provider, and asking the model again would only produce
 // content that adapter still cannot take.
-func TestAgentDoesNotResumeAfterACallbackFailure(t *testing.T) {
+func TestLoopDoesNotResumeAfterACallbackFailure(t *testing.T) {
 	fastRetries(t)
 	broken := errors.New("adapter write failed")
 	p := &streamScriptProvider{}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(context.Background(), userText(), eventsOf(p.onRetry, func(ev Event) error {
+	_, err := loop.Run(context.Background(), userText(), eventsOf(p.onRetry, func(ev Event) error {
 		if _, ok := ev.(BlockDelta); ok {
 			return broken
 		}
@@ -855,12 +855,12 @@ func TestAgentDoesNotResumeAfterACallbackFailure(t *testing.T) {
 	}
 }
 
-// The agent never invents the trailing part a continuation may need: the caller
+// The loop never invents the trailing part a continuation may need: the caller
 // owns that (see llm.Prepare). When the salvage already ends on the tool result the
 // model asked for, the boundary appends nothing and the continuation is sent as it
 // stands — the ordinary shape of a step, which is why no request in this tree ends
-// on an assistant message by the agent's own doing.
-func TestAgentResumeSendsWhatTheCallerAllows(t *testing.T) {
+// on an assistant message by the loop's own doing.
+func TestLoopResumeSendsWhatTheCallerAllows(t *testing.T) {
 	fastRetries(t)
 	executed := make(chan struct{})
 	died := errors.New("stream vanished after the tool result")
@@ -891,13 +891,13 @@ func TestAgentResumeSendsWhatTheCallerAllows(t *testing.T) {
 			return nil, died
 		})
 	}}
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools:    []Tool{fastTool(executed)},
 		MaxSteps: 3,
 	})
 
-	if _, err := runResuming(context.Background(), agent, userText(), nil); err != nil {
+	if _, err := runResuming(context.Background(), loop, userText(), nil); err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 	if calls != 2 {
@@ -916,7 +916,7 @@ func TestAgentResumeSendsWhatTheCallerAllows(t *testing.T) {
 // resumed — resuming it would append the boundary's `Continue` after a finished
 // answer and ask the model to answer again. This is the one shape where "content
 // was delivered" does *not* mean "cut".
-func TestAgentDoesNotResumeAStepThatCompleted(t *testing.T) {
+func TestLoopDoesNotResumeAStepThatCompleted(t *testing.T) {
 	fastRetries(t)
 	epilogue := errors.New("stream vanished after the step completed")
 	p := &streamScriptProvider{script: []streamScript{{
@@ -927,9 +927,9 @@ func TestAgentDoesNotResumeAStepThatCompleted(t *testing.T) {
 		},
 		err: epilogue,
 	}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	result, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
+	result, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the completed step to land", err)
 	}
@@ -950,7 +950,7 @@ func TestAgentDoesNotResumeAStepThatCompleted(t *testing.T) {
 // A stream that keeps dying before its first event spends the budget and then
 // reports the provider's error as it arrived — the marker prints as what it
 // wraps, so no internal type name reaches the user.
-func TestAgentRetriesStreamBreakUntilTheBudgetIsSpent(t *testing.T) {
+func TestLoopRetriesStreamBreakUntilTheBudgetIsSpent(t *testing.T) {
 	fastRetries(t)
 	died := errors.New("stream vanished before any content")
 	script := make([]streamScript, maxRetries+1)
@@ -958,9 +958,9 @@ func TestAgentRetriesStreamBreakUntilTheBudgetIsSpent(t *testing.T) {
 		script[i] = streamScript{err: died}
 	}
 	p := &streamScriptProvider{script: script}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
 
-	_, err := agent.Run(context.Background(), userText(), p.onRetry, nil)
+	_, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
 	if err == nil {
 		t.Fatal("Run error = nil, want the stream failure surfaced")
 	}

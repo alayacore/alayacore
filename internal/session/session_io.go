@@ -350,7 +350,7 @@ func (s *Session) resolveToolConfirm(toolCallID string, allowed bool) (any, erro
 //
 // Must be called from the run() goroutine after the task has completed.
 // By then every confirmation goroutine has already sent its result (the
-// agent's result-collection loop blocks until then), so no live goroutine
+// loop's result-collection loop blocks until then), so no live goroutine
 // can be waiting on a removed channel — entries are simply dropped, never
 // signaled.
 func (s *Session) cleanupConfirmChannels() {
@@ -375,7 +375,7 @@ func (s *Session) cleanupConfirmChannels() {
 // The two refusal reasons callers must tell apart by value, via errors.Is: one
 // is a reason to *hold* a prompt (the session is not ready yet, which passes),
 // the other a reason to report it (there is nowhere to put it). beginTask has
-// two further exits — quitting and agent-initialization failure — that need no
+// two further exits — quitting and loop-initialization failure — that need no
 // such distinction.
 var (
 	// errMCPNotReady: MCP initialization has not settled, so the tool list is
@@ -406,7 +406,7 @@ func (s *Session) beginTask(commandID string) (context.Context, error) {
 	}
 	// Before the session is ready (MCP init pending), the tool list is
 	// incomplete. Sending an LLM request would produce a response without
-	// MCP tools, and the subsequent agent reset (when MCP init completes)
+	// MCP tools, and the subsequent loop reset (when MCP init completes)
 	// would invalidate the provider's cache. beginTask only runs after
 	// run() has started, so State() is Initializing or Ready here.
 	if s.State() != StateReady {
@@ -415,7 +415,7 @@ func (s *Session) beginTask(commandID string) (context.Context, error) {
 	if s.activeTask != nil {
 		return nil, errTaskBusy
 	}
-	if err := s.ensureAgentInitialized(); err != nil {
+	if err := s.ensureLoopInitialized(); err != nil {
 		return nil, err
 	}
 	// WithCancelCause, not WithCancel: the reason a task stopped travels with the
@@ -683,7 +683,7 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestModelUnknown, Message: fmt.Sprintf("model-set: model not found: %d", modelID)}
 	}
 
-	// Build and publish the provider and agent before touching the active
+	// Build and publish the provider and loop before touching the active
 	// model or persisting the preference: a failed build must leave the
 	// session exactly as it was. Doing it the other way round leaves a broken
 	// model active on a failure — and saved for the next start, where it fails

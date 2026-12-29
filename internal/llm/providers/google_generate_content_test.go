@@ -558,8 +558,8 @@ func TestGoogleGenerateContentToolDeclarations(t *testing.T) {
 	}
 }
 
-// The task's record, assembled by llm.Agent from this provider's stream, for a
-// step that ends in a tool call: the stop reason is the one llm.Agent reads as
+// The task's record, assembled by llm.Loop from this provider's stream, for a
+// step that ends in a tool call: the stop reason is the one llm.Loop reads as
 // "the model asked for work", not a protocol-specific string.
 func TestGoogleGenerateContentToolCallStopReason(t *testing.T) {
 	server := newMockSSEServer(t, googleGenerateContentBody(
@@ -588,7 +588,7 @@ func TestGoogleGenerateContentToolCallStopReason(t *testing.T) {
 	}
 }
 
-// A functionCall without an id is legal on this wire, so the agent has to invent
+// A functionCall without an id is legal on this wire, so the loop has to invent
 // one (llm's streamAssembler owns tool-call identity; the provider passes the
 // empty id along). The invented name is written into history, so it must be
 // unique beyond one stream: two steps of one task (and a session reloaded with
@@ -606,8 +606,8 @@ func TestGoogleGenerateContentInventedCallIDsAreUniqueAcrossSteps(t *testing.T) 
 
 	runStep := func() string {
 		var started, completed string
-		agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
-		_, err := agent.Run(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), func(ev llm.Event) error {
+		loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 1})
+		_, err := loop.Run(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), func(ev llm.Event) error {
 			switch e := ev.(type) {
 			case llm.BlockOpen:
 				if e.Kind == llm.BlockToolInput {
@@ -621,7 +621,7 @@ func TestGoogleGenerateContentInventedCallIDsAreUniqueAcrossSteps(t *testing.T) 
 			return nil
 		}, nil)
 		if err != nil && !errors.Is(err, llm.ErrMaxStepsExceeded) {
-			t.Fatalf("agent step over this stream failed: %v", err)
+			t.Fatalf("loop step over this stream failed: %v", err)
 		}
 		if started == "" || started != completed {
 			t.Fatalf("invented call id start=%q complete=%q, want one non-empty id", started, completed)

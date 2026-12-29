@@ -116,7 +116,7 @@ func TestOpenAIResponsesTextStreamsIntoTheRecord(t *testing.T) {
 	}
 }
 
-// The request says what the agent needs it to say: stateless, with reasoning
+// The request says what the loop needs it to say: stateless, with reasoning
 // carried back, and no server-side conversation id of any kind.
 func TestOpenAIResponsesRequestIsStateless(t *testing.T) {
 	request := openAIResponsesRequest(t, providers.BaseConfig{}, testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil)
@@ -389,7 +389,7 @@ func TestOpenAIResponsesUsageBucketsAreDisjoint(t *testing.T) {
 	}
 }
 
-// The output cap reached is a truncation, spelled the way llm.Agent reads it.
+// The output cap reached is a truncation, spelled the way llm.Loop reads it.
 func TestOpenAIResponsesIncompleteMaxTokensIsTruncation(t *testing.T) {
 	server := newMockSSEServer(t, openAIResponsesBody(
 		`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
@@ -662,7 +662,7 @@ func TestOpenAIResponsesReadsEitherReasoningChannelOnce(t *testing.T) {
 	open := `{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1"}}`
 	done := `{"type":"response.output_item.done","output_index":0,"item":` + item + `}`
 	// The step also answers, so it is a step rather than a reasoning-only reply
-	// llm.Agent refuses as unanswered.
+	// llm.Loop refuses as unanswered.
 	answer := []string{
 		`{"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant"}}`,
 		`{"type":"response.output_text.delta","item_id":"msg_1","output_index":1,"content_index":0,"delta":"answer"}`,

@@ -136,7 +136,7 @@ func TestThemeSetRejectsUnreadableThemesFolder(t *testing.T) {
 			},
 		},
 	}
-	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), agentDeps{})
+	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), loopDeps{})
 
 	_, err := s.handleThemeSet([]string{"theme-dark"})
 	if err == nil {
@@ -169,7 +169,7 @@ func TestThemeSetTrimsTheName(t *testing.T) {
 			Config: Config{Output: &syncOutput{}, ThemesFolder: dir},
 		},
 	}
-	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), agentDeps{})
+	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), loopDeps{})
 
 	joined := runCI(t, s, commands.CommandNameThemeSet, "  my theme  ")
 	if !strings.Contains(joined, `"name":"my theme"`) {
@@ -189,7 +189,7 @@ func TestThemeSetRejectsWhitespaceOnly(t *testing.T) {
 			Config: Config{Output: &syncOutput{}, ThemesFolder: dir},
 		},
 	}
-	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), agentDeps{})
+	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), loopDeps{})
 
 	// One required rest argument: a tail of spaces is no argument, and the
 	// dispatcher refuses it before the handler sees it.

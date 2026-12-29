@@ -28,14 +28,14 @@ func (m *mockProvider) StreamMessages(
 
 func (m *mockProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-// TestAgentSystemPromptSeparation: the base prompt and the user's extra
+// TestLoopSystemPromptSeparation: the base prompt and the user's extra
 // system prompts stay two values on the way to a provider, never one string.
 // A provider may send them as two array items (Anthropic's "system": [{"type":
 // "text"...}, …]; OpenAI's two {"role":"system"} messages), which is what keeps
 // each cacheable on its own key and keeps the default prompt out of what a
 // --system flag adds. What this test can pin is where the adapter hands them
 // over; a provider's request shape is asserted in internal/llm/providers.
-func TestAgentSystemPromptSeparation(t *testing.T) {
+func TestLoopSystemPromptSeparation(t *testing.T) {
 	tests := []struct {
 		name              string
 		systemPrompt      string
@@ -70,7 +70,7 @@ func TestAgentSystemPromptSeparation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mock := &mockProvider{}
 
-			agent := NewAgent(AgentConfig{
+			loop := NewLoop(LoopConfig{
 				Provider:          mock,
 				Tools:             []Tool{},
 				SystemPrompt:      tt.systemPrompt,
@@ -79,7 +79,7 @@ func TestAgentSystemPromptSeparation(t *testing.T) {
 			})
 
 			// Stream with empty contents to trigger provider call
-			_, err := agent.Run(context.Background(), []ContentPart{}, nil, nil)
+			_, err := loop.Run(context.Background(), []ContentPart{}, nil, nil)
 			if err != nil {
 				t.Fatalf("Run() error = %v", err)
 			}

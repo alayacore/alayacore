@@ -68,7 +68,7 @@ type sessionConfig struct {
 
 	// clock is the session's clock: every message time the core writes (a part's
 	// time, the frame that carries it) is read from here — the block's birth in the
-	// assembler is handed this function (AgentConfig.Clock), not the wall
+	// assembler is handed this function (LoopConfig.Clock), not the wall
 	// clock. Nil means time.Now; a test that pins times sets it instead of
 	// sleeping. See Session.now.
 	clock func() time.Time
@@ -90,7 +90,7 @@ func (s *Session) now() time.Time {
 // without a cancel func, or clearing them separately).
 type taskHandle struct {
 	cancel    context.CancelCauseFunc // cancels the task's context, carrying why; see cancelRunningTask
-	step      int                     // current agent step (set via stepStartEvent)
+	step      int                     // current loop step (set via stepStartEvent)
 	commandID string                  // CI command ID when started by :continue/:summarize
 }
 
@@ -417,17 +417,17 @@ func buildSession(cfg Config, data *sessionData) *Session {
 
 	s.initToolConfirmSet(cfg.ToolConfirmTools)
 
-	// The model service is built after the session because what every agent it
+	// The model service is built after the session because what every loop it
 	// makes needs is the session itself: who asks about a tool call, the counter
 	// that numbers a block, the clock a block's time is read from. Building it
 	// here rather than at the top is what lets those be passed as values instead
-	// of wired in afterwards — and passing them is the point, because an agent
+	// of wired in afterwards — and passing them is the point, because a loop
 	// left without them does not fail, it quietly numbers nothing and reads the
 	// wall clock.
 	modelService := newModelService(
 		newModelManager(cfg.ModelConfigPath),
 		newRuntimeManager(cfg.RuntimeConfigPath),
-		agentDeps{confirmer: s, ids: s.histIncAndGet, clock: s.now},
+		loopDeps{confirmer: s, ids: s.histIncAndGet, clock: s.now},
 	)
 	modelService.sessionMetaModel = restoredModel
 	modelService.overrideModel = cfg.OverrideActiveModel
@@ -576,6 +576,6 @@ func (s *Session) announceUnmatchedToolConfirms() {
 // read back afterwards. A task that ended for any other reason carries a
 // different cause or none, and the step then says only what it can see.
 //
-// It is llm's sentinel, not a local one: the reader of this cause is the agent's
+// It is llm's sentinel, not a local one: the reader of this cause is the loop's
 // settlement path, and a second value that looks alike would compare unequal.
 var errCanceledByUser = llm.ErrCanceledByUser

@@ -9,7 +9,7 @@ import (
 )
 
 // mockProviderAlwaysToolCalls always returns tool calls, never a final text response.
-// This simulates an agent that never converges to a final answer.
+// This simulates a loop that never converges to a final answer.
 type mockProviderAlwaysToolCalls struct {
 	callCount int
 }
@@ -21,10 +21,10 @@ func (m *mockProviderAlwaysToolCalls) StreamMessages(_ context.Context, _ []Cont
 
 func (m *mockProviderAlwaysToolCalls) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-func TestAgentMaxStepsExceeded(t *testing.T) {
+func TestLoopMaxStepsExceeded(t *testing.T) {
 	provider := &mockProviderAlwaysToolCalls{}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools: []Tool{
 			{
@@ -37,7 +37,7 @@ func TestAgentMaxStepsExceeded(t *testing.T) {
 		MaxSteps: 3,
 	})
 
-	result, err := agent.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -54,7 +54,7 @@ func TestAgentMaxStepsExceeded(t *testing.T) {
 	}
 }
 
-func TestAgentCompletesWithinMaxSteps(t *testing.T) {
+func TestLoopCompletesWithinMaxSteps(t *testing.T) {
 	// Provider returns tool call on first call, then text-only on second call
 	provider := &mockProviderWithTextAndTools{
 		responses: []mockResponse{
@@ -67,7 +67,7 @@ func TestAgentCompletesWithinMaxSteps(t *testing.T) {
 		},
 	}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools: []Tool{
 			{
@@ -80,12 +80,12 @@ func TestAgentCompletesWithinMaxSteps(t *testing.T) {
 		MaxSteps: 3,
 	})
 
-	result, err := agent.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
 	if err != nil {
-		t.Fatalf("expected no error when agent completes within max steps, got: %v", err)
+		t.Fatalf("expected no error when loop completes within max steps, got: %v", err)
 	}
 
 	if result == nil {
@@ -107,15 +107,15 @@ func (m *mockProviderTruncated) StreamMessages(_ context.Context, _ []ContentPar
 
 func (m *mockProviderTruncated) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-func TestAgentTruncatedMaxTokens(t *testing.T) {
+func TestLoopTruncatedMaxTokens(t *testing.T) {
 	provider := &mockProviderTruncated{stopReason: "max_tokens"}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		MaxSteps: 5,
 	})
 
-	result, err := agent.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "Write a novel", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -128,15 +128,15 @@ func TestAgentTruncatedMaxTokens(t *testing.T) {
 	}
 }
 
-func TestAgentTruncatedLength(t *testing.T) {
+func TestLoopTruncatedLength(t *testing.T) {
 	provider := &mockProviderTruncated{stopReason: "length"}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		MaxSteps: 5,
 	})
 
-	result, err := agent.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "Write a novel", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -149,15 +149,15 @@ func TestAgentTruncatedLength(t *testing.T) {
 	}
 }
 
-func TestAgentNoTruncationOnEndTurn(t *testing.T) {
+func TestLoopNoTruncationOnEndTurn(t *testing.T) {
 	provider := &mockProviderTruncated{stopReason: "end_turn"}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		MaxSteps: 5,
 	})
 
-	result, err := agent.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "Hello", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -170,31 +170,31 @@ func TestAgentNoTruncationOnEndTurn(t *testing.T) {
 	}
 }
 
-// TestAgentNonPositiveMaxStepsMeansNoLimit pins the agent's own half of the
+// TestLoopNonPositiveMaxStepsMeansNoLimit pins the loop's own half of the
 // rule the CLI enforces at startup: a non-positive bound means no limit. A
 // negative value reachable through a hand-edited session file's max-steps must
-// not make the loop body unreachable — the agent would then do no work at all
+// not make the loop body unreachable — the loop would then do no work at all
 // and still return ErrMaxStepsExceeded, reporting a bad setting as a runaway
 // model.
-func TestAgentNonPositiveMaxStepsMeansNoLimit(t *testing.T) {
+func TestLoopNonPositiveMaxStepsMeansNoLimit(t *testing.T) {
 	for _, maxSteps := range []int{0, -1, -100, math.MinInt} {
-		agent := NewAgent(AgentConfig{
+		loop := NewLoop(LoopConfig{
 			Provider: &mockProviderAlwaysToolCalls{},
 			MaxSteps: maxSteps,
 		})
 
-		if agent.config.MaxSteps != math.MaxInt {
+		if loop.config.MaxSteps != math.MaxInt {
 			t.Errorf("MaxSteps=%d: effective limit = %d, want math.MaxInt (no limit)",
-				maxSteps, agent.config.MaxSteps)
+				maxSteps, loop.config.MaxSteps)
 		}
 	}
 }
 
 // A positive bound is still honored exactly — the guard above must not turn
 // every invalid value into "unlimited" in a way that breaks the real feature.
-func TestAgentPositiveMaxStepsIsHonored(t *testing.T) {
+func TestLoopPositiveMaxStepsIsHonored(t *testing.T) {
 	provider := &mockProviderAlwaysToolCalls{}
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "repeat", Schema: json.RawMessage(`{"type":"object"}`)},
@@ -205,7 +205,7 @@ func TestAgentPositiveMaxStepsIsHonored(t *testing.T) {
 		MaxSteps: 2,
 	})
 
-	_, err := agent.Run(context.Background(), []ContentPart{
+	_, err := loop.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "Hello", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 

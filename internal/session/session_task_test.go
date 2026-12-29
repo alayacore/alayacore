@@ -37,7 +37,7 @@ func (m *mockProviderStepFail) StreamMessages(_ context.Context, _ []llm.Content
 	if resp.failErr != nil {
 		return nil, resp.failErr
 	}
-	// A stub provider states only what the wire carried. llm.Agent assembles
+	// A stub provider states only what the wire carried. llm.Loop assembles
 	// the step's record from these events, so a fake cannot describe the task
 	// in terms the events do not support.
 	events := make([]llm.StreamEvent, 0, len(resp.toolCalls)*3+2)
@@ -71,7 +71,7 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 			{failErr: errors.New("provider fail on step 3")},
 		},
 	}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
 			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -81,7 +81,7 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -128,13 +128,13 @@ func TestDoAutoSummarizePreservesContentsOnError(t *testing.T) {
 			{failErr: errors.New("provider failed on summarization")},
 		},
 	}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		MaxSteps: 1,
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -172,7 +172,7 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 			{}, // the retry, empty too
 		},
 	}
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
 			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -182,7 +182,7 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -245,7 +245,7 @@ func TestDeltaWriterHandleToolOutputDelta(t *testing.T) {
 }
 
 // panicProvider streams a reasoning block and an answer, then panics mid-flight
-// — the shape of a bug in a provider's parser or in llm.Agent's own dispatch.
+// — the shape of a bug in a provider's parser or in llm.Loop's own dispatch.
 type panicProvider struct{}
 
 func (panicProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
@@ -265,16 +265,16 @@ func (panicProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []
 func (panicProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // The content a user watched stream in must survive a panic all the way to the
-// session's history, not just to llm.Agent's return value. llm.Agent converts the
+// session's history, not just to llm.Loop's return value. llm.Loop converts the
 // panic into the step's error (see TestStreamSalvagesContentOnPanic); this covers
 // the other half — that the failed step's parts still travel out through the task
 // result, which is what handleTaskDone assigns to Contents and writes to the
 // session file.
 func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
-	agent := llm.NewAgent(llm.AgentConfig{Provider: panicProvider{}, MaxSteps: 3})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: panicProvider{}, MaxSteps: 3})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{histCounter: 100},
@@ -390,11 +390,11 @@ func (p *partialToolCutProvider) SetReasoningConfigs(_ map[int]json.RawMessage) 
 // that notice is a finished window, not a spinner that may still be running.
 func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 	provider := &partialToolCutProvider{}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
 	out := &syncOutput{}
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true, Output: out},
 		},
 		sharedState: sharedState{histCounter: 500, outputBroken: atomic.Bool{}},
@@ -492,15 +492,15 @@ func smTexts(t *testing.T, out, msgType string) []string {
 // history, the step boundary appends the same "Continue" :continue would — with a
 // history ID, echoed like any part added at a boundary — and the task finishes
 // instead of failing. This is the session half of a resume (onBeforeSend, the
-// Prepare Agent.Run is handed), and the half that makes the continuation a
+// Prepare Loop.Run is handed), and the half that makes the continuation a
 // well-formed request rather than prefill.
 func TestRunTaskResumesACutStream(t *testing.T) {
 	provider := &cutStreamProvider{}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 10})
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 10})
 	out := &syncOutput{}
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true, Output: out},
 		},
 		sharedState: sharedState{histCounter: 500, outputBroken: atomic.Bool{}},

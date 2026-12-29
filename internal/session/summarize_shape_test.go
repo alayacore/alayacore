@@ -16,7 +16,7 @@ import (
 	"github.com/alayacore/alayacore/internal/llm"
 )
 
-// summaryStep is one scripted answer to a summarize call — one agent step. A
+// summaryStep is one scripted answer to a summarize call — one loop step. A
 // step can call a tool, which makes the loop run another step.
 type summaryStep struct {
 	text      string
@@ -103,10 +103,10 @@ func (p *scriptedSummarizer) lastHistory() []llm.ContentPart {
 	return p.histories[len(p.histories)-1]
 }
 
-// summarizeShapeSession builds the smallest session a summarize needs: an agent
+// summarizeShapeSession builds the smallest session a summarize needs: a loop
 // over provider, and the event channel sendEvent writes to.
 func summarizeShapeSession(provider llm.Provider) *Session {
-	agent := llm.NewAgent(llm.AgentConfig{
+	loop := llm.NewLoop(llm.LoopConfig{
 		Provider: provider,
 		Tools: []llm.Tool{{
 			Definition: llm.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
@@ -118,7 +118,7 @@ func summarizeShapeSession(provider llm.Provider) *Session {
 	})
 	return &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, nil, 0),
+			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{histCounter: 100},

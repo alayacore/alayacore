@@ -49,7 +49,7 @@ const (
 // frame Write Helpers
 //
 // All writes check for a previously broken output stream.  On the first
-// write error the session context is canceled, which stops the agent
+// write error the session context is canceled, which stops the loop
 // loop and prevents wasted API calls on a dead adapter.
 // ============================================================================
 
@@ -153,7 +153,7 @@ func (s *Session) writeSteering(phase, reason, text string) {
 //
 // commandID is that request's id and is never empty: the input plane refuses a
 // CI it cannot read or cannot correlate (see handleInputFrame), so every CO
-// answers exactly one CI and every CI the agent can read is answered once.
+// answers exactly one CI and every CI the loop can read is answered once.
 //
 // On success, result is serialized into Result (nil → JSON null).
 // On error, Result carries a uniform CmdError object; cmdErr codes are

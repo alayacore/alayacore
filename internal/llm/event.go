@@ -1,8 +1,8 @@
 package llm
 
-// Events: what the agent has to say while it works.
+// Events: what the loop has to say while it works.
 //
-// The agent works, then emits; the consumer decides what to do with what arrived.
+// The loop works, then emits; the consumer decides what to do with what arrived.
 // Emitting is never conditional on an answer, which is what makes the load-bearing
 // invariant below a property of this file rather than a discipline each call site
 // upholds: the assembler runs whether or not anyone is listening, so a block
@@ -17,7 +17,7 @@ package llm
 //     block nor moves its timestamp, so the ID and At a close carries are the
 //     same two values the open carried.
 //
-// Everything the agent has to say is here, including what arrives from per-tool
+// Everything the loop has to say is here, including what arrives from per-tool
 // goroutines: ToolResult and ToolPreview are reported by the calls that produced
 // them, through the one emitter that raises at most one result per call.
 
@@ -27,7 +27,7 @@ import (
 	"time"
 )
 
-// Event is one thing the agent reports: a block's progress, or a step
+// Event is one thing the loop reports: a block's progress, or a step
 // boundary.
 //
 // The interface is sealed, as ContentPart is: a kind nobody handles is a compile
@@ -145,9 +145,9 @@ type StepDone struct {
 
 func (StepDone) event() {}
 
-// Retrying says a step's attempt failed transiently and the agent is about to
+// Retrying says a step's attempt failed transiently and the loop is about to
 // wait and make it again — a re-send when the attempt delivered nothing, a
-// continuation when its stream was cut (Agent.resumable).
+// continuation when its stream was cut (Loop.resumable).
 //
 // It is emitted before the wait, so a consumer can surface a rate limit while it
 // is being handled instead of after the fact. Notice carries the whole of it.
@@ -222,7 +222,7 @@ func (ToolResult) event() {}
 // it does.
 //
 // It is one interface rather than two unrelated functions because it is the one
-// thing on the boundary that is a genuine request and reply: the agent cannot
+// thing on the boundary that is a genuine request and reply: the loop cannot
 // proceed until it has an answer, so unlike every other member of the boundary it
 // needs a value back, not a notification. Naming it as a capability says that,
 // where two separate functions would only have said "these two go together".

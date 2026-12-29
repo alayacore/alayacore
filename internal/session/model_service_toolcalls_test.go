@@ -5,7 +5,7 @@ package session
 //
 // The hops in between are single lines of wiring in model_service.go, and a
 // dropped one is invisible to the per-layer tests — the provider would send the
-// right field, the agent would run the calls, and the two would simply never be
+// right field, the loop would run the calls, and the two would simply never be
 // connected to each other. That is the failure this file exists to catch.
 
 import (
@@ -23,7 +23,7 @@ import (
 )
 
 // twoCallsServer answers the first request with two tool calls and every later
-// one with text, so the agent loop terminates. It records each request body.
+// one with text, so the loop loop terminates. It records each request body.
 //
 // The two calls are streamed in the wrong order on purpose — the fragment for
 // `beta` (declared index 1) arrives before the one for `alpha` (index 0). Both
@@ -111,7 +111,7 @@ func (tt *toolTracer) peakConcurrency() int {
 	return tt.maxIn
 }
 
-// runTurn takes a model.conf block, builds the provider and agent from it the
+// runTurn takes a model.conf block, builds the provider and loop from it the
 // way a model switch does, and runs one task against the stub server.
 func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *toolTracer) {
 	t.Helper()
@@ -142,13 +142,13 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 		})
 	}
 
-	ms := newModelService(nil, nil, agentDeps{})
-	_, agent, err := ms.createProviderAndAgent(&models[0], tools, "", "", 0)
+	ms := newModelService(nil, nil, loopDeps{})
+	_, loop, err := ms.createProviderAndLoop(&models[0], tools, "", "", 0)
 	if err != nil {
-		t.Fatalf("createProviderAndAgent: %v", err)
+		t.Fatalf("createProviderAndLoop: %v", err)
 	}
 
-	if _, err := agent.Run(context.Background(), []llm.ContentPart{
+	if _, err := loop.Run(context.Background(), []llm.ContentPart{
 		&llm.TextPart{Text: "go", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 	}, nil, nil); err != nil {
 		t.Fatalf("Run: %v", err)

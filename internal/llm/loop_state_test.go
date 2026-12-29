@@ -23,10 +23,10 @@ func stepRecord(t *testing.T, seq Stream, tools ...Tool) []ContentPart {
 	provider := &salvageProvider{seq: func() Stream { return seq }}
 	next := uint64(100)
 	var got []ContentPart
-	agent := NewAgent(AgentConfig{Provider: provider, Tools: tools, MaxSteps: 1,
+	loop := NewLoop(LoopConfig{Provider: provider, Tools: tools, MaxSteps: 1,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
 		d, ok := ev.(StepDone)
 		if !ok {
 			return nil

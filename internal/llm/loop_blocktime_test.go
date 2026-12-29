@@ -27,7 +27,7 @@ func (p *blockTimeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // TestBlockTimesAreTheBlocksOwn pins where a block's time comes from and that
 // one value follows it end to end: BlockOpen and BlockClose carry the moment
-// the stream opened the block (read from AgentConfig.Clock), and the
+// the stream opened the block (read from LoopConfig.Clock), and the
 // part the block becomes carries the same time. Two blocks of one step carry
 // their own times — the tool call opened after the text block — and a tool
 // result is its own part, timestamped when the tool ended (newToolOutput's clock
@@ -45,7 +45,7 @@ func TestBlockTimesAreTheBlocksOwn(t *testing.T) {
 	var callStartAt, callCompleteAt, resultAt time.Time
 	next := uint64(0)
 	p := &blockTimeProvider{}
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: p,
 		MaxSteps: 2,
 		IDs:      func() uint64 { n := next; next++; return n },
@@ -57,7 +57,7 @@ func TestBlockTimesAreTheBlocksOwn(t *testing.T) {
 			},
 		}},
 	})
-	result, err := agent.Run(context.Background(), nil, func(ev Event) error {
+	result, err := loop.Run(context.Background(), nil, func(ev Event) error {
 		switch e := ev.(type) {
 		case BlockOpen:
 			switch e.Kind {

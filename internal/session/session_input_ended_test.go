@@ -74,7 +74,7 @@ func TestCanceledTaskKeepsTheStepsItAlreadyRun(t *testing.T) {
 	r, w := io.Pipe()
 	t.Cleanup(func() { _ = w.Close() })
 
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 5, Tools: []llm.Tool{{
+	loop := llm.NewLoop(llm.LoopConfig{Provider: provider, MaxSteps: 5, Tools: []llm.Tool{{
 		Definition: llm.ToolDefinition{Name: "noop"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
 			return []llm.ContentPart{&llm.TextPart{Text: "tool result"}}, nil
@@ -82,7 +82,7 @@ func TestCanceledTaskKeepsTheStepsItAlreadyRun(t *testing.T) {
 	}}})
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(agent, provider, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config: Config{
 				Input:       r,
 				Output:      output,

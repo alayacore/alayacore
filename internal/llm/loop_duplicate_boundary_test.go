@@ -27,7 +27,7 @@ func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
 		)
 	}}
 
-	agent := NewAgent(AgentConfig{
+	loop := NewLoop(LoopConfig{
 		Provider: provider,
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
@@ -39,7 +39,7 @@ func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
 		MaxSteps: 1,
 	})
 
-	_, _ = agent.Run(context.Background(), nil, nil, nil)
+	_, _ = loop.Run(context.Background(), nil, nil, nil)
 	if got := atomic.LoadInt32(&runs); got != 1 {
 		t.Errorf("tool executed %d times, want 1: a repeated boundary must not run it again", got)
 	}

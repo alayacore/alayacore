@@ -111,7 +111,7 @@ func TestInputFrame_CommandIn_InvalidJSON(t *testing.T) {
 }
 
 // A CI that arrives with content still staged is a readable request that is
-// refused before dispatch: the agent has an id to echo, so the refusal travels
+// refused before dispatch: the loop has an id to echo, so the refusal travels
 // as a CO (the request exists — the answer is no) rather than as a session error.
 func TestInputFrame_CommandIn_WithStagedContent(t *testing.T) {
 	s := newInputFrameSession()
@@ -363,7 +363,7 @@ model-id: ""
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), agentDeps{}),
+			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}),
 			Config: Config{
 				Output: &MockOutput{},
 			},
@@ -406,7 +406,7 @@ model-id: "model-b"
 	output := &MockOutput{}
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), agentDeps{}),
+			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}),
 			Config: Config{
 				Input:  &nopInput{},
 				Output: output,
@@ -462,8 +462,8 @@ model-id: "claude-test"
 
 func TestStartTaskCommand_Success(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
-	ms.publishRuntime(&llm.Agent{})
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+	ms.publishRuntime(&llm.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
@@ -507,8 +507,8 @@ func TestStartTaskCommand_Success(t *testing.T) {
 // tests in summarize_status_test.go.)
 func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
-	ms.publishRuntime(&llm.Agent{})
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+	ms.publishRuntime(&llm.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
@@ -559,7 +559,7 @@ func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 // is a refusal, and a refusal must be inert — answered with a CO error, no task
 // frame, and no disturbance to the running/idle state (the task slot is not
 // allocated, the previous task's speed is not cleared). It enumerates all four
-// exits: quitting, not-ready, busy, and agent initialization failure.
+// exits: quitting, not-ready, busy, and loop initialization failure.
 func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -591,8 +591,8 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 			name: "agent_init_failed",
 			setup: func(s *Session) {
 				s.state.Store(int32(StateReady))
-				// No active model: ensureAgentInitialized cannot build an agent.
-				s.modelService = newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
+				// No active model: ensureLoopInitialized cannot build a loop.
+				s.modelService = newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
 			},
 			wantCode: "config-missing",
 		},
@@ -852,7 +852,7 @@ func runCI(t *testing.T, s *Session, name, args string) string {
 // field: a command must reach its own refusal, not a nil dereference.
 func newSettingsSession() *Session {
 	s := &Session{sessionConfig: sessionConfig{
-		modelService: newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{}),
+		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
 		Config:       Config{Input: &nopInput{}},
 	}}
 	s.mcpService = newMCPService(nil)
@@ -963,7 +963,7 @@ func TestMCPCommandsReadAQuotedServerName(t *testing.T) {
 }
 
 // A model switch that cannot build its provider leaves the session as it was:
-// the active model, the persisted runtime preference, the agent a prompt runs
+// the active model, the persisted runtime preference, the loop a prompt runs
 // on. Rewriting the manager and runtime.conf first would leave a failed
 // SwitchModel with the broken model active for this run and the next
 // start, where its first prompt fails — the failure naming neither the file nor
@@ -987,7 +987,7 @@ model-id: "beta"
 	if err := os.WriteFile(modelPath, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ms := newModelService(newModelManager(modelPath), newRuntimeManager(runtimePath), agentDeps{})
+	ms := newModelService(newModelManager(modelPath), newRuntimeManager(runtimePath), loopDeps{})
 	ms.ResolveActiveModel()
 	if got := ms.ActiveModelName(); got != "Alpha" {
 		t.Fatalf("active model = %q, want Alpha", got)
