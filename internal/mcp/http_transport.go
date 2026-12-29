@@ -482,7 +482,7 @@ func (t *HTTPTransport) readSSELoop(ctx context.Context, sr *sseReadCloser, hand
 	for {
 		eventType, data, err := sr.readEvent()
 		if err != nil {
-			if err != io.EOF && !errors.Is(err, context.Canceled) {
+			if !errors.Is(err, io.EOF) && !errors.Is(err, context.Canceled) {
 				if t.debugWriter != nil {
 					fmt.Fprintf(t.debugWriter, "SSE read error: %v\n", err)
 				}

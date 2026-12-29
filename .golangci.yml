@@ -32,6 +32,11 @@ linters:
     - contextcheck
     - dogsled        # Check for too many blank identifiers
     - dupl           # Check for duplicate code
+    # An error compared with == or formatted with %v loses its identity the moment
+    # anything wraps it, and the tree already agrees on errors.Is and %w — this is
+    # the check that keeps a new call site from being the first to break it. Two
+    # test directives carry //nolint:errorlint where identity is the assertion.
+    - errorlint      # Check error comparison and wrapping
     - copyloopvar    # Check for loop variable copies (replaces exportloopref)
     - gochecknoinits # Check for init functions
     - goconst        # Check for repeated strings that could be constants

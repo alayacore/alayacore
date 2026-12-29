@@ -11,6 +11,8 @@ package elm
 // foreground child is handed a terminal with no read of ours pending on it.
 
 import (
+	"errors"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/alayacore/alayacore/internal/adapters/terminal/termio"
@@ -50,7 +52,7 @@ func newKeyReader(t *termio.TTY) (keySource, error) {
 func (i *ttyKeys) next() ([]byte, error) {
 	n, err := unix.Poll(i.fds, inputPollTimeout)
 	if err != nil {
-		if err == unix.EINTR {
+		if errors.Is(err, unix.EINTR) {
 			// A signal (SIGWINCH, the common one here) interrupted the wait.
 			// Reporting "nothing yet" is the right answer: the loop re-checks
 			// the park request, and the resize it interrupted is delivered by

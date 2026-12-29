@@ -21,6 +21,7 @@ func TestSSEErrorNamesTheCause(t *testing.T) {
 	}
 
 	boom := errors.New("connection reset")
+	//nolint:errorlint // the pass-through is the assertion: an unrelated error must come back as itself, unwrapped
 	if err := sseErr(boom); err != boom {
 		t.Errorf("sseErr(%v) = %v, want an unrelated error passed through unchanged", boom, err)
 	}

@@ -553,6 +553,7 @@ func TestIncompleteNoteNamesTheCauseOnlyWhenItIsAttested(t *testing.T) {
 			if tt.present {
 				cbs.StepCanceled = tt.note
 			}
+			//nolint:errorlint // identity is the assertion: the note must be the sentinel itself, not some error errors.Is would also match
 			if got := incompleteNote(cbs); got != tt.want {
 				t.Errorf("incompleteNote = %q, want %q", got, tt.want)
 			}

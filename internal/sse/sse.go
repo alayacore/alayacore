@@ -102,7 +102,7 @@ func (r *Reader) Next() bool {
 			if errors.Is(err, lines.ErrLineTooLong) {
 				// A line over the limit is an event over the limit: no event of
 				// an acceptable size could be assembled from it.
-				r.err = fmt.Errorf("%w: %v", ErrTooLarge, err)
+				r.err = fmt.Errorf("%w: %w", ErrTooLarge, err)
 				return false
 			}
 			if !errors.Is(err, io.EOF) {

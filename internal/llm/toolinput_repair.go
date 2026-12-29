@@ -3,6 +3,7 @@ package llm
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"reflect"
 	"strings"
@@ -187,7 +188,7 @@ func decodeLiterals(r io.Reader, dst any) bool {
 		return false
 	}
 	_, err := dec.Token()
-	return err == io.EOF
+	return errors.Is(err, io.EOF)
 }
 
 // ============================================================================

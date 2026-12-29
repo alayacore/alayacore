@@ -40,7 +40,7 @@ func readPrompts(input io.Writer, reader io.Reader) error {
 		line, err := scanner.ReadString('\n')
 
 		if err != nil {
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				if prompt.Len() > 0 || len(line) > 0 {
 					prompt.WriteString(line)
 					text := strings.TrimRight(prompt.String(), "\r\n")

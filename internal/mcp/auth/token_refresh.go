@@ -201,7 +201,7 @@ func (p *PersistentTokenProvider) refusal() error {
 func (p *PersistentTokenProvider) refuse(ctx context.Context, detail string) error {
 	err := fmt.Errorf("%w (%s); re-authorize this server", ErrReauthorizationRequired, detail)
 	if delErr := p.InvalidateToken(ctx); delErr != nil {
-		err = fmt.Errorf("%w (%s; and the stored token could not be removed: %v); re-authorize this server",
+		err = fmt.Errorf("%w (%s; and the stored token could not be removed: %w); re-authorize this server",
 			ErrReauthorizationRequired, detail, delErr)
 	}
 	p.mu.Lock()

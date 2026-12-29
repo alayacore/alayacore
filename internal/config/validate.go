@@ -110,7 +110,7 @@ func Prepare(s *Settings) error {
 		return nil
 	}
 	if err := os.MkdirAll(s.DebugLogDir, 0o755); err != nil {
-		return fmt.Errorf("%w: --debug-log directory %q cannot be used: %v", ErrUsage, s.DebugLogDir, err)
+		return fmt.Errorf("%w: --debug-log directory %q cannot be used: %w", ErrUsage, s.DebugLogDir, err)
 	}
 	return nil
 }

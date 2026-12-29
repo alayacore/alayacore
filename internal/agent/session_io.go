@@ -124,7 +124,7 @@ func (s *Session) handleInputFrame(tag, value string, staged []llm.ContentPart) 
 	case wire.TagUserX:
 		part, err := contentPartFromJSON(wire.TagUserX, []byte(value))
 		if err != nil {
-			s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid content frame: %v", err)}
+			s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid content frame: %w", err)}
 			return nil
 		}
 		if tp, ok := part.(*llm.TextPart); ok && tp.Text == "" {
@@ -137,7 +137,7 @@ func (s *Session) handleInputFrame(tag, value string, staged []llm.ContentPart) 
 			// The id is part of what could not be read, so there is nothing to
 			// echo and no CO can be correlated: this is a frame-level failure and
 			// goes out as an SM error (see inputMsg.err).
-			s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid command frame: %v", err)}
+			s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid command frame: %w", err)}
 			return staged
 		}
 		if cmd.CommandID == "" {
