@@ -9,8 +9,6 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
-// --- EscapeQuoted tests ---
-
 func TestEscapeQuoted(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -34,8 +32,6 @@ func TestEscapeQuoted(t *testing.T) {
 	}
 }
 
-// --- formatRuntimeConfig round-trip test ---
-
 func TestFormatRuntimeConfig_RoundTrip(t *testing.T) {
 	cfg := runtimeConfig{
 		ActiveModel: `model with "quotes" and \backslash\`,
@@ -52,8 +48,6 @@ func TestFormatRuntimeConfig_RoundTrip(t *testing.T) {
 		t.Errorf("ActiveTheme round-trip failed: got %q, want %q", parsed.ActiveTheme, cfg.ActiveTheme)
 	}
 }
-
-// --- formatFrontmatter round-trip test ---
 
 func TestFormatFrontmatter_RoundTrip(t *testing.T) {
 	meta := sessionMeta{
@@ -118,9 +112,6 @@ func TestRuntimeManager_NewlineInModel_RoundTrip(t *testing.T) {
 	if got != nameWithNewline {
 		t.Errorf("round-trip failed: got %q, want %q", got, nameWithNewline)
 	}
-
-	// Verify the file can still be parsed (no broken lines)
-	_ = rm2 // just to ensure it loaded without error
 }
 
 // Verify formatFrontmatter doesn't produce broken output for special chars

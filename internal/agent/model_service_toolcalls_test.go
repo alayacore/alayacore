@@ -151,7 +151,7 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 	if _, err := agent.Run(context.Background(), []llm.ContentPart{
 		&llm.TextPart{Text: "go", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
 	}, nil, nil); err != nil {
-		t.Fatalf("Stream: %v", err)
+		t.Fatalf("Run: %v", err)
 	}
 
 	return server.firstBody(t), tracer

@@ -446,32 +446,6 @@ func TestCancelRunningTaskWithoutATaskRecordsNothing(t *testing.T) {
 	}
 }
 
-// TestCancelWithNoTaskRecordsNothing is the other half: there was no task to
-// stop, so no step may be told a person stopped it.
-func TestCancelWithNoTaskRecordsNothing(t *testing.T) {
-	s, _, cleanup := newCancelTestSession(t, false)
-	defer cleanup()
-
-	if s.CancelTask() {
-		t.Fatal("CancelTask should report false when no task is running")
-	}
-	if s.userCanceled.Load() {
-		t.Error("a cancel with nothing running must record nothing")
-	}
-}
-
-// TestBeginTaskClearsTheCanceledFlag pins that the flag is per-task. A cancel
-// ended the last task; a task starting after it was never asked for, and
-// inheriting the flag would have every later step call its own cut a cancel.
-// TestBeginTaskClearsTheCanceledFlag is gone, and not because it stopped mattering.
-//
-// It pinned a real hazard: a flag set by one task's cancel had to be cleared
-// before the next task started, and forgetting to was a task inheriting somebody
-// else's stop. The cause rides on a task's own context instead, and every task is
-// handed a fresh one — so the hazard is not a mistake a reader can make, because
-// there is no state left to forget to reset. Re-creating the old setup would be
-// testing a mechanism the tree does not have.
-
 // TestCancelTask_SaysWhoStoppedIt reads the frame off the wire for the case the
 // whole chain exists for: a person canceled while a tool was still running.
 //

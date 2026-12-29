@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,6 +18,21 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 	"github.com/alayacore/alayacore/internal/wire"
 )
+
+// The io doubles the session tests build a Session with. nopInput and nopOutput
+// are for a session whose run() is not being driven: it may read and write, and
+// nothing depends on what came of it. MockOutput keeps the frames a test asserts
+// on, and mockOutput below keeps the raw bytes one decodes.
+
+// nopInput is a Reader that always returns EOF.
+type nopInput struct{}
+
+// nopOutput is a Writer that discards all data.
+type nopOutput struct{}
+
+func (nopInput) Read(_ []byte) (int, error) { return 0, io.EOF }
+
+func (nopOutput) Write(p []byte) (int, error) { return len(p), nil }
 
 // MockOutput captures output messages for testing
 type MockOutput struct {
@@ -91,11 +107,10 @@ func TestLoadOrNewSession(t *testing.T) {
 	}
 
 	// Test manual save to a specific file
-	testFile := "/tmp/test-session.alaya"
+	testFile := filepath.Join(t.TempDir(), "manual-save.alaya")
 	if err := session.saveContentToFile(testFile, session.Contents); err != nil {
 		t.Errorf("Failed to save session: %v", err)
 	}
-	defer os.Remove(testFile) // Clean up test file
 
 	// Agent is lazily initialized, so it should be nil at startup
 	if session.Agent() != nil {
@@ -329,8 +344,6 @@ func TestSaveAndLoadSession_WithMessages(t *testing.T) {
 	if tp, ok := loaded.Contents[6].(*llm.TextPart); !ok || tp.Text != "Here is the file." {
 		t.Errorf("Content[6] text mismatch: got %v", loaded.Contents[6])
 	}
-
-	t.Log("PASS: Content parts preserved during save/load")
 }
 
 func TestMarkdownFormat_HumanReadable(t *testing.T) {
@@ -610,7 +623,7 @@ func TestDisplayMessagesWithToolCalls(t *testing.T) {
 		t.Fatalf("Failed to format session: %v", err)
 	}
 
-	loadedData, err := LoadSessionFromBytes(raw)
+	loadedData, err := parseSessionData(raw)
 	if err != nil {
 		t.Fatalf("Failed to load session: %v", err)
 	}
@@ -653,15 +666,6 @@ func TestDisplayMessagesWithToolCalls(t *testing.T) {
 	if !strings.Contains(outputStr, "shell") {
 		t.Error("Tool call should be in frame")
 	}
-}
-
-// LoadSessionFromBytes loads a session from raw bytes (for testing)
-func LoadSessionFromBytes(data []byte) (*sessionData, error) {
-	sd, err := parseSessionData(data)
-	if err != nil {
-		return nil, err
-	}
-	return sd, nil
 }
 
 func TestCleanIncompleteToolCalls(t *testing.T) {
@@ -898,8 +902,6 @@ func TestLoadSessionInvalidReasoningLevel(t *testing.T) {
 	}
 }
 
-// TestLoadSessionVersionMismatch verifies that a session file with a missing or
-// non-matching version is rejected with errSessionVersionMismatch.
 // TestNewSessionReasoningLevelFlag verifies that --reasoning-level is
 // applied as the startup reasoning level for fresh sessions, and that an
 // absent flag leaves the package default in place.
@@ -953,6 +955,8 @@ func TestRestoreSessionReasoningLevelFlagPrecedence(t *testing.T) {
 	}
 }
 
+// TestLoadSessionVersionMismatch verifies that a session file with a missing or
+// non-matching version is rejected with errSessionVersionMismatch.
 func TestLoadSessionVersionMismatch(t *testing.T) {
 	tests := []struct {
 		name    string

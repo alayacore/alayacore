@@ -98,6 +98,4 @@ func TestSessionSavePreservesTextWithToolCalls(t *testing.T) {
 	} else {
 		t.Error("Content[4] is not a TextPart")
 	}
-
-	t.Log("PASS: Content parts preserved during save/load with tool calls")
 }

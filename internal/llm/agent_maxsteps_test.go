@@ -52,8 +52,6 @@ func TestAgentMaxStepsExceeded(t *testing.T) {
 	if provider.callCount != 3 {
 		t.Fatalf("expected 3 provider calls (max steps), got %d", provider.callCount)
 	}
-
-	t.Logf("PASS: Agent correctly returns ErrMaxStepsExceeded after %d steps", provider.callCount)
 }
 
 func TestAgentCompletesWithinMaxSteps(t *testing.T) {
@@ -93,8 +91,6 @@ func TestAgentCompletesWithinMaxSteps(t *testing.T) {
 	if result == nil {
 		t.Fatal("expected non-nil RunResult")
 	}
-
-	t.Log("PASS: Agent completes normally within max steps without error")
 }
 
 // mockProviderTruncated returns a text response with a truncation stop reason.
@@ -130,8 +126,6 @@ func TestAgentTruncatedMaxTokens(t *testing.T) {
 	if result == nil || len(result.Contents) == 0 {
 		t.Fatalf("expected non-nil RunResult with partial content, got: %+v", result)
 	}
-
-	t.Log("PASS: Agent returns ErrResponseTruncated for max_tokens with partial messages")
 }
 
 func TestAgentTruncatedLength(t *testing.T) {
@@ -153,8 +147,6 @@ func TestAgentTruncatedLength(t *testing.T) {
 	if result == nil {
 		t.Fatal("expected non-nil RunResult even when truncated")
 	}
-
-	t.Log("PASS: Agent returns ErrResponseTruncated for length with partial messages")
 }
 
 func TestAgentNoTruncationOnEndTurn(t *testing.T) {
@@ -176,8 +168,6 @@ func TestAgentNoTruncationOnEndTurn(t *testing.T) {
 	if result == nil {
 		t.Fatal("expected non-nil RunResult")
 	}
-
-	t.Log("PASS: Agent does not return ErrResponseTruncated for end_turn")
 }
 
 // TestAgentNonPositiveMaxStepsMeansNoLimit pins the agent's own half of the
@@ -200,7 +190,7 @@ func TestAgentNonPositiveMaxStepsMeansNoLimit(t *testing.T) {
 	}
 }
 
-// A positive bound is still honored exactly — the guard above must not task
+// A positive bound is still honored exactly — the guard above must not turn
 // every invalid value into "unlimited" in a way that breaks the real feature.
 func TestAgentPositiveMaxStepsIsHonored(t *testing.T) {
 	provider := &mockProviderAlwaysToolCalls{}

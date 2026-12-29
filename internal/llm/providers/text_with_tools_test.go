@@ -72,8 +72,6 @@ func TestTextWithToolCalls(t *testing.T) {
 	// Verify the recorded task holds both text AND the tool call. The record is
 	// assembled by llm.Agent from the stream, so it is taken from a real step.
 	msg := stepRecord(t, provider)
-	t.Logf("Message role: %s", "(assistant)")
-	t.Logf("Message content parts: %d", len(msg))
 
 	hasText := false
 	hasToolCall := false
@@ -81,25 +79,18 @@ func TestTextWithToolCalls(t *testing.T) {
 		switch p := part.(type) {
 		case *llm.TextPart:
 			hasText = true
-			t.Logf("  TextPart: %q", p.Text)
 			if p.Text != "Let me help with that." {
 				t.Errorf("TextPart content mismatch: %q", p.Text)
 			}
 		case *llm.ToolInputPart:
 			hasToolCall = true
-			t.Logf("  ToolInputPart: %s(%s)", p.Name, string(p.Input))
 		}
 	}
 
 	if !hasText {
-		t.Error("CRITICAL BUG: Message missing TextPart! Text is lost when tool calls are present")
+		t.Error("the record has no TextPart: the text is lost when tool calls are present")
 	}
-
 	if !hasToolCall {
-		t.Error("Message missing ToolInputPart")
-	}
-
-	if hasText && hasToolCall {
-		t.Log("PASS: Both text and tool calls preserved in StepCompleteEvent")
+		t.Error("the record has no ToolInputPart")
 	}
 }

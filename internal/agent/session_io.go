@@ -431,8 +431,6 @@ func (s *Session) beginTask(commandID string) (context.Context, error) {
 	s.steeringMu.Lock()
 	s.steeringDrained = false
 	s.steeringMu.Unlock()
-	// The previous task's stop was its own: a new task starts unbilled, so a
-	// cancel that ended the last one cannot be read as this one's.
 	// Clear the previous task's final speed: a new task has produced no step,
 	// so neither the frame below nor any later one may carry the run that just
 	// ended. Doing it here — rather than at step 1 — is what makes a summarize

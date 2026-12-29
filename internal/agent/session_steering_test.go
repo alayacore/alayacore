@@ -3,37 +3,18 @@ package agent
 // Tests for steering: a prompt that arrives while a task is running is spliced
 // into that task at its next step boundary, instead of being refused.
 //
-// What these pin, in the order the design depends on them:
+// Every test here is one consequence of that one rule, and each states which:
+// where the splice lands and what it is numbered; what the model is sent and
+// when the adapter is told; what happens to a batch when its task fails, is
+// canceled, is quit, or is a summarize rather than a task. The rule's whole
+// contract is that a queued submission ends in exactly one terminal phase —
+// delivered, dropped or refused — so the cases that matter most are the ones
+// where two rules could settle the same batch.
 //
-//   - TestSteeringInjectedAtStepBoundary      — the splice lands after the tool
-//     result, the words reach Contents exactly once and the history ID the
-//     adapter was shown resolves there (no dangling ID).
-//   - TestSteeringSplicedPartIsAUserMessage   — the spliced part is a user part
-//     at the instant the request carrying it is built (an empty role fails the
-//     whole API request), so the role is set at the splice, before the send.
-//   - TestSteeringEchoedBeforeTheAnswerItSteered — the words are echoed before
-//     the answer they steered: windows render in frame order, so a late echo
-//     would show the prompt under the reasoning it caused.
-//   - TestSteeringPublishedBeforeItsStepFinishes — the words reach Contents at
-//     the splice, not at the step's finish, so a :save/:fork mid-step sees what
-//     the transcript already shows.
-//   - TestSteeringLeftoverDeliveredAsNextPrompt — a task that ends without a
-//     next step still delivers the words: they become the next prompt.
-//   - TestSteeringSplicedStaysWhenTurnFails   — a batch that reached a step is
-//     in the conversation: a later failure leaves it in Contents, with the ID
-//     the adapter was shown resolving there.
-//   - TestSteeringSplicedAtFirstStepThenStepFails — the put-back's base is the
-//     history the step was sent on, not fullContents: a first-step splice that
-//     then fails keeps the history instead of being replaced by the words.
-//   - TestSteeringQueuedDuringFailingRequestIsDropped — the words that never
-//     reached a step are the ones a failed task drops.
-//   - TestPostFailureSteeringSurvivesTheDrain  — and only those: a prompt typed
-//     after the failure is queued while the failed task unwinds, and becomes the
-//     next task instead of going with the one that dropped it.
-//   - TestSteeringNotTakenBySummarizeCall     — a summarize call (an internal
-//     helper of a task) must not drain the queue.
-//   - TestSteeringSpliceIsOnceOnly            — a spliced batch is numbered and
-//     echoed once, and later steps re-publish nothing.
+// The helpers below are the file's vocabulary: steeringProvider scripts the
+// provider and records what each request was sent on, steeringSession builds a
+// session already Ready, and driveRun plays run()'s event loop for a test that
+// has no run() of its own.
 
 import (
 	"context"
@@ -625,7 +606,7 @@ func TestSteeringLeftoverDeliveredAsNextPrompt(t *testing.T) {
 
 	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
 
-	// Wait until step 1 is past its the walk's Prepare boundary (the stream is in flight), so
+	// Wait until step 1 is past the walk's Prepare boundary (the stream is in flight), so
 	// the words cannot be spliced into step 1 — they can only be leftover.
 	waitFor(t, func() bool { return provider.callCount() == 1 }, "step 1 to start")
 	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
@@ -997,16 +978,11 @@ func TestSteeringDroppedWhenTaskStartSummarizeFails(t *testing.T) {
 	}
 }
 
-// The take side needs no rule of its own either: a summarize call is simply
-// never given the step-boundary hook (processPrompt installs it for a task
-// only), so this test's queue stays where it is. Nothing in the steering code
-// asks whether the call is a summarize.
-//
-// The take side does still need to *not happen*, and the reason is not
-// bookkeeping: a summarize's history is a copy that either replaces the
-// conversation or is thrown away, so words spliced into it would be consumed by
-// a request whose result nobody keeps — vanished, with nothing to report,
-// because from the queue's point of view they were delivered.
+// The take side of the same rule, on the path where the call fails: the hook was
+// never installed, so the words are still queued when the summarize gives up —
+// and the call site drops them, with the notice a failed task writes. Why a
+// summarize must not take them in the first place is
+// TestSteeringNotTakenBySummarizeCall.
 func TestSteeringDroppedWhenSummarizeFails(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{
@@ -1036,21 +1012,17 @@ func TestSteeringDroppedWhenSummarizeFails(t *testing.T) {
 
 // A summarize call is never a userPrompt, and nothing in the steering code has
 // to know that: processPrompt installs the step-boundary hook for a userPrompt
-// only, and a summarize never gets it. So the queue is not reachable from one — and the
-// reason that matters is not bookkeeping: a summarize's history is a copy that
-// either replaces the conversation or is thrown away, so words spliced into it
-// would be consumed by a request whose result nobody keeps. They would vanish
-// with nothing to report, because from the queue's point of view they were
-// delivered.
+// only, and a summarize never gets it. So the queue is not reachable from one —
+// and the reason that matters is not bookkeeping: a summarize's history is a
+// copy that either replaces the conversation or is thrown away, so words spliced
+// into it would be consumed by a request whose result nobody keeps. They would
+// vanish with nothing to report, because from the queue's point of view they
+// were delivered.
 //
 // A summarize runs the *same* multi-step tool loop as a task, so this has to
 // hold for every step of it. The test scripts a two-step summarize whose first
 // step calls a tool, which is where the words would land if the hook were
 // installed: after the summarize prompt and between the model's own tool calls.
-//
-// And when a summarize fails, what was queued during it is dropped — the same
-// rule as a failed task, with the same notice (see
-// TestSteeringDroppedWhenSummarizeFails).
 func TestSteeringNotTakenBySummarizeCall(t *testing.T) {
 	toolRan := make(chan struct{})
 	provider := &steeringProvider{steps: []steeringStep{

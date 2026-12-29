@@ -8,32 +8,26 @@ import (
 )
 
 func TestRuntimeManager(t *testing.T) {
-	// Create a temporary directory for testing
 	tmpDir := t.TempDir()
 
 	runtimePath := filepath.Join(tmpDir, "runtime.conf")
 
-	// Test creating a new runtimeManager with empty path
 	rm := newRuntimeManager(runtimePath)
 	if rm.getActiveModel() != "" {
 		t.Errorf("Expected empty active model, got: %s", rm.getActiveModel())
 	}
 
-	// Test setting active model
-	err := rm.setActiveModel("Test Model")
-	if err != nil {
+	if err := rm.setActiveModel("Test Model"); err != nil {
 		t.Errorf("Failed to set active model: %v", err)
 	}
 	if rm.getActiveModel() != "Test Model" {
 		t.Errorf("Expected 'Test Model', got: %s", rm.getActiveModel())
 	}
 
-	// Test that file was created
 	if _, err := os.Stat(runtimePath); os.IsNotExist(err) {
 		t.Error("Runtime config file was not created")
 	}
 
-	// Test loading from existing file
 	rm2 := newRuntimeManager(runtimePath)
 	if rm2.getActiveModel() != "Test Model" {
 		t.Errorf("Expected 'Test Model' after reload, got: %s", rm2.getActiveModel())
@@ -126,25 +120,22 @@ func TestFormatRuntimeConfig(t *testing.T) {
 }
 
 func TestRuntimeManagerCreatesFileOnLoad(t *testing.T) {
-	// Create a temporary directory for testing
 	tmpDir := t.TempDir()
 
 	runtimePath := filepath.Join(tmpDir, "runtime.conf")
 
-	// Verify file doesn't exist initially
 	if _, err := os.Stat(runtimePath); !os.IsNotExist(err) {
 		t.Fatal("Runtime file should not exist initially")
 	}
 
-	// Create runtimeManager - this should create the file
+	// A manager constructed and never written to still leaves a file behind: the
+	// first run has to end with a config the user can edit.
 	rm := newRuntimeManager(runtimePath)
 
-	// Verify file was created
 	if _, err := os.Stat(runtimePath); os.IsNotExist(err) {
 		t.Error("Runtime config file was not created on Load")
 	}
 
-	// Verify the manager has correct default state
 	if rm.getActiveModel() != "" {
 		t.Errorf("Expected empty active model, got: %s", rm.getActiveModel())
 	}

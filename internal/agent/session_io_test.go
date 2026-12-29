@@ -291,7 +291,6 @@ func TestWriteCmdResult_PlainErrorDefaultsToUnclassified(t *testing.T) {
 
 func TestHandleInputMsg_UnknownCommand(t *testing.T) {
 	s, output := newCmdOutputSession()
-	s.inputMsgCh = make(chan inputMsg, 1) // not used here, keeps Session consistent
 
 	s.handleInputMsg(inputMsg{isCmd: true, cmd: "nope", commandID: "x1"})
 
@@ -385,9 +384,7 @@ model-id: ""
 }
 
 // A successful :model-load re-reads model.conf, switches the session to the new
-// active model, and broadcasts the new list. The notice-removal commit deleted
-// the only test that walked this path; the failure case above was all that
-// remained.
+// active model, and broadcasts the new list.
 func TestHandleModelLoad_ReloadsModels(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "model.conf")
 	const twoModels = `name: "Model A"
@@ -624,7 +621,7 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 				t.Errorf("expected echoed id in CO: %s", joined)
 			}
 			// No task frame at all: neither in-progress:true (the indicator must
-			// not task for work that is not running) nor a spurious idle frame.
+			// not claim work that is not running) nor a spurious idle frame.
 			if frames := taskFrames(t, joined); len(frames) != 0 {
 				t.Errorf("a refused task must not emit a task frame: %v (%s)", frames, joined)
 			}

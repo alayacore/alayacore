@@ -132,10 +132,9 @@ func TestBlockFramesInBothModes(t *testing.T) {
 	}
 }
 
-// TestBlockStartFrameIsAlwaysSent: the empty AX that opens a block is written
-// in both modes — it is the frame an adapter builds the window from, and the
-// one its timestamp comes from, so it does not depend on whether fragments
-// follow. It precedes the block's first fragment.
+// The empty AX that opens a block is written in both modes, before any of its
+// fragments: it is the frame an adapter builds the window from, and the one its
+// timestamp comes from, so neither depends on whether fragments follow.
 func TestBlockStartFramePrecedesTheFragments(t *testing.T) {
 	out := &syncOutput{}
 	s := &Session{

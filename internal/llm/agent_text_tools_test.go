@@ -39,7 +39,7 @@ func TestAgentPreservesTextWithToolCalls(t *testing.T) {
 		MaxSteps: 5,
 	})
 
-	// Track contents received via StepDone callback
+	// The parts each step published, in order.
 	var allStepContents [][]ContentPart
 	_, err := agent.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "What's the weather?", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
@@ -85,15 +85,10 @@ func TestAgentPreservesTextWithToolCalls(t *testing.T) {
 	}
 
 	if !hasText {
-		t.Error("CRITICAL BUG: Assistant content missing text content! Text lost when tool calls present")
+		t.Error("the assistant content has no text: text is lost when tool calls are present")
 	}
-
 	if !hasToolCall {
-		t.Error("Assistant content missing tool call")
-	}
-
-	if hasText && hasToolCall {
-		t.Log("PASS: Agent preserves text content when tool calls are present")
+		t.Error("the assistant content has no tool call")
 	}
 }
 

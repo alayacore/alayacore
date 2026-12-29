@@ -1033,7 +1033,7 @@ func TestOpenAIChatCompletionsTextWithToolCallsConversion(t *testing.T) {
 		// Verify text content is preserved
 		content, hasContent := assistantMsg["content"]
 		if !hasContent || content == nil {
-			t.Error("CRITICAL BUG: Assistant message content is nil! Text is lost when tool calls are present")
+			t.Error("the assistant message's content is nil: text is lost when tool calls are present")
 		} else if contentStr, ok := content.(string); ok {
 			if contentStr != "Let me check that." {
 				t.Errorf("Expected text 'Let me check that.', got '%s'", contentStr)

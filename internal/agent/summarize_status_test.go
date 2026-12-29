@@ -1,11 +1,11 @@
 package agent
 
 // The status bar's spinner is driven solely by the SM task frame's in-progress
-// flag (terminal/spinner.go, terminal/tui_status.go). These tests drive the
-// real run() loop for each task entry point and assert the session already
-// reports in-progress while the task's first request is genuinely in flight
-// (parked inside the provider) — the window beginTask's announcement exists to
-// cover; see that function for why step boundaries alone do not:
+// flag (internal/adapters/terminal/spinner.go, internal/adapters/terminal/tui_status.go).
+// These tests drive the real run() loop for each task entry point and assert the
+// session already reports in-progress while the task's first request is genuinely
+// in flight (parked inside the provider) — the window beginTask's announcement
+// exists to cover; see that function for why step boundaries alone do not:
 //
 //   - :summarize                      → runTaskSummarize
 //   - normal prompt + auto-summarize  → runTaskNormal
