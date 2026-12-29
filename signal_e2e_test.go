@@ -23,11 +23,31 @@ import (
 	"time"
 )
 
+// envWithHome copies the environment with HOME replaced, so a run reads a config
+// directory of its own. The program derives that directory from $HOME, so without
+// this every case reads — and on a first run writes — the real ~/.alayacore, which
+// is the one fixture the suite is not allowed to touch. The rest of the
+// environment is kept rather than replaced by a minimal one because the program
+// reads it at startup: PATH is what the shell detection walks, and
+// ALAYACORE_SHELL is the override for it.
+func envWithHome(tb *testing.T, home string) []string {
+	tb.Helper()
+	out := make([]string, 0, len(os.Environ())+1)
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); name == "HOME" {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, "HOME="+home)
+}
+
 // holdStdin runs the adapter with stdin held open, so it is waiting rather than
 // finishing on its own, and returns the process.
 func holdStdin(tb *testing.T, binary string, args ...string) (*exec.Cmd, *lockedBuf) {
 	tb.Helper()
 	cmd := exec.Command(binary, args...)
+	cmd.Env = envWithHome(tb, tb.TempDir())
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		tb.Fatalf("stdin pipe: %v", err)
@@ -68,6 +88,11 @@ func TestSignalExitCodes(t *testing.T) {
 		{"plainio SIGTERM", []string{"--plainio"}, syscall.SIGTERM, 143, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The six cases are independent — one process each, its own home
+			// directory — so they run together rather than paying six startup
+			// waits in a row. Each still waits its own 3s below; what changes is
+			// that the waits overlap.
+			t.Parallel()
 			cmd, buf := holdStdin(t, binary, tc.args...)
 
 			// Let it reach the point where it is waiting: the handlers are
