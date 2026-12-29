@@ -35,6 +35,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -570,4 +571,47 @@ func TestEndToEndOverPty(t *testing.T) {
 			t.Errorf("the program exited 0 when its terminal went away, want a status that says it was not asked for")
 		}
 	})
+}
+
+// A signal to the terminal ends it, and says so on the status.
+//
+// The terminal runs in raw mode, so Ctrl-C is a byte and never a SIGINT: every
+// signal this process receives came from outside it. That makes the exit a
+// request somebody made, but not one the user made through the UI — and the work
+// in flight is canceled to get here, so 0 would claim a task ran to its end.
+//
+// What the status cannot show is the other half, that the session was given the
+// chance to write itself. That half is why the signal no longer sends QuitMsg
+// straight to the loop: the task is canceled and the input is ended first, and
+// the program leaves on the session's own terminal frame.
+func TestSignalEndsTheTerminalWithItsCode(t *testing.T) {
+	if testing.Short() {
+		t.Skip("spawns the built binary and waits on paint timing")
+	}
+	binary := buildProgram(t)
+
+	for _, tc := range []struct {
+		name string
+		sig  syscall.Signal
+		want int
+	}{
+		{"SIGINT", syscall.SIGINT, 130},
+		{"SIGTERM", syscall.SIGTERM, 143},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			th := startProgram(t, binary)
+			time.Sleep(2 * time.Second) // let it reach the event loop
+
+			if err := th.cmd.Process.Signal(tc.sig); err != nil {
+				t.Fatalf("sending %v: %v", tc.sig, err)
+			}
+			state, ended := th.exitsWithin(t, 15*time.Second)
+			if !ended {
+				t.Fatal("the program outlived the signal")
+			}
+			if code := state.ExitCode(); code != tc.want {
+				t.Errorf("exited %d on %v, want %d", code, tc.sig, tc.want)
+			}
+		})
+	}
 }

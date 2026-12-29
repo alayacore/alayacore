@@ -40,7 +40,7 @@ to parse it — the checking is the session's, on the way in (see Errors below).
 - **SIGINT / SIGTERM**: cancels the running task through the session and
   ends the input, so the session writes itself and the process exits —
   `130` for SIGINT, `143` for SIGTERM. Catching them is what keeps the
-  work: on the default disposition the task would not be cancelled, the
+  work: on the default disposition the task would not be canceled, the
   session would not write itself, and the tools it had spawned would
   outlive the process. Bytes are still forwarded unchanged; a driver
   that wants a clean end can also send `:quit`, which needs no signal.

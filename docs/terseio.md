@@ -37,7 +37,7 @@ adapter is not interactive, so a signal from outside means "shut down"
 either way. It reports `143` (128+SIGTERM), which is what `kill` — whose
 default signal it is — answers to when nothing catches it. Catching it is
 what keeps the work: on the default disposition the task would not be
-cancelled, the session would not write itself, and the tools it had
+canceled, the session would not write itself, and the tools it had
 spawned would outlive the process in a session of their own.
 
 Once a task is running, any SM error sets exit code `1` — including failed

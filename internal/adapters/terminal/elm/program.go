@@ -15,6 +15,7 @@ package elm
 
 import (
 	"fmt"
+	"os"
 	"os/signal"
 	"sync"
 	"sync/atomic"
@@ -102,6 +103,16 @@ type QuitMsg struct{}
 // does about it is the model's, and the loop keeps running until the model says
 // otherwise. A model that wants to leave on this returns elm.Quit from it.
 type InputEndedMsg struct{}
+
+// SignalQuitMsg tells the model that a signal ended the program's input, and
+// carries which one. The loop does not quit on it: a signal means the work in
+// flight should stop, and stopping it is the session's to do, so the model is
+// told and the loop keeps running until the session's terminal frame arrives —
+// the same exit every other path takes. The signal is carried because the exit
+// status reports it, and only the model can hand that to whoever reads it.
+type SignalQuitMsg struct {
+	Signal os.Signal
+}
 
 // Suspend is a special command that tells the program to suspend.
 // The loop releases the terminal (exit alt screen, restore cooked mode),
@@ -569,8 +580,11 @@ func (p *Program) watchSignals(ctxDone <-chan struct{}) {
 				}
 				continue
 			}
+			// Told, not told to leave: quitting here would take the session
+			// with it before the task in flight could be stopped or written
+			// down. See SignalQuitMsg.
 			select {
-			case p.msgs <- QuitMsg{}:
+			case p.msgs <- SignalQuitMsg{Signal: s}:
 			case <-ctxDone:
 				return
 			}

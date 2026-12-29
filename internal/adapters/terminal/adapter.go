@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"syscall"
 
 	"golang.org/x/term"
 
@@ -93,6 +94,14 @@ func (a *Adapter) Start() int {
 		// ran to its end, and it did not.
 		if term.inputEnded() {
 			return 1
+		}
+		// A signal ended it, and the work in flight was canceled to get here.
+		// Report what kill answers to rather than the 0 a :quit earns.
+		switch term.quitSignalName() {
+		case syscall.SIGTERM:
+			return 143
+		case syscall.SIGINT:
+			return 130
 		}
 	}
 

@@ -716,6 +716,21 @@ See [commands.md](commands.md) for the full list of session commands (`:save`, `
 
 Note: `:quit` / `:q`, `:cancel`, `:help`, and `:suspend` are intercepted by each adapter where supported — see [commands.md](commands.md#adapter-specific-commands) for the per-adapter table. In the terminal, `:quit`/`:q` and `:cancel` open a confirmation dialog: confirming quit sends the session's `quit` command, and the terminal exits when the session announces that it is over — a task that is already running is allowed to finish first, and while it does a wait window shows the task's step and `c` cancels it (after that the window reports the task being stopped, and Esc never takes the quit back: it has already been sent); the session owns the exit on every path, so a terminal whose reader has ended is not an exit either — the keystrokes are gone, but a task may be steps into work the user asked for, and with no keyboard there is no `c` to stop it. The terminal cancels that task and releases the input pipe; canceling is what keeps the work, because a task that unwinds hands the steps it already ran back and the save at its end writes them, and it is what ends the process instead of leaving one nobody can reach; confirming cancel forwards `:cancel` to the session; `:help` (opens the help overlay) and `:suspend` (suspends the process) are handled locally and never reach the session. Elsewhere: plainio and terseio send `quit` the same way and then exit with code 0 — `:help` and `:suspend` are not adapter-handled, so `:help` is sent to the session as a regular command; rawio passes all commands through as raw CI frames since it doesn't interpret frame payloads.
 
+## Signals and Exit Code
+
+The terminal runs in raw mode, so Ctrl-C is a byte the key parser sees — it
+clears the prompt box, and it is never a SIGINT. Every signal this process
+receives therefore came from outside it, and each is answered by cancelling the
+task in flight and ending the input, so the session winds down and writes itself
+rather than being killed mid-step. The status reports what `kill` answers to:
+`130` for SIGINT, `143` for SIGTERM, `1` when the reader ended on its own and
+nobody asked for the exit, and `0` for `:quit` and for a task that ran to its
+end.
+
+Canceling rather than waiting is what a signal asks for: whoever sent it is
+usually waiting for the process to be gone, and the wait window `:quit` offers
+answers a question nobody asked.
+
 ## Window Container
 
 The display area organizes content into separate windows — one per message or tool call. Windows have synchronized widths and can be navigated independently.

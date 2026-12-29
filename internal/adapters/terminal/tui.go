@@ -331,6 +331,7 @@ type Terminal struct {
 	// ── Transient state (set once or infrequently, not Elm-copied semantically) ─
 	quitting              bool         // terminal is shutting down
 	inputGone             bool         // the reader ended on its own: the exit was not asked for
+	quitSignal            os.Signal    // the signal that ended it, for the exit status
 	quitCancelSent        bool         // the wait window's 'c' went out (its next phase takes no keys)
 	confirmFromCommand    bool         // cancel came from :cancel command (vs Ctrl+G)
 	hasFocus              bool         // terminal has OS-level application focus
@@ -524,6 +525,9 @@ func (m Terminal) Update(msg elm.Msg) (elm.Model, elm.Cmd) {
 	case elm.InputEndedMsg:
 		return m.handleInputEnded()
 
+	case elm.SignalQuitMsg:
+		return m.handleSignalQuit(msg)
+
 	case elm.SubmitTickMsg:
 		// A submit's one early refresh: the work of a beat, without arming a
 		// chain of its own (see keybinds.go → scheduleTick).
@@ -641,6 +645,26 @@ func tickCmd() elm.Cmd {
 	})
 }
 
+// handleSignalQuit is the terminal's answer to a signal: the task in flight is
+// stopped and the input is ended, so the session winds down and writes itself
+// rather than being killed mid-step. See docs/tui.md#session-commands.
+//
+// Canceling rather than waiting is what a signal asks for: whoever sent it is
+// usually waiting for the process to be gone, and the wait window that :quit
+// offers is an answer to a question nobody asked.
+func (m Terminal) handleSignalQuit(msg elm.SignalQuitMsg) (Terminal, elm.Cmd) {
+	m.quitSignal = msg.Signal
+	w := m.sessionPipe
+	if w == nil {
+		return m, elm.Quit
+	}
+	return m, func() elm.Msg {
+		_, _ = tuiCommands.Write(w, ":"+commands.CommandNameCancel)
+		_ = w.Close()
+		return nil
+	}
+}
+
 // handleInputEnded hands the exit over. The keystrokes are gone but the work
 // may not be, and the session is what decides when it is done — see
 // docs/tui.md#session-commands.
@@ -672,6 +696,11 @@ func (m Terminal) handleInputEnded() (Terminal, elm.Cmd) {
 // goes with it, which leaves the exit status as the only channel that can tell a
 // wrapper the task did not run to its end.
 func (m Terminal) inputEnded() bool { return m.inputGone }
+
+// quitSignal is the signal that ended the program, if one did. Start reads it
+// after Run to report 130 or 143 — the convention kill answers to — instead of
+// the 0 a :quit earns.
+func (m Terminal) quitSignalName() os.Signal { return m.quitSignal }
 
 // handleSessionClosed finishes the exit sequence after the session's terminal
 // frame. It does not flush pending deltas: that frame is an authoritative,

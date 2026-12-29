@@ -21,6 +21,7 @@ package elm
 
 func (QuitMsg) isMsg()                {}
 func (InputEndedMsg) isMsg()          {}
+func (SignalQuitMsg) isMsg()          {}
 func (SuspendMsg) isMsg()             {}
 func (execMsg) isMsg()                {}
 func (BatchMsg) isMsg()               {}
