@@ -75,11 +75,11 @@ outlives the thing it works for, and in this tree nothing would ever notice.
 
 ## The outermost boundary
 
-AlayaCore follows a layered architecture with **strict adapter-agent isolation**.
-The adapter (UI) and agent (session + LLM) communicate **exclusively** via a
+AlayaCore follows a layered architecture with **strict adapter-core isolation**.
+The adapter (UI) and core (session + chat) communicate **exclusively** via a
 lightweight frame protocol — one frame per line, no direct
 function calls, no shared mutable state, no bypass. That is the rule above applied
-at the widest distance: the adapter and the agent are processes, and a frame is
+at the widest distance: the adapter and the core are processes, and a frame is
 the message. See [development-principles.md](development-principles.md)
 for the full rules.
 
@@ -103,7 +103,7 @@ The session layer manages conversation state, task execution, and model interact
 | Component | Description |
 |-----------|-------------|
 | `Session` | Main struct managing conversation state, message history, and task execution |
-| Model management | Owns model config loading, runtime settings, provider/agent creation, reasoning level, and model resolution |
+| Model management | Owns model config loading, runtime settings, provider/loop creation, reasoning level, and model resolution |
 | MCP lifecycle | Owns MCP initialization (connect, OAuth, discover, ready flag) |
 | Session persistence | Handles session file I/O and markdown/frame serialization |
 | Command dispatch | Declarative command registration and dispatch for `:save`, `:cancel`, etc. |
@@ -310,7 +310,7 @@ Each tool is implemented with type-safe input structs and auto-generated JSON sc
 
 Built-in tools are controlled via the `--builtin-tools` flag:
 - **Not specified** (default): every built-in tool.
-- **Empty** (`--builtin-tools=`): no built-in tools are available (the agent relies solely on MCP tools).
+- **Empty** (`--builtin-tools=`): no built-in tools are available (the loop relies solely on MCP tools).
 - **List** (`--builtin-tools=shell,read`): only the specified tools are available. The list is a filter, not an order: `DefaultTools` returns the registry's order however the filter spelled them.
 
 The system prompt always states the search-before-read rule — locate code and patterns before reading files in detail — without naming a tool: the means is whatever the model has, whether that is `rg` or `grep` through the `shell` tool, an MCP-provided search tool, or anything else. The rule is about order, not about a tool called `search`, so it holds for every tool set.
@@ -504,7 +504,7 @@ Consequences worth knowing before changing any of this:
 
 ## Design Decisions
 
-1. **Frame Protocol** — A simple line protocol enforces strict separation between adapters and session. The TUI, plain-IO, and raw-IO modes all share the same session/agent logic. No adapter may call agent functions directly — all communication goes through frames.
+1. **Frame Protocol** — A simple line protocol enforces strict separation between adapters and session. The TUI, plain-IO, and raw-IO modes all share the same session/core logic. No adapter may call core functions directly — all communication goes through frames.
 2. **Virtual Scrolling** — Only visible windows are rendered. See [virtual-rendering-performance.md](internal/virtual-rendering-performance.md).
 3. **Typed Tools** — `TypedExecute[T]` wrapper for type-safe tool implementations with auto-generated schemas. See [schema-improvements.md](internal/schema-improvements.md).
 4. **Lazy Loop Init** — The loop and provider are created on first use, not at startup.

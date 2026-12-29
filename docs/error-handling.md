@@ -129,7 +129,7 @@ answer.
 ### Provider-level errors (content filter, refusal, unknown reasons)
 
 1. The provider's parse tree records the failure and sends it down the stream as a result carrying the error
-2. The agent's loop in `streamEvents` classifies it — re-send if nothing was recorded, cut if the step had already delivered content
+2. The loop in `streamEvents` classifies it — re-send if nothing was recorded, cut if the step had already delivered content
 3. The loop terminates and returns the error to the caller
 4. The UI displays the error message to the user
 
@@ -305,7 +305,7 @@ provider answered nothing — retrying in 1s (retry 1/3)
 ```
 
 If every retry is exhausted, the ordinary failed-step path reports the final
-failure as it always has. Because the retry lives in the agent layer
+failure as it always has. Because the retry lives in the chat layer
 (`internal/chat`), all four adapters inherit it. The last line is the one the
 next section is about.
 
@@ -533,10 +533,10 @@ Automatic retry is tested in `internal/chat/retry_test.go`,
 | `TestLoopResumesStreamThatDiedAfterContent` | A stream error after a block was opened is resumed, not re-sent: the continuation carries the salvage and the boundary's `Continue` last, the step is announced a second time, one notice names the cut stream, and the partial answer appears exactly once |
 | — | Without a `Prepare` boundary there is no one to make the next request well-formed, so the cut stream is surfaced in the provider's own words: no continuation, no notice, no pre-stream prefix. **No test pins this** — the one that did was dropped when the three step loops became one, and the property is stated in `chat.Prepare`'s doc rather than held by anything |
 | `TestLoopResumeLeavesAnUnfinishedToolCallOut` | A tool call whose block opened and whose arguments never completed is neither re-sent nor recorded: the continuation does not carry it, so this is also what makes the gate ask about blocks rather than parts |
-| `TestLoopResumeSendsWhatTheCallerAllows` | The agent never invents the continuation's trailing part: a salvage ending on the tool result the model asked for is sent as it stands |
+| `TestLoopResumeSendsWhatTheCallerAllows` | The loop never invents the continuation's trailing part: a salvage ending on the tool result the model asked for is sent as it stands |
 | — | The same shape with no caller to resume for: surfaced, never re-sent. Also unpinned, for the same reason |
 | `TestLoopResumeStopsWhenTheBudgetIsSpent` | A step that keeps being cut spends the resume budget and reports the provider's error unchanged |
-| `TestLoopResumesEmptyStep` | A step the provider reported as finished with nothing in it is resumed by the agent alone — no caller hook — with the identical request, announced as `provider answered nothing` |
+| `TestLoopResumesEmptyStep` | A step the provider reported as finished with nothing in it is resumed by the loop alone — no caller hook — with the identical request, announced as `provider answered nothing` |
 | `TestLoopResumesStepThatOnlyReasoned` | Reasoning with no answer is resumed through the caller's boundary: the thinking stays in the record once, and the continuation's request ends on `Continue` |
 | `TestTruncatedStepWithNothingInItReportsTheLimit` | `length` with nothing in it reports `ErrResponseTruncated`, not the missing answer |
 | `TestLoopResumeCannotOutrunTheStepBudget` | A continuation spends a step like any other: on the last step the task reports the stream's error rather than `ErrMaxStepsExceeded` |

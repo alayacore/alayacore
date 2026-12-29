@@ -757,7 +757,7 @@ Tool windows separate the tool call's arguments from their result with a muted `
 
 #### Malformed tool frames
 
-The call/result order is a protocol invariant, not a display convention: the agent writes AF before running the tool, and a session file whose result has no earlier call is rejected on load (`invalidToolPair`). If a broken frame stream nevertheless delivers a UF with no AF, the adapter does not invent a tool window whose `✓` would claim a call that never arrived: it appends a `SYS ERROR` row reading `tool result "<call-id>" answers no tool call`, and the orphan result is not shown. `Af` argument deltas and `Uf` previews have no window to attach to in that state and are dropped — the complete AF frame carries the arguments, and the authoritative UF is where the error is reported.
+The call/result order is a protocol invariant, not a display convention: the core writes AF before running the tool, and a session file whose result has no earlier call is rejected on load (`invalidToolPair`). If a broken frame stream nevertheless delivers a UF with no AF, the adapter does not invent a tool window whose `✓` would claim a call that never arrived: it appends a `SYS ERROR` row reading `tool result "<call-id>" answers no tool call`, and the orphan result is not shown. `Af` argument deltas and `Uf` previews have no window to attach to in that state and are dropped — the complete AF frame carries the arguments, and the authoritative UF is where the error is reported.
 
 ### Auto-Follow
 

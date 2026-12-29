@@ -8,17 +8,17 @@ Commands travel over a dedicated control plane, mirroring the tool control
 plane (AF/UF):
 
 ```
-CI{"command-id":"<command-id>","name":"<command>","args":"<args-string>"}   adapter → agent
-CO{"command-id":"<command-id>","result":<result>}                         agent → adapter
+CI{"command-id":"<command-id>","name":"<command>","args":"<args-string>"}   adapter → core
+CO{"command-id":"<command-id>","result":<result>}                         core → adapter
 CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..."}}  ← failure
 ```
 
-- The adapter generates the `command-id` and the agent echoes it back — every
-  CI the agent can read receives exactly one CO. It is the command plane's own
+- The adapter generates the `command-id` and the core echoes it back — every
+  CI the core can read receives exactly one CO. It is the command plane's own
   id: a tool call's `call-id` (the provider's `tool_call_id`) is a different
   value in a different plane, and the two are never compared.
 - The id is required, and its absence is a protocol violation, not a request:
-  a CI without one, or with JSON the agent cannot read, is answered with an SM
+  a CI without one, or with JSON the core cannot read, is answered with an SM
   `error` instead — there is no id to echo, so a CO would be a frame no adapter
   could correlate. The same goes for frame-level failures that are not commands
   at all (a malformed frame, a bad content frame, an unknown tag).
@@ -27,7 +27,7 @@ CO{"command-id":"<command-id>","is-error":true,"result":{"code":"...","text":"..
   adapter's job: CO carries no display text — adapters correlate the CO `command-id`
   with the CI they sent (which carries the `name`) to render results.
 - Adapters translate the human-facing `:command args` text into CI frames;
-  the agent never sees colon-text. The TUI, Plain IO, and Terse IO adapters
+  the core never sees colon-text. The TUI, Plain IO, and Terse IO adapters
   do this translation automatically (terseio: the whole stdin starting
   with `:` is one command; see [terseio.md](terseio.md)).
 - Async commands (`:continue`, `:summarize`) reply `{"status":"started"}`
@@ -154,9 +154,9 @@ what stops a task from starting, so there is nothing to serialize them against �
 and what they answer when nothing is pending (`state-not-in-progress`) is more
 informative than "busy".
 
-A model switch is a different case from both: it replaces the agent the task is
+A model switch is a different case from both: it replaces the loop the task is
 executing inside. It is accepted mid-task because a task takes one snapshot of
-its model when it starts — the agent and the context window that belongs to it —
+its model when it starts — the loop and the context window that belongs to it —
 and runs to its end on that snapshot, so the switch cannot reach the step in
 flight. It takes effect on the next prompt, and the session says so with a
 `notice` frame at the moment it happens, because the alternative is an answer

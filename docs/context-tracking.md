@@ -109,7 +109,7 @@ two points, both *before* a request is sent:
    (`:continue`) call `shouldAutoSummarize()` before the task's own input is
    appended. This compacts a completed conversation before the next task begins.
 2. **Before each step of a running task** — the walk's `chat.Prepare` boundary
-   checks before every agent step. This compacts a *long single task* (many
+   checks before every loop step. This compacts a *long single task* (many
    tool calls) mid-flight, instead of letting it run past the limit.
 
 Both use the same predicate (`exceedsAutoSummarizeThreshold`) and the same
@@ -182,7 +182,7 @@ and asking for the text, with no tools. One retry, not a loop; a second textless
 reply fails the summarize and the task ends as described under Limits.
 
 That "wrote no text" reply is a step with no answer, which no task may end on
-either (docs/error-handling.md → "A Step That Answered Nothing"). The agent reports
+either (docs/error-handling.md → "A Step That Answered Nothing"). The loop reports
 it as `chat.ErrNoAnswer` and does not re-send it; continuing a step is the caller's
 move, and this call has no hook to make the next request well-formed. So the error
 arrives at once, and the summarize answers it with the retry below — the corrective
@@ -277,5 +277,5 @@ Both are sent by the same goroutine sequentially, and the FIFO channel guarantee
 - `runTaskSummarize()` / `summarizeContents()` (in `session_task.go`) — sends the summarize prompt via `processPrompt`, then replaces conversation history with the summary and resets `ContextTokens` to the summary's output token count via `setContextTokensEvent`
 - `setContextTokensEvent` — a dedicated task event that sets `ContextTokens` to the correct value after summarization, overriding the stale value from the preceding `stepFinishEvent`
 - `groupForAnthropic` — groups a tool result and a following user text into one user message (Anthropic wire rule; keeps a post-tool-result summarize prompt from splitting into two user messages)
-- `SwitchModel()` / `ensureLoopInitialized()` — publish the active model's `context-limit` together with the agent it belongs to, as one `modelRuntime` snapshot, on a model switch and on the lazy first build. A task takes that snapshot once at its start, so the threshold it compares against is the window of the model it is running on, even if a switch lands mid-task.
+- `SwitchModel()` / `ensureLoopInitialized()` — publish the active model's `context-limit` together with the loop it belongs to, as one `modelRuntime` snapshot, on a model switch and on the lazy first build. A task takes that snapshot once at its start, so the threshold it compares against is the window of the model it is running on, even if a switch lands mid-task.
 - `sessionMeta.ContextTokens` — persisted to session file frontmatter so the status bar shows the correct context usage immediately after loading a session

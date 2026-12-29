@@ -12,7 +12,7 @@ These deviations cause tool execution failures, API errors on history replay,
 and inconsistent persisted state.
 
 Rather than patching each provider or each tool individually, a centralized
-repair function (`RepairToolInput`) intercepts tool inputs at the agent level
+repair function (`RepairToolInput`) intercepts tool inputs at the loop level
 and corrects them against the tool's declared schema.
 
 ## Why These Errors Occur

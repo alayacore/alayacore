@@ -4,7 +4,7 @@ Non-obvious patterns when working with LLM provider implementations.
 
 > **See also:**
 > - [data-mapping.md](internal/data-mapping.md) — how the four wire formats map to domain types
-> - [tool-input-repair.md](tool-input-repair.md) — how common JSON output errors are repaired at the agent level
+> - [tool-input-repair.md](tool-input-repair.md) — how common JSON output errors are repaired at the loop level
 
 ## Images too large for an endpoint
 
@@ -16,7 +16,7 @@ The fit runs in two places, and what separates them is the image that cannot be 
 
 | Where | What it does |
 |---|---|
-| **Ingest** — `agent.runTaskNormal` (user input), `newToolOutput` (tool output) | Shrinks what it can. An image it cannot read is left exactly as it is. |
+| **Ingest** — `session.runTaskNormal` (user input), `newToolOutput` (tool output) | Shrinks what it can. An image it cannot read is left exactly as it is. |
 | **Send** — each provider's `StreamMessages` | Shrinks what it can, and replaces an image it cannot decode with the text note below. |
 
 Ingest shrinks and does nothing else, because the session stores what it is handed. A note written there would replace the user's own attachment in their session and — the echo being made from the fitted part — come back to the adapter as a wall of user text where the attachment's label belongs. The note is the wire's, computed per request, where nothing is written down. The send-time pass is not a duplicate of the ingest one: it is the only implementation of the note, and it keeps a source that forgot to fit from turning into a rejected request.
@@ -245,7 +245,7 @@ Row 2's numbering did not move because of the frame reorder. It moved because nu
 
 **What it cannot fix** (row 3): a provider that *streams* its `tool_calls` delta before its reasoning/text deltas takes the tool's ID at that first delta, long before the trailing block runs — reordering the trailing block doesn't reach it.
 
-**Why the record is ordered by kind, not by arrival.** For Anthropic the question does not arise: the server declares a block index, blocks arrive in it, and `anthropicConvertContents` emits content blocks back in array order, so arrival order *is* record order. For OpenAI it is a real choice, and arrival order was rejected because it is not reliably observable. `ChatCompletionStreamResponseDelta` has no notion of a block — `reasoning`, `content` and `tool_calls` are three flat fields that can all be populated in the same chunk, and `handleDelta` walks them in a fixed field order. So "which arrived first" is partly decided by our own handler, not by the model. Recording that as history would be exactly the invented-authority move that produced the bug above. OpenAI instead closes its blocks in the one shape its protocol defines for an assistant message — reasoning, content, tool calls — so the same reply yields the same record however it is transported. One order constraint is hard and unrelated to this: a `ToolInputPart` must precede its `ToolOutputPart`, since `attachToolResults` sequences results by input order (outputs are appended by the agent after execution, never by the provider).
+**Why the record is ordered by kind, not by arrival.** For Anthropic the question does not arise: the server declares a block index, blocks arrive in it, and `anthropicConvertContents` emits content blocks back in array order, so arrival order *is* record order. For OpenAI it is a real choice, and arrival order was rejected because it is not reliably observable. `ChatCompletionStreamResponseDelta` has no notion of a block — `reasoning`, `content` and `tool_calls` are three flat fields that can all be populated in the same chunk, and `handleDelta` walks them in a fixed field order. So "which arrived first" is partly decided by our own handler, not by the model. Recording that as history would be exactly the invented-authority move that produced the bug above. OpenAI instead closes its blocks in the one shape its protocol defines for an assistant message — reasoning, content, tool calls — so the same reply yields the same record however it is transported. One order constraint is hard and unrelated to this: a `ToolInputPart` must precede its `ToolOutputPart`, since `attachToolResults` sequences results by input order (outputs are appended by the loop after execution, never by the provider).
 
 Order *within* the tools is the protocol's, not ours to reinterpret: `closedToolCalls()` sorts by the declared `tool_calls[].index`, so a server that streams index 1 before index 0 still persists `call_first` first, and `attachToolResults` then sequences the results by that same call order. Block keys are `"tool:<index>"`, taken from that same value, so identity and order agree by construction. Nothing here may switch to first-appearance order — that would lay out and number parallel calls by streaming luck instead of by what the model asked for. Pinned by `openai_chat_completions_tool_order_test.go`.
 
@@ -253,7 +253,7 @@ So the remaining residue is OpenAI-only, needs a server to stream against its ow
 
 **An ID does not depend on a position matching.** Blocks are bound by the opaque key they stream under (see [data-mapping.md](internal/data-mapping.md) → "Block keys"), which retired the `2 + index` arithmetic entirely. A server whose tool-call indices skip a number would otherwise leave that tool holding `HistoryID = 0` for the rest of the session — indistinguishable from "never numbered", invisible, and unresolvable by `:fork`, which looks parts up by ID. So it claims its own, and a part naming a block that was never streamed is rejected with an error instead. (The bad value never reached disk: history IDs are not stored in the session file and are re-issued on load — see [architecture.md](architecture.md) → session file format.)
 
-Pinned by `openai_chat_completions_event_order_test.go` (emission order, tools last), `openai_chat_completions_history_id_order_test.go` (ID numbering monotonic with content position; non-contiguous tool indices all get IDs), and `loop_blockkey_test.go` in the chat package (unstreamed block key is an error; an agent built with no `IDs` still numbers every block, from a counter of its own).
+Pinned by `openai_chat_completions_event_order_test.go` (emission order, tools last), `openai_chat_completions_history_id_order_test.go` (ID numbering monotonic with content position; non-contiguous tool indices all get IDs), and `loop_blockkey_test.go` in the chat package (unstreamed block key is an error; a loop built with no `IDs` still numbers every block, from a counter of its own).
 
 ## Stream termination
 
@@ -481,7 +481,7 @@ name.
   after the model content that asked. `functionResponse.response` is an object, so
   a tool's text is wrapped in one (`{"result": …}`) and a failure is an `error` key
   rather than a flag. A call's `id` is optional on this wire: the empty id travels
-  on as it came and the agent's assembler mints one (see "Who accumulates streamed
+  on as it came and the loop's assembler mints one (see "Who accumulates streamed
   content"), which is replayed on the call itself and on the `functionResponse`
   that answers it.
 - **No block index.** A chunk's `parts` array restarts at 0, so a part's index is
@@ -518,7 +518,7 @@ name.
   `MAX_TOKENS` and `CONTINUATION` are truncations, and everything else — `SAFETY`,
   `MALFORMED_FUNCTION_CALL`, the blocklist and PII stops — is an error. A blocked
   prompt arrives as a 200 with `promptFeedback.blockReason` and no candidates, and
-  is an error too: reporting it as an empty answer would make the agent retry a
+  is an error too: reporting it as an empty answer would make the loop retry a
   prompt the API refused.
 
 ## Reasoning mode and reasoning fields
@@ -672,7 +672,7 @@ Some OpenAI-compatible providers (e.g. DeepSeek) return `reasoning_content` in a
 
 > for requests carrying the `tools` parameter, the `reasoning_content` must be fully passed back to the API in all subsequent requests … If your code does not correctly pass back `reasoning_content`, the API will return a 400 error.
 
-This agent sends `tools` on every request except one: `--builtin-tools=` with no MCP server contributing a tool leaves the list empty, and an empty list is not sent at all (see [architecture.md](architecture.md) → "Tools"). So every assistant message sends back the reasoning the record holds for it, under the key `reasoning-field` names — `reasoning_content` by default, the spelling DeepSeek expects.
+This loop sends `tools` on every request except one: `--builtin-tools=` with no MCP server contributing a tool leaves the list empty, and an empty list is not sent at all (see [architecture.md](architecture.md) → "Tools"). So every assistant message sends back the reasoning the record holds for it, under the key `reasoning-field` names — `reasoning_content` by default, the spelling DeepSeek expects.
 
 **The field an endpoint has been observed to require is `content`**, not the reasoning key: an assistant message carrying neither `content` nor `tool_calls` is rejected with `Invalid assistant message: content or tool_calls must be set`. That is the shape a stream cut mid-reasoning leaves in history, so it decides whether a resumed task can be sent at all; `openAIConvertContents` answers it with `"content": ""`, pinned by `TestOpenAIChatCompletionsReasoningOnlyAssistantMessageCarriesEmptyContent`.
 

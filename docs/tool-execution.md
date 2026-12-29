@@ -37,10 +37,10 @@ driver.
 
 ## How It Works
 
-When a tool block closes, the call's own goroutine asks the agent's `Confirmer`
+When a tool block closes, the call's own goroutine asks the loop's `Confirmer`
 whether this tool has to be asked about:
 
-1. **No confirmation needed** — `NeedsConfirm` says no, or the agent was built
+1. **No confirmation needed** — `NeedsConfirm` says no, or the loop was built
    without a Confirmer, and the call runs at once.
 2. **Confirmation needed** — the same goroutine blocks in `Confirm` until the
    user answers. A denial answers the call with a result saying the user
