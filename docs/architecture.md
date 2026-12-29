@@ -1,9 +1,86 @@
 # Architecture
 
+## How this system is shaped: processes that talk by messages
+
+Everything in AlayaCore that runs is a process. A process owns its state, and the
+only way it learns anything is a message. It does not call another process's
+function, and it does not reach into state another process is writing.
+
+That is the organizing idea of the whole tree, and it is worth stating before any
+component, because every rule below it follows from it. Two consequences do all
+the work:
+
+- **No shared state, so no locks.** A value one process owns is read and written
+  by that process, and nothing has to agree about who is holding it.
+- **Nobody is called into.** A process is never interrupted mid-thought by
+  something that needed an answer *now*. It handles what arrives, in the order it
+  arrived.
+
+Four things run, and each owns one thing:
+
+| Process | Owns |
+|---------|------|
+| The session (`internal/agent`) | The wire: every frame that reaches an adapter |
+| The walk (`llm.Agent.Run`) | One step: the record being assembled, which tool calls have answered, the history |
+| Each tool call | Its own execution and its own output |
+| Each provider reply | Its own response body and its own parsing |
+
+The edges between them are messages. Two of the four are done, and the honest
+state of the other two matters more than the two that are:
+
+| Edge | Shape | Cost of the shape it has instead |
+|------|-------|----------------------------------|
+| provider → walk | **a channel** (`llm.Stream`) | — |
+| walk → session | a callback (`emitEvents`) | The sink's error is the only way a consumer can say "stop", so there are two ways to end a step and only one reaches every goroutine |
+| tool call → walk | a direct call into that sink | **Two goroutines write the session's output**, which is why the emitter carries a mutex and why the session locks its own frames — a lock is what a message would have made unnecessary |
+| session → walk | callbacks (`Prepare`, `Confirmer`) | The walk can be re-entered from inside its own callback, which only works because `llm.Agent` holds no per-step state |
+
+The last three are where the remaining work is. They are not wrong — the code is
+correct as it stands — but each one is a place where a message would remove a
+rule someone has to remember. See `docs/tool-execution.md` for what the mutex
+between the walk and the calls is paying for today.
+
+This is not an instruction to use goroutines everywhere. Erlang's value here is
+not the concurrency; it is that **a process owns its state**, which is what makes
+the concurrency safe to have at all. A goroutine that shares everything is worse
+than no concurrency.
+
+### Why Go, and what it costs
+
+Go was chosen for this shape *and* for what Erlang cannot offer here: one binary,
+no runtime to install, no release packaging, and it runs where a BEAM release
+does not. The shape is the reason the design looks like this; the portability is
+the reason the language is this. Drop either and the answer is a different tree.
+
+The cost is that Erlang's runtime supplies three things this one has to write by
+hand, and every one of them shows up as code that looks like ceremony until you
+know what it is standing in for:
+
+- **A panic does not stay in its goroutine.** In Erlang a crashing process is
+  contained and linked neighbors are told. Here it ends the program, so each
+  process that can panic on the user's behalf recovers for itself — four of them,
+  one per goroutine that runs someone else's code: the provider's parsing, a tool
+  call, and the step's own loop. That is a supervision tree written as `defer`.
+- **A channel send blocks the sender.** Erlang mailboxes do not. So every send
+  here selects on a context, or a step that has left strands whatever is still
+  trying to speak to it.
+- **Nothing reports a goroutine that outlived its step.** There is no process
+  registry to ask. So a lifetime is carried by a context and pinned by a test
+  (`TestEndingTheStepEndsTheProvider`), because the alternative is a leak nobody
+  is told about.
+
+The rule that follows, and it is the one to apply when adding an edge: **a message
+must say how it stops.** A message that cannot be stopped is a goroutine that
+outlives the thing it works for, and in this tree nothing would ever notice.
+
+## The outermost boundary
+
 AlayaCore follows a layered architecture with **strict adapter-agent isolation**.
 The adapter (UI) and agent (session + LLM) communicate **exclusively** via a
 lightweight frame protocol — one frame per line, no direct
-function calls, no shared mutable state, no bypass. See [development-principles.md](development-principles.md)
+function calls, no shared mutable state, no bypass. That is the rule above applied
+at the widest distance: the adapter and the agent are processes, and a frame is
+the message. See [development-principles.md](development-principles.md)
 for the full rules.
 
 ## Components

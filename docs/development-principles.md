@@ -1,8 +1,27 @@
 # Development Principles
 
+## Everything that runs is a process, and processes talk by messages
+
+This is the shape the whole tree is built toward, and it is written here rather
+than only in [architecture.md](architecture.md) because it decides questions this
+file answers: what a package may call, what may be shared, and when a mutex is a
+design rather than a debt.
+
+A process owns its state. It learns things from messages. It does not call
+another process's function and does not read state another process is writing.
+Two consequences carry everything else: **no shared state, so no locks**, and
+**nobody is called into**, so nothing interrupts a process mid-thought to demand
+an answer now.
+
+The rule is not "use goroutines". A goroutine that shares everything is worse
+than no concurrency; what makes the concurrency safe is that a process owns its
+state. So when a change needs a lock, ask first which process should own the
+value — a lock is usually the answer to a question about ownership that has not
+been asked yet.
+
 ## Adapter ↔ Agent Isolation
 
-The adapter (UI layer) and agent (core AI logic) **must be completely isolated**. They communicate exclusively through a single bidirectional frame stream (one frame per line) — no direct function calls, no shared state, no bypass.
+The adapter (UI layer) and agent (core AI logic) **must be completely isolated**. They communicate exclusively through a single bidirectional frame stream (one frame per line) — no direct function calls, no shared state, no bypass. This is the rule above at the widest distance: the adapter and the agent are processes, and a frame is the message.
 
 ```
 ┌──────────┐      frames (stdin)      ┌──────────┐
@@ -325,9 +344,13 @@ nothing will report.
 - **Length:** 90–125 characters, median 106. Shorter than that and the title is
   summarizing a diff instead of stating a change; the longest in the last sixty
   is 124.
-- **Body:** wrapped at **85 characters**, which is what every commit in the
-  history uses. Prose, not bullets, and it says why — the same standard the
-  comments are held to.
+- **Body:** filled to **85 characters** and no further — a line runs as long as
+  it can without passing 85, and breaks there. Breaking early is as wrong as
+  passing: a body wrapped at 70 reads as though something were being hidden from
+  the reader, and it is the same failure in the other direction. The rule is one
+  number and two directions, and both matter — "wrapped at 85" alone has been
+  read as a ceiling, which is half of it. Prose, not bullets, and it says why —
+  the same standard the comments are held to.
 - **`Verified:`** then **`Claims:`**, in that order, each its own block. See
   "A claim is checked in the change, not in the release note" for what a `Claims:`
   line has to contain. A breaking change adds a `BREAKING CHANGE:` footer, which
