@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"iter"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,12 +17,19 @@ import (
 // is the only reason the persisted order can still be right.
 type invertedArrivalProvider struct{}
 
-func (invertedArrivalProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
-	return func(yield func(llm.StreamEvent, error) bool) {
-		yield(llm.TextDeltaEvent{Delta: "ANSWER", Key: "text", Position: 2}, nil)
-		yield(llm.ReasoningDeltaEvent{Delta: "THINK", Key: "reasoning", Position: 1}, nil)
-		yield(nil, errors.New("stream ended before its terminating signal"))
-	}, nil
+func (invertedArrivalProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+	i := 0
+	return llm.StreamFunc(func() (llm.StreamEvent, error) {
+		switch i {
+		case 0:
+			i++
+			return llm.TextDeltaEvent{Delta: "ANSWER", Key: "text", Position: 2}, nil
+		case 1:
+			i++
+			return llm.ReasoningDeltaEvent{Delta: "THINK", Key: "reasoning", Position: 1}, nil
+		}
+		return nil, errors.New("stream ended before its terminating signal")
+	}), nil
 }
 
 func (invertedArrivalProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

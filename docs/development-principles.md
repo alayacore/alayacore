@@ -429,6 +429,38 @@ noise, and CI compares none of them. It does run every one **once**
 tests, but only running it finds a fixture that panics, or a case that has
 quietly started skipping. That is a correctness question; the number is not.
 
+### Run `-race` when the change could race, not because a test exists
+
+`-race` costs about four times a plain run — the `llm` package alone is ~11s
+plain and ~45s under it, and the whole tree is most of a minute against a few
+seconds. Running it after every edit spends that on changes that cannot produce
+what it detects, which is how a loop of small edits stops getting verified at all.
+
+What `-race` finds is **two goroutines touching one memory without ordering**. So
+it earns its cost when a change alters any of:
+
+- a field that more than one goroutine reads or writes
+- where a goroutine is started, cancelled, or waited on
+- what holds a lock, and how long it is held
+- a value published to another goroutine (a channel send, a closure capture, a
+  slice handed out that the sender keeps appending to)
+
+Everything else — a rename, a nil check moved, a comment, a signature, a
+restructured loop with no shared state — is verified by the plain build and
+`go test`. A nil dereference is a panic, and a plain run panics just as loudly.
+
+The rule that matters is the one about **locks and hand-off**, because those are
+the changes whose failure is invisible until it isn't. `llm.toolEmitter`'s mutex
+is the example worth knowing: it claims each call id so two goroutines cannot
+raise a result for one call, and `TestOneFramePerCallIsSafeUnderConcurrentReporters`
+exists precisely because every other test in that area waits for one side before
+looking at the other — so it never sees the overlap, and only a run that puts the
+two writers on genuinely concurrent paths does. Touch that claim and `-race` is
+the check; touch the comment above it and it is not.
+
+When in doubt, run it before you push rather than after every edit. CI runs it
+either way; the local loop does not have to.
+
 ## Releases
 
 A release note is written **from the tree**, and the tree is read first. Every

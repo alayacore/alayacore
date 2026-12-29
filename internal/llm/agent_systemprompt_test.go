@@ -3,7 +3,6 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"iter"
 	"testing"
 )
 
@@ -19,12 +18,12 @@ func (m *mockProvider) StreamMessages(
 	_ []ToolDefinition,
 	systemPrompt string,
 	extraSystemPrompt string,
-) (iter.Seq2[StreamEvent, error], error) {
+) (Stream, error) {
 	m.lastSystemPrompt = systemPrompt
 	m.lastExtraSystemPrompt = extraSystemPrompt
 
-	// Return empty iterator
-	return func(func(StreamEvent, error) bool) {}, nil
+	// An empty reply: no events at all.
+	return Events(), nil
 }
 
 func (m *mockProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -80,7 +79,7 @@ func TestAgentSystemPromptSeparation(t *testing.T) {
 			})
 
 			// Stream with empty contents to trigger provider call
-			_, err := agent.Stream(context.Background(), []ContentPart{}, StreamCallbacks{})
+			_, err := agent.Run(context.Background(), []ContentPart{}, nil, nil)
 			if err != nil {
 				t.Fatalf("Stream() error = %v", err)
 			}

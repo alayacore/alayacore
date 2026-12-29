@@ -146,7 +146,7 @@ attachToolResults (record from the assembler)
     │
     └── repairToolInputsInContents()    → history gets repaired input
         ↓
-    OnStepFinish()                      → persisted (unfixable bytes kept as-is)
+    StepDone event                      → persisted (unfixable bytes kept as-is)
 ```
 
 Repair is applied at **two points** in the streaming pipeline, because the

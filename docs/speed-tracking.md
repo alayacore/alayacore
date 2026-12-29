@@ -95,7 +95,7 @@ for tool calls, and it is always shown alongside `step-tps`.
 ## Data Flow
 
 ```
-Agent.Stream (step start → time.Now)
+Agent.Step (step start → time.Now)
   → streamEvents records first-delta time (TTFT) and Duration at StepCompleteEvent
     → completeStepStats: TokensPerSec = OutputTokens / Duration
       → OnStepStats(StepStats) callback

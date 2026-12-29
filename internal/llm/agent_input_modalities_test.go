@@ -3,7 +3,6 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"iter"
 	"strings"
 	"testing"
 )
@@ -15,9 +14,9 @@ type modalityRecordingProvider struct{ sent []ContentPart }
 
 func (p *modalityRecordingProvider) StreamMessages(
 	_ context.Context, history []ContentPart, _ []ToolDefinition, _, _ string,
-) (iter.Seq2[StreamEvent, error], error) {
+) (Stream, error) {
 	p.sent = append([]ContentPart(nil), history...)
-	return func(func(StreamEvent, error) bool) {}, nil
+	return Events(), nil
 }
 
 func (p *modalityRecordingProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -49,7 +48,7 @@ func TestAgentSendsOnlyDeclaredModalities(t *testing.T) {
 			provider := &modalityRecordingProvider{}
 			agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1, InputModalities: tt.declared})
 
-			if _, err := agent.Stream(context.Background(), []ContentPart{&TextPart{Text: "hi"}, image()}, StreamCallbacks{}); err != nil {
+			if _, err := agent.Run(context.Background(), []ContentPart{&TextPart{Text: "hi"}, image()}, nil, nil); err != nil {
 				t.Fatalf("Stream() error = %v", err)
 			}
 

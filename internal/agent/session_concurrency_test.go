@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"iter"
 	"strings"
 	"sync"
 	"testing"
@@ -32,16 +31,8 @@ import (
 // state, so the only shared memory in the run is the Session's.
 type stressProvider struct{}
 
-func (stressProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
-	return func(yield func(llm.StreamEvent, error) bool) {
-		if !yield(llm.TextDeltaEvent{Delta: "answer", Key: "block:0"}, nil) {
-			return
-		}
-		if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-			return
-		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 1, OutputTokens: 1}, StopReason: "stop"}, nil)
-	}, nil
+func (stressProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+	return llm.Events(llm.TextDeltaEvent{Delta: "answer", Key: "block:0"}, llm.TextCompleteEvent{Key: "block:0"}, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 1, OutputTokens: 1}, StopReason: "stop"}), nil
 }
 
 func (stressProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

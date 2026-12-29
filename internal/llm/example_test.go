@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"iter"
-	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 )
@@ -17,23 +15,24 @@ import (
 // providers.NewAnthropicMessages.
 type scriptedProvider struct{ step int }
 
-func (p *scriptedProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *scriptedProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.step++
 	step := p.step
-	return func(yield func(llm.StreamEvent, error) bool) {
-		if step == 1 {
-			// The model says what it is doing and asks for the echo tool.
-			yield(llm.TextDeltaEvent{Delta: "Calling echo...\n", Key: "text", Position: 1}, nil)
-			yield(llm.ToolInputStartEvent{ID: "call_1", Name: "echo", Key: "tool:0", Position: 2}, nil)
-			yield(llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{"message":"hi"}`, Key: "tool:0", Position: 2}, nil)
-			yield(llm.ToolInputCompleteEvent{ID: "call_1", Key: "tool:0", Position: 2}, nil)
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}, StopReason: "tool_use"}, nil)
-			return
-		}
-		// Second step: the model answers with the tool's result in hand.
-		yield(llm.TextDeltaEvent{Delta: "Echo: hi\n", Key: "text", Position: 1}, nil)
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 8, OutputTokens: 3}, StopReason: "end_turn"}, nil)
-	}, nil
+	if step == 1 {
+		// The model says what it is doing and asks for the echo tool.
+		return llm.Events(
+			llm.TextDeltaEvent{Delta: "Calling echo...\n", Key: "text", Position: 1},
+			llm.ToolInputStartEvent{ID: "call_1", Name: "echo", Key: "tool:0", Position: 2},
+			llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{"message":"hi"}`, Key: "tool:0", Position: 2},
+			llm.ToolInputCompleteEvent{ID: "call_1", Key: "tool:0", Position: 2},
+			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}, StopReason: "tool_use"},
+		), nil
+	}
+	// Second step: the model answers with the tool's result in hand.
+	return llm.Events(
+		llm.TextDeltaEvent{Delta: "Echo: hi\n", Key: "text", Position: 1},
+		llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 8, OutputTokens: 3}, StopReason: "end_turn"},
+	), nil
 }
 
 func (p *scriptedProvider) SetReasoningConfigs(map[int]json.RawMessage) {}
@@ -64,31 +63,28 @@ func Example_usage() {
 		Tools:    []llm.Tool{tool},
 	})
 
-	result, err := agent.Stream(
+	result, err := agent.Run(
 		context.Background(),
 		[]llm.ContentPart{&llm.TextPart{
 			Text:            "echo hi",
 			ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser},
 		}},
-		llm.StreamCallbacks{
-			OnTextDelta: func(delta string, _ uint64) error {
-				fmt.Print(delta)
-				return nil
-			},
-			OnToolOutput: func(_ string, contents []llm.ContentPart, err error, _ uint64, _ time.Time) error {
-				if err != nil {
-					fmt.Println("[tool error]", err)
-					return nil
+		func(ev llm.Event) error {
+			if d, ok := ev.(llm.BlockDelta); ok && d.Kind == llm.BlockText {
+				fmt.Print(d.Text)
+			}
+			if tr, ok := ev.(llm.ToolResult); ok {
+				if tr.IsError {
+					fmt.Println("[tool error] the call failed")
 				}
-				for _, part := range contents {
+				for _, part := range tr.Parts {
 					if text, ok := part.(*llm.TextPart); ok {
 						fmt.Println("[tool]", text.Text)
 					}
 				}
-				return nil
-			},
-		},
-	)
+			}
+			return nil
+		}, nil)
 	if err != nil {
 		panic(err)
 	}

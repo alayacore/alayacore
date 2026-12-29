@@ -214,7 +214,7 @@ func (s *Session) handleTaskDone(contents []llm.ContentPart) {
 		// is why this runs), so this cancels nothing that is still running — it
 		// unregisters the node.
 		if s.activeTask.cancel != nil {
-			s.activeTask.cancel()
+			s.activeTask.cancel(nil)
 		}
 	}
 	s.activeTask = nil

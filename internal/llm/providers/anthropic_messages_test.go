@@ -63,7 +63,8 @@ func TestAnthropicMessagesProvider(t *testing.T) {
 	var textReceived string
 	var usageReceived *llm.Usage
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		} else if e, ok := event.(llm.StepCompleteEvent); ok {
@@ -176,7 +177,8 @@ func TestToolInputStartEventAnthropicMessages(t *testing.T) {
 
 	var order []string
 	toolNames := make(map[string]string)
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		switch e := event.(type) {
 		case llm.ToolInputStartEvent:
 			toolNames[e.ID] = e.Name
@@ -230,7 +232,8 @@ func TestAnthropicMessagesReasoningStreaming(t *testing.T) {
 	var textReceived string
 	var stepComplete *llm.StepCompleteEvent
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		} else if e, ok := event.(llm.ReasoningDeltaEvent); ok {
@@ -385,10 +388,8 @@ func TestAnthropicMessagesRefusalStopReason(t *testing.T) {
 	}
 
 	var gotError bool
-	for _, iterErr := range events {
-		if iterErr != nil {
-			gotError = true
-		}
+	if _, iterErr := drain(events); iterErr != nil {
+		gotError = true
 	}
 
 	if !gotError {
@@ -421,10 +422,8 @@ func TestAnthropicMessagesUnknownStopReason(t *testing.T) {
 	}
 
 	var gotError bool
-	for _, iterErr := range events {
-		if iterErr != nil {
-			gotError = true
-		}
+	if _, iterErr := drain(events); iterErr != nil {
+		gotError = true
 	}
 
 	if !gotError {
@@ -462,13 +461,14 @@ func TestAnthropicMessagesValidStopReasons(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			all, iterErr := drain(events)
 			var gotError bool
+			if iterErr != nil {
+				gotError = true
+			}
 			var gotStepComplete bool
 			var gotStopReason string
-			for event, iterErr := range events {
-				if iterErr != nil {
-					gotError = true
-				}
+			for _, event := range all {
 				if e, ok := event.(llm.StepCompleteEvent); ok {
 					gotStepComplete = true
 					gotStopReason = e.StopReason
@@ -544,9 +544,7 @@ func TestAnthropicMessagesWithTools(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for range events {
-		// Drain the channel
-	}
+	drain(events)
 }
 
 func TestAnthropicMessagesToolResultMessageFormat(t *testing.T) {
@@ -630,10 +628,8 @@ func TestAnthropicMessagesToolResultMessageFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, iterErr := range events {
-		if iterErr != nil {
-			t.Fatalf("Stream error: %v", iterErr)
-		}
+	if _, iterErr := drain(events); iterErr != nil {
+		t.Fatalf("Stream error: %v", iterErr)
 	}
 }
 
@@ -758,10 +754,8 @@ func TestAnthropicMessagesToolResultError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, iterErr := range events {
-		if iterErr != nil {
-			t.Fatalf("Stream error: %v", iterErr)
-		}
+	if _, iterErr := drain(events); iterErr != nil {
+		t.Fatalf("Stream error: %v", iterErr)
 	}
 }
 
@@ -807,8 +801,7 @@ func TestAnthropicMessagesNoReasoningConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for range events {
-		}
+		drain(events)
 
 		if _, ok := requestBody["thinking"]; ok {
 			t.Errorf("level %d: thinking should NOT appear when reasoning_N is unset", level)
@@ -850,8 +843,7 @@ func TestAnthropicMessagesReasoningConfigMerged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 
 	thinking, ok := requestBody["thinking"].(map[string]any)
 	if !ok {
@@ -896,8 +888,7 @@ func TestAnthropicMessagesReasoningConfigMax(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 
 	oc, ok := requestBody["output_config"].(map[string]any)
 	if !ok {

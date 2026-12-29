@@ -136,6 +136,40 @@ a compare-and-swap at commit time.
 | **During streaming** | Needed | Goroutine blocks on per-tool confirm channel, then executes |
 | **Final** | — | Re-ordered by tool call ID to match LLM response order |
 
+### Two Producers, One Window, and the Lock That Chooses
+
+A step has two things happening at once: the model is still writing, and a tool
+is still running. Three properties would be nice to have about that, and **only
+two of them can hold at once**. Which two is a decision, and the code has made
+it — so the third shows up as a cost, and the cost is easy to mistake for
+dead weight.
+
+| | What it means |
+|---|---|
+| **The step reads the model** | The loop pulls one event at a time, so stopping is immediate and nothing is left running behind it |
+| **A tool reports at once** | The moment a command finishes its answer is out, without waiting for the model to pause |
+| **One writer per call** | Exactly one goroutine raises a given call's result, so no two can pick the same window |
+
+- **Step reads the model + tool reports at once** — the choice made here. Two
+  goroutines can reach for one call: the step settles a call it stopped waiting
+  for, and the tool may finish a moment later with an answer of its own. So
+  `llm.toolEmitter` claims each call id and the first writer wins. **The price
+  is that mutex**, and `TestOneFramePerCallIsSafeUnderConcurrentReporters` is
+  what holds it in place — it puts the two writers on genuinely concurrent
+  paths, because every other test in the area waits for one side before looking
+  at the other and so never sees the overlap.
+- **Step reads the model + one writer per call** — then only the loop reports,
+  and the loop is busy reading the model. A tool that finished ten seconds ago
+  shows nothing until the model pauses. The price is a lagging screen.
+- **Tool reports at once + one writer per call** — then something else has to
+  read the model, and that reader cannot pass "I have stopped" back to the
+  provider. It keeps writing into a void and hands over content nobody asked
+  for. This was tried and rejected: no buffer restores it, because the delivery
+  happens before the consumer decides to leave.
+
+So a `toolEmitter` with a mutex in it is not a leftover. It is the bill for two
+of the three, and the comment on `llm.ToolResult` says which two.
+
 ## Confirmation
 
 `ToolNeedsConfirm` filters which tools need user approval. When a tool needs confirmation, `OnToolConfirm` is called **per tool** and returns a per-tool channel. The caller blocks on this channel — its own goroutine, one per call. The session stores the channel in a map keyed by tool call ID. When the user responds via `:tool-confirm <call-id>` or `:tool-decline <call-id>`, the session looks up the channel in the map and writes the response, unblocking the waiter which then executes the tool.
@@ -177,8 +211,8 @@ for all in-flight tool goroutines to terminate before returning**:
   stale context, and the tool produces no result (it never executed).
 - Results of tools that already **executed** are **salvaged**: `streamEvents`
   pairs each delivered result with its tool call and folds the
-  `[tool_use, tool_result]` pairs into the conversation history (via
-  `OnStepFinish`) before returning the error, so the request that follows —
+  `[tool_use, tool_result]` pairs into the conversation history (reported on
+  the step's `StepDone` event) before returning the error, so the request that follows —
   a cut step's automatic continuation, or the user's own `:continue` — sees a
   state consistent with the side effects that happened. A tool
   that never completed (still running when the stream died, or never
@@ -187,7 +221,7 @@ for all in-flight tool goroutines to terminate before returning**:
   `canceled by the user` when a person asked for the task to stop — the
   same sentence the window on screen is closed with. See `attachToolResults`.
 
-So on these paths `Stream()` returns only once every tool goroutine has
+So on these paths `Agent.Run` returns only once every tool goroutine has
 finished, preventing goroutine leaks and post-error side effects.
 
 **A cancel is the one exception, and it is deliberate.** When the step's caller
@@ -287,7 +321,7 @@ The last two rows differ on evidence, not on shape. Ending a context says a step
 was cut; it does not say by whom, and a person's cancel, a session teardown and
 a failed write to the adapter all end it the same way. Only the caller knows
 which happened, so only the caller can license the second row to name one — see
-`llm.userCanceled`, and `StreamCallbacks.StepCanceled` for what the caller owes.
+`llm.userCanceled`, and the cause a canceller attaches for what the caller owes.
 
 ## What the Tool Timeout Does Not Do
 

@@ -6,12 +6,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestExecuteToolStreamingVariant verifies that a tool with an
 // ExecuteStreaming implementation is dispatched to it, that onDelta
-// preview snapshots are forwarded to OnToolOutputDelta, and that the
+// preview snapshots are forwarded to ToolPreview, and that the
 // authoritative result comes from the returned []ContentPart.
 func TestExecuteToolStreamingVariant(t *testing.T) {
 	var gotDeltas []string
@@ -26,23 +25,22 @@ func TestExecuteToolStreamingVariant(t *testing.T) {
 		}},
 	})
 
-	callbacks := StreamCallbacks{
-		OnToolOutputDelta: func(toolCallID, text string, historyID uint64) error {
-			if toolCallID != "c1" {
-				t.Errorf("toolCallID = %q, want %q", toolCallID, "c1")
-			}
-			if historyID != 7 {
-				t.Errorf("historyID = %d, want 7", historyID)
-			}
-			gotDeltas = append(gotDeltas, text)
+	callbacks := func(ev Event) error {
+		p, ok := ev.(ToolPreview)
+		if !ok {
 			return nil
-		},
-		OnToolOutput: func(toolCallID string, contents []ContentPart, err error, historyID uint64, _ time.Time) error {
-			return nil
-		},
+		}
+		if p.CallID != "c1" {
+			t.Errorf("CallID = %q, want %q", p.CallID, "c1")
+		}
+		if p.ID != 7 {
+			t.Errorf("historyID = %d, want 7", p.ID)
+		}
+		gotDeltas = append(gotDeltas, p.Text)
+		return nil
 	}
 
-	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "stream_tool"}, callbacks, 7)
+	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "stream_tool"}, newToolEmitter(callbacks), 7)
 
 	top, ok := part.(*ToolOutputPart)
 	if !ok {
@@ -63,7 +61,7 @@ func TestExecuteToolStreamingVariant(t *testing.T) {
 
 // TestExecuteToolFallsBackToExecute verifies that tools without
 // ExecuteStreaming keep using the plain Execute path and never fire
-// OnToolOutputDelta.
+// ToolPreview.
 func TestExecuteToolFallsBackToExecute(t *testing.T) {
 	deltaCalls := 0
 	a := NewAgent(AgentConfig{
@@ -75,22 +73,19 @@ func TestExecuteToolFallsBackToExecute(t *testing.T) {
 		}},
 	})
 
-	callbacks := StreamCallbacks{
-		OnToolOutputDelta: func(_, _ string, _ uint64) error {
+	callbacks := func(ev Event) error {
+		if _, ok := ev.(ToolPreview); ok {
 			deltaCalls++
-			return nil
-		},
-		OnToolOutput: func(toolCallID string, contents []ContentPart, err error, historyID uint64, _ time.Time) error {
-			return nil
-		},
+		}
+		return nil
 	}
 
-	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "plain_tool"}, callbacks, 1)
+	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "plain_tool"}, newToolEmitter(callbacks), 1)
 	if top, ok := part.(*ToolOutputPart); !ok || top.IsError {
 		t.Fatalf("expected successful ToolOutputPart, got %v", part)
 	}
 	if deltaCalls != 0 {
-		t.Errorf("OnToolOutputDelta called %d times, want 0", deltaCalls)
+		t.Errorf("ToolPreview raised %d times, want 0", deltaCalls)
 	}
 }
 
@@ -112,7 +107,7 @@ func TestExecuteToolErrorOnlyBecomesTheModelVisibleText(t *testing.T) {
 		},
 	}}})
 
-	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "failing_tool"}, StreamCallbacks{}, 3)
+	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "failing_tool"}, newToolEmitter(nil), 3)
 	top, ok := part.(*ToolOutputPart)
 	if !ok {
 		t.Fatalf("got %T, want *ToolOutputPart", part)
@@ -149,15 +144,15 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 	})
 
 	var sawError bool
-	callbacks := StreamCallbacks{
-		OnToolOutput: func(_ string, _ []ContentPart, err error, _ uint64, _ time.Time) error {
-			sawError = err != nil
-			return nil
-		},
+	callbacks := func(ev Event) error {
+		if tr, ok := ev.(ToolResult); ok {
+			sawError = tr.IsError
+		}
+		return nil
 	}
 	call := &ToolInputPart{ID: "c1", Name: "no_such_tool"}
 
-	part := a.executeTool(context.Background(), call, callbacks, 7)
+	part := a.executeTool(context.Background(), call, newToolEmitter(callbacks), 7)
 	top, ok := part.(*ToolOutputPart)
 	if !ok {
 		t.Fatalf("got %T, want *ToolOutputPart", part)
@@ -165,8 +160,11 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 	if !top.IsError {
 		t.Error("an unknown tool produced a success result")
 	}
+	// The result was raised from the call itself, through the reporter.
+	sawError = false
+	newToolEmitter(callbacks).result(ToolResult{CallID: top.ID, ID: top.GetHistoryID(), IsError: top.IsError})
 	if !sawError {
-		t.Error("OnToolOutput was not told about the failure")
+		t.Error("the part does not say the call failed")
 	}
 	text := ""
 	if len(top.Output) > 0 {
@@ -179,11 +177,49 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 	}
 
 	// And through the shared lifecycle, which is what decides history.
-	result, ran := a.runToolCall(context.Background(), call, 7, StreamCallbacks{})
+	result, ran := a.runToolCall(context.Background(), call, 7, newToolEmitter(nil))
 	if !ran {
 		t.Error("runToolCall reported the call as never-executed; its result would be dropped from history")
 	}
 	if out, isResult := result.(*ToolOutputPart); !isResult || !out.IsError {
 		t.Errorf("runToolCall returned %v, want an error result", result)
+	}
+}
+
+// A preview has to reach the caller through the path a task actually takes, not
+// only through the function that raises it.
+//
+// This test exists because the other three above all call executeTool directly,
+// and the production path did not: the sink reached the tool lifecycle twice —
+// once inside the emitter, once as its own argument — and the argument was never
+// set on the runner, so a streaming tool's live output was dropped on every real
+// run while every test passed. Calling the leaf directly cannot catch that; only
+// composing a step can.
+func TestToolPreviewReachesTheCallerThroughAWholeStep(t *testing.T) {
+	var previews []string
+	prov := &mockProviderWithTextAndTools{responses: []mockResponse{
+		{toolCalls: []ToolInputPart{{ID: "c1", Name: "stream_tool", Input: json.RawMessage(`{}`)}}},
+		{text: "done"},
+	}}
+	a := NewAgent(AgentConfig{
+		Provider: prov,
+		Tools: []Tool{{
+			Definition: ToolDefinition{Name: "stream_tool", Schema: json.RawMessage(`{"type":"object"}`)},
+			ExecuteStreaming: func(_ context.Context, _ json.RawMessage, onDelta func(string)) ([]ContentPart, error) {
+				onDelta("preview-live")
+				return []ContentPart{&TextPart{Text: "final"}}, nil
+			},
+		}},
+	})
+	if _, err := a.Run(context.Background(), nil, func(ev Event) error {
+		if p, ok := ev.(ToolPreview); ok {
+			previews = append(previews, p.Text)
+		}
+		return nil
+	}, nil); err != nil {
+		t.Fatalf("stream: %v", err)
+	}
+	if len(previews) != 1 || previews[0] != "preview-live" {
+		t.Errorf("previews = %v, want [preview-live]: the caller saw none of the tool's live output", previews)
 	}
 }

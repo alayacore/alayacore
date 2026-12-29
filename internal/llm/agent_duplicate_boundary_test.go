@@ -19,13 +19,14 @@ import (
 func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
 	t.Run("parallel", func(t *testing.T) {
 		var runs int32
-		provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-			yield(ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"}, nil)
-			yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
-			yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
-			// The same call's boundary, repeated.
-			yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
-			yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"}, nil)
+		provider := &salvageProvider{seq: func() Stream {
+			return Events(
+				ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"},
+				ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"},
+				ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
+				ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
+				StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
+			)
 		}}
 
 		agent := NewAgent(AgentConfig{
@@ -40,7 +41,7 @@ func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
 			MaxSteps: 1,
 		})
 
-		_, _ = agent.Stream(context.Background(), nil, StreamCallbacks{})
+		_, _ = agent.Run(context.Background(), nil, nil, nil)
 		if got := atomic.LoadInt32(&runs); got != 1 {
 			t.Errorf("tool executed %d times, want 1: a repeated boundary must not run it again", got)
 		}

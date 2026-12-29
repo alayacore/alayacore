@@ -34,7 +34,7 @@ context-limit: 1000000
 		t.Fatalf("failed to write config: %v", err)
 	}
 
-	ms := newModelService(newModelManager(configPath), newRuntimeManager(""))
+	ms := newModelService(newModelManager(configPath), newRuntimeManager(""), agentDeps{})
 	ms.ResolveActiveModel()
 
 	if got := ms.contextLimit.Load(); got != 1000000 {
@@ -107,7 +107,7 @@ func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 	}))
 	defer server.Close()
 
-	ms := newModelService(newModelManager(""), newRuntimeManager(""))
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
 	ms.SetReasoningLevel(config.ReasoningLevelMax)
 
 	provider, err := ms.createProviderFromConfig(&modelConfig{
@@ -130,8 +130,14 @@ func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 		if err != nil {
 			t.Fatalf("StreamMessages: %v", err)
 		}
-		for range events {
+		// The reply is read to its end so the provider has parsed the body; what
+		// this test looks at is the request the provider built, not the answer.
+		for {
+			if _, err := events.Next(); err != nil {
+				break
+			}
 		}
+		_ = events.Close()
 		outputConfig, ok := lastBody["output_config"].(map[string]any)
 		if !ok {
 			t.Fatalf("the request carries no output_config at all, so the provider is not reading the session's level: %v", lastBody)

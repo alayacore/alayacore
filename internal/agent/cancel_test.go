@@ -3,8 +3,8 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
-	"iter"
 	"strings"
 	"sync"
 	"testing"
@@ -52,7 +52,7 @@ func newCancelTestSession(t *testing.T, withTask bool) (*Session, chan struct{},
 		// The task exists before Start; run() owns activeTask from then
 		// on, but only reads it (and clears it on completion).
 		canceled = make(chan struct{})
-		s.activeTask = &taskHandle{cancel: func() { close(canceled) }}
+		s.activeTask = &taskHandle{cancel: func(_ error) { close(canceled) }}
 	}
 
 	s.mcpService = newMCPService(nil)
@@ -129,12 +129,14 @@ type blockingProvider struct {
 	once    sync.Once
 }
 
-func (m *blockingProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (m *blockingProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	m.once.Do(func() { close(m.started) })
-	return func(yield func(llm.StreamEvent, error) bool) {
+	// A real provider's stream ends when its request context does, and it reports
+	// that as its error rather than as an exhausted body.
+	return llm.StreamFunc(func() (llm.StreamEvent, error) {
 		<-ctx.Done()
-		yield(nil, ctx.Err())
-	}, nil
+		return nil, ctx.Err()
+	}), nil
 }
 
 func (m *blockingProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -256,15 +258,24 @@ type toolThenBlockProvider struct {
 	once         sync.Once
 }
 
-func (m *toolThenBlockProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (m *toolThenBlockProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	m.once.Do(func() { close(m.started) })
-	return func(yield func(llm.StreamEvent, error) bool) {
-		yield(llm.ToolInputStartEvent{ID: "c1", Name: "exec", Key: "block:0"}, nil)
-		yield(llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:0"}, nil)
-		yield(llm.ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
+	i := 0
+	return llm.StreamFunc(func() (llm.StreamEvent, error) {
+		switch i {
+		case 0:
+			i++
+			return llm.ToolInputStartEvent{ID: "c1", Name: "exec", Key: "block:0"}, nil
+		case 1:
+			i++
+			return llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:0"}, nil
+		case 2:
+			i++
+			return llm.ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil
+		}
 		<-ctx.Done()
-		yield(nil, ctx.Err())
-	}, nil
+		return nil, ctx.Err()
+	}), nil
 }
 
 func (m *toolThenBlockProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -411,17 +422,27 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 // down and a failed write to the adapter end it too, and neither is a decision
 // anyone made.
 func TestCancelRunningTaskRecordsWhoStoppedIt(t *testing.T) {
-	s, _, cleanup := newCancelTestSession(t, true)
-	defer cleanup()
+	// The reason rides the cancellation, so the assertion reads it off the cancel
+	// rather than off a flag beside it. Testing cancelRunningTask directly keeps
+	// the reason free of the event loop that would otherwise own the handle.
+	var cause error
+	s := &Session{}
+	s.activeTask = &taskHandle{cancel: func(err error) { cause = err }}
 
-	if s.userCanceled.Load() {
-		t.Fatal("a session that has not been asked to stop must not report one")
+	if !s.cancelRunningTask() {
+		t.Fatal("cancelRunningTask should report that a running task was canceled")
 	}
-	if !s.CancelTask() {
-		t.Fatal("CancelTask should report that a running task was canceled")
+	if !errors.Is(cause, errCanceledByUser) {
+		t.Errorf("canceling a running task must attach the reason, got %v", cause)
 	}
-	if !s.userCanceled.Load() {
-		t.Error("canceling a running task must record that a person asked for it")
+}
+
+// TestCancelRunningTaskWithoutATaskRecordsNothing is the other half of the same
+// fact: no task, no cancellation, and therefore no reason attached to anything.
+func TestCancelRunningTaskWithoutATaskRecordsNothing(t *testing.T) {
+	s := &Session{}
+	if s.cancelRunningTask() {
+		t.Error("cancelRunningTask must report there was nothing to cancel")
 	}
 }
 
@@ -442,32 +463,14 @@ func TestCancelWithNoTaskRecordsNothing(t *testing.T) {
 // TestBeginTaskClearsTheCanceledFlag pins that the flag is per-task. A cancel
 // ended the last task; a task starting after it was never asked for, and
 // inheriting the flag would have every later step call its own cut a cancel.
-func TestBeginTaskClearsTheCanceledFlag(t *testing.T) {
-	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""))
-	ms.publishRuntime(&llm.Agent{})
-	ms.provider = &mockProviderStepFail{}
-
-	sessionCtx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService:  ms,
-			SessionConfig: SessionConfig{Output: output},
-		},
-		sharedState: sharedState{sessionCtx: sessionCtx},
-	}
-	s.state.Store(int32(SessionReady))
-	s.userCanceled.Store(true)
-
-	started := make(chan struct{})
-	s.startTaskCommand("x1", func(context.Context) { close(started) })
-	<-started
-
-	if s.userCanceled.Load() {
-		t.Error("a task starting after a cancel must not inherit the cancel")
-	}
-}
+// TestBeginTaskClearsTheCanceledFlag is gone, and not because it stopped mattering.
+//
+// It pinned a real hazard: a flag set by one task's cancel had to be cleared
+// before the next task started, and forgetting to was a task inheriting somebody
+// else's stop. The flag is now the cause on a task's own context, and every task
+// is handed a fresh one — so the hazard is not a mistake a reader can make,
+// because there is no state left to forget to reset. A test that re-created the
+// old setup would be testing a mechanism that no longer exists.
 
 // TestCancelTask_SaysWhoStoppedIt reads the frame off the wire for the case the
 // whole chain exists for: a person canceled while a tool was still running.

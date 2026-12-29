@@ -95,12 +95,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"iter"
 	"sort"
 	"strings"
 
 	"github.com/alayacore/alayacore/internal/llm"
-	"github.com/alayacore/alayacore/internal/sse"
 )
 
 // ============================================================================
@@ -266,7 +264,7 @@ func (p *OpenAIChatCompletionsProvider) StreamMessages(
 	tools []llm.ToolDefinition,
 	systemPrompt string,
 	extraSystemPrompt string,
-) (iter.Seq2[llm.StreamEvent, error], error) {
+) (llm.Stream, error) {
 	// Safety net, not the primary path: ingest already shrank every image it
 	// could (see media_fit.go), so for ordinary content this does no more than
 	// measure a header. It still shrinks, and it is the only place an image
@@ -365,109 +363,59 @@ func (p *OpenAIChatCompletionsProvider) SetReasoningConfigs(configs map[int]json
 // ============================================================================
 
 // parseStream returns an iterator that yields SSE events from the OpenAI response.
-func (p *OpenAIChatCompletionsProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
-	return func(yield func(llm.StreamEvent, error) bool) {
-		defer func() {
-			if closer, ok := reader.(io.Closer); ok {
-				_ = closer.Close()
-			}
-		}()
-
-		state := &openAIStreamState{}
-		events := sse.NewReader(reader, maxEventBytes)
-		sawDone := false
-
-		for events.Next() {
-			data := events.Event().Data
+func (p *OpenAIChatCompletionsProvider) parseStream(reader io.Reader) llm.Stream {
+	state := &openAIStreamState{}
+	sawDone := false
+	return newSSEStream(reader,
+		func(_, data string, push pushFn) bool {
 			if data == "[DONE]" {
 				sawDone = true
-				break
+				return false
 			}
-			if !p.handleEvent(data, yield, state) {
-				return
+			return p.handleEvent(data, push, state)
+		},
+		func(push pushFn) error {
+			// A body that simply stops — proxy timeout, upstream close — is not a
+			// step the server finished. OpenAI has no terminal *event*, but it does
+			// have two terminal *signals*, and either one is enough: the
+			// `finish_reason` field on the last chunk, or the `[DONE]` sentinel
+			// closing the stream. A body carrying *neither* is the one case that
+			// cannot be a completed task, and synthesizing a completion there
+			// presented a cut-off sentence as a concluded answer, so a retry
+			// believed the assistant had finished thinking.
+			//
+			// The missing terminator forbids concluding the *step*, not delivering
+			// blocks that completed individually — so it is reported after the
+			// per-block events below and instead of StepCompleteEvent. Returning
+			// early instead would drop the tool calls whose arguments had already
+			// fully streamed. See docs/providers.md → "Stream termination".
+			incomplete := !sawDone && state.getStopReason() == ""
+
+			// ORDER MATTERS: the order these arrive in is the order the step is
+			// persisted in, because the assembler lays the record out by close
+			// order. Blocks the stream never opened are closed anyway rather than
+			// skipped: llm.Agent ignores a boundary for a block it never saw.
+			if !push(llm.ReasoningCompleteEvent{Key: openAIReasoningKey, Position: openAIReasoningPos}, nil) {
+				return nil
 			}
-		}
-
-		if err := sseErr(events.Err()); err != nil {
-			yield(nil, err)
-			return
-		}
-
-		// A body that simply stops — proxy timeout, upstream close — is not a
-		// step the server finished. OpenAI has no terminal *event*, but it does
-		// have two terminal *signals*, and either one is enough: the
-		// `finish_reason` field on the last chunk, or the `[DONE]` sentinel
-		// closing the stream. Requiring `finish_reason` specifically would
-		// reject endpoints that close with `[DONE]` and never name a reason;
-		// requiring `[DONE]` on top of a reason would reject endpoints that end
-		// the body after the final chunk. Both rejections were measured against
-		// this repo's own suite — 12 tests for the first. A body carrying
-		// *neither* is the one case that cannot be a completed task, and
-		// synthesizing one there presented a cut-off sentence as a concluded
-		// answer, so a retry believed the assistant had finished thinking.
-		//
-		// Same rule Anthropic applies to `message_stop`, for the same reason:
-		// the error is what lets llm.Agent's failed-step path keep the streamed
-		// blocks in history as partial, rather than the stream claiming they
-		// were the whole answer. See docs/providers.md → "Stream termination".
-		//
-		// The missing terminator forbids concluding the *step*, not delivering
-		// blocks that completed individually — so it is reported here, after
-		// the per-block events below and instead of StepCompleteEvent. Returning
-		// early instead would drop the tool calls whose arguments had already
-		// fully streamed: they were never executed, never recorded, yet the
-		// adapter had already drawn them from their deltas — the same
-		// display-holds-what-history-lacks shape as the original ordering bug.
-		// llm.Agent's failed-step path records them paired with their results.
-		incomplete := !sawDone && state.getStopReason() == ""
-
-		// Close the step's blocks. These events carry no content — the record is
-		// assembled by llm.Agent from the deltas — so what is being declared here
-		// is only where each block ended, and in what order.
-		//
-		// ORDER MATTERS: the order these arrive in is the order the step is
-		// persisted in, because the assembler lays the record out by close order.
-		// It has to match the shape an assistant message has in this protocol —
-		// reasoning, content, tool calls — because it is also the order these
-		// frames reach the adapters. Under --no-delta nothing is coalesced, so a
-		// frame is what creates its TUI window: emitted out of record order,
-		// ASSISTANT lands above the REASONING that produced it, and a saved
-		// session re-lays the same task the other way on reopen. --plainio prints
-		// in the same frame order.
-		//
-		// This ordering does NOT decide history IDs: those are minted when a
-		// block first appears, which is while the response streams. Numbering is
-		// therefore arrival-based in every mode, and a provider that streams
-		// against its own message shape cannot be fixed from here — that residue
-		// is arrival order versus this fixed layout. See docs/providers.md →
-		// "Complete-event order".
-		//
-		// Blocks the stream never opened are closed anyway rather than skipped by
-		// a presence check here: llm.Agent ignores a boundary for a block it never
-		// saw, so no phantom window and no empty part can come of it, and every
-		// provider is spared tracking whether it saw one.
-		if !yield(llm.ReasoningCompleteEvent{Key: openAIReasoningKey, Position: openAIReasoningPos}, nil) {
-			return
-		}
-		if !yield(llm.TextCompleteEvent{Key: openAITextKey, Position: openAITextPos}, nil) {
-			return
-		}
-		for _, tc := range state.closedToolCalls() {
-			if !yield(tc, nil) {
-				return
+			if !push(llm.TextCompleteEvent{Key: openAITextKey, Position: openAITextPos}, nil) {
+				return nil
 			}
-		}
+			for _, tc := range state.closedToolCalls() {
+				if !push(tc, nil) {
+					return nil
+				}
+			}
 
-		if incomplete {
-			yield(nil, fmt.Errorf("openai-chat-completions stream ended before its terminating signal"))
-			return
-		}
-
-		yield(llm.StepCompleteEvent{
-			Usage:      state.getUsage(),
-			StopReason: state.getStopReason(),
-		}, nil)
-	}
+			if incomplete {
+				return fmt.Errorf("openai-chat-completions stream ended before its terminating signal")
+			}
+			push(llm.StepCompleteEvent{
+				Usage:      state.getUsage(),
+				StopReason: state.getStopReason(),
+			}, nil)
+			return nil
+		})
 }
 
 // openAIStreamState tracks state across streaming events

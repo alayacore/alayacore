@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
-	"time"
 )
 
 // settledCall is one tool window the agent closed for a call it never answered.
@@ -26,20 +25,24 @@ type settledCall struct {
 	isErr   bool
 }
 
-// settleRecorder collects the OnToolOutput frames the agent fires, so a test can
+// settleRecorder collects the ToolResult frames the agent fires, so a test can
 // tell a result from a settlement.
 type settleRecorder struct {
 	outputs []settledCall
 }
 
-func (r *settleRecorder) onToolOutput(id string, contents []ContentPart, err error, historyID uint64, _ time.Time) error {
+func (r *settleRecorder) onToolOutput(ev Event) error {
+	e, ok := ev.(ToolResult)
+	if !ok {
+		return nil
+	}
 	text := ""
-	for _, p := range contents {
+	for _, p := range e.Parts {
 		if tp, ok := p.(*TextPart); ok {
 			text += tp.Text
 		}
 	}
-	r.outputs = append(r.outputs, settledCall{id: id, history: historyID, text: text, isErr: err != nil})
+	r.outputs = append(r.outputs, settledCall{id: e.CallID, history: e.ID, text: text, isErr: e.IsError})
 	return nil
 }
 
@@ -75,22 +78,19 @@ func TestCutStreamSettlesTheHalfStreamedToolCall(t *testing.T) {
 		},
 		err: errors.New("stream vanished mid-arguments"),
 	}}}
-	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3})
-	rec := &settleRecorder{}
 	// The session numbers every block; the settlement has to answer the window
 	// under the same number it was opened with.
 	var nextID uint64
 	var openedWith uint64
-	result, err := agent.Stream(context.Background(), userText(), StreamCallbacks{
-		OnRetry:      p.onRetry,
-		OnBeforeSend: (&resumeCaller{}).onBeforeSend,
-		OnToolInputStart: func(_ string, _ string, historyID uint64, _ time.Time) error {
-			openedWith = historyID
-			return nil
-		},
-		OnToolInputDelta: func(string, string, uint64) error { return nil },
-		OnToolOutput:     rec.onToolOutput,
-		IDGen:            func() uint64 { nextID++; return nextID },
+	agent := NewAgent(AgentConfig{Provider: p, MaxSteps: 3,
+		IDs: func() uint64 { nextID++; return nextID },
+	})
+	rec := &settleRecorder{}
+	result, err := runResuming(context.Background(), agent, userText(), func(ev Event) error {
+		if o, ok := ev.(BlockOpen); ok && o.Kind == BlockToolInput {
+			openedWith = o.ID
+		}
+		return rec.onToolOutput(ev)
 	})
 	if err != nil {
 		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
@@ -143,11 +143,7 @@ func TestAnsweredToolCallIsNotSettled(t *testing.T) {
 	})
 	rec := &settleRecorder{}
 
-	result, err := agent.Stream(context.Background(), userText(), StreamCallbacks{
-		OnRetry:      p.onRetry,
-		OnBeforeSend: (&resumeCaller{}).onBeforeSend,
-		OnToolOutput: rec.onToolOutput,
-	})
+	result, err := runResuming(context.Background(), agent, userText(), rec.onToolOutput)
 	if err != nil {
 		t.Fatalf("Stream error = %v, want the continuation to finish the task", err)
 	}

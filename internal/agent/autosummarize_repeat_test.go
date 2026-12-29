@@ -20,7 +20,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"iter"
 	"strings"
 	"sync"
 	"testing"
@@ -47,7 +46,7 @@ type recordProvider struct {
 	silentAfter    bool // once a summarize is seen, stop reporting usage
 }
 
-func (m *recordProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (m *recordProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	isSummarize := false
 	for _, p := range history {
 		if tp, ok := p.(*llm.TextPart); ok && tp.Text == summarizePrompt {
@@ -84,15 +83,7 @@ func (m *recordProvider) StreamMessages(_ context.Context, history []llm.Content
 	if isSummarize {
 		text = "SUM"
 	}
-	return func(yield func(llm.StreamEvent, error) bool) {
-		if !yield(llm.TextDeltaEvent{Delta: text, Key: "block:0"}, nil) {
-			return
-		}
-		if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-			return
-		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: in, OutputTokens: 5}}, nil)
-	}, nil
+	return llm.Events(llm.TextDeltaEvent{Delta: text, Key: "block:0"}, llm.TextCompleteEvent{Key: "block:0"}, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: in, OutputTokens: 5}}), nil
 }
 
 func (m *recordProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

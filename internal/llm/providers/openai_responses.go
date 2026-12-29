@@ -34,12 +34,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"iter"
 	"strings"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
-	"github.com/alayacore/alayacore/internal/sse"
 )
 
 // ============================================================================
@@ -203,7 +201,7 @@ func (p *OpenAIResponsesProvider) StreamMessages(
 	tools []llm.ToolDefinition,
 	systemPrompt string,
 	extraSystemPrompt string,
-) (iter.Seq2[llm.StreamEvent, error], error) {
+) (llm.Stream, error) {
 	// The same send-time net the other providers run: images that cannot be
 	// decoded become a text note rather than a rejected request (media_fit.go).
 	contents = llm.FitImagesForSend(contents)
@@ -591,36 +589,24 @@ func openAIResponsesItemKey(index int) string {
 }
 
 // parseStream returns an iterator that yields events from the Responses stream.
-func (p *OpenAIResponsesProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
-	return func(yield func(llm.StreamEvent, error) bool) {
-		defer func() {
-			if closer, ok := reader.(io.Closer); ok {
-				_ = closer.Close()
+func (p *OpenAIResponsesProvider) parseStream(reader io.Reader) llm.Stream {
+	state := &openAIResponsesStreamState{}
+	return newSSEStream(reader,
+		func(_, data string, push pushFn) bool {
+			return p.handleEvent(data, push, state)
+		},
+		func(_ pushFn) error {
+			// A Responses stream ends with an event that says so —
+			// response.completed, response.incomplete, response.failed — and a
+			// body that stops without one is a stream that was cut. Reporting it
+			// as an error is what lets the failed-step path keep what was
+			// delivered as partial instead of recording a cut-off answer as a
+			// concluded one (docs/providers.md → "Stream termination").
+			if !state.terminal {
+				return fmt.Errorf("openai-responses stream ended before a terminal event")
 			}
-		}()
-
-		state := &openAIResponsesStreamState{}
-		events := sse.NewReader(reader, maxEventBytes)
-		for events.Next() {
-			if !p.handleEvent(events.Event().Data, yield, state) {
-				return
-			}
-		}
-		if err := sseErr(events.Err()); err != nil {
-			yield(nil, err)
-			return
-		}
-
-		// A Responses stream ends with an event that says so — response.completed,
-		// response.incomplete, response.failed — and a body that stops without one
-		// is a stream that was cut. Reporting it as an error is what lets the
-		// failed-step path keep what was delivered as partial instead of recording
-		// a cut-off answer as a concluded one (docs/providers.md → "Stream
-		// termination").
-		if !state.terminal {
-			yield(nil, fmt.Errorf("openai-responses stream ended before a terminal event"))
-		}
-	}
+			return nil
+		})
 }
 
 // handleEvent dispatches one SSE event. The event's own type is read from the

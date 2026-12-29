@@ -14,6 +14,7 @@ package agent
 import (
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/config"
 	"github.com/alayacore/alayacore/internal/llm"
@@ -65,6 +66,9 @@ type modelService struct {
 	// exists), read once per task by processPrompt.
 	runtime atomic.Pointer[modelRuntime]
 
+	// What every agent this service builds is configured with. See agentDeps.
+	deps agentDeps
+
 	// Settings read by a task while it runs.
 	//
 	// These two are written while a task may be running
@@ -93,11 +97,31 @@ type modelService struct {
 	proxyURL string
 }
 
-// newModelService creates a modelService with the given managers.
-func newModelService(manager *modelManager, runtimeMgr *runtimeManager) *modelService {
+// agentDeps is what every agent a model service builds is configured with.
+//
+// It is a parameter rather than fields set afterwards because the alternative
+// fails quietly, and quietly is the worst available outcome here. An agent with
+// no Clock reads the wall clock; an agent with no IDs numbers nothing, so every
+// block carries the zero ID. Neither crashes and neither complains — they
+// produce frames and parts that disagree about when a block appeared, or IDs no
+// frame can address, and the disagreement surfaces much later as a display bug
+// someone has to go and chase.
+//
+// A parameter means the caller states what it wants at the one place the service
+// is built, and the compiler is what says so when it does not.
+type agentDeps struct {
+	confirmer llm.Confirmer
+	ids       func() uint64
+	clock     func() time.Time
+}
+
+// newModelService creates a modelService with the given managers and the
+// dependencies every agent it builds will carry.
+func newModelService(manager *modelManager, runtimeMgr *runtimeManager, deps agentDeps) *modelService {
 	ms := &modelService{
 		manager:    manager,
 		runtimeMgr: runtimeMgr,
+		deps:       deps,
 	}
 	ms.reasoningLevel.Set(config.DefaultReasoningLevel)
 	return ms
@@ -373,6 +397,9 @@ func (ms *modelService) createProviderAndAgent(
 		// it already treats as "the protocol decides", and an empty declaration
 		// ("no media") must not be confused with it.
 		InputModalities: modelConfig.InputModalities,
+		Confirmer:       ms.deps.confirmer,
+		IDs:             ms.deps.ids,
+		Clock:           ms.deps.clock,
 	})
 	return provider, agent, nil
 }

@@ -32,7 +32,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"iter"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -49,22 +48,8 @@ import (
 // separate, so the two blocks are two blocks rather than one.
 type textAndReasoningProvider struct{}
 
-func (textAndReasoningProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
-	return func(yield func(llm.StreamEvent, error) bool) {
-		if !yield(llm.ReasoningDeltaEvent{Delta: "think", Key: "r0", Position: 1}, nil) {
-			return
-		}
-		if !yield(llm.ReasoningCompleteEvent{Key: "r0", Position: 1}, nil) {
-			return
-		}
-		if !yield(llm.TextDeltaEvent{Delta: "hello", Key: "t0", Position: 2}, nil) {
-			return
-		}
-		if !yield(llm.TextCompleteEvent{Key: "t0", Position: 2}, nil) {
-			return
-		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{OutputTokens: 3}}, nil)
-	}, nil
+func (textAndReasoningProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+	return llm.Events(llm.ReasoningDeltaEvent{Delta: "think", Key: "r0", Position: 1}, llm.ReasoningCompleteEvent{Key: "r0", Position: 1}, llm.TextDeltaEvent{Delta: "hello", Key: "t0", Position: 2}, llm.TextCompleteEvent{Key: "t0", Position: 2}, llm.StepCompleteEvent{Usage: llm.Usage{OutputTokens: 3}}), nil
 }
 
 func (textAndReasoningProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -153,16 +138,22 @@ func TestBlockFramesInBothModes(t *testing.T) {
 // follow. It precedes the block's first fragment.
 func TestBlockStartFramePrecedesTheFragments(t *testing.T) {
 	out := &syncOutput{}
-	agent := llm.NewAgent(llm.AgentConfig{Provider: textAndReasoningProvider{}, MaxSteps: 1})
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService:  testModelService(agent, nil, 0),
 			SessionConfig: SessionConfig{Output: out, MaxSteps: 1},
 		},
 		sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	s.taskResultCh = make(chan []llm.ContentPart, 1)
+	// The session's counter, not one of the agent's own: the frames an adapter
+	// reads and the parts a record stores have to number a block the same way.
+	agent := llm.NewAgent(llm.AgentConfig{
+		Provider: textAndReasoningProvider{},
+		MaxSteps: 1,
+		IDs:      s.histIncAndGet,
+	})
+	s.modelService = testModelService(agent, nil, 0)
 	s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "hi"}})
 
 	// The ordered stream, as tags: each block is AX (start), Ax* (its

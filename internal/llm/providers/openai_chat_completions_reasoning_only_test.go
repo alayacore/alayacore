@@ -58,10 +58,8 @@ func captureRequest(t *testing.T, history []llm.ContentPart, reasoning bool) []m
 	if err != nil {
 		t.Fatalf("StreamMessages: %v", err)
 	}
-	for _, err := range events {
-		if err != nil {
-			t.Fatalf("stream: %v", err)
-		}
+	if _, streamErr := drain(events); streamErr != nil {
+		t.Fatalf("stream: %v", streamErr)
 	}
 
 	var request struct {

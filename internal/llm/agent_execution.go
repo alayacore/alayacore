@@ -6,70 +6,23 @@ import (
 	"fmt"
 	"runtime/debug"
 	"sync"
+	"time"
 )
 
 // This file is the whole of "run a tool call": the driver that decides when a
 // call starts, the lifecycle every call goes through, and the leaves that execute
 // a tool and turn its output into a history part. Nothing here assembles a step
-// or reads a stream — that is agent.go, and the seam between the two files is the
-// newToolRunner and the methods it returns.
+// or reads a stream — that is agent.go, and the seam between the two files is
+// parallelToolRunner and the two methods streamEvents calls on it.
 //
-// A step's tool calls are run behind the toolRunner interface, and streamEvents
-// never asks how: it hands each completed call to add while the stream runs, and
-// calls finish once the stream has ended.
-//
-// The interface is a seam, not a promise that another driver drops in. What it
-// carries is the division of work — streamEvents owns the stream, the driver
-// owns the calls — and that division holds whatever drives them.
+// The division of work is the seam, and it holds whatever drives the calls:
+// streamEvents owns the stream and decides when a call may start; this file owns
+// what a call does once it has started. streamEvents never asks how the calls are
+// run — it hands each completed call to add while the stream runs, and calls
+// finish once the stream has ended.
 //
 // The stream's context is passed to both methods rather than stored on the
 // driver: revive's context-as-argument rule is on, and this package holds no
-// context in any struct — the driver borrows the stream's lifetime, it does not
-// own it.
-//
-// One obligation comes with passing instead of holding: both methods must be
-// given the same per-stream context. The driver launches work under the one it
-// gets in add and decides when to stop waiting under the one it gets in finish,
-// so two different contexts would split its cancellation — a goroutine that
-// cannot be canceled by anything the wait reacts to. streamEvents calls both a
-// few lines apart with one local variable, which is why this is a comment and
-// not a mechanism.
-type toolRunner interface {
-	// add takes one call whose arguments have completed, with the history ID
-	// already minted for the result it will produce. The ID is minted by the
-	// caller rather than here because numbering follows arrival, and arrival has
-	// stopped by the time finish runs.
-	add(ctx context.Context, tc *ToolInputPart, historyID uint64)
-
-	// finish runs whatever has not run yet and returns every result the step
-	// produced. A non-nil error means the step was cut short with calls
-	// outstanding, or that a call failed this program rather than itself (a
-	// panic, see callTool); the results produced up to that point come back with
-	// it, so salvage can record the side effects that really happened.
-	finish(ctx context.Context) ([]ContentPart, error)
-}
-
-// newToolRunner returns the driver for a step's tool calls.
-//
-// The result channel and WaitGroup are passed in rather than owned: their
-// deferred cancellation and wait are what keep a tool from outliving the
-// stream on every way out of it but a cancel — a cancel ends the step without
-// the wait, on purpose (see streamEvents) — and the salvage drain reads the
-// channel directly, so both have to stay visible to streamEvents.
-//
-// The channel is bidirectional, not send-only, because the driver both sends
-// results into it and drains it in finish. sendToolResult still takes a
-// send-only view, so the send half keeps its direction check.
-func (a *Agent) newToolRunner(callbacks StreamCallbacks, resultCh chan ContentPart, wg *sync.WaitGroup) toolRunner {
-	return &parallelToolRunner{
-		agent:     a,
-		callbacks: callbacks,
-		resultCh:  resultCh,
-		wg:        wg,
-		failures:  make(chan error, 1),
-	}
-}
-
 // parallelToolRunner launches one goroutine per call the moment its arguments
 // complete, so calls overlap each other — and, where a provider closes a tool
 // block mid-stream, the calls still streaming behind it. Results are gathered in
@@ -78,19 +31,30 @@ func (a *Agent) newToolRunner(callbacks StreamCallbacks, resultCh chan ContentPa
 // The step's history order does not depend on that arrival order:
 // attachToolResults re-pairs every result with its call by ID, in the sequence the
 // model used.
+//
+// It is a concrete type, not an interface with a seam for another driver. There
+// is one way to run a step's calls, one implementation, and streamEvents is its
+// only caller; an interface there bought a second name for the same thing and a
+// contract nobody else signed. What the split between this file and agent.go is
+// still worth saying, so it is said as a comment: streamEvents owns the stream and
+// decides when a call may start, and everything about what a call does lives here.
+//
+// The stream's context is passed to both methods rather than held: revive's
+// context-as-argument rule is on, and this package holds no context in any
+// struct — the runner borrows the stream's lifetime, it does not own it. The
+// one obligation that comes with borrowing is that add and finish get the same
+// context, since work launched under one and waited for under the other splits
+// its cancellation. streamEvents passes one local variable to both.
 type parallelToolRunner struct {
-	agent     *Agent
-	callbacks StreamCallbacks
-	resultCh  chan ContentPart
-	wg        *sync.WaitGroup
+	agent    *Agent
+	emitter  *toolEmitter
+	resultCh chan ContentPart
+	wg       *sync.WaitGroup
 
-	// launched counts goroutines, and finish waits for exactly that many
-	// results. A call canceled while awaiting confirmation sends none — it never
-	// executed — so the wait is a select on the context rather than a bare
-	// receive. Without that, the step would deadlock on a result that can never
-	// arrive; the deferred cancel settles the goroutines and salvage recovers
-	// whatever did.
-	launched int
+	// collected holds every result taken out of resultCh. The runner is the only
+	// owner of a result once it is delivered: nothing else reaches into the
+	// channel, so a result is collected once however the step got at it.
+	collected []ContentPart
 
 	// failures carries a call that panicked. One slot, because the first program
 	// failure ends the step and a second must not block the goroutine that would
@@ -99,12 +63,35 @@ type parallelToolRunner struct {
 	failures chan error
 }
 
+// newParallelToolRunner returns the driver for one step's tool calls.
+//
+// The result channel and WaitGroup are passed in rather than owned: their
+// deferred cancellation and wait are what keep a tool from outliving the stream
+// on every way out of it but a cancel — a cancel ends the step without the wait,
+// on purpose (see streamEvents).
+//
+// The channel is bidirectional, not send-only, because the driver both sends
+// results into it and drains it in finish. sendToolResult still takes a
+// send-only view, so the send half keeps its direction check.
+func (a *Agent) newParallelToolRunner(emitter *toolEmitter, resultCh chan ContentPart, wg *sync.WaitGroup) *parallelToolRunner {
+	return &parallelToolRunner{
+		agent:    a,
+		emitter:  emitter,
+		resultCh: resultCh,
+		wg:       wg,
+		failures: make(chan error, 1),
+	}
+}
+
+// add launches one call whose arguments have completed, with the history ID
+// already minted for the result it will produce. The ID is minted by the caller
+// rather than here because numbering follows arrival, and arrival has stopped by
+// the time finish runs.
 func (r *parallelToolRunner) add(ctx context.Context, tc *ToolInputPart, historyID uint64) {
-	r.launched++
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
-		result, ran, err := r.agent.callTool(ctx, tc, historyID, r.callbacks)
+		result, ran, err := r.agent.callTool(ctx, tc, historyID, r.emitter)
 		if err != nil {
 			r.fail(err)
 			return
@@ -124,23 +111,65 @@ func (r *parallelToolRunner) fail(err error) {
 	}
 }
 
-func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) {
-	results := make([]ContentPart, 0, r.launched)
-	for i := 0; i < r.launched; i++ {
+// collect records one delivered result. It does not report: the call raised its
+// own result from newToolOutput, before the part reached this channel, so
+// raising it again here would be a second frame for one call.
+func (r *parallelToolRunner) collect(result ContentPart) {
+	r.collected = append(r.collected, result)
+}
+
+// drain takes everything delivered so far, without waiting. finish uses it
+// before each wait and after each way out of one: a call whose result found no
+// reader would otherwise sit in a send forever, and the wait would never end.
+func (r *parallelToolRunner) drain() {
+	for {
 		select {
 		case result := <-r.resultCh:
-			results = append(results, result)
-		case err := <-r.failures:
-			// A call that panicked sends no result, so the count can never be
-			// reached: this case is what ends the wait, and it says what
-			// happened instead of letting the step look like a call whose
-			// result is missing.
-			return results, err
-		case <-ctx.Done():
-			return results, ctx.Err()
+			r.collect(result)
+		default:
+			return
 		}
 	}
-	return results, nil
+}
+
+func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) {
+	// Draining while waiting is not a detail: a call whose result found no reader
+	// would sit in a send forever, and the wait would never end. The buffer takes
+	// the common case; this is what makes the slow case finish.
+	settled := make(chan struct{})
+	go func() {
+		r.wg.Wait()
+		close(settled)
+	}()
+	for {
+		// Take everything already delivered before waiting: a result that is in
+		// the buffer needs no wait, and taking it here is what makes the wait
+		// below about the calls that have not finished rather than about the
+		// channel.
+		r.drain()
+		select {
+		case result := <-r.resultCh:
+			r.collect(result)
+		case err := <-r.failures:
+			<-settled
+			r.drain()
+			return r.collected, err
+		case <-settled:
+			// Every call has finished, so every send it made has completed —
+			// including ones already sitting in the buffer. Draining here is what
+			// keeps a finished step from claiming a call it actually answered.
+			r.drain()
+			return r.collected, nil
+		case <-ctx.Done():
+			// The wait ends on a cancel, but what already landed is still this
+			// step's record. Draining before reporting the cut is what keeps a
+			// tool that finished from being settled a second time under the same
+			// call id — the settlement would mint a second result part carrying
+			// the call's own history ID, and the record would hold it twice.
+			r.drain()
+			return r.collected, ctx.Err()
+		}
+	}
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -163,10 +192,9 @@ func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) 
 // of letting it end the process.
 //
 // A tool call runs on its own goroutine in the default mode, where no defer of the
-// stream loop can reach it: a bug in a tool — or in a callback into the session
-// that the call passes through, the confirmation wait and the output frame
-// included — used to kill the process, and with it the conversation the user was
-// in the middle of. streamEvents already refuses to let a panic take content the
+// stream loop can reach it: a bug in a tool — or in the session code the call
+// passes through, the confirmation wait and the result frame included — kills the
+// process, and with it the conversation the user was in the middle of. streamEvents already refuses to let a panic take content the
 // user watched (see its recover); a tool is the same event one layer down, and it
 // gets the same answer: the step ends and reports it, the stack goes into the
 // error because recovering is what hides it, and what the step had already
@@ -176,14 +204,14 @@ func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) 
 // model-visible text that enters history and is re-sent on every later request,
 // so a stack in it would follow the conversation around; and the model has no use
 // for it — the report the user needs is the one on their screen.
-func (a *Agent) callTool(ctx context.Context, tc *ToolInputPart, historyID uint64, callbacks StreamCallbacks) (part ContentPart, ran bool, err error) {
+func (a *Agent) callTool(ctx context.Context, tc *ToolInputPart, historyID uint64, em *toolEmitter) (part ContentPart, ran bool, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			part, ran = nil, false
 			err = fmt.Errorf("agent: panic in tool %q: %v\n%s", tc.Name, r, debug.Stack())
 		}
 	}()
-	part, ran = a.runToolCall(ctx, tc, historyID, callbacks)
+	part, ran = a.runToolCall(ctx, tc, historyID, em)
 	return part, ran, nil
 }
 
@@ -199,26 +227,29 @@ func (a *Agent) callTool(ctx context.Context, tc *ToolInputPart, historyID uint6
 // request cannot build (see gotcha 3). The window the call opened is not left
 // to this function either — the step settles every call it leaves without a
 // result (settleUnansweredToolCalls), so a path that runs nothing owes no frame.
-func (a *Agent) runToolCall(ctx context.Context, tc *ToolInputPart, historyID uint64, callbacks StreamCallbacks) (ContentPart, bool) {
-	if callbacks.ToolNeedsConfirm == nil || !callbacks.ToolNeedsConfirm(tc.Name) {
-		return a.executeTool(ctx, tc, callbacks, historyID), true
+func (a *Agent) runToolCall(ctx context.Context, tc *ToolInputPart, historyID uint64, em *toolEmitter) (ContentPart, bool) {
+	if a.config.Confirmer == nil || !a.config.Confirmer.NeedsConfirm(tc.Name) {
+		return a.executeTool(ctx, tc, em, historyID), true
 	}
 
-	select {
-	case allowed := <-callbacks.OnToolConfirm(tc.ToConfirmRequest()):
-		if !allowed {
-			return newToolOutput(callbacks, tc.ID, nil, errors.New("Tool execution denied by user"), historyID), true
-		}
-		return a.executeTool(ctx, tc, callbacks, historyID), true
-	case <-ctx.Done():
-		// Canceled while waiting for confirmation — the tool never executed, so
-		// it must NOT enter the salvaged history (it would look as if it ran and
-		// failed; both collectors bail on the same cancellation, so no result can
-		// deadlock either of them). Nothing is returned for the display either:
-		// the step is over, and the settlement it runs on the way out answers
-		// every call it leaves without a result (settleUnansweredToolCalls).
+	allowed, err := a.config.Confirmer.Confirm(ctx, tc.ToConfirmRequest())
+	if err != nil {
+		// The answer could not be had: the wait was canceled, or the ask never
+		// reached anyone who could answer. The call did not run, so it must stay
+		// out of history — an assistant tool_use without the result answering it
+		// is a conversation the next request cannot build. It would have looked
+		// as if the call ran and failed, and a model answers a failing tool by
+		// running it again.
+		//
+		// Nothing is returned for the display either: the step is over, and the
+		// settlement it runs on the way out answers every call it leaves without
+		// a result (settleUnansweredToolCalls).
 		return nil, false
 	}
+	if !allowed {
+		return newToolOutput(em, tc.ID, nil, errors.New("Tool execution denied by user"), historyID, a.clock()), true
+	}
+	return a.executeTool(ctx, tc, em, historyID), true
 }
 
 // sendToolResult delivers a tool result to the collector. It is designed
@@ -265,7 +296,8 @@ func sendToolResult(ctx context.Context, resultCh chan<- ContentPart, result Con
 }
 
 // executeTool executes a single tool call and returns the result.
-func (a *Agent) executeTool(ctx context.Context, tc *ToolInputPart, callbacks StreamCallbacks, historyID uint64) ContentPart {
+func (a *Agent) executeTool(ctx context.Context, tc *ToolInputPart, em *toolEmitter, historyID uint64) ContentPart {
+	at := a.clock()
 	var tool *Tool
 	for _, t := range a.config.Tools {
 		if t.Definition.Name == tc.Name {
@@ -275,7 +307,7 @@ func (a *Agent) executeTool(ctx context.Context, tc *ToolInputPart, callbacks St
 	}
 
 	if tool == nil {
-		return newToolOutput(callbacks, tc.ID, nil, fmt.Errorf("unknown tool: %s", tc.Name), historyID)
+		return newToolOutput(em, tc.ID, nil, fmt.Errorf("unknown tool: %s", tc.Name), historyID, a.clock())
 	}
 
 	var content []ContentPart
@@ -284,25 +316,92 @@ func (a *Agent) executeTool(ctx context.Context, tc *ToolInputPart, callbacks St
 		// Streaming variant: deliver ephemeral preview snapshots via
 		// onDelta while the tool runs. The authoritative result is still
 		// the returned []ContentPart — deltas are display-only.
-		onDelta := func(text string) {
-			if callbacks.OnToolOutputDelta != nil {
-				// Preview frames are best-effort: a write failure must
-				// not abort the tool execution.
-				_ = callbacks.OnToolOutputDelta(tc.ID, text, historyID)
-			}
-		}
+		// Best-effort: a consumer that cannot show it must not stop the tool,
+		// which is why preview ignores what emitting returned.
+		onDelta := func(text string) { em.preview(tc.ID, historyID, text) }
 		content, err = tool.ExecuteStreaming(ctx, tc.Input, onDelta)
 	} else {
 		content, err = tool.Execute(ctx, tc.Input)
 	}
-	return newToolOutput(callbacks, tc.ID, content, err, historyID)
+	return newToolOutput(em, tc.ID, content, err, historyID, at)
 }
 
-// newToolOutput creates a ToolOutputPart and fires the OnToolOutput callback
+// toolEmitter is the tool plane's one way of saying anything, and the only place
+// a tool call can reach the caller's sink from.
+//
+// It carries two operations with two different policies, and the difference is
+// what each one is:
+//
+//   - A result is a fact about a call, and a fact happens once. So result is
+//     claimed per call id: first writer wins.
+//   - A preview is a glimpse of a call that has not finished. There is no
+//     once-about-it, so preview raises every fragment it is given.
+//
+// The claim is not defensive habit. A step has the model still writing and a
+// tool still running, and it chose to read the model itself while letting tools
+// report the moment they finish — which means two goroutines can reach for one
+// call: the step settles a call it stopped waiting for, and the tool may finish
+// a moment later with an answer of its own. Only two of {step reads the model,
+// tool reports at once, one writer per call} can hold, and this mutex is the
+// bill for the two that were chosen. Removing it is not simplifying; it is
+// picking a different two, and the one it picks makes the screen lag behind the
+// tool. See docs/tool-execution.md → "Two Producers, One Window, and the Lock
+// That Chooses", and TestOneFramePerCallIsSafeUnderConcurrentReporters for what
+// holds it in place.
+//
+// They are one type because they are one sink, and the sharing is the point
+// rather than a convenience. The sink is carried once, so there is no second
+// copy of it to go unset — which matters because a lifecycle function that is
+// handed the sink directly can be called correctly by a test and unset by
+// production, and nothing can tell the difference.
+type toolEmitter struct {
+	emit func(Event) error
+	mu   sync.Mutex
+	// claimed is the set of call ids a result has already been raised for. It
+	// has to outlive the call that made it: the settlement runs after the step,
+	// and a late tool runs after that.
+	claimed map[string]bool
+}
+
+func newToolEmitter(emit func(Event) error) *toolEmitter {
+	// A caller can hand this no sink, and then both operations drop what they are
+	// given — the same behavior as a sink that discards everything. Production
+	// never reaches this: the walk normalizes its sink at its two entries (see
+	// noEvents), so the emitter is always built with one. The guard is for a
+	// caller constructing an emitter directly, and it belongs here rather than at
+	// each operation because there is one constructor and two operations.
+	if emit == nil {
+		emit = func(Event) error { return nil }
+	}
+	return &toolEmitter{emit: emit, claimed: make(map[string]bool)}
+}
+
+// result raises one tool result. A call already claimed is dropped: the window
+// it answers has already been closed, by the real result or by the settlement,
+// and closing it twice is a screen disagreeing with the record.
+func (e *toolEmitter) result(tr ToolResult) {
+	e.mu.Lock()
+	dup := e.claimed[tr.CallID]
+	e.claimed[tr.CallID] = true
+	e.mu.Unlock()
+	if dup {
+		return
+	}
+	_ = e.emit(tr)
+}
+
+// preview raises one fragment of a call's running output. Never claimed and
+// never persisted: the authoritative result is what the call returns.
+func (e *toolEmitter) preview(callID string, historyID uint64, text string) {
+	_ = e.emit(ToolPreview{CallID: callID, ID: historyID, Text: text})
+}
+
+// newToolOutput creates a ToolOutputPart and raises the result that answers it
 // so the UI is notified immediately as each tool finishes.
 //
-// Note: content is processed (nil → empty, error → TextPart) BEFORE the
-// callback fires, so the callback always receives meaningful display text.
+// Note: content is processed (nil → empty, error → TextPart) before the result
+// is raised, so what the caller sees is never an empty result for a tool that
+// had something to say.
 //
 // The error → TextPart substitution is the rule that makes a bare error
 // readable at all: the parts are the only channel the model has, so a tool that
@@ -313,7 +412,7 @@ func (a *Agent) executeTool(ctx context.Context, tc *ToolInputPart, callbacks St
 // its own must state why it stopped inside that output; shell does,
 // through commandHeader. Tools that report a stop as (nil, err) —
 // edit and write among them — rely on this rule and get it for free.
-func newToolOutput(callbacks StreamCallbacks, id string, contents []ContentPart, err error, historyID uint64) *ToolOutputPart {
+func newToolOutput(em *toolEmitter, id string, contents []ContentPart, err error, historyID uint64, at time.Time) *ToolOutputPart {
 	if contents == nil {
 		contents = []ContentPart{}
 	}
@@ -330,11 +429,36 @@ func newToolOutput(callbacks StreamCallbacks, id string, contents []ContentPart,
 	contents = ShrinkImages(contents)
 	// The result is its own part with its own time: the moment the tool ended —
 	// not the moment the step that asked for it began, which can be minutes
-	// earlier (thinking, then a long command, then a confirmation wait). The UF
-	// frame and the stored part carry this one value, read from the run's clock.
-	at := callbacks.clock()
-	if callbacks.OnToolOutput != nil {
-		_ = callbacks.OnToolOutput(id, contents, err, historyID, at)
+	// earlier (thinking, then a long command, then a confirmation wait). The part
+	// carries it, and so does the frame.
+	//
+	// Reported here, from the call's own goroutine, because the alternative costs
+	// more than it saves: reporting from the step's loop would need that loop to
+	// read the provider and the tools at once, and pulling one event at a time is
+	// what lets the step leave the provider whenever it needs to.
+	//
+	// The price is that two goroutines can reach for one window — this one, and
+	// the settlement of a call the step gave up on — which is what the claim in
+	// the emitter makes impossible.
+	em.result(ToolResult{
+		CallID:  id,
+		ID:      historyID,
+		Parts:   contents,
+		IsError: isError,
+		// The reason, when there is one. For a settlement this is the note the
+		// step chose — "canceled by the user" rather than "did not complete" —
+		// and the difference decides what the model does next.
+		Cause: err,
+		At:    at,
+	})
+	return &ToolOutputPart{
+		ID:      id,
+		Output:  contents,
+		IsError: isError,
+		ContentPartMeta: ContentPartMeta{
+			HistoryID: historyID,
+			Role:      RoleTool,
+			Time:      at,
+		},
 	}
-	return &ToolOutputPart{ID: id, Output: contents, IsError: isError, ContentPartMeta: ContentPartMeta{HistoryID: historyID, Role: RoleTool, Time: at}}
 }

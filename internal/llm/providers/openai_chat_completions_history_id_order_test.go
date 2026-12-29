@@ -2,11 +2,9 @@ package providers_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"testing"
-	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -41,19 +39,13 @@ func TestOpenAIChatCompletionsHistoryIDsMonotonicWithContentPositions(t *testing
 	}
 
 	next := uint64(100)
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 2})
+	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 2,
+		IDs: func() uint64 { n := next; next++; return n },
+	})
 
-	// getOrAssignID is called from inside the OnTextComplete /
-	// OnReasoningComplete guards in llm.Agent, so the session's real ID
-	// numbering only exists while those callbacks are registered — register
-	// them here the way internal/agent/session_task.go does.
-	res, err := agent.Stream(context.Background(),
+	res, err := agent.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
-		llm.StreamCallbacks{
-			IDGen:               func() uint64 { n := next; next++; return n },
-			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
-			OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
-		})
+		nil, nil)
 	if err != nil {
 		t.Fatalf("agent stream: %v", err)
 	}
@@ -106,21 +98,20 @@ func TestOpenAIChatCompletionsNonContiguousToolIndicesAllGetIDs(t *testing.T) {
 
 	next := uint64(100)
 	var got []llm.ContentPart
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 2})
-	_, err = agent.Stream(context.Background(),
+	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 2,
+		IDs: func() uint64 { n := next; next++; return n },
+	})
+	_, err = agent.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
-		llm.StreamCallbacks{
-			IDGen:               func() uint64 { n := next; next++; return n },
-			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
-			OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
-			OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
-			OnStepFinish: func(contents []llm.ContentPart, _ llm.Usage) error {
-				got = contents
+		func(ev llm.Event) error {
+			if d, ok := ev.(llm.StepDone); ok {
+				got = d.Parts
 				return fmt.Errorf("stop after first step")
-			},
-		})
+			}
+			return nil
+		}, nil)
 	if err == nil {
-		t.Fatal("probe expected the loop to stop via OnStepFinish")
+		t.Fatal("probe expected the loop to stop via StepDone")
 	}
 
 	seen := map[uint64]string{}

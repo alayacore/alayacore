@@ -51,7 +51,8 @@ func TestTextWithToolCalls(t *testing.T) {
 	var textReceived strings.Builder
 	var stepComplete *llm.StepCompleteEvent
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived.WriteString(e.Delta)
 		} else if e, ok := event.(llm.StepCompleteEvent); ok {

@@ -32,12 +32,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"iter"
 	"sort"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
-	"github.com/alayacore/alayacore/internal/sse"
 )
 
 // ============================================================================
@@ -236,7 +234,7 @@ func (p *AnthropicMessagesProvider) StreamMessages(
 	tools []llm.ToolDefinition,
 	systemPrompt string,
 	extraSystemPrompt string,
-) (iter.Seq2[llm.StreamEvent, error], error) {
+) (llm.Stream, error) {
 	// Safety net, not the primary path: ingest already shrank every image it
 	// could (see media_fit.go), so for ordinary content this does no more than
 	// measure a header. It still shrinks, and it is the only place an image
@@ -322,52 +320,34 @@ func (p *AnthropicMessagesProvider) SetReasoningConfigs(configs map[int]json.Raw
 // ============================================================================
 
 // parseStream returns an iterator that yields SSE events from the Anthropic response.
-func (p *AnthropicMessagesProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
-	return func(yield func(llm.StreamEvent, error) bool) {
-		defer func() {
-			if closer, ok := reader.(io.Closer); ok {
-				_ = closer.Close()
+func (p *AnthropicMessagesProvider) parseStream(reader io.Reader) llm.Stream {
+	state := &anthropicStreamState{}
+	return newSSEStream(reader,
+		func(typ, data string, push pushFn) bool {
+			return p.handleEvent(typ, data, push, state)
+		},
+		func(_ pushFn) error {
+			// The body reached EOF with no error and no message_stop. Anthropic
+			// sends message_stop to end a message, and it is the only place
+			// StepCompleteEvent is emitted, so stopping here without it would
+			// return no events and no error: llm.Agent would treat the step as
+			// having produced nothing, report the task as a success, and the
+			// reasoning and text the user watched stream in would exist only in
+			// the display -- never saved, gone on reopen. A truncated task is worth
+			// keeping, so this is surfaced as an error and left to llm.Agent, whose
+			// failed-step path contributes the streamed blocks plus any completed
+			// tool pairs to history.
+			//
+			// Not synthesizing a StepCompleteEvent here is deliberate: the stop
+			// reason would be absent, and presenting a cut connection as a normally
+			// finished task is what makes a retry believe the assistant concluded.
+			// (OpenAI's parseStream does synthesize at EOF, which preserves content
+			// but has the same honesty problem.)
+			if !state.sawMessageStop {
+				return fmt.Errorf("anthropic-messages stream ended before message_stop")
 			}
-		}()
-
-		state := &anthropicStreamState{}
-		events := sse.NewReader(reader, maxEventBytes)
-
-		for events.Next() {
-			ev := events.Event()
-			if ev.Data == "" {
-				continue
-			}
-			if !p.handleEvent(ev.Type, ev.Data, yield, state) {
-				return
-			}
-		}
-
-		if err := sseErr(events.Err()); err != nil {
-			yield(nil, err)
-			return
-		}
-
-		// The body reached EOF with no error and no message_stop. Anthropic
-		// sends message_stop to end a message, and it is the only place
-		// StepCompleteEvent is emitted, so stopping here without it would
-		// return no events and no error: llm.Agent would treat the step as
-		// having produced nothing, report the task as a success, and the
-		// reasoning and text the user watched stream in would exist only in
-		// the display -- never saved, gone on reopen. A truncated task is worth
-		// keeping, so this is surfaced as an error and left to llm.Agent, whose
-		// failed-step path contributes the streamed blocks plus any completed
-		// tool pairs to history.
-		//
-		// Not synthesizing a StepCompleteEvent here is deliberate: the stop
-		// reason would be absent, and presenting a cut connection as a normally
-		// finished task is what makes a retry believe the assistant concluded.
-		// (OpenAI's parseStream does synthesize at EOF, which preserves content
-		// but has the same honesty problem.)
-		if !state.sawMessageStop {
-			yield(nil, fmt.Errorf("anthropic-messages stream ended before message_stop"))
-		}
-	}
+			return nil
+		})
 }
 
 // blockAccumulator remembers one open content block: what kind it is and, for a

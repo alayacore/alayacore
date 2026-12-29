@@ -41,7 +41,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"iter"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,7 +81,7 @@ type steeringProvider struct {
 	roles [][]llm.MessageRole
 }
 
-func (p *steeringProvider) StreamMessages(ctx context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *steeringProvider) StreamMessages(ctx context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.mu.Lock()
 	i := len(p.calls)
 	if i >= len(p.steps) {
@@ -113,28 +112,22 @@ func (p *steeringProvider) StreamMessages(ctx context.Context, history []llm.Con
 	if step.failErr != nil {
 		return nil, step.failErr
 	}
-	return func(yield func(llm.StreamEvent, error) bool) {
-		if step.text != "" {
-			if !yield(llm.TextDeltaEvent{Delta: step.text, Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-				return
-			}
-		}
-		if step.toolCall != nil {
-			if !yield(llm.ToolInputStartEvent{ID: step.toolCall.ID, Name: step.toolCall.Name, Key: "block:1"}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputDeltaEvent{ID: step.toolCall.ID, Delta: string(step.toolCall.Input), Key: "block:1"}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputCompleteEvent{ID: step.toolCall.ID, Key: "block:1"}, nil) {
-				return
-			}
-		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}, nil)
-	}, nil
+	var events []llm.StreamEvent
+	if step.text != "" {
+		events = append(events,
+			llm.TextDeltaEvent{Delta: step.text, Key: "block:0"},
+			llm.TextCompleteEvent{Key: "block:0"},
+		)
+	}
+	if step.toolCall != nil {
+		events = append(events,
+			llm.ToolInputStartEvent{ID: step.toolCall.ID, Name: step.toolCall.Name, Key: "block:1"},
+			llm.ToolInputDeltaEvent{ID: step.toolCall.ID, Delta: string(step.toolCall.Input), Key: "block:1"},
+			llm.ToolInputCompleteEvent{ID: step.toolCall.ID, Key: "block:1"},
+		)
+	}
+	events = append(events, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}})
+	return llm.Events(events...), nil
 }
 
 func (p *steeringProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -632,7 +625,7 @@ func TestSteeringLeftoverDeliveredAsNextPrompt(t *testing.T) {
 
 	go s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "do it"}})
 
-	// Wait until step 1 is past its OnBeforeSend (the stream is in flight), so
+	// Wait until step 1 is past its the walk's Prepare boundary (the stream is in flight), so
 	// the words cannot be spliced into step 1 — they can only be leftover.
 	waitFor(t, func() bool { return provider.callCount() == 1 }, "step 1 to start")
 	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
@@ -1214,7 +1207,7 @@ func TestQuitDropsLeftoverSteeringWithNotice(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{{text: "the answer"}}}
 	s := steeringSession(t, output, provider, nil, nil)
-	s.activeTask = &taskHandle{cancel: func() {}}
+	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
 	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: "pending words"}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
@@ -1241,7 +1234,7 @@ func TestCancelDropsQueuedSteering(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{{text: "never runs"}}}
 	s := steeringSession(t, output, provider, nil, nil)
-	s.activeTask = &taskHandle{cancel: func() {}}
+	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
 	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
@@ -1272,7 +1265,7 @@ func TestCancelKeepsQueuedSteeringWhenAsked(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{{text: "the answer"}}}
 	s := steeringSession(t, output, provider, nil, nil)
-	s.activeTask = &taskHandle{cancel: func() {}}
+	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
 	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
@@ -1331,7 +1324,7 @@ func TestCancelSettlesSteeringBeforeTheTaskUnwinds(t *testing.T) {
 			s := steeringSession(t, output, provider, nil, nil)
 			// Canceling the context wakes the task goroutine; its deferred
 			// discard reads steeringDrained at that moment.
-			s.activeTask = &taskHandle{cancel: func() { s.discardQueuedSteering() }}
+			s.activeTask = &taskHandle{cancel: func(_ error) { s.discardQueuedSteering() }}
 
 			if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: steeringText}}) {
 				t.Fatal("queueSteering refused a prompt that fits")
@@ -1370,7 +1363,7 @@ func TestCancelKeepSteeringWithNothingQueuedIsSilent(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{{text: "never runs"}}}
 	s := steeringSession(t, output, provider, nil, nil)
-	s.activeTask = &taskHandle{cancel: func() {}}
+	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
 	cancelNow(t, s, keepQueuedSteering)
 	s.activeTask = nil
@@ -1392,7 +1385,7 @@ func TestCancelKeepSteeringStillDropsOnQuit(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{{text: "never runs"}}}
 	s := steeringSession(t, output, provider, nil, nil)
-	s.activeTask = &taskHandle{cancel: func() {}}
+	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
 	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: "pending words"}}) {
 		t.Fatal("queueSteering refused a prompt that fits")
@@ -1418,7 +1411,7 @@ func TestCancelKeepsSteeringArrivingAfterIt(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{{text: "the answer"}}}
 	s := steeringSession(t, output, provider, nil, nil)
-	s.activeTask = &taskHandle{cancel: func() {}}
+	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
 	// Cancel with nothing queued.
 	cancelNow(t, s, dropQueuedSteering)
@@ -1455,7 +1448,7 @@ func TestPostCancelSteeringSurvivesDeferredDiscard(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{{text: "the answer"}}}
 	s := steeringSession(t, output, provider, nil, nil)
-	s.activeTask = &taskHandle{cancel: func() {}}
+	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 
 	// The task's own words, then the cancel: drained and announced right there.
 	if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: "old intent"}}) {
@@ -1513,7 +1506,7 @@ func TestSteeringDroppedOnFailureAfterACancel(t *testing.T) {
 	})
 
 	// A canceled task first: cancelTask sets the per-task drain flag.
-	s.activeTask = &taskHandle{cancel: func() {}}
+	s.activeTask = &taskHandle{cancel: func(_ error) {}}
 	cancelNow(t, s, dropQueuedSteering)
 	s.activeTask = nil // the canceling task unwinds
 

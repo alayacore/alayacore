@@ -29,13 +29,18 @@ import (
 //     two views of one block rather than two records that must be reconciled.
 type streamAssembler struct {
 	byKey map[string]*assembledBlock
-	// nextID hands out history IDs, or is nil when nothing is numbering this
-	// session's content (a caller with no IDGen).
+	// nextID hands out history IDs. Nil means number nothing, and every block
+	// comes out carrying ID 0.
+	//
+	// Only a caller exercising the assembler directly can ask for that: an Agent
+	// always supplies a numbering, its own counter when its config has none (see
+	// Agent.historyIDs), because for an Agent "number nothing" means "number
+	// every block the same" and a consumer correlating by ID cannot tell.
 	nextID func() uint64
 	// nextCallID names a tool call the provider left without a usable id (see
 	// claimCallID), or is nil when the assembler mints from its own counter.
 	nextCallID func() string
-	// now reads the clock a block's time is taken from: StreamCallbacks.Now,
+	// now reads the clock a block's time is taken from: AgentConfig.Clock,
 	// or time.Now when the caller gave none (newStreamAssembler defaults it).
 	now func() time.Time
 	// callIDs holds the tool call ids this step already gave out, so a second
@@ -70,7 +75,7 @@ type assembledBlock struct {
 	body   strings.Builder
 	histID uint64
 	// at is the block's time: the moment the stream opened it, taken with the
-	// history ID from the run's clock (StreamCallbacks.Now; time.Now when none
+	// history ID from the run's clock (AgentConfig.Clock; time.Now when none
 	// was given). It is the one time the block carries — the frames that open
 	// and close it and the part it becomes all read this value — so a row on
 	// screen and the part in the record cannot disagree, and a step's blocks do

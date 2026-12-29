@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -41,22 +40,22 @@ func streamAnthropic(t *testing.T, body func(io.Writer)) ([]llm.ContentPart, err
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := uint64(1)
 	var published []llm.ContentPart
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
-	_, streamErr := agent.Stream(context.Background(),
+	var nextID uint64
+	agent := llm.NewAgent(llm.AgentConfig{
+		IDs:      func() uint64 { nextID++; return nextID },
+		Provider: provider, MaxSteps: 1})
+	_, streamErr := agent.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
-		llm.StreamCallbacks{
-			IDGen:               func() uint64 { n := next; next++; return n },
-			OnReasoningDelta:    func(string, uint64) error { return nil },
-			OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
-			OnTextDelta:         func(string, uint64) error { return nil },
-			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
-			OnStepFinish: func(c []llm.ContentPart, _ llm.Usage) error {
-				published = append([]llm.ContentPart{}, c...)
+		func(ev llm.Event) error {
+			d, ok := ev.(llm.StepDone)
+			if !ok {
 				return nil
-			},
-		})
+			}
+			c := d.Parts
+			published = append([]llm.ContentPart{}, c...)
+			return nil
+		}, nil)
 	return published, streamErr
 }
 

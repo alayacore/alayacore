@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 )
 
 // panickingProvider asks for one call of "boom" after saying something, so the
@@ -57,22 +56,21 @@ func TestToolPanicEndsTheStepNotTheProcess(t *testing.T) {
 			MaxSteps: 3,
 		})
 
-		_, err := agent.Stream(context.Background(), userText(), StreamCallbacks{
-			OnStepFinish: func(contents []ContentPart, _ Usage) error {
-				finished = contents
-				return nil
-			},
-			OnToolOutput: func(_ string, contents []ContentPart, _ error, _ uint64, _ time.Time) error {
+		_, err := agent.Run(context.Background(), userText(), func(ev Event) error {
+			switch e := ev.(type) {
+			case StepDone:
+				finished = e.Parts
+			case ToolResult:
 				var text strings.Builder
-				for _, p := range contents {
+				for _, p := range e.Parts {
 					if tp, ok := p.(*TextPart); ok {
 						text.WriteString(tp.Text)
 					}
 				}
 				settled = append(settled, text.String())
-				return nil
-			},
-		})
+			}
+			return nil
+		}, nil)
 
 		if err == nil {
 			t.Fatal("Stream error = nil, want the panic reported as the step's failure")

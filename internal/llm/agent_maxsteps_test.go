@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"iter"
 	"math"
 	"testing"
 )
@@ -15,17 +14,9 @@ type mockProviderAlwaysToolCalls struct {
 	callCount int
 }
 
-func (m *mockProviderAlwaysToolCalls) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
+func (m *mockProviderAlwaysToolCalls) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (Stream, error) {
 	m.callCount++
-	return func(yield func(StreamEvent, error) bool) {
-		// Always emit a tool call, never a text-only response. The record is
-		// assembled by llm.Agent from these events, so a stub provider states
-		// only what the wire carried: identity, arguments, where they ended.
-		yield(ToolInputStartEvent{ID: "call_1", Name: "repeat", Key: "block:0"}, nil)
-		yield(ToolInputDeltaEvent{ID: "call_1", Delta: "{}", Key: "block:0"}, nil)
-		yield(ToolInputCompleteEvent{ID: "call_1", Key: "block:0"}, nil)
-		yield(StepCompleteEvent{Usage: Usage{InputTokens: 10, OutputTokens: 5}}, nil)
-	}, nil
+	return Events(ToolInputStartEvent{ID: "call_1", Name: "repeat", Key: "block:0"}, ToolInputDeltaEvent{ID: "call_1", Delta: "{}", Key: "block:0"}, ToolInputCompleteEvent{ID: "call_1", Key: "block:0"}, StepCompleteEvent{Usage: Usage{InputTokens: 10, OutputTokens: 5}}), nil
 }
 
 func (m *mockProviderAlwaysToolCalls) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -46,16 +37,16 @@ func TestAgentMaxStepsExceeded(t *testing.T) {
 		MaxSteps: 3,
 	})
 
-	result, err := agent.Stream(context.Background(), []ContentPart{
+	result, err := agent.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-	}, StreamCallbacks{})
+	}, nil, nil)
 
 	if !errors.Is(err, ErrMaxStepsExceeded) {
 		t.Fatalf("expected ErrMaxStepsExceeded, got: %v", err)
 	}
 
 	if result == nil {
-		t.Fatal("expected non-nil StreamResult even when max steps exceeded")
+		t.Fatal("expected non-nil RunResult even when max steps exceeded")
 	}
 
 	if provider.callCount != 3 {
@@ -91,16 +82,16 @@ func TestAgentCompletesWithinMaxSteps(t *testing.T) {
 		MaxSteps: 3,
 	})
 
-	result, err := agent.Stream(context.Background(), []ContentPart{
+	result, err := agent.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-	}, StreamCallbacks{})
+	}, nil, nil)
 
 	if err != nil {
 		t.Fatalf("expected no error when agent completes within max steps, got: %v", err)
 	}
 
 	if result == nil {
-		t.Fatal("expected non-nil StreamResult")
+		t.Fatal("expected non-nil RunResult")
 	}
 
 	t.Log("PASS: Agent completes normally within max steps without error")
@@ -111,15 +102,11 @@ type mockProviderTruncated struct {
 	stopReason string
 }
 
-func (m *mockProviderTruncated) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
-	return func(yield func(StreamEvent, error) bool) {
-		yield(TextDeltaEvent{Delta: "Partial response...", Key: "block:0"}, nil)
-		yield(TextCompleteEvent{Key: "block:0"}, nil)
-		yield(StepCompleteEvent{
-			Usage:      Usage{InputTokens: 10, OutputTokens: 5},
-			StopReason: m.stopReason,
-		}, nil)
-	}, nil
+func (m *mockProviderTruncated) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (Stream, error) {
+	return Events(TextDeltaEvent{Delta: "Partial response...", Key: "block:0"}, TextCompleteEvent{Key: "block:0"}, StepCompleteEvent{
+		Usage:      Usage{InputTokens: 10, OutputTokens: 5},
+		StopReason: m.stopReason,
+	}), nil
 }
 
 func (m *mockProviderTruncated) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -132,16 +119,16 @@ func TestAgentTruncatedMaxTokens(t *testing.T) {
 		MaxSteps: 5,
 	})
 
-	result, err := agent.Stream(context.Background(), []ContentPart{
+	result, err := agent.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "Write a novel", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-	}, StreamCallbacks{})
+	}, nil, nil)
 
 	if !errors.Is(err, ErrResponseTruncated) {
 		t.Fatalf("expected ErrResponseTruncated, got: %v", err)
 	}
 
 	if result == nil || len(result.Contents) == 0 {
-		t.Fatalf("expected non-nil StreamResult with partial content, got: %+v", result)
+		t.Fatalf("expected non-nil RunResult with partial content, got: %+v", result)
 	}
 
 	t.Log("PASS: Agent returns ErrResponseTruncated for max_tokens with partial messages")
@@ -155,16 +142,16 @@ func TestAgentTruncatedLength(t *testing.T) {
 		MaxSteps: 5,
 	})
 
-	result, err := agent.Stream(context.Background(), []ContentPart{
+	result, err := agent.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "Write a novel", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-	}, StreamCallbacks{})
+	}, nil, nil)
 
 	if !errors.Is(err, ErrResponseTruncated) {
 		t.Fatalf("expected ErrResponseTruncated, got: %v", err)
 	}
 
 	if result == nil {
-		t.Fatal("expected non-nil StreamResult even when truncated")
+		t.Fatal("expected non-nil RunResult even when truncated")
 	}
 
 	t.Log("PASS: Agent returns ErrResponseTruncated for length with partial messages")
@@ -178,16 +165,16 @@ func TestAgentNoTruncationOnEndTurn(t *testing.T) {
 		MaxSteps: 5,
 	})
 
-	result, err := agent.Stream(context.Background(), []ContentPart{
+	result, err := agent.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "Hello", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-	}, StreamCallbacks{})
+	}, nil, nil)
 
 	if err != nil {
 		t.Fatalf("expected no error for end_turn, got: %v", err)
 	}
 
 	if result == nil {
-		t.Fatal("expected non-nil StreamResult")
+		t.Fatal("expected non-nil RunResult")
 	}
 
 	t.Log("PASS: Agent does not return ErrResponseTruncated for end_turn")
@@ -228,9 +215,9 @@ func TestAgentPositiveMaxStepsIsHonored(t *testing.T) {
 		MaxSteps: 2,
 	})
 
-	_, err := agent.Stream(context.Background(), []ContentPart{
+	_, err := agent.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "Hello", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-	}, StreamCallbacks{})
+	}, nil, nil)
 
 	if !errors.Is(err, ErrMaxStepsExceeded) {
 		t.Fatalf("Stream() error = %v, want ErrMaxStepsExceeded", err)

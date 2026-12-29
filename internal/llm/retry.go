@@ -15,14 +15,15 @@ package llm
 // thrown away either: the step is *resumed* — the salvage stays in history, the
 // caller's step boundary makes the next request well-formed, and the model is
 // asked to carry on. That is the move `:continue` makes on the user's behalf, and
-// the agent makes it automatically (see resumeStep in agent.go).
+// it is what a caller driving Step makes too (Agent.resumable), because building
+// the ending a resume needs is the caller's rule (Session.stepUserParts).
 //
 // One arrival is outside all of this: an error that comes *after* the step's
 // terminal event is neither re-sent nor resumed. The step finished, so the error
 // is its epilogue, and the step simply lands (see streamEvents).
 //
 // The agent drives both loops because it is the layer that can tell the adapter
-// what is happening, through StreamCallbacks.OnRetry. A non-200 response
+// what is happening, through the Retrying event. A non-200 response
 // contributes a typed *APIError; a transport failure is decided by whether the
 // request reached the transport at all and whether a retry could change the
 // answer. Either way the decision is structural, never a string match.
@@ -76,7 +77,7 @@ func (e *streamBreakError) Unwrap() error { return e.err }
 // be done with this failure". A break recorded nothing, so the attempt is re-sent;
 // a cut recorded content the user has already watched and history already holds,
 // so nothing may be re-sent — the step is resumed instead, which is the user's own
-// `:continue` without the human (Agent.resumeStep, and docs/error-handling.md →
+// `:continue` without the human (Agent.resumable, and docs/error-handling.md →
 // "A Cut Stream Is Resumed, Not Re-sent"). The type exists because that difference
 // is a fact the record has and the error does not: a stream failure carries no
 // status and never arrives inside a *url.Error, so no classifier could recover it.
@@ -138,7 +139,7 @@ func IsRetryable(err error) bool {
 	}
 	// A cut stream already delivered content. Re-sending it would duplicate what
 	// the user watched, whatever the wrapped error looks like — the step is
-	// resumed instead (Agent.resumeStep).
+	// resumed instead (Agent.resumable).
 	var cut *streamCutError
 	if errors.As(err, &cut) {
 		return false
@@ -258,7 +259,7 @@ func retryReason(err error) string {
 		return reasonStreamEndedEarly
 	}
 	// The same event after content arrived, where the response is a continuation
-	// rather than a re-send (Agent.resumeStep).
+	// rather than a re-send (Agent.resumable).
 	var cut *streamCutError
 	if errors.As(err, &cut) {
 		return reasonStreamCut
@@ -307,22 +308,20 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 
 // announceAndWait tells the adapter that the n-th re-attempt of a step is about to
 // happen, then waits out its backoff. It is the whole of what the two places that
-// make an attempt again agree on — sendWithRetry's re-send and resumeStep's
-// continuation — so neither can announce one wait and then take another.
+// make an attempt again agree on — sendWithRetry's re-send and the resumed
+// caller's continuation — so neither can announce one wait and then take another.
 //
-// The callback error (a broken adapter) and the context error (:cancel during the
+// A sink that failed (a broken adapter) and the context error (:cancel during the
 // wait) both come back as the step's failure: there is nothing left to attempt.
-func announceAndWait(ctx context.Context, n int, err error, callbacks StreamCallbacks) error {
+func announceAndWait(ctx context.Context, n int, err error, emitEvents func(Event) error) error {
 	wait := retryDelay(n, err)
-	if callbacks.OnRetry != nil {
-		if cbErr := callbacks.OnRetry(RetryNotice{
-			Retry:      n,
-			MaxRetries: maxRetries,
-			Wait:       wait,
-			Reason:     retryReason(err),
-		}); cbErr != nil {
-			return cbErr
-		}
+	if cbErr := emitEvents(Retrying{Notice: RetryNotice{
+		Retry:      n,
+		MaxRetries: maxRetries,
+		Wait:       wait,
+		Reason:     retryReason(err),
+	}}); cbErr != nil {
+		return cbErr
 	}
 	return sleepCtx(ctx, wait)
 }

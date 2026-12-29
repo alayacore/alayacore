@@ -50,12 +50,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"iter"
 	"net/url"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/protocol"
-	"github.com/alayacore/alayacore/internal/sse"
 )
 
 // googleGenerateContentSkipSignature is the placeholder the API documents for a function call
@@ -212,7 +210,7 @@ func (p *GoogleGenerateContentProvider) StreamMessages(
 	tools []llm.ToolDefinition,
 	systemPrompt string,
 	extraSystemPrompt string,
-) (iter.Seq2[llm.StreamEvent, error], error) {
+) (llm.Stream, error) {
 	contents = llm.FitImagesForSend(contents)
 
 	body := p.mergeReasoningConfig(map[string]any{
@@ -524,52 +522,38 @@ type googleGenerateContentStreamState struct {
 }
 
 // parseStream returns an iterator that yields events from the Gemini stream.
-func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) iter.Seq2[llm.StreamEvent, error] {
-	return func(yield func(llm.StreamEvent, error) bool) {
-		defer func() {
-			if closer, ok := reader.(io.Closer); ok {
-				_ = closer.Close()
-			}
-		}()
-
-		state := &googleGenerateContentStreamState{}
-		events := sse.NewReader(reader, maxEventBytes)
-		for events.Next() {
-			data := events.Event().Data
+func (p *GoogleGenerateContentProvider) parseStream(reader io.Reader) llm.Stream {
+	state := &googleGenerateContentStreamState{}
+	return newSSEStream(reader,
+		func(_, data string, push pushFn) bool {
 			if data == "" {
-				continue
+				return true // a keep-alive has nothing to hand the state machine
 			}
-			if !p.handleChunk(data, yield, state) {
-				return
+			return p.handleChunk(data, push, state)
+		},
+		func(push pushFn) error {
+			// Close whatever is still open, so the streamed answer reaches the
+			// record even when the body stopped early: the error below is what
+			// marks the step as partial, and the failed-step path keeps these
+			// blocks.
+			if !state.closeCurrent(push) {
+				return nil // push recorded the error
 			}
-		}
-		if err := sseErr(events.Err()); err != nil {
-			yield(nil, err)
-			return
-		}
 
-		// Close whatever is still open, so the streamed answer reaches the record
-		// even when the body stopped early: the error below is what marks the
-		// step as partial, and the failed-step path keeps these blocks.
-		if !state.closeCurrent(yield) {
-			return
-		}
-
-		// This protocol's stream ends with a `finishReason` on the last candidate
-		// — there is no terminal event and no sentinel. A body that stops without
-		// one is a cut stream (docs/providers.md → "Stream termination").
-		if !state.finishSeen {
-			yield(nil, fmt.Errorf("google-generate-content stream ended before a finish reason"))
-			return
-		}
-
-		stop, err := googleGenerateContentStopReason(state)
-		if err != nil {
-			yield(nil, err)
-			return
-		}
-		yield(llm.StepCompleteEvent{Usage: state.usage, StopReason: stop}, nil)
-	}
+			// This protocol's stream ends with a `finishReason` on the last
+			// candidate — there is no terminal event and no sentinel. A body that
+			// stops without one is a cut stream (docs/providers.md → "Stream
+			// termination").
+			if !state.finishSeen {
+				return fmt.Errorf("google-generate-content stream ended before a finish reason")
+			}
+			stop, err := googleGenerateContentStopReason(state)
+			if err != nil {
+				return err
+			}
+			push(llm.StepCompleteEvent{Usage: state.usage, StopReason: stop}, nil)
+			return nil
+		})
 }
 
 // handleChunk reads one streaming chunk: its parts, its finish reason and its

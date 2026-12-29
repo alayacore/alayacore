@@ -112,8 +112,8 @@ answer.
 
 ### Provider-level errors (content filter, refusal, unknown reasons)
 
-1. The provider returns an error from the event handler via the streaming iterator's error parameter (`yield(nil, err)`)
-2. The agent's event loop in `streamEvents` receives the error from the `iter.Seq2[StreamEvent, error]` iterator (`for event, err := range events`)
+1. The provider's parse tree records the failure and the stream ends: `llm.Stream.Next` returns the error
+2. The agent's loop in `streamEvents` gets it from `stream.Next()` and classifies it — re-send if nothing was recorded, cut if the step had already delivered content
 3. The agent loop terminates and returns the error to the caller
 4. The UI displays the error message to the user
 
@@ -121,7 +121,7 @@ answer.
 
 Truncation (`max_tokens` / `length`) is **not** an error at the provider level — the response is valid, just incomplete. The provider includes the stop reason in `StepCompleteEvent.StopReason`.
 
-The agent detects truncation in `streamEvents` and checks for it in `Stream()`. Partial messages are still included in the `StreamResult` so the caller can inspect what was generated before the cutoff.
+The agent detects truncation in `streamEvents` and checks for it in `Agent.Run`, which stops the walk and returns `ErrResponseTruncated`. Partial messages are still included in the `RunResult` so the caller can inspect what was generated before the cutoff.
 
 ```go
 // In streamEvents:
@@ -276,7 +276,7 @@ persistent failure cannot loop forever. The wait is a `select` on the context,
 so `:cancel` interrupts a backoff immediately.
 
 **Visibility.** Each retry is announced **before** the wait through
-`StreamCallbacks.OnRetry`, which the session turns into an SM `notice` (not an
+the `Retrying` event, which the session turns into an SM `notice` (not an
 `error` — the task has not failed):
 
 ```
@@ -364,8 +364,8 @@ with the task", which is what a resume asks. So the request gets a trailing user
 part, the same one a compaction gets: `stepUserParts` appends the synthetic
 `Continue` at the step boundary, numbered and echoed like any other part added
 there, so the window the adapter shows and the part history keeps are the same
-block. That is why a resume needs a caller with the boundary hook
-(`OnBeforeSend`): a summarize call has none, cannot make its next request
+block. That is why a resume needs a walk with a boundary
+(`llm.Prepare`): a summarize passes none, cannot make its next request
 well-formed, and keeps its existing retry instead. One consequence is visible and
 intended: a `USER` window reading `Continue` appears in the transcript — exactly
 what the user would have typed — which is why the wait before it is announced (the
@@ -513,7 +513,7 @@ Automatic retry is tested in `internal/llm/retry_test.go`,
 | `TestAgentRetriesStreamThatRecordedNothing` | A stream error from an attempt that recorded nothing is re-sent and announced as `provider stream ended early`, with the step announced once — and the error is a bare `io.EOF`, which the classifier alone would refuse |
 | `TestAgentRetriesStreamWithBoundariesForUnopenedBlocks` | Boundaries for blocks the stream never opened (the OpenAI shape) leave the record empty, so the attempt is still re-sent — the gate asks the record, not whether an event arrived |
 | `TestAgentResumesStreamThatDiedAfterContent` | A stream error after a block was opened is resumed, not re-sent: the continuation carries the salvage and the boundary's `Continue` last, the step is announced a second time, one notice names the cut stream, and the partial answer appears exactly once |
-| `TestAgentSurfacesCutStreamWhenTheCallerCannotResume` | Without `OnBeforeSend` there is no one to make the next request well-formed, so the cut stream is surfaced in the provider's own words: no continuation, no notice, no pre-stream prefix |
+| `TestAgentSurfacesCutStreamWhenTheCallerCannotResume` | Without a `Prepare` boundary there is no one to make the next request well-formed, so the cut stream is surfaced in the provider's own words: no continuation, no notice, no pre-stream prefix |
 | `TestAgentResumeLeavesAnUnfinishedToolCallOut` | A tool call whose block opened and whose arguments never completed is neither re-sent nor recorded: the continuation does not carry it, so this is also what makes the gate ask about blocks rather than parts |
 | `TestAgentResumeSendsWhatTheCallerAllows` | The agent never invents the continuation's trailing part: a salvage ending on the tool result the model asked for is sent as it stands |
 | `TestAgentDoesNotRetryStreamThatDiedWithAnOpenToolCall` | The same shape with no caller to resume for: surfaced, never re-sent |

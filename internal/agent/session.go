@@ -33,7 +33,7 @@ package agent
 //   - session_event.go — taskEvent types for actor model communication
 //   - session_model.go — model switching, runtime accessors, reasoning level
 //   - model_service.go — model management, provider creation, resolution
-//   - session_task.go  — prompt execution: the agent loop's callbacks and publication
+//   - session_task.go  — prompt execution: the walk, its event handling and publication
 //   - session_step.go  — the state a prompt's step boundaries share
 //   - session_loop.go  — the main event loop (run) and task completion
 //   - session_steering.go — prompts that arrive mid-task, and their delivery
@@ -68,7 +68,7 @@ type sessionConfig struct {
 
 	// clock is the session's clock: every message time the core writes (a part's
 	// time, the frame that carries it) is read from here — the block's birth in the
-	// assembler is handed this function (StreamCallbacks.Now), not the wall
+	// assembler is handed this function (AgentConfig.Clock), not the wall
 	// clock. Nil means time.Now; a test that pins times sets it instead of
 	// sleeping. See Session.now.
 	clock func() time.Time
@@ -89,9 +89,9 @@ func (s *Session) now() time.Time {
 // out-of-order method calls on individual fields (e.g. setting inProgress
 // without a cancel func, or clearing them separately).
 type taskHandle struct {
-	cancel    context.CancelFunc // cancels the task's context; see cancelRunningTask and handleTaskDone
-	step      int                // current agent step (set via stepStartEvent)
-	commandID string             // CI command ID when started by :continue/:summarize
+	cancel    context.CancelCauseFunc // cancels the task's context, carrying why; see cancelRunningTask
+	step      int                     // current agent step (set via stepStartEvent)
+	commandID string                  // CI command ID when started by :continue/:summarize
 }
 
 // runState groups fields owned exclusively by the run() goroutine.
@@ -363,22 +363,22 @@ func LoadOrNewSession(cfg SessionConfig) (*Session, string, error) {
 func buildSession(cfg SessionConfig, data *sessionData) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
 
-	modelService := newModelService(newModelManager(cfg.ModelConfigPath), newRuntimeManager(cfg.RuntimeConfigPath))
-	modelService.overrideModel = cfg.OverrideActiveModel
-	modelService.proxyURL = cfg.ProxyURL
-	modelService.debugDir = cfg.DebugLogDir
-
 	var contents []llm.ContentPart
 	createdAt := time.Now()
 	if data != nil {
-		modelService.sessionMetaModel = data.ActiveModel
 		contents = data.Contents
 		createdAt = data.CreatedAt
 	}
 
+	// sessionMetaModel is carried on the model service, which does not exist yet;
+	// it is set with the service below.
+	var restoredModel string
+	if data != nil {
+		restoredModel = data.ActiveModel
+	}
+
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService:  modelService,
 			SessionConfig: cfg,
 		},
 		runState: runState{
@@ -404,6 +404,25 @@ func buildSession(cfg SessionConfig, data *sessionData) *Session {
 	}
 
 	s.initToolConfirmSet(cfg.ToolConfirmTools)
+
+	// The model service is built after the session because what every agent it
+	// makes needs is the session itself: who asks about a tool call, the counter
+	// that numbers a block, the clock a block's time is read from. Building it
+	// here rather than at the top is what lets those be passed as values instead
+	// of wired in afterwards — and passing them is the point, because an agent
+	// left without them does not fail, it quietly numbers nothing and reads the
+	// wall clock.
+	modelService := newModelService(
+		newModelManager(cfg.ModelConfigPath),
+		newRuntimeManager(cfg.RuntimeConfigPath),
+		agentDeps{confirmer: s, ids: s.histIncAndGet, clock: s.now},
+	)
+	modelService.sessionMetaModel = restoredModel
+	modelService.overrideModel = cfg.OverrideActiveModel
+	modelService.proxyURL = cfg.ProxyURL
+	modelService.debugDir = cfg.DebugLogDir
+	s.modelService = modelService
+
 	s.modelService.ResolveActiveModel()
 
 	// Reasoning level: an explicit --reasoning-level wins over the session file's
@@ -470,11 +489,10 @@ func (s *Session) cancelRunningTask() bool {
 	if s.activeTask == nil {
 		return false
 	}
-	// Recorded before the cancel: the task goroutine reads this as its context
-	// ends, so the two must not be observable in the other order.
-	s.userCanceled.Store(true)
 	if s.activeTask.cancel != nil {
-		s.activeTask.cancel()
+		// The reason rides the cancel, so the goroutine that unwinds it can name
+		// who stopped the task without being asked.
+		s.activeTask.cancel(errCanceledByUser)
 		return true
 	}
 	return false
@@ -537,3 +555,14 @@ func (s *Session) announceUnmatchedToolConfirms() {
 	s.writeNoticef("--tool-confirm names %s, which no configured tool answers to — no tool will ask for confirmation on that account. Check the spelling; an MCP tool's name is known only after its server connects.",
 		strings.Join(unmatched, ", "))
 }
+
+// errCanceledByUser is the reason a task stopped when a person asked it to.
+//
+// It is the cause attached to the cancellation rather than a flag beside it,
+// because the question it answers — who ended this — has exactly one answer at
+// the moment the cancel is made, and putting it there means nothing has to be
+// read back afterwards. A task that ended for any other reason carries a
+// different cause or none, and the step then says only what it can see.
+// It is llm's sentinel, not a local one: the reader of this cause is the agent's
+// settlement path, and a second value that looks alike would compare unequal.
+var errCanceledByUser = llm.ErrCanceledByUser

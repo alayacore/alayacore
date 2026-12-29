@@ -14,7 +14,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"iter"
 	"strings"
 	"sync"
 	"testing"
@@ -39,7 +38,7 @@ type readyProbeProvider struct {
 	once       sync.Once
 }
 
-func (p *readyProbeProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *readyProbeProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.once.Do(func() {
 		p.readyFirst = strings.Contains(p.output.String(), `"state":"ready"`)
 		close(p.started)
@@ -55,7 +54,7 @@ func (p *readyProbeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 func newDeferredPromptSession(t *testing.T, output *syncOutput, provider llm.Provider) *Session {
 	t.Helper()
 
-	ms := newModelService(newModelManager(""), newRuntimeManager(""))
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
 	ms.publishRuntime(llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 5}))
 	ms.provider = provider
 

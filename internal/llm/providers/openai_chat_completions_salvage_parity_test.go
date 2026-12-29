@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -57,38 +56,35 @@ func runOpenAIStep(t *testing.T, body func(io.Writer)) (record []string, ranTool
 		},
 	}
 
-	next := uint64(1)
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, Tools: []llm.Tool{noop}, MaxSteps: 1})
-	_, streamErr := agent.Stream(context.Background(),
+	var nextID uint64
+	agent := llm.NewAgent(llm.AgentConfig{
+		IDs:      func() uint64 { nextID++; return nextID },
+		Provider: provider, Tools: []llm.Tool{noop}, MaxSteps: 1})
+	_, streamErr := agent.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
-		llm.StreamCallbacks{
-			IDGen:               func() uint64 { n := next; next++; return n },
-			OnReasoningDelta:    func(string, uint64) error { return nil },
-			OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
-			OnTextDelta:         func(string, uint64) error { return nil },
-			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
-			OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
-			OnToolInputDelta:    func(_, _ string, _ uint64) error { return nil },
-			OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
-			OnStepFinish: func(contents []llm.ContentPart, _ llm.Usage) error {
-				for _, p := range contents {
-					if p.GetRole() == llm.RoleUser {
-						continue // the echoed prompt, identical on both paths
-					}
-					switch v := p.(type) {
-					case *llm.ReasoningPart:
-						record = append(record, fmt.Sprintf("reasoning(%q,id=%d)", v.Text, p.GetHistoryID()))
-					case *llm.TextPart:
-						record = append(record, fmt.Sprintf("text(%q,id=%d)", v.Text, p.GetHistoryID()))
-					case *llm.ToolInputPart:
-						record = append(record, fmt.Sprintf("call(%s,id=%d)", v.ID, p.GetHistoryID()))
-					case *llm.ToolOutputPart:
-						record = append(record, fmt.Sprintf("result(%s,id=%d)", v.ID, p.GetHistoryID()))
-					}
-				}
+		func(ev llm.Event) error {
+			d, ok := ev.(llm.StepDone)
+			if !ok {
 				return nil
-			},
-		})
+			}
+			contents := d.Parts
+			for _, p := range contents {
+				if p.GetRole() == llm.RoleUser {
+					continue // the echoed prompt, identical on both paths
+				}
+				switch v := p.(type) {
+				case *llm.ReasoningPart:
+					record = append(record, fmt.Sprintf("reasoning(%q,id=%d)", v.Text, p.GetHistoryID()))
+				case *llm.TextPart:
+					record = append(record, fmt.Sprintf("text(%q,id=%d)", v.Text, p.GetHistoryID()))
+				case *llm.ToolInputPart:
+					record = append(record, fmt.Sprintf("call(%s,id=%d)", v.ID, p.GetHistoryID()))
+				case *llm.ToolOutputPart:
+					record = append(record, fmt.Sprintf("result(%s,id=%d)", v.ID, p.GetHistoryID()))
+				}
+			}
+			return nil
+		}, nil)
 	return record, atomic.LoadInt32(&ranTool), streamErr
 }
 
@@ -179,7 +175,7 @@ func TestOpenAIChatCompletionsCutStepRecordsAssistantTurnShape(t *testing.T) {
 // The same rule for OpenAI, whose protocol gives it nothing to forward: the
 // positions are constants derived from the assistant-task shape, so a new event
 // site (a fourth block kind, a new delta field) is the realistic way this breaks.
-func TestOpenAIChatCompletionsDeclaresPositionOnEveryContentEvent(t *testing.T) {
+func TestOpenAIChatCompletionsDeclaresPositionOnEveryEvent(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"THINK\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ANSWER\"}}]}\n\n")
@@ -198,7 +194,8 @@ func TestOpenAIChatCompletionsDeclaresPositionOnEveryContentEvent(t *testing.T) 
 
 	positions := map[string]int{}
 	checked := 0
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		var pos int
 		var key string
 		switch e := event.(type) {

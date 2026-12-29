@@ -20,7 +20,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"iter"
 	"os"
 	"path/filepath"
 	"strings"
@@ -314,38 +313,13 @@ type stepBlockingProvider struct {
 	callCount int
 }
 
-func (m *stepBlockingProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (m *stepBlockingProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	m.callCount++
 	if m.callCount == 1 {
-		return func(yield func(llm.StreamEvent, error) bool) {
-			if !yield(llm.TextDeltaEvent{Delta: "Step 1.", Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, nil) {
-				return
-			}
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 10}}, nil)
-		}, nil
+		return llm.Events(llm.TextDeltaEvent{Delta: "Step 1.", Key: "block:0"}, llm.TextCompleteEvent{Key: "block:0"}, llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"}, llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"}, llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 10}}), nil
 	}
 	<-m.release
-	return func(yield func(llm.StreamEvent, error) bool) {
-		if !yield(llm.TextDeltaEvent{Delta: "Step 2.", Key: "block:0"}, nil) {
-			return
-		}
-		if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-			return
-		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 10}}, nil)
-	}, nil
+	return llm.Events(llm.TextDeltaEvent{Delta: "Step 2.", Key: "block:0"}, llm.TextCompleteEvent{Key: "block:0"}, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 10}}), nil
 }
 
 func (m *stepBlockingProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

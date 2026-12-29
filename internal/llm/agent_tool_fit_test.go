@@ -48,13 +48,13 @@ func TestNewToolOutputFitsOversizeImages(t *testing.T) {
 	oversize := fitFixturePNG(t, maxImageEdge+1, 3)
 
 	var seen []ContentPart
-	callbacks := StreamCallbacks{
-		OnToolOutput: func(_ string, contents []ContentPart, _ error, _ uint64, _ time.Time) error {
-			seen = contents
-			return nil
-		},
+	callbacks := func(ev Event) error {
+		if tr, ok := ev.(ToolResult); ok {
+			seen = tr.Parts
+		}
+		return nil
 	}
-	got := newToolOutput(callbacks, "call-1", []ContentPart{&ImagePart{URI: oversize}}, nil, 7)
+	got := newToolOutput(newToolEmitter(callbacks), "call-1", []ContentPart{&ImagePart{URI: oversize}}, nil, 7, time.Now())
 
 	img, ok := got.Output[0].(*ImagePart)
 	if !ok {
@@ -66,9 +66,10 @@ func TestNewToolOutputFitsOversizeImages(t *testing.T) {
 	if w, h := fitFixtureDims(t, img.URI); w > maxImageEdge || h > maxImageEdge {
 		t.Fatalf("stored image is %dx%d, still over the limit", w, h)
 	}
-	// The frame the adapter receives and the part that is stored must be the
-	// same value, or the design's whole claim ("everyone sees the same part")
-	// is false.
+	// The result is raised from the part itself: newToolOutput reads the event's
+	// fields off what it just built, so what a caller draws cannot disagree with
+	// what is stored. That is stronger than the old guarantee — the two used to be
+	// two arguments to one callback, kept in step by hand.
 	if len(seen) != 1 || seen[0] != got.Output[0] {
 		t.Fatalf("the echoed frame and the stored part disagree: %#v vs %#v", seen, got.Output)
 	}
@@ -82,7 +83,7 @@ func TestNewToolOutputFitsOversizeImages(t *testing.T) {
 // send gate applies the note per request, where nothing is written down.
 func TestNewToolOutputLeavesUndecodableImageForTheSendGate(t *testing.T) {
 	webp := &ImagePart{URI: "data:image/webp;base64,AAAA"}
-	got := newToolOutput(StreamCallbacks{}, "call-1", []ContentPart{webp}, nil, 7)
+	got := newToolOutput(newToolEmitter(nil), "call-1", []ContentPart{webp}, nil, 7, time.Now())
 
 	if got.Output[0] != ContentPart(webp) {
 		t.Fatalf("stored part = %#v, want the original *ImagePart untouched", got.Output[0])

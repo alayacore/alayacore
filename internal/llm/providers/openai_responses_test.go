@@ -86,10 +86,8 @@ func openAIResponsesRequest(t *testing.T, cfg providers.BaseConfig, history []ll
 	if err != nil {
 		t.Fatalf("StreamMessages: %v", err)
 	}
-	for _, err := range events {
-		if err != nil {
-			t.Fatalf("stream: %v", err)
-		}
+	if _, streamErr := drain(events); streamErr != nil {
+		t.Fatalf("stream: %v", streamErr)
 	}
 	var request map[string]any
 	if err := json.Unmarshal(body, &request); err != nil {
@@ -407,11 +405,12 @@ func TestOpenAIResponsesIncompleteMaxTokensIsTruncation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	all, streamErr := drain(events)
+	if streamErr != nil {
+		t.Fatalf("stream: %v", streamErr)
+	}
 	var stop string
-	for e, err := range events {
-		if err != nil {
-			t.Fatalf("stream: %v", err)
-		}
+	for _, e := range all {
 		if sc, ok := e.(llm.StepCompleteEvent); ok {
 			stop = sc.StopReason
 		}
@@ -437,10 +436,8 @@ func TestOpenAIResponsesStreamWithoutTerminalEventIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	var gotErr error
-	for _, err := range events {
-		if err != nil {
-			gotErr = err
-		}
+	if _, err := drain(events); err != nil {
+		gotErr = err
 	}
 	if gotErr == nil || !strings.Contains(gotErr.Error(), "terminal event") {
 		t.Fatalf("error = %v, want one naming the missing terminal event", gotErr)
@@ -472,10 +469,8 @@ func TestOpenAIResponsesFailureIsAnError(t *testing.T) {
 				t.Fatal(err)
 			}
 			var gotErr error
-			for _, err := range events {
-				if err != nil {
-					gotErr = err
-				}
+			if _, err := drain(events); err != nil {
+				gotErr = err
 			}
 			if gotErr == nil || !strings.Contains(gotErr.Error(), tc.want) {
 				t.Fatalf("error = %v, want one mentioning %q", gotErr, tc.want)

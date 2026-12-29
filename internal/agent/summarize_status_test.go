@@ -16,7 +16,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"iter"
 	"sync"
 	"testing"
 	"time"
@@ -45,7 +44,7 @@ func newParkFirstProvider() *parkFirstProvider {
 	return &parkFirstProvider{started: make(chan struct{}), release: make(chan struct{})}
 }
 
-func (p *parkFirstProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *parkFirstProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.mu.Lock()
 	p.calls++
 	first := p.calls == 1
@@ -53,23 +52,28 @@ func (p *parkFirstProvider) StreamMessages(ctx context.Context, _ []llm.ContentP
 	if first {
 		close(p.started)
 	}
-	return func(yield func(llm.StreamEvent, error) bool) {
+	i := 0
+	return llm.StreamFunc(func() (llm.StreamEvent, error) {
 		if first {
 			select {
 			case <-p.release:
 			case <-ctx.Done():
-				yield(nil, ctx.Err())
-				return
+				return nil, ctx.Err()
 			}
 		}
-		if !yield(llm.TextDeltaEvent{Delta: "Summary.", Key: "block:0"}, nil) {
-			return
+		switch i {
+		case 0:
+			i++
+			return llm.TextDeltaEvent{Delta: "Summary.", Key: "block:0"}, nil
+		case 1:
+			i++
+			return llm.TextCompleteEvent{Key: "block:0"}, nil
+		case 2:
+			i++
+			return llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 3}}, nil
 		}
-		if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-			return
-		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 3}}, nil)
-	}, nil
+		return nil, io.EOF
+	}), nil
 }
 
 func (p *parkFirstProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

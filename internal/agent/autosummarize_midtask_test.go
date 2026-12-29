@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"iter"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -30,7 +29,7 @@ type midTaskProvider struct {
 	requests       [][]llm.ContentPart
 }
 
-func (m *midTaskProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (m *midTaskProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	hasSummarize, hasContinue := false, false
 	for _, p := range history {
 		tp, ok := p.(*llm.TextPart)
@@ -56,28 +55,28 @@ func (m *midTaskProvider) StreamMessages(_ context.Context, history []llm.Conten
 	m.requests = append(m.requests, cp)
 	m.mu.Unlock()
 
-	return func(yield func(llm.StreamEvent, error) bool) {
-		switch {
-		case hasSummarize:
-			if !yield(llm.TextDeltaEvent{Delta: "SUMMARY OF EARLIER WORK", Key: "block:0"}, nil) {
-				return
-			}
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}}, nil)
-		case hasContinue:
-			if !yield(llm.TextDeltaEvent{Delta: "done", Key: "block:0"}, nil) {
-				return
-			}
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 20, OutputTokens: 5}}, nil)
-		default:
-			if !yield(llm.TextDeltaEvent{Delta: "working", Key: "block:0"}, nil) {
-				return
-			}
-			yield(llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"}, nil)
-			yield(llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"}, nil)
-			yield(llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, nil)
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}, StopReason: "tool_use"}, nil)
+	var events []llm.StreamEvent
+	switch {
+	case hasSummarize:
+		events = []llm.StreamEvent{
+			llm.TextDeltaEvent{Delta: "SUMMARY OF EARLIER WORK", Key: "block:0"},
+			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}},
 		}
-	}, nil
+	case hasContinue:
+		events = []llm.StreamEvent{
+			llm.TextDeltaEvent{Delta: "done", Key: "block:0"},
+			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 20, OutputTokens: 5}},
+		}
+	default:
+		events = []llm.StreamEvent{
+			llm.TextDeltaEvent{Delta: "working", Key: "block:0"},
+			llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"},
+			llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"},
+			llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"},
+			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}, StopReason: "tool_use"},
+		}
+	}
+	return llm.Events(events...), nil
 }
 
 func (m *midTaskProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -107,7 +106,7 @@ type compactFailProvider struct {
 	summarizeCount int
 }
 
-func (m *compactFailProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (m *compactFailProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	hasSummarize := false
 	for _, p := range history {
 		if tp, ok := p.(*llm.TextPart); ok && tp.Text == summarizePrompt {
@@ -123,26 +122,28 @@ func (m *compactFailProvider) StreamMessages(_ context.Context, history []llm.Co
 	n := m.normalCalls
 	m.mu.Unlock()
 
-	return func(yield func(llm.StreamEvent, error) bool) {
-		switch {
-		case hasSummarize:
-			// No text, no tool call: summarizeContents retries once, then rejects this.
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 0}}, nil)
-		case n == 1:
-			if !yield(llm.TextDeltaEvent{Delta: "working", Key: "block:0"}, nil) {
-				return
-			}
-			yield(llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"}, nil)
-			yield(llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"}, nil)
-			yield(llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, nil)
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}, StopReason: "tool_use"}, nil)
-		default:
-			if !yield(llm.TextDeltaEvent{Delta: "recovered", Key: "block:0"}, nil) {
-				return
-			}
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 20, OutputTokens: 5}}, nil)
+	var events []llm.StreamEvent
+	switch {
+	case hasSummarize:
+		// No text, no tool call: summarizeContents retries once, then rejects this.
+		events = []llm.StreamEvent{
+			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 0}},
 		}
-	}, nil
+	case n == 1:
+		events = []llm.StreamEvent{
+			llm.TextDeltaEvent{Delta: "working", Key: "block:0"},
+			llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"},
+			llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"},
+			llm.ToolInputCompleteEvent{ID: "c1", Key: "block:1"},
+			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 100, OutputTokens: 5}, StopReason: "tool_use"},
+		}
+	default:
+		events = []llm.StreamEvent{
+			llm.TextDeltaEvent{Delta: "recovered", Key: "block:0"},
+			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 20, OutputTokens: 5}},
+		}
+	}
+	return llm.Events(events...), nil
 }
 
 func (m *compactFailProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

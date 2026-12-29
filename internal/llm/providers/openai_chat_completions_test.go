@@ -57,7 +57,8 @@ func TestOpenAIChatCompletionsProvider(t *testing.T) {
 
 	var textReceived string
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		}
@@ -94,7 +95,8 @@ func TestOpenAIChatCompletionsProviderMultiLineData(t *testing.T) {
 	}
 
 	var textReceived string
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		}
@@ -363,7 +365,8 @@ func TestToolInputStartEventOpenAIChatCompletions(t *testing.T) {
 
 	var order []string
 	toolNames := make(map[string]string)
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		switch e := event.(type) {
 		case llm.ToolInputStartEvent:
 			toolNames[e.ID] = e.Name
@@ -408,10 +411,8 @@ func TestOpenAIChatCompletionsContentFilter(t *testing.T) {
 	}
 
 	var gotError bool
-	for _, iterErr := range events {
-		if iterErr != nil {
-			gotError = true
-		}
+	if _, iterErr := drain(events); iterErr != nil {
+		gotError = true
 	}
 
 	if !gotError {
@@ -441,13 +442,14 @@ func TestOpenAIChatCompletionsLengthFinishReason(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	all, iterErr := drain(events)
 	var gotError bool
+	if iterErr != nil {
+		gotError = true
+	}
 	var gotStepComplete bool
 	var gotStopReason string
-	for event, iterErr := range events {
-		if iterErr != nil {
-			gotError = true
-		}
+	for _, event := range all {
 		if e, ok := event.(llm.StepCompleteEvent); ok {
 			gotStepComplete = true
 			gotStopReason = e.StopReason
@@ -513,10 +515,8 @@ func TestOpenAIChatCompletionsNetworkError(t *testing.T) {
 	}
 
 	var gotError bool
-	for _, iterErr := range events {
-		if iterErr != nil {
-			gotError = true
-		}
+	if _, iterErr := drain(events); iterErr != nil {
+		gotError = true
 	}
 
 	if !gotError {
@@ -573,9 +573,7 @@ func TestOpenAIChatCompletionsWithSystemPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for range events {
-		// Drain the channel
-	}
+	drain(events)
 }
 
 func TestOpenAIChatCompletionsWithReasoning(t *testing.T) {
@@ -615,7 +613,8 @@ func TestOpenAIChatCompletionsWithReasoning(t *testing.T) {
 	var textReceived string
 	var stepComplete *llm.StepCompleteEvent
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		} else if e, ok := event.(llm.ReasoningDeltaEvent); ok {
@@ -775,7 +774,8 @@ func TestOpenAIChatCompletionsReasoningField(t *testing.T) {
 			var emptyReasoningDeltas int
 			var stepComplete *llm.StepCompleteEvent
 
-			for event := range events {
+			all, _ := drain(events)
+			for _, event := range all {
 				switch e := event.(type) {
 				case llm.ReasoningDeltaEvent:
 					gotReasoning += e.Delta
@@ -893,8 +893,7 @@ func TestOpenAIChatCompletionsReasoningFieldAppliesToSendSide(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for range events {
-			}
+			drain(events)
 
 			assistant := findAssistantMessage(t, requestBody)
 			if got := assistant[tt.wantSentKey]; got != "I thought about it" {
@@ -941,8 +940,7 @@ func TestOpenAIChatCompletionsReasoningKeyCarriesOnlyReasoningTheRecordHas(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
-		for range events {
-		}
+		drain(events)
 		return findAssistantMessage(t, requestBody)
 	}
 
@@ -1082,8 +1080,7 @@ func TestOpenAIChatCompletionsTextWithToolCallsConversion(t *testing.T) {
 	}
 
 	// Drain events
-	for range events {
-	}
+	drain(events)
 }
 
 func TestOpenAIChatCompletionsToolResultMessageFormat(t *testing.T) {
@@ -1160,10 +1157,8 @@ func TestOpenAIChatCompletionsToolResultMessageFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, iterErr := range events {
-		if iterErr != nil {
-			t.Fatalf("Stream error: %v", iterErr)
-		}
+	if _, iterErr := drain(events); iterErr != nil {
+		t.Fatalf("Stream error: %v", iterErr)
 	}
 }
 
@@ -1266,10 +1261,8 @@ func TestOpenAIChatCompletionsMultiToolResultMessageFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, iterErr := range events {
-		if iterErr != nil {
-			t.Fatalf("Stream error: %v", iterErr)
-		}
+	if _, iterErr := drain(events); iterErr != nil {
+		t.Fatalf("Stream error: %v", iterErr)
 	}
 }
 
@@ -1311,8 +1304,7 @@ func TestOpenAIChatCompletionsNoReasoningConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for range events {
-		}
+		drain(events)
 
 		if _, ok := requestBody["thinking"]; ok {
 			t.Errorf("level %d: thinking should NOT appear when reasoning_N is unset", level)
@@ -1352,8 +1344,7 @@ func TestOpenAIChatCompletionsReasoningConfigMerged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 
 	if got := requestBody["reasoning_effort"]; got != "high" {
 		t.Errorf("reasoning_effort = %v, want high", got)
@@ -1393,8 +1384,7 @@ func TestOpenAIChatCompletionsReasoningConfigXHigh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 
 	if got := requestBody["reasoning_effort"]; got != "xhigh" {
 		t.Errorf("reasoning_effort = %v, want xhigh", got)
@@ -1430,8 +1420,7 @@ func TestReasoningConfigPassesThroughUnknownFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 
 	custom, ok := requestBody["custom_provider_field"].(map[string]any)
 	if !ok {
@@ -1474,8 +1463,7 @@ func TestSetReasoningConfigsClearsPrior(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 
 	if got := requestBody["reasoning_effort"]; got != "medium" {
 		t.Errorf("reasoning_effort = %v, want medium (latest SetReasoningConfigs call must win)", got)
@@ -1511,8 +1499,7 @@ func TestSetReasoningConfigsDropsEmptyEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 
 	if _, ok := requestBody["reasoning_effort"]; ok {
 		t.Errorf("level 1 has empty config, must not emit reasoning_effort: %v", requestBody["reasoning_effort"])

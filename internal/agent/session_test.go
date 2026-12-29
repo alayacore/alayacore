@@ -502,7 +502,7 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	session := &Session{
 		runState: runState{},
 		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(""), newRuntimeManager("")),
+			modelService: newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{}),
 			SessionConfig: SessionConfig{
 				Input:  &nopInput{},
 				Output: output,

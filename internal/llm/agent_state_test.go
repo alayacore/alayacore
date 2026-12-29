@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
-	"time"
 )
 
 // Protocol state is not content and not display: it is the one thing a provider
@@ -18,23 +17,23 @@ import (
 
 // stepRecord over a scripted stream: the parts a step contributed to history.
 // Tools are what a stream that calls one needs in order to reach its record.
-func stepRecord(t *testing.T, seq func(yield func(StreamEvent, error) bool), tools ...Tool) []ContentPart {
+func stepRecord(t *testing.T, seq Stream, tools ...Tool) []ContentPart {
 	t.Helper()
-	provider := &salvageProvider{seq: seq}
+	// One step, so one stream: the walk asks for it exactly once.
+	provider := &salvageProvider{seq: func() Stream { return seq }}
 	next := uint64(100)
 	var got []ContentPart
-	agent := NewAgent(AgentConfig{Provider: provider, Tools: tools, MaxSteps: 1})
-	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen:               func() uint64 { n := next; next++; return n },
-		OnReasoningDelta:    func(string, uint64) error { return nil },
-		OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
-		OnTextDelta:         func(string, uint64) error { return nil },
-		OnTextComplete:      func(string, uint64, time.Time) error { return nil },
-		OnStepFinish: func(c []ContentPart, _ Usage) error {
-			got = append([]ContentPart{}, c...)
+	agent := NewAgent(AgentConfig{Provider: provider, Tools: tools, MaxSteps: 1,
+		IDs: func() uint64 { n := next; next++; return n },
+	})
+	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		d, ok := ev.(StepDone)
+		if !ok {
 			return nil
-		},
-	}); err != nil && !errors.Is(err, ErrMaxStepsExceeded) {
+		}
+		got = append([]ContentPart{}, d.Parts...)
+		return nil
+	}, nil); err != nil && !errors.Is(err, ErrMaxStepsExceeded) {
 		t.Fatal(err)
 	}
 	return got
@@ -42,16 +41,7 @@ func stepRecord(t *testing.T, seq func(yield func(StreamEvent, error) bool), too
 
 func TestSignatureOnlyReasoningBlockSurvives(t *testing.T) {
 	state := &ProtocolState{Protocol: "anthropic-messages", Data: json.RawMessage(`{"kind":"signature","value":"sig"}`)}
-	parts := stepRecord(t, func(yield func(StreamEvent, error) bool) {
-		// A block with no text at all: the empty delta opens it, the state is
-		// the whole of what the model said.
-		yield(ReasoningDeltaEvent{Key: "r"}, nil)
-		yield(BlockStateEvent{Key: "r", State: state}, nil)
-		yield(ReasoningCompleteEvent{Key: "r"}, nil)
-		yield(TextDeltaEvent{Key: "t", Delta: "answer"}, nil)
-		yield(TextCompleteEvent{Key: "t"}, nil)
-		yield(StepCompleteEvent{StopReason: "stop"}, nil)
-	})
+	parts := stepRecord(t, Events(ReasoningDeltaEvent{Key: "r"}, BlockStateEvent{Key: "r", State: state}, ReasoningCompleteEvent{Key: "r"}, TextDeltaEvent{Key: "t", Delta: "answer"}, TextCompleteEvent{Key: "t"}, StepCompleteEvent{StopReason: "stop"}))
 
 	var reasoning *ReasoningPart
 	for _, p := range parts {
@@ -74,13 +64,7 @@ func TestSignatureOnlyReasoningBlockSurvives(t *testing.T) {
 // adds nothing to the conversation is unchanged, and state is what makes an
 // exception of it.
 func TestEmptyReasoningBlockWithoutStateIsDropped(t *testing.T) {
-	parts := stepRecord(t, func(yield func(StreamEvent, error) bool) {
-		yield(ReasoningDeltaEvent{Key: "r"}, nil)
-		yield(ReasoningCompleteEvent{Key: "r"}, nil)
-		yield(TextDeltaEvent{Key: "t", Delta: "answer"}, nil)
-		yield(TextCompleteEvent{Key: "t"}, nil)
-		yield(StepCompleteEvent{StopReason: "stop"}, nil)
-	})
+	parts := stepRecord(t, Events(ReasoningDeltaEvent{Key: "r"}, ReasoningCompleteEvent{Key: "r"}, TextDeltaEvent{Key: "t", Delta: "answer"}, TextCompleteEvent{Key: "t"}, StepCompleteEvent{StopReason: "stop"}))
 	for _, p := range parts {
 		if _, ok := p.(*ReasoningPart); ok {
 			t.Fatalf("an empty reasoning block reached the record: %v", parts)
@@ -91,12 +75,7 @@ func TestEmptyReasoningBlockWithoutStateIsDropped(t *testing.T) {
 // State for a block the stream never opened describes nothing, exactly as a
 // boundary for one does: no part, no invented window.
 func TestStateForBlockNeverOpenedIsRefused(t *testing.T) {
-	parts := stepRecord(t, func(yield func(StreamEvent, error) bool) {
-		yield(TextDeltaEvent{Key: "t", Delta: "answer"}, nil)
-		yield(BlockStateEvent{Key: "ghost", State: &ProtocolState{Protocol: "anthropic-messages", Data: json.RawMessage(`"x"`)}}, nil)
-		yield(TextCompleteEvent{Key: "t"}, nil)
-		yield(StepCompleteEvent{StopReason: "stop"}, nil)
-	})
+	parts := stepRecord(t, Events(TextDeltaEvent{Key: "t", Delta: "answer"}, BlockStateEvent{Key: "ghost", State: &ProtocolState{Protocol: "anthropic-messages", Data: json.RawMessage(`"x"`)}}, TextCompleteEvent{Key: "t"}, StepCompleteEvent{StopReason: "stop"}))
 	for _, p := range parts {
 		if p.GetState() != nil {
 			t.Fatalf("state was recorded on a block the stream never opened: %v", parts)
@@ -116,18 +95,22 @@ func TestToolCallKeepsStateInEitherOrder(t *testing.T) {
 		},
 	}
 	for _, stateFirst := range []bool{true, false} {
-		parts := stepRecord(t, func(yield func(StreamEvent, error) bool) {
-			yield(ToolInputStartEvent{ID: "c1", Name: "read", Key: "tool:c1"}, nil)
-			if stateFirst {
-				yield(BlockStateEvent{Key: "tool:c1", State: state}, nil)
-			}
-			yield(ToolInputDeltaEvent{ID: "c1", Delta: `{"path":"main.go"}`, Key: "tool:c1"}, nil)
-			yield(ToolInputCompleteEvent{ID: "c1", Key: "tool:c1"}, nil)
-			if !stateFirst {
-				yield(BlockStateEvent{Key: "tool:c1", State: state}, nil)
-			}
-			yield(StepCompleteEvent{StopReason: "tool_use"}, nil)
-		}, readFile)
+		events := []StreamEvent{
+			ToolInputStartEvent{ID: "c1", Name: "read", Key: "tool:c1"},
+		}
+		if stateFirst {
+			events = append(events, BlockStateEvent{Key: "tool:c1", State: state})
+		}
+		events = append(events,
+			ToolInputDeltaEvent{ID: "c1", Delta: `{"path":"main.go"}`, Key: "tool:c1"},
+			ToolInputCompleteEvent{ID: "c1", Key: "tool:c1"},
+		)
+		if !stateFirst {
+			events = append(events, BlockStateEvent{Key: "tool:c1", State: state})
+		}
+		events = append(events, StepCompleteEvent{StopReason: "tool_use"})
+
+		parts := stepRecord(t, Events(events...), readFile)
 		var call *ToolInputPart
 		for _, p := range parts {
 			if c, ok := p.(*ToolInputPart); ok {
@@ -148,19 +131,22 @@ func TestToolCallKeepsStateInEitherOrder(t *testing.T) {
 // renumber a window the adapter already holds and reorder what the next request
 // replays.
 func TestStateDoesNotChangeLayoutOrNumbering(t *testing.T) {
-	stream := func(withState bool) func(yield func(StreamEvent, error) bool) {
-		return func(yield func(StreamEvent, error) bool) {
-			yield(TextDeltaEvent{Key: "t", Delta: "first"}, nil)
-			yield(ReasoningDeltaEvent{Key: "r", Delta: "thinking"}, nil)
-			if withState {
-				yield(BlockStateEvent{Key: "r", State: &ProtocolState{
-					Protocol: "anthropic-messages", Data: json.RawMessage(`{"kind":"signature","value":"sig"}`),
-				}}, nil)
-			}
-			yield(ReasoningCompleteEvent{Key: "r"}, nil)
-			yield(TextCompleteEvent{Key: "t"}, nil)
-			yield(StepCompleteEvent{StopReason: "stop"}, nil)
+	stream := func(withState bool) Stream {
+		events := []StreamEvent{
+			TextDeltaEvent{Key: "t", Delta: "first"},
+			ReasoningDeltaEvent{Key: "r", Delta: "thinking"},
 		}
+		if withState {
+			events = append(events, BlockStateEvent{Key: "r", State: &ProtocolState{
+				Protocol: "anthropic-messages", Data: json.RawMessage(`{"kind":"signature","value":"sig"}`),
+			}})
+		}
+		events = append(events,
+			ReasoningCompleteEvent{Key: "r"},
+			TextCompleteEvent{Key: "t"},
+			StepCompleteEvent{StopReason: "stop"},
+		)
+		return Events(events...)
 	}
 
 	shape := func(parts []ContentPart) []string {

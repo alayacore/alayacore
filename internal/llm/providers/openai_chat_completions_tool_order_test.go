@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"testing"
-	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -44,51 +43,51 @@ func TestOpenAIChatCompletionsKeepsToolOrderFromProtocolIndexNotArrival(t *testi
 		},
 	}
 
-	next := uint64(100)
-	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, Tools: []llm.Tool{noop}, MaxSteps: 1})
-	_, err = agent.Stream(context.Background(),
+	var nextID uint64
+	agent := llm.NewAgent(llm.AgentConfig{
+		IDs:      func() uint64 { nextID++; return nextID },
+		Provider: provider, Tools: []llm.Tool{noop}, MaxSteps: 1})
+	_, err = agent.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
-		llm.StreamCallbacks{
-			IDGen:               func() uint64 { n := next; next++; return n },
-			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
-			OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
-			OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
-			OnToolOutput:        func(string, []llm.ContentPart, error, uint64, time.Time) error { return nil },
-			OnStepFinish: func(contents []llm.ContentPart, _ llm.Usage) error {
-				var inputs, outputs []string
-				seenID := map[uint64]bool{}
-				checkID := func(p llm.ContentPart, label string) {
-					t.Helper()
-					id := p.GetHistoryID()
-					if id == 0 {
-						t.Errorf("%s persisted with no history ID", label)
-					}
-					if seenID[id] {
-						t.Errorf("duplicate history ID %d on %s", id, label)
-					}
-					seenID[id] = true
+		func(ev llm.Event) error {
+			d, ok := ev.(llm.StepDone)
+			if !ok {
+				return nil
+			}
+			contents := d.Parts
+			var inputs, outputs []string
+			seenID := map[uint64]bool{}
+			checkID := func(p llm.ContentPart, label string) {
+				t.Helper()
+				id := p.GetHistoryID()
+				if id == 0 {
+					t.Errorf("%s persisted with no history ID", label)
 				}
-				for _, p := range contents {
-					switch v := p.(type) {
-					case *llm.ToolInputPart:
-						inputs = append(inputs, v.ID)
-						checkID(p, "tool call "+v.ID)
-					case *llm.ToolOutputPart:
-						outputs = append(outputs, v.ID)
-						checkID(p, "tool result "+v.ID)
-					}
+				if seenID[id] {
+					t.Errorf("duplicate history ID %d on %s", id, label)
 				}
-				want := []string{"call_first", "call_second"} // protocol index order
-				if len(inputs) != 2 || inputs[0] != want[0] || inputs[1] != want[1] {
-					t.Errorf("tool call order = %v, want %v (protocol index, not arrival)", inputs, want)
+				seenID[id] = true
+			}
+			for _, p := range contents {
+				switch v := p.(type) {
+				case *llm.ToolInputPart:
+					inputs = append(inputs, v.ID)
+					checkID(p, "tool call "+v.ID)
+				case *llm.ToolOutputPart:
+					outputs = append(outputs, v.ID)
+					checkID(p, "tool result "+v.ID)
 				}
-				if len(outputs) != 2 || outputs[0] != want[0] || outputs[1] != want[1] {
-					t.Errorf("tool result order = %v, want %v (results follow call order)", outputs, want)
-				}
-				return fmt.Errorf("stop")
-			},
-		})
+			}
+			want := []string{"call_first", "call_second"} // protocol index order
+			if len(inputs) != 2 || inputs[0] != want[0] || inputs[1] != want[1] {
+				t.Errorf("tool call order = %v, want %v (protocol index, not arrival)", inputs, want)
+			}
+			if len(outputs) != 2 || outputs[0] != want[0] || outputs[1] != want[1] {
+				t.Errorf("tool result order = %v, want %v (results follow call order)", outputs, want)
+			}
+			return fmt.Errorf("stop")
+		}, nil)
 	if err == nil {
-		t.Fatal("probe expected the loop to stop via OnStepFinish")
+		t.Fatal("probe expected the loop to stop via StepDone")
 	}
 }

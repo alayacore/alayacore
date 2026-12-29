@@ -10,15 +10,39 @@ import (
 	"image"
 	"image/png"
 	"io"
-	"iter"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
 )
+
+// drain reads a stream to its end and returns everything it delivered, together
+// with the error that ended it.
+//
+// io.EOF is not that error: it is the ordinary end of a reply, so a stream that
+// finished cleanly comes back with a nil error and the caller does not have to
+// tell "ended" from "failed" at every call site.
+//
+// It reads to the end rather than letting the caller stop early, because every
+// test that reads a whole reply wants the whole reply — the order the events
+// arrived in is usually the assertion. A test that needs to stop part-way is
+// testing the consumer, and the consumer is llm.Agent, which has its own tests.
+func drain(s llm.Stream) ([]llm.StreamEvent, error) {
+	defer func() { _ = s.Close() }()
+	var out []llm.StreamEvent
+	for {
+		ev, err := s.Next()
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		if err != nil {
+			return out, err
+		}
+		out = append(out, ev)
+	}
+}
 
 // Media fixtures shared by the wire-level provider tests. Every one is a real
 // payload of its type: the send-time image gate measures image headers, so a
@@ -82,8 +106,7 @@ func captureMessages(t *testing.T, contents []llm.ContentPart) []map[string]any 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 	return captured
 }
 
@@ -117,8 +140,7 @@ func captureAnthropicMessages(t *testing.T, contents []llm.ContentPart) []map[st
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 	return captured
 }
 
@@ -156,8 +178,7 @@ func postOpenAI(t *testing.T, tools []llm.ToolDefinition, systemPrompt, extraSys
 	if err != nil {
 		t.Fatalf("StreamMessages: %v", err)
 	}
-	for range events {
-	}
+	drain(events)
 
 	select {
 	case got := <-bodyCh:
@@ -217,10 +238,8 @@ func anthropicRequestMessages(t *testing.T, history []llm.ContentPart) []wireMes
 	if err != nil {
 		t.Fatalf("StreamMessages: %v", err)
 	}
-	for _, err := range events {
-		if err != nil {
-			t.Fatalf("stream: %v", err)
-		}
+	if _, streamErr := drain(events); streamErr != nil {
+		t.Fatalf("stream: %v", streamErr)
 	}
 
 	var request struct {
@@ -358,10 +377,11 @@ func newReasoningCaptureServer(t *testing.T, target *map[string]any, sseEvents s
 // Blocks are tracked by their stream key, not by call ID, because the key is what
 // the protocol guarantees to be unique and stable: a server that omits or repeats
 // an ID would otherwise merge two calls into one.
-func streamedToolParts(events iter.Seq2[llm.StreamEvent, error]) []llm.ToolInputPart {
+func streamedToolParts(events llm.Stream) []llm.ToolInputPart {
 	var order []string
 	byKey := map[string]*llm.ToolInputPart{}
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		switch e := event.(type) {
 		case llm.ToolInputStartEvent:
 			if _, seen := byKey[e.Key]; !seen {
@@ -425,29 +445,23 @@ func recordOfStep(t *testing.T, provider llm.Provider) ([]llm.ContentPart, error
 
 func recordOfStepWithTools(t *testing.T, provider llm.Provider, tools ...llm.Tool) ([]llm.ContentPart, error) {
 	t.Helper()
-	next := uint64(1)
 	var published []llm.ContentPart
 	var failure error
 	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, Tools: tools, MaxSteps: 1})
-	if _, err := agent.Stream(context.Background(),
+	if _, err := agent.Run(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}),
-		llm.StreamCallbacks{
-			IDGen:               func() uint64 { n := next; next++; return n },
-			OnReasoningDelta:    func(string, uint64) error { return nil },
-			OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
-			OnTextDelta:         func(string, uint64) error { return nil },
-			OnTextComplete:      func(string, uint64, time.Time) error { return nil },
-			OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
-			OnToolInputDelta:    func(_, _ string, _ uint64) error { return nil },
-			OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
-			OnStepFinish: func(c []llm.ContentPart, _ llm.Usage) error {
-				published = append([]llm.ContentPart{}, c...)
+		func(ev llm.Event) error {
+			d, ok := ev.(llm.StepDone)
+			if !ok {
 				return nil
-			},
-		}); err != nil {
+			}
+			c := d.Parts
+			published = append([]llm.ContentPart{}, c...)
+			return nil
+		}, nil); err != nil {
 		failure = err
 	}
-	// OnStepFinish publishes the accumulated conversation, prompt included. A
+	// StepDone publishes the accumulated conversation, prompt included. A
 	// test asking what *this task* recorded wants the assistant's parts only.
 	var step []llm.ContentPart
 	for _, p := range published {
@@ -467,7 +481,8 @@ func stepEventOf(t *testing.T, provider llm.Provider) *llm.StepCompleteEvent {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.StepCompleteEvent); ok {
 			return &e
 		}
@@ -478,13 +493,16 @@ func stepEventOf(t *testing.T, provider llm.Provider) *llm.StepCompleteEvent {
 // stepUsage runs one step and returns the usage its terminal event reported.
 func stepUsage(t *testing.T, provider llm.Provider) llm.Usage {
 	t.Helper()
-	next := uint64(1)
 	var usage llm.Usage
 	agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
-	_, err := agent.Stream(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), llm.StreamCallbacks{
-		IDGen:        func() uint64 { n := next; next++; return n },
-		OnStepFinish: func(_ []llm.ContentPart, u llm.Usage) error { usage = u; return nil },
-	})
+	_, err := agent.Run(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), func(ev llm.Event) error {
+		d, ok := ev.(llm.StepDone)
+		if !ok {
+			return nil
+		}
+		usage = d.Usage
+		return nil
+	}, nil)
 	if err != nil && !errors.Is(err, llm.ErrMaxStepsExceeded) {
 		t.Fatalf("step: %v", err)
 	}

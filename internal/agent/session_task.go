@@ -28,13 +28,13 @@ import (
 // Stream method. All task goroutines (runTaskNormal, runTaskContinue,
 // runTaskSummarize) ultimately call this function.
 //
-// The deltaWriter, callback methods (handleTextComplete, handleToolConfirm,
+// The deltaWriter, the event handlers (renderBlock, writeToolResult, Confirm,
 // etc.), and cleanIncompleteToolInputs below are its direct dependencies.
 // ============================================================================
 
 // promptKind says which of the two things processPrompt has been asked to do.
 // They share this function because they share almost everything — the same
-// stream, the same multi-step tool loop, the same callbacks — but they are
+// stream, the same multi-step tool loop, the same event handling — but they are
 // different jobs, and the difference is not a detail this code may forget:
 //
 //   - userPrompt is the task behind the user's own words. Its progress belongs
@@ -61,10 +61,9 @@ const (
 	summarizeCall
 )
 
-// processPrompt sends the conversation history to the LLM via the agent's
-// Stream method, using registered callbacks for streaming output, tool
-// execution, and step tracking. Returns the full response contents and
-// total output token usage.
+// processPrompt walks the conversation through the agent, handling the events
+// it reports: what to draw, what to publish, and what a finished step
+// contributes. Returns the full response contents and total output token usage.
 //
 // kind decides what the call is given, and everything it is given follows from
 // that one answer (see promptKind): a userPrompt publishes its step progress
@@ -121,7 +120,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// difference, the same approximation the task-start check has always used.
 	var contextTokens int64
 
-	onStepFinish := func(contents []llm.ContentPart, usage llm.Usage) error {
+	onStepFinish := func(contents []llm.ContentPart, usage llm.Usage) {
 		fullContents = cleanIncompleteToolInputs(contents)
 
 		if n := usage.InputTokens + usage.OutputTokens + usage.CacheReadTokens + usage.CacheCreationTokens; n > 0 {
@@ -161,7 +160,6 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 		}
 		s.sendEvent(ev)
 		outputTokens += usage.OutputTokens
-		return nil
 	}
 
 	// onBeforeSend runs at the top of every step of a userPrompt, before its
@@ -169,10 +167,9 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// threshold mid-task, it summarizes the conversation and hands the compacted
 	// history back for the rest of the task; and it is where the user's steering
 	// is spliced in. Both are rewrites of the history the next request is built
-	// from, which is why this hook — like the step-boundary events — is
-	// installed for a userPrompt alone (see the callbacks below): a summarizeCall
-	// never gets it, so it can neither re-trigger compaction nor swallow words
-	// meant for the user.
+	// from, which is why the boundary is installed for a userPrompt alone: a
+	// summarizeCall never gets one, so it can neither re-trigger compaction nor
+	// swallow words meant for the user.
 	//
 	// A failed compaction ends the task rather than continuing on the
 	// uncompressed history: --auto-summarize is a constraint the user declared,
@@ -186,11 +183,12 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 	// Nothing is retried here: the summarize request is an ordinary request, so
 	// sendWithRetry has already re-sent whatever could be re-sent (IsRetryable,
 	// streamBreakError) before its error arrives. A stream cut mid-answer is not
-	// resumed either — that needs the boundary hook a summarize call does not get
-	// (resumeStep). And the one semantic retry a textless reply gets has already
+	// resumed either — a resume needs a step boundary that can build the ending the
+	// next request has to end on, and a summarize walk has no prepare step to do it
+	// (Agent.resumable). And the one semantic retry a textless reply gets has already
 	// happened inside summarizeContents. What arrives is permanent or exhausted,
 	// and the next step's context would only be larger.
-	onBeforeSend := func(contents []llm.ContentPart) ([]llm.ContentPart, error) {
+	onBeforeSend := func(_ context.Context, contents []llm.ContentPart) ([]llm.ContentPart, error) {
 		// Compaction first, steering second — never the other way round. A
 		// compaction replaces the history wholesale, so a steering part
 		// appended before it would vanish from Contents while the adapter kept
@@ -241,48 +239,19 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 
 	dw := &deltaWriter{output: s.Output}
 
-	callbacks := llm.StreamCallbacks{
-		OnTextStart:           s.handleTextStart,
-		OnReasoningStart:      s.handleReasoningStart,
-		OnTextComplete:        s.handleTextComplete,
-		OnReasoningComplete:   s.handleReasoningComplete,
-		OnToolInputStart:      s.handleToolInputStart,
-		OnToolInputComplete:   s.handleToolInputComplete,
-		OnToolOutput:          s.handleToolOutput,
-		OnToolConfirm:         s.handleToolConfirm,
-		ToolNeedsConfirm:      s.needsToolConfirm,
-		OnRetry:               s.handleRetry,
-		OnUnfinishedToolCalls: s.handleUnfinishedToolCalls,
-		StepCanceled:          func() bool { return s.userCanceled.Load() },
-		OnStepFinish:          onStepFinish,
-		IDGen:                 s.histIncAndGet,
-		Now:                   s.now,
-	}
+	ev := &taskEvents{s: s, dw: dw, kind: kind, done: onStepFinish}
 
-	// The hooks a call gets follow from kind — this is the whole of that
-	// decision, in one place. A summarize gets no step-boundary events and no
-	// OnBeforeSend: that hook is "rewrite the history the next request is built
-	// from", which a summarize has no business doing (see promptKind).
+	// A userPrompt gets a step boundary; a summarize does not. The boundary is
+	// what rewrites the history between steps (compact, splice in steering) and
+	// what lets a cut step be resumed — see llm.Prepare for why one implies the
+	// other, and for why a summarize that discarded its history would spend a
+	// continuation on words nobody would ever read.
+	var prepare llm.Prepare
 	if kind == userPrompt {
-		callbacks.OnStepStart = s.handleStepStart
-		callbacks.OnStepStats = s.handleStepStats
-		callbacks.OnBeforeSend = onBeforeSend
+		prepare = onBeforeSend
 	}
 
-	if !s.NoDelta {
-		// Delta streaming enabled: register delta callbacks.
-		// The complete AX frames then carry empty content (terminators only),
-		// since the content was already delivered via Ax deltas — text and
-		// reasoning alike, distinguished by the item's "type".
-		callbacks.OnTextDelta = dw.handleTextDelta
-		callbacks.OnReasoningDelta = dw.handleReasoningDelta
-		callbacks.OnToolInputDelta = dw.handleToolInputDelta
-		callbacks.OnToolOutputDelta = dw.handleToolOutputDelta
-	}
-
-	_, err := rt.agent.Stream(ctx, history, callbacks)
-
-	if err != nil {
+	if _, err := rt.agent.Run(ctx, history, ev.handle, prepare); err != nil {
 		turnFailed = true
 		// The parts appended to the step that failed were sent and echoed at the
 		// append, so they are already part of the adapter's conversation. Put
@@ -300,7 +269,7 @@ func (s *Session) processPrompt(ctx context.Context, history []llm.ContentPart, 
 }
 
 // ============================================================================
-// processPrompt Dependencies: deltaWriter, frame helpers, callbacks
+// processPrompt Dependencies: deltaWriter, frame helpers, event handlers
 // ============================================================================
 
 // stepUserParts returns the user parts a step's request must be sent with: the
@@ -342,8 +311,8 @@ func (s *Session) stepUserParts(contents []llm.ContentPart) (parts []llm.Content
 //
 // It runs at the boundary and not at the step's finish, for two reasons. The
 // adapter renders windows in the order their frames arrive
-// (WindowBuffer.AppendOrUpdate appends), so an echo deferred to OnStepFinish
-// would land after the very answer the words steered — the prompt shown under
+// (WindowBuffer.AppendOrUpdate appends), so an echo deferred to the step's
+// StepDone would land after the very answer the words steered — the prompt shown under
 // the reasoning it caused. And the parts are in the request from this moment, so
 // they are in the conversation from this moment: a step that then fails cannot
 // take back what the model was already sent.
@@ -429,14 +398,6 @@ type deltaWriter struct {
 	output io.Writer
 }
 
-func (dw *deltaWriter) handleTextDelta(delta string, historyID uint64) error {
-	return dw.handleContentDelta(protocol.TypeText, delta, historyID)
-}
-
-func (dw *deltaWriter) handleReasoningDelta(delta string, historyID uint64) error {
-	return dw.handleContentDelta(protocol.TypeReasoning, delta, historyID)
-}
-
 // handleContentDelta writes an Ax (assistant content delta) frame. The content
 // kind (text vs reasoning) travels in the JSON, since the tag no longer names it.
 func (dw *deltaWriter) handleContentDelta(kind, text string, historyID uint64) error {
@@ -474,122 +435,153 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 	return wire.WriteFrame(dw.output, wire.TagUserFDelta, string(data))
 }
 
-// handleToolConfirm handles a tool confirmation request.
-// It creates a buffered channel and either:
-//   - Sends false immediately if output is broken (no map entry needed)
-//   - Sends false immediately for a call-id that already has a confirmation
-//     pending (a provider reusing one id for two calls: the one command the
-//     plane has, :tool-confirm <call-id>, cannot tell the two apart, so an
-//     unshown call must not be released by answering the shown one — and
-//     overwriting the first channel would leave its goroutine parked forever)
-//   - Registers the channel in confirmChs map and sends the SM notification
-//   - On SM write failure: removes the map entry and sends false
+// Confirm asks about one tool call and waits for the answer.
 //
-// The caller (agent goroutine) blocks on the returned channel until the
-// user responds via :tool-confirm / :tool-decline command, which writes
-// to the channel via handleToolConfirmCmd / handleToolDeclineCmd.
-func (s *Session) handleToolConfirm(req llm.ToolConfirmRequest) <-chan bool {
-	// Buffer 1 is sufficient: only the confirm/decline command handlers write
-	// to the channel in the normal flow, and the error path below only sends
-	// when the channel hasn't been consumed yet.
+// It is the session's half of llm.Confirmer. The wait ends three ways and only
+// one of them is the user answering:
+//
+//   - the answer arrives, through :tool-confirm or :tool-decline
+//   - the task's context ends, which is what a cancel and a teardown both do
+//   - the output broke, or a second call is already waiting under this id
+//
+// The context is what makes a wait endable. A bare channel would leave a task
+// that ended with an answer outstanding parked until the session noticed and
+// swept the pending answers up behind it. Selecting on ctx makes cancellation
+// the mechanism and the sweep a backstop.
+//
+// A second request for an id already waiting is denied here rather than queued:
+// the one command the plane has, :tool-confirm <call-id>, cannot tell two calls
+// sharing an id apart, so answering the shown one must not release the other —
+// and overwriting its channel would park that goroutine forever.
+func (s *Session) Confirm(ctx context.Context, req llm.ToolConfirmRequest) (bool, error) {
 	ch := make(chan bool, 1)
 
 	if s.outputBroken.Load() {
-		ch <- false
-		return ch
+		return false, nil
 	}
 
-	// Store in map first so the channel is findable the instant the
-	// user sees the SM notification and responds. A second request for an id
-	// already waiting is denied here and never reaches the user: the answer
-	// names only the call-id, so it would resolve the first channel and leave
-	// this one waiting for a response that can never arrive.
 	s.confirmMu.Lock()
 	if _, pending := s.confirmChs[req.ID]; pending {
 		s.confirmMu.Unlock()
-		ch <- false
-		return ch
+		return false, nil
 	}
 	s.confirmChs[req.ID] = ch
 	s.confirmMu.Unlock()
 
 	if err := protocol.WriteSystemMsg(s.Output, protocol.ToolConfirmMsg{CallID: req.ID}); err != nil {
 		s.markOutputBroken()
-		// Only send false if handleConfirmCommand hasn't already
-		// consumed the channel. Otherwise we'd race with its write.
+		// Only answer if handleConfirmCommand hasn't consumed it already;
+		// otherwise that write and this one would race.
 		s.confirmMu.Lock()
-		if existingCh, ok := s.confirmChs[req.ID]; ok {
+		if existing, ok := s.confirmChs[req.ID]; ok {
 			delete(s.confirmChs, req.ID)
-			existingCh <- false
+			existing <- false
 		}
 		s.confirmMu.Unlock()
+		return false, nil
 	}
 
-	return ch
+	select {
+	case allowed := <-ch:
+		return allowed, nil
+	case <-ctx.Done():
+		// Nobody will answer this now. Drop it so a later call under the same
+		// id is not denied by a prompt that is no longer on any screen.
+		s.confirmMu.Lock()
+		delete(s.confirmChs, req.ID)
+		s.confirmMu.Unlock()
+		return false, ctx.Err()
+	}
 }
 
-// handleToolOutput serializes tool results and writes them to the output
-// stream. Its time is the moment the result was written (newToolOutput took
-// it when it built the part): a tool result is its own part, produced when
-// the tool ended — later than the call's time, which belongs to the call's
-// window and stays there.
-func (s *Session) handleToolOutput(toolCallID string, contents []llm.ContentPart, err error, historyID uint64, at time.Time) error {
-	for _, part := range contents {
+// NeedsConfirm reports whether a tool was named in --tool-confirm.
+func (s *Session) NeedsConfirm(name string) bool {
+	if s.toolConfirmSet == nil {
+		return false
+	}
+	_, ok := s.toolConfirmSet[name]
+	return ok
+}
+
+// writeToolResult renders one tool call's answer as its UF frame.
+//
+// The parts are already finalized — video defaults were applied where the part
+// was built, and the time on it is the moment the tool ended. So this only
+// serializes and writes; nothing here decides what the result says.
+func (s *Session) writeToolResult(e llm.ToolResult) error {
+	for _, part := range e.Parts {
 		s.applyVideoDefault(part)
 	}
-	data, marshalErr := marshalToolOutputBody(s.wireMeta(historyID, at), toolCallID, contents, err != nil)
-	if marshalErr != nil {
-		return fmt.Errorf("failed to marshal tool output: %w", marshalErr)
+	data, err := marshalToolOutputBody(s.wireMeta(e.ID, e.At), e.CallID, e.Parts, e.IsError)
+	if err != nil {
+		return fmt.Errorf("failed to marshal tool output: %w", err)
 	}
 	s.writeFrame(wire.TagUserF, data)
 	return nil
 }
 
-// handleTextStart / handleReasoningStart write the block's opening AX frame:
-// the same authoritative frame the block closes with, carrying the history id,
-// the block's time and the content kind, and no text. It is what an adapter
-// builds the block's window from — the content-plane counterpart of the AF
-// start frame — so a window is created by an authoritative frame with a
-// protocol time in every mode, never by a fragment (and never by an adapter's
-// own clock).
+// renderBlock turns one block event into the frames an adapter needs.
 //
-// at is the block's time: the moment the stream opened it, taken with its
-// history ID. The block's closing frame and its part carry the same value, and
-// another block of the same step carries its own — a reasoning block, the text
-// after it and a tool call appear at their own moments.
-func (s *Session) handleTextStart(historyID uint64, at time.Time) error {
-	return s.writeContentFrame(protocol.TypeText, "", historyID, at)
-}
+// It is one switch where there were six handlers, and the switch is the whole
+// of the decision: which frame a block's open, fragment or close becomes. The
+// agent reports what happened and this decides what to show, which is the
+// division the frame protocol already assumes (the session owns the wire, the
+// agent owns the stream).
+//
+// Deltas go through dw and the authoritative frames through writeFrame, and
+// the two are deliberately different: a delta is ephemeral, so a failure to
+// write one travels back as this function's error and ends the step, while a
+// failure on an authoritative frame marks the output broken and cancels the
+// session. Whether a delta is sent at all is decided here, so --no-delta is one
+// condition in one place.
+func (s *Session) renderBlock(dw *deltaWriter, ev llm.Event) error {
+	{
+		switch e := ev.(type) {
+		case llm.BlockOpen:
+			switch e.Kind {
+			case llm.BlockText:
+				return s.writeContentFrame(protocol.TypeText, "", e.ID, e.At)
+			case llm.BlockReasoning:
+				return s.writeContentFrame(protocol.TypeReasoning, "", e.ID, e.At)
+			case llm.BlockToolInput:
+				return s.writeToolInputFrame(e.CallID, e.Name, nil, e.ID, e.At)
+			}
 
-func (s *Session) handleReasoningStart(historyID uint64, at time.Time) error {
-	return s.writeContentFrame(protocol.TypeReasoning, "", historyID, at)
-}
+		case llm.BlockDelta:
+			if s.NoDelta {
+				return nil
+			}
+			switch e.Kind {
+			case llm.BlockText:
+				return dw.handleContentDelta(protocol.TypeText, e.Text, e.ID)
+			case llm.BlockReasoning:
+				return dw.handleContentDelta(protocol.TypeReasoning, e.Text, e.ID)
+			case llm.BlockToolInput:
+				return dw.handleToolInputDelta(e.CallID, e.Text, e.ID)
+			}
 
-// handleTextComplete writes the closing AX of a text block. When delta
-// streaming is enabled (default), the content is empty — the text was already
-// delivered via Ax delta frames, so AX serves only as a terminator/flush
-// signal. When --no-delta is set, AX carries the full text. The frame carries
-// the time the block opened (at): one block, one window, one time from start
-// to close.
-func (s *Session) handleTextComplete(text string, historyID uint64, at time.Time) error {
-	content := text
-	if !s.NoDelta {
-		content = "" // deltas already delivered the content
+		case llm.BlockClose:
+			switch e.Kind {
+			case llm.BlockText:
+				return s.writeContentFrame(protocol.TypeText, s.closeText(e.Text), e.ID, e.At)
+			case llm.BlockReasoning:
+				return s.writeContentFrame(protocol.TypeReasoning, s.closeText(e.Text), e.ID, e.At)
+			case llm.BlockToolInput:
+				return s.writeToolInputFrame(e.CallID, "", e.Input, e.ID, e.At)
+			}
+		}
 	}
-	return s.writeContentFrame(protocol.TypeText, content, historyID, at)
+	return nil
 }
 
-// handleReasoningComplete writes the closing AX of a reasoning block. When
-// delta streaming is enabled (default), the content is empty — the reasoning
-// was already delivered via Ax delta frames. When --no-delta is set, AX
-// carries the full reasoning text. The time is the block's open time, like
-// handleTextComplete's.
-func (s *Session) handleReasoningComplete(text string, historyID uint64, at time.Time) error {
-	content := text
-	if !s.NoDelta {
-		content = "" // deltas already delivered the content
+// closeText is the body a text or reasoning block's closing frame carries: the
+// whole of it when deltas never delivered it, empty when they did — the close
+// is then a terminator, and the content is one a client already has.
+func (s *Session) closeText(text string) string {
+	if s.NoDelta {
+		return text
 	}
-	return s.writeContentFrame(protocol.TypeReasoning, content, historyID, at)
+	return ""
 }
 
 // writeContentFrame writes an AX content frame: a block's opening frame (no
@@ -604,52 +596,16 @@ func (s *Session) writeContentFrame(kind, text string, historyID uint64, at time
 	return nil
 }
 
-// handleToolInputStart marshals and writes a tool call start frame — the frame
-// that opens the call's window, so the call's time is when it appeared.
-func (s *Session) handleToolInputStart(toolCallID, name string, historyID uint64, at time.Time) error {
-	data, err := marshalToolInputBody(s.wireMeta(historyID, at), toolCallID, name, nil)
+// writeToolInputFrame writes an AF frame for a tool call: the call's opening
+// (its name, no arguments yet) or its completion (its arguments, no name). One
+// call, one time — at is the moment the call's block opened, and both frames
+// carry it, so a window and the part that answers it cannot disagree.
+func (s *Session) writeToolInputFrame(callID, name string, input json.RawMessage, historyID uint64, at time.Time) error {
+	data, err := marshalToolInputBody(s.wireMeta(historyID, at), callID, name, input)
 	if err != nil {
-		return fmt.Errorf("failed to marshal tool input start: %w", err)
+		return fmt.Errorf("failed to marshal tool input frame: %w", err)
 	}
 	s.writeFrame(wire.TagAssistantF, data)
-	return nil
-}
-
-// handleToolInputComplete marshals and writes a tool call input frame, with
-// the time the call opened: one call, one time.
-func (s *Session) handleToolInputComplete(toolCallID string, input json.RawMessage, historyID uint64, at time.Time) error {
-	data, err := marshalToolInputBody(s.wireMeta(historyID, at), toolCallID, "", input)
-	if err != nil {
-		return fmt.Errorf("failed to marshal tool input complete: %w", err)
-	}
-	s.writeFrame(wire.TagAssistantF, data)
-	return nil
-}
-
-// needsToolConfirm reports whether a tool requires user confirmation.
-func (s *Session) needsToolConfirm(name string) bool {
-	if s.toolConfirmSet == nil {
-		return false
-	}
-	_, ok := s.toolConfirmSet[name]
-	return ok
-}
-
-// handleStepStart handles the start of a new agent step.
-func (s *Session) handleStepStart(step int) error {
-	s.sendEvent(stepStartEvent{Step: step})
-	return nil
-}
-
-// handleStepStats forwards the just-finished step's speed metrics to the
-// run() goroutine via stepStatsEvent. Called from the task goroutine
-// after the step's stream completes. Steps with no output tokens carry
-// TokensPerSec 0, which clears the displayed speed — nothing to measure.
-func (s *Session) handleStepStats(stats llm.StepStats) error {
-	s.sendEvent(stepStatsEvent{
-		TokensPerSec:     stats.TokensPerSec,
-		TimeToFirstToken: stats.TimeToFirstToken,
-	})
 	return nil
 }
 
@@ -678,7 +634,7 @@ func (s *Session) handleRetry(n llm.RetryNotice) error {
 // count and leaves the cause to whoever knows it.
 //
 // The wording follows the count: "left without a result", not "were still
-// running" — llm.OnUnfinishedToolCalls says what the count covers.
+// running" — llm.Unfinished says what the count covers.
 func (s *Session) handleUnfinishedToolCalls(count int) error {
 	word, verb := "call", "was"
 	if count != 1 {
@@ -920,7 +876,7 @@ func (s *Session) shouldAutoSummarize() bool {
 // exceedsAutoSummarizeThreshold reports whether tokens is at or above the
 // configured --auto-summarize percentage of the context limit. It is the one
 // predicate behind both trigger points: the start of a task (shouldAutoSummarize)
-// and each step of a running one (processPrompt's OnBeforeSend). 0 disables it.
+// and each step of a running one (stepWalk's prepare). 0 disables it.
 func (s *Session) exceedsAutoSummarizeThreshold(limit, tokens int64) bool {
 	return s.AutoSummarize > 0 && limit > 0 && tokens > 0 &&
 		tokens >= limit*int64(s.AutoSummarize)/100
@@ -1059,7 +1015,7 @@ func (s *Session) compactForContinuation(ctx context.Context, contents []llm.Con
 //                       processPrompt. If the context was near the token limit,
 //                       it synchronously runs doAutoSummarize first to free
 //                       space; a task that grows past the limit mid-flight is
-//                       compacted between steps by processPrompt's OnBeforeSend.
+//                       compacted between steps by the walk's prepare step.
 //
 //   runTaskContinue   — retry last prompt. First runs the same task-start
 //                       auto-summarize as runTaskNormal, then: if the last
@@ -1078,7 +1034,7 @@ func (s *Session) compactForContinuation(ctx context.Context, contents []llm.Con
 //                       the conversation with a summary.
 //
 // The key difference: doAutoSummarize (from runTaskNormal) and
-// compactForContinuation (from processPrompt's OnBeforeSend) both run
+// compactForContinuation (from the walk's prepare step) both run
 // synchronously inside the task that needs the space — the first before a new
 // prompt is processed, the second between two of its steps — because each must
 // free token space before the next request is sent. When one fails the task
@@ -1202,5 +1158,66 @@ func (s *Session) runTaskSummarize(ctx context.Context) {
 	if err != nil {
 		s.writeError(err.Error())
 		return
+	}
+}
+
+// taskEvents routes everything the agent reports for one task.
+//
+// It is a type rather than a closure inside processPrompt because what it needs
+// is a fixed set of things — the session, the delta writer, which kind of call
+// this is, and where a finished step's parts go — and naming that set is what
+// keeps processPrompt from growing a switch and a dozen captured locals.
+//
+// What it publishes follows from kind (see promptKind): a summarize's steps are
+// not announced, its speed is not shown, and only a userPrompt's parts reach
+// Contents. Every event arrives here and the switch decides, so the rule is one
+// place a reader can find.
+type taskEvents struct {
+	s    *Session
+	dw   *deltaWriter
+	kind promptKind
+	done func(contents []llm.ContentPart, usage llm.Usage)
+}
+
+func (t *taskEvents) handle(ev llm.Event) error {
+	switch e := ev.(type) {
+	case llm.StepOpen:
+		if t.kind == userPrompt {
+			t.s.sendEvent(stepStartEvent{Step: e.Index})
+		}
+		return nil
+
+	case llm.StepDone:
+		// Speed rides the step's end now, so it is stored here rather than
+		// arriving as an event of its own ahead of this one.
+		if t.kind == userPrompt {
+			t.s.sendEvent(stepStatsEvent{
+				TokensPerSec:     e.Stats.TokensPerSec,
+				TimeToFirstToken: e.Stats.TimeToFirstToken,
+			})
+		}
+		t.done(e.Parts, e.Usage)
+		return nil
+
+	case llm.Retrying:
+		return t.s.handleRetry(e.Notice)
+
+	case llm.Unfinished:
+		return t.s.handleUnfinishedToolCalls(e.Count)
+
+	case llm.ToolPreview:
+		// Ephemeral: shown while the tool runs, never persisted. Whether
+		// previews are shown at all is the consumer's call, exactly as it is
+		// for a text delta.
+		if t.s.NoDelta {
+			return nil
+		}
+		return t.dw.handleToolOutputDelta(e.CallID, e.Text, e.ID)
+
+	case llm.ToolResult:
+		return t.s.writeToolResult(e)
+
+	default:
+		return t.s.renderBlock(t.dw, ev)
 	}
 }

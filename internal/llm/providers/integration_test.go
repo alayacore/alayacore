@@ -26,20 +26,25 @@ import (
 	"github.com/alayacore/alayacore/internal/llm/factory"
 )
 
-// collectTextCallback returns an OnTextDelta callback that appends all text
-// deltas to the given strings.Builder.
-func collectTextCallback(dest *strings.Builder) func(string, uint64) error {
-	return func(delta string, _ uint64) error {
-		dest.WriteString(delta)
-		return nil
-	}
-}
-
-// collectToolCallsCallback returns an OnToolInputComplete callback that records
-// each tool call input as "tool(<json>)" strings.
-func collectToolCallsCallback(dest *[]string) func(string, json.RawMessage, uint64, time.Time) error {
-	return func(_ string, input json.RawMessage, _ uint64, _ time.Time) error {
-		*dest = append(*dest, fmt.Sprintf("tool(%s)", string(input)))
+// collectContent returns a Content callback that appends every text delta to
+// text and records every tool call's arguments in calls, either of which may be
+// nil when the test cares about only one.
+//
+// One callback for both, because the content plane is one channel now: a test
+// that wants text and tool calls registers one handler and switches, rather
+// than filling two fields of a bag whose other fields it must leave nil.
+func collectContent(text *strings.Builder, calls *[]string) func(llm.Event) error {
+	return func(ev llm.Event) error {
+		switch e := ev.(type) {
+		case llm.BlockDelta:
+			if text != nil && e.Kind == llm.BlockText {
+				text.WriteString(e.Text)
+			}
+		case llm.BlockClose:
+			if calls != nil && e.Kind == llm.BlockToolInput {
+				*calls = append(*calls, fmt.Sprintf("tool(%s)", string(e.Input)))
+			}
+		}
 		return nil
 	}
 }
@@ -81,7 +86,8 @@ func TestAnthropicMessagesRealAPI(t *testing.T) {
 	var textReceived string
 	var stepComplete *llm.StepCompleteEvent
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		} else if e, ok := event.(llm.StepCompleteEvent); ok {
@@ -134,7 +140,8 @@ func TestOpenAIChatCompletionsCompatibleRealAPI(t *testing.T) {
 
 	var textReceived string
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		}
@@ -199,7 +206,8 @@ func TestAnthropicMessagesRealToolCall(t *testing.T) {
 	var toolCalls []llm.ToolInputPart
 	var textReceived string
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		}
@@ -256,7 +264,8 @@ func TestOpenAIChatCompletionsRealAPI(t *testing.T) {
 
 	var textReceived string
 
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		if e, ok := event.(llm.TextDeltaEvent); ok {
 			textReceived += e.Delta
 		}
@@ -333,10 +342,7 @@ func TestAgentToolLoopRealAPI(t *testing.T) {
 	var textReceived strings.Builder
 	var toolCalls []string
 
-	result, err := agent.Stream(ctx, messages, llm.StreamCallbacks{
-		OnTextDelta:         collectTextCallback(&textReceived),
-		OnToolInputComplete: collectToolCallsCallback(&toolCalls),
-	})
+	result, err := agent.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Agent stream failed: %v", err)
 	}
@@ -425,10 +431,7 @@ func TestAgentMultiToolLoopRealAPI(t *testing.T) {
 	var textReceived strings.Builder
 	var toolCalls []string
 
-	result, err := agent.Stream(ctx, messages, llm.StreamCallbacks{
-		OnTextDelta:         collectTextCallback(&textReceived),
-		OnToolInputComplete: collectToolCallsCallback(&toolCalls),
-	})
+	result, err := agent.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Agent stream failed: %v", err)
 	}
@@ -512,9 +515,7 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Use the echo tool to say 'first query'"})
 
 	var toolCalls []string
-	result, err := agent.Stream(ctx, allContents, llm.StreamCallbacks{
-		OnToolInputComplete: collectToolCallsCallback(&toolCalls),
-	})
+	result, err := agent.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -533,9 +534,7 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Now use the echo tool to say 'second query'"})...)
 
 	toolCalls = nil
-	result, err = agent.Stream(ctx, allContents, llm.StreamCallbacks{
-		OnToolInputComplete: collectToolCallsCallback(&toolCalls),
-	})
+	result, err = agent.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -548,9 +547,7 @@ func TestAgentSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "What is 2+2? Just answer with the number."})...)
 
 	var textReceived strings.Builder
-	_, err = agent.Stream(ctx, allContents, llm.StreamCallbacks{
-		OnTextDelta: collectTextCallback(&textReceived),
-	})
+	_, err = agent.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
 	if err != nil {
 		t.Fatalf("Third query failed: %v", err)
 	}
@@ -618,9 +615,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Use the echo tool to say 'first query'"})
 
 	var toolCalls []string
-	result, err := agent.Stream(ctx, allContents, llm.StreamCallbacks{
-		OnToolInputComplete: collectToolCallsCallback(&toolCalls),
-	})
+	result, err := agent.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -639,9 +634,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Now use the echo tool to say 'second query'"})...)
 
 	toolCalls = nil
-	result, err = agent.Stream(ctx, allContents, llm.StreamCallbacks{
-		OnToolInputComplete: collectToolCallsCallback(&toolCalls),
-	})
+	result, err = agent.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -654,9 +647,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "What is 2+2? Just answer with the number."})...)
 
 	var textReceived strings.Builder
-	_, err = agent.Stream(ctx, allContents, llm.StreamCallbacks{
-		OnTextDelta: collectTextCallback(&textReceived),
-	})
+	_, err = agent.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
 	if err != nil {
 		t.Fatalf("Third query failed: %v", err)
 	}

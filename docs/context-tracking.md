@@ -16,7 +16,7 @@ Provider API response
   → Provider extracts usage (InputTokens, OutputTokens, CacheReadTokens, CacheCreationTokens)
     → Provider emits StreamEvent{Usage: ...}
       → Agent.streamEvents merges partial usage into stepUsage
-        → Agent fires OnStepFinish(allContents, stepUsage) callback
+        → Agent reports StepDone{Parts: allContents, Usage: stepUsage}
           → session.sendEvent(stepFinishEvent{NewParts, ...tokens})
             → handleTaskEvent in run() goroutine
               → Contents = append(Contents, NewParts...)  (per-step delta)
@@ -108,8 +108,8 @@ two points, both *before* a request is sent:
 1. **At the start of a task** — `runTaskNormal` (a prompt) and `runTaskContinue`
    (`:continue`) call `shouldAutoSummarize()` before the task's own input is
    appended. This compacts a completed conversation before the next task begins.
-2. **Before each step of a running task** — `processPrompt`'s `OnBeforeSend`
-   hook checks after every agent step. This compacts a *long single task* (many
+2. **Before each step of a running task** — the walk's `llm.Prepare` boundary
+   checks before every agent step. This compacts a *long single task* (many
    tool calls) mid-flight, instead of letting it run past the limit.
 
 Both use the same predicate (`exceedsAutoSummarizeThreshold`) and the same
@@ -143,13 +143,14 @@ added at a step boundary (`spliceUserParts`), so its history ID resolves in
 
 Two mechanical requirements make this valid:
 
-- **`OnBeforeSend`** (`internal/llm`) lets a caller hand the loop a replacement
-  history at the top of any step; a nil return leaves the history unchanged.
+- **`llm.Prepare`** (`internal/llm`) lets a caller hand the walk a replacement
+  history at the top of any step; returning the history unchanged leaves it
+  as it was.
 - **`groupForAnthropic`** (`internal/llm/providers`) treats a tool result and a
   following user text as one user message, so a summarize prompt appended after a
   tool result does not become two consecutive user messages.
 
-`OnBeforeSend` has a second caller, with a fixed order relative to compaction:
+The boundary has a second job, with a fixed order relative to compaction:
 **steering** (see [architecture.md](architecture.md#steering--a-prompt-that-arrives-mid-task)).
 A prompt that arrives while a task is running is spliced in at a step boundary
 too, and it must be spliced *after* a compaction replacement — a compaction
@@ -157,8 +158,8 @@ replaces the history wholesale, so words appended before it would vanish from
 `Contents` while the adapter kept the history ID it was shown.
 
 A summarize is a `summarizeCall`, not a `userPrompt` (see `promptKind` in
-`internal/agent/session_task.go`), and it is never given the `OnBeforeSend` hook
-at all: `processPrompt` installs that hook for a task only, so the steering queue
+`internal/agent/session_task.go`), and it is never given a `Prepare` boundary at
+all: `processPrompt` passes one for a task only, so the steering queue
 is not reachable from one, at any of its steps. That is not bookkeeping: a summarize
 drives the same multi-step tool loop as a task, but its history is a copy that
 either replaces the conversation or is thrown away, so words spliced into it would
@@ -271,8 +272,8 @@ Both are sent by the same goroutine sequentially, and the FIFO channel guarantee
 
 ## Related
 
-- `shouldAutoSummarize()` / `exceedsAutoSummarizeThreshold()` — triggers when `ContextTokens >= ContextLimit * threshold / 100` (threshold set via `--auto-summarize`, e.g. `--auto-summarize=65`; 0 = disabled). Called at task start and, via `processPrompt`'s `OnBeforeSend`, before each step of a running task.
-- `processPrompt` `OnBeforeSend` — the mid-task trigger: `compactForContinuation` summarizes and hands the compacted history back to the agent loop for the rest of the task.
+- `shouldAutoSummarize()` / `exceedsAutoSummarizeThreshold()` — triggers when `ContextTokens >= ContextLimit * threshold / 100` (threshold set via `--auto-summarize`, e.g. `--auto-summarize=65`; 0 = disabled). Called at task start and, via the walk's `Prepare` boundary, before each step of a running task.
+- `processPrompt`'s `Prepare` boundary — the mid-task trigger: `compactForContinuation` summarizes and hands the compacted history back to the agent loop for the rest of the task.
 - `runTaskSummarize()` / `summarizeContents()` (in `session_task.go`) — sends the summarize prompt via `processPrompt`, then replaces conversation history with the summary and resets `ContextTokens` to the summary's output token count via `setContextTokensEvent`
 - `setContextTokensEvent` — a dedicated task event that sets `ContextTokens` to the correct value after summarization, overriding the stale value from the preceding `stepFinishEvent`
 - `groupForAnthropic` — groups a tool result and a following user text into one user message (Anthropic wire rule; keeps a post-tool-result summarize prompt from splitting into two user messages)

@@ -142,15 +142,15 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 		})
 	}
 
-	ms := newModelService(nil, nil)
+	ms := newModelService(nil, nil, agentDeps{})
 	_, agent, err := ms.createProviderAndAgent(&models[0], tools, "", "", 0)
 	if err != nil {
 		t.Fatalf("createProviderAndAgent: %v", err)
 	}
 
-	if _, err := agent.Stream(context.Background(), []llm.ContentPart{
+	if _, err := agent.Run(context.Background(), []llm.ContentPart{
 		&llm.TextPart{Text: "go", ContentPartMeta: llm.ContentPartMeta{Role: llm.RoleUser}},
-	}, llm.StreamCallbacks{}); err != nil {
+	}, nil, nil); err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
 

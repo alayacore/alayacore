@@ -3,7 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"iter"
+	"io"
 	"testing"
 	"time"
 )
@@ -28,16 +28,27 @@ type callThenHangProvider struct{}
 
 func (callThenHangProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-func (callThenHangProvider) StreamMessages(ctx context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
-	return func(yield func(StreamEvent, error) bool) {
-		yield(ToolInputStartEvent{ID: "call_1", Name: "stuck", Key: "block:0"}, nil)
-		yield(ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "block:0"}, nil)
-		yield(ToolInputCompleteEvent{ID: "call_1", Key: "block:0"}, nil)
+func (callThenHangProvider) StreamMessages(ctx context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (Stream, error) {
+	events := []StreamEvent{
+		ToolInputStartEvent{ID: "call_1", Name: "stuck", Key: "block:0"},
+		ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "block:0"},
+		ToolInputCompleteEvent{ID: "call_1", Key: "block:0"},
+	}
+	i := 0
+	return StreamFunc(func() (StreamEvent, error) {
+		if i < len(events) {
+			e := events[i]
+			i++
+			return e, nil
+		}
 		// A real provider's stream ends when its request context does. Waiting
 		// here is what a cancel does to the stream; the tool below is the part
-		// that cannot be interrupted, and this one can.
+		// that cannot be interrupted, and this one can. The stream then ends the
+		// way a body that closes ends it — exhausted, not failed — so what ends
+		// the step is the caller's cancellation and not this error.
 		<-ctx.Done()
-	}, nil
+		return nil, io.EOF
+	}), nil
 }
 
 // TestCancelDoesNotWaitForACallThatCannotBeInterrupted: canceling ends the step
@@ -59,14 +70,14 @@ func TestCancelDoesNotWaitForACallThatCannotBeInterrupted(t *testing.T) {
 	var reported int
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Stream(ctx, []ContentPart{
+		_, err := agent.Run(ctx, []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-		}, StreamCallbacks{
-			OnUnfinishedToolCalls: func(n int) error {
-				reported = n
-				return nil
-			},
-		})
+		}, func(ev Event) error {
+			if u, ok := ev.(Unfinished); ok {
+				reported = u.Count
+			}
+			return nil
+		}, nil)
 		done <- err
 	}()
 
@@ -104,14 +115,14 @@ func TestProviderErrorStillWaitsForItsCalls(t *testing.T) {
 	var reported int
 	go func() {
 		defer close(done)
-		_, _ = agent.Stream(context.Background(), []ContentPart{
+		_, _ = agent.Run(context.Background(), []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-		}, StreamCallbacks{
-			OnUnfinishedToolCalls: func(n int) error {
-				reported = n
-				return nil
-			},
-		})
+		}, func(ev Event) error {
+			if u, ok := ev.(Unfinished); ok {
+				reported = u.Count
+			}
+			return nil
+		}, nil)
 	}()
 
 	select {

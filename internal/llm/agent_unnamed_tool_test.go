@@ -16,14 +16,12 @@ import (
 // wrote a session file that could not be loaded again.
 func TestToolCallWithoutNameFailsTheStep(t *testing.T) {
 	t.Run("parallel", func(t *testing.T) {
-		provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-			if !yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil) {
-				return
-			}
-			yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"}, nil)
+		provider := &salvageProvider{seq: func() Stream {
+			return Events(
+				ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"},
+				ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
+				StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
+			)
 		}}
 		var ran int32
 		var finished []ContentPart
@@ -39,12 +37,12 @@ func TestToolCallWithoutNameFailsTheStep(t *testing.T) {
 			MaxSteps: 1,
 		})
 
-		_, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-			OnStepFinish: func(contents []ContentPart, _ Usage) error {
-				finished = append([]ContentPart(nil), contents...)
-				return nil
-			},
-		})
+		_, err := agent.Run(context.Background(), nil, func(ev Event) error {
+			if d, ok := ev.(StepDone); ok {
+				finished = append([]ContentPart(nil), d.Parts...)
+			}
+			return nil
+		}, nil)
 		if err == nil {
 			t.Fatal("Stream succeeded for a tool call with no name")
 		}

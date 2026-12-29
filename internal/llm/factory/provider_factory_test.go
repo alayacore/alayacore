@@ -3,6 +3,7 @@ package factory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -99,9 +100,13 @@ func TestFactoryAnthropicMessagesWithAllOptions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StreamMessages: %v", err)
 	}
-	for _, err := range events {
-		if err != nil {
-			t.Fatalf("stream: %v", err)
+	for {
+		_, streamErr := events.Next()
+		if streamErr != nil {
+			if !errors.Is(streamErr, io.EOF) {
+				t.Fatalf("stream: %v", streamErr)
+			}
+			break
 		}
 	}
 

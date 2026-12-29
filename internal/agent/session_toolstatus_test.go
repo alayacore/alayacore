@@ -10,7 +10,14 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
-func TestOnToolOutputCallback(t *testing.T) {
+// A tool result reaches the adapter as one UF frame carrying the call's id, its
+// parts and whether it failed.
+//
+// It drives Session.writeToolResult rather than a local closure of the same
+// shape, because the frame's contents are the session's to build: the id, the
+// time and the error flag all come off the event, and a test that assembles them
+// itself would pass whatever the session did.
+func TestWriteToolResultFrame(t *testing.T) {
 	output := &mockOutput{}
 	session := &Session{
 		sessionConfig: sessionConfig{
@@ -18,52 +25,48 @@ func TestOnToolOutputCallback(t *testing.T) {
 		},
 	}
 
-	// Simulate the OnToolOutput callback from processPrompt
-	callback := func(id string, content []llm.ContentPart, err error) {
-		session.Contents = append(session.Contents, &llm.ToolOutputPart{
-			ID:      id,
-			Output:  content,
-			IsError: err != nil,
-		})
-
-		data, marshalErr := marshalToolOutputBody(protocol.ContentMeta{}, id, content, err != nil)
-		if marshalErr == nil {
-			session.writeFrame(wire.TagUserF, data)
-		}
-	}
-
-	callback("call1", []llm.ContentPart{&llm.TextPart{Text: "success output"}}, nil)
-
-	if len(session.Contents) != 1 {
-		t.Fatalf("Expected 1 content part, got %d", len(session.Contents))
+	if err := session.writeToolResult(llm.ToolResult{
+		CallID: "call1",
+		Parts:  []llm.ContentPart{&llm.TextPart{Text: "success output"}},
+	}); err != nil {
+		t.Fatalf("writeToolResult: %v", err)
 	}
 
 	tag, value := parseFrameFromBytes(output.data)
 	if tag != wire.TagUserF {
-		t.Errorf("Expected tag %s, got %s", wire.TagUserF, tag)
+		t.Fatalf("tag = %s, want %s", tag, wire.TagUserF)
 	}
-
 	var got protocol.ToolOutputData
 	if err := json.Unmarshal([]byte(value), &got); err != nil {
-		t.Fatalf("Failed to parse UF JSON: %v", err)
+		t.Fatalf("parsing the UF frame: %v", err)
 	}
-	if got.CallID != "call1" || got.IsError != false {
-		t.Errorf("Expected {call1, false}, got {%s, %t}", got.CallID, got.IsError)
+	if got.CallID != "call1" {
+		t.Errorf("CallID = %q, want call1", got.CallID)
+	}
+	if got.IsError {
+		t.Error("a result with no error is marked as failed")
 	}
 
 	output.data = nil
-	callback("call2", []llm.ContentPart{&llm.TextPart{Text: "something failed"}}, errors.New("something failed"))
+	failed := errors.New("something failed")
+	if err := session.writeToolResult(llm.ToolResult{
+		CallID:  "call2",
+		Parts:   []llm.ContentPart{&llm.TextPart{Text: "something failed"}},
+		IsError: true,
+		Cause:   failed,
+	}); err != nil {
+		t.Fatalf("writeToolResult: %v", err)
+	}
 
 	tag, value = parseFrameFromBytes(output.data)
 	if tag != wire.TagUserF {
-		t.Errorf("Expected tag %s, got %s", wire.TagUserF, tag)
+		t.Fatalf("tag = %s, want %s", tag, wire.TagUserF)
 	}
-
 	if err := json.Unmarshal([]byte(value), &got); err != nil {
-		t.Fatalf("Failed to parse UF JSON: %v", err)
+		t.Fatalf("parsing the UF frame: %v", err)
 	}
-	if got.CallID != "call2" || got.IsError != true {
-		t.Errorf("Expected {call2, true}, got {%s, %t}", got.CallID, got.IsError)
+	if got.CallID != "call2" || !got.IsError {
+		t.Errorf("got {%s, %t}, want {call2, true}", got.CallID, got.IsError)
 	}
 }
 

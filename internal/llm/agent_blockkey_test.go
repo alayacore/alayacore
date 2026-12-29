@@ -2,9 +2,7 @@ package llm
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
-	"time"
 )
 
 // History IDs are minted when a block first appears in the stream, and the
@@ -19,23 +17,34 @@ import (
 // block second, while the boundaries come in the opposite order: if the
 // boundaries numbered anything, reasoning would take the lower ID.
 func TestStreamNumbersBlocksAtDeltasEvenWithNoDeltaCallbacks(t *testing.T) {
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(TextDeltaEvent{Delta: "Answer", Key: "text"}, nil)
-		yield(ReasoningDeltaEvent{Delta: "thi", Key: "reasoning"}, nil)
-		yield(ReasoningCompleteEvent{Key: "reasoning"}, nil)
-		yield(TextCompleteEvent{Key: "text"}, nil)
-		yield(StepCompleteEvent{StopReason: "stop"}, nil)
+	provider := &salvageProvider{seq: func() Stream {
+		return Events(
+			TextDeltaEvent{Delta: "Answer", Key: "text"},
+			ReasoningDeltaEvent{Delta: "thi", Key: "reasoning"},
+			ReasoningCompleteEvent{Key: "reasoning"},
+			TextCompleteEvent{Key: "text"},
+			StepCompleteEvent{StopReason: "stop"},
+		)
 	}}
 
 	ids := map[string]uint64{}
 	next := uint64(100)
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1})
-	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen: func() uint64 { n := next; next++; return n },
-		// Complete handlers only: exactly what --no-delta wires up.
-		OnReasoningComplete: func(_ string, id uint64, _ time.Time) error { ids["reasoning"] = id; return nil },
-		OnTextComplete:      func(_ string, id uint64, _ time.Time) error { ids["text"] = id; return nil },
-	}); err != nil {
+	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1,
+		IDs: func() uint64 { n := next; next++; return n },
+	})
+	// Closes only: exactly what --no-delta shows. Deltas arrive on the same
+	// stream and are ignored here, which is the consumer's call.
+	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		if c, ok := ev.(BlockClose); ok {
+			switch c.Kind {
+			case BlockReasoning:
+				ids["reasoning"] = c.ID
+			case BlockText:
+				ids["text"] = c.ID
+			}
+		}
+		return nil
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -53,29 +62,31 @@ func TestStreamNumbersBlocksAtDeltasEvenWithNoDeltaCallbacks(t *testing.T) {
 // reject now: the record is built from the blocks that were streamed, so a
 // provider cannot describe content it did not send.
 func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(TextDeltaEvent{Delta: "real", Key: "text"}, nil)
-		yield(TextCompleteEvent{Key: "text"}, nil)
-		yield(ReasoningCompleteEvent{Key: "ghost"}, nil) // never opened
-		yield(ToolInputCompleteEvent{ID: "ghost-call", Key: "ghost-tool"}, nil)
-		yield(StepCompleteEvent{StopReason: "stop"}, nil)
+	provider := &salvageProvider{seq: func() Stream {
+		return Events(
+			TextDeltaEvent{Delta: "real", Key: "text"},
+			TextCompleteEvent{Key: "text"},
+			ReasoningCompleteEvent{Key: "ghost"},
+			ToolInputCompleteEvent{ID: "ghost-call", Key: "ghost-tool"},
+			StepCompleteEvent{StopReason: "stop"},
+		)
 	}}
 
 	next := uint64(1)
 	var published []ContentPart
 	frames := 0
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1})
-	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen:               func() uint64 { n := next; next++; return n },
-		OnTextDelta:         func(string, uint64) error { return nil },
-		OnTextComplete:      func(string, uint64, time.Time) error { frames++; return nil },
-		OnReasoningComplete: func(string, uint64, time.Time) error { frames++; return nil },
-		OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { frames++; return nil },
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			published = append([]ContentPart{}, contents...)
-			return nil
-		},
-	}); err != nil {
+	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1,
+		IDs: func() uint64 { n := next; next++; return n },
+	})
+	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		switch e := ev.(type) {
+		case BlockClose:
+			frames++
+		case StepDone:
+			published = append([]ContentPart{}, e.Parts...)
+		}
+		return nil
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -93,37 +104,53 @@ func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
 	}
 }
 
-// A caller that does not persist content registers no IDGen. Blocks still
-// assemble, still reach the display, and simply carry no number.
+// A caller that keeps no conversation registers no numbering, and the agent
+// numbers for it: every block gets its own number rather than all of them
+// sharing one.
+//
+// This test used to assert the opposite — that an unnumbered block carries ID 0 —
+// and that assertion is why the bug survived. Zero is not the absence of a number
+// here: it is a number, and giving every block the same one is worse than giving
+// them distinct ones, because a consumer correlating a window with a part by ID
+// sees a single bucket and has no way to notice. The parts still have to be
+// told apart, whether or not anything persists them.
 func TestStreamWithoutIDGenStillAssemblesContent(t *testing.T) {
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(ReasoningDeltaEvent{Delta: "thought", Key: "reasoning"}, nil)
-		yield(ReasoningCompleteEvent{Key: "reasoning"}, nil)
-		yield(TextDeltaEvent{Delta: "answer", Key: "text"}, nil)
-		yield(TextCompleteEvent{Key: "text"}, nil)
-		yield(StepCompleteEvent{StopReason: "stop"}, nil)
+	provider := &salvageProvider{seq: func() Stream {
+		return Events(
+			ReasoningDeltaEvent{Delta: "thought", Key: "reasoning"},
+			ReasoningCompleteEvent{Key: "reasoning"},
+			TextDeltaEvent{Delta: "answer", Key: "text"},
+			TextCompleteEvent{Key: "text"},
+			StepCompleteEvent{StopReason: "stop"},
+		)
 	}}
 
 	var published []ContentPart
 	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 1})
-	if _, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		OnReasoningDelta:    func(string, uint64) error { return nil },
-		OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
-		OnTextDelta:         func(string, uint64) error { return nil },
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			published = append([]ContentPart{}, contents...)
+	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		d, ok := ev.(StepDone)
+		if !ok {
 			return nil
-		},
-	}); err != nil {
+		}
+		contents := d.Parts
+		published = append([]ContentPart{}, contents...)
+		return nil
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 
 	if len(published) != 2 {
 		t.Fatalf("assembled %d parts, want 2: %#v", len(published), published)
 	}
+	seen := map[uint64]bool{}
 	for _, p := range published {
-		if p.GetHistoryID() != 0 {
-			t.Errorf("%T got ID %d with no numbering configured", p, p.GetHistoryID())
+		id := p.GetHistoryID()
+		if id == 0 {
+			t.Errorf("%T got ID 0, which reads as an unnumbered block: the agent numbers for a caller that set none", p)
 		}
+		if seen[id] {
+			t.Errorf("%T got ID %d, already used by another block: the two cannot be told apart", p, id)
+		}
+		seen[id] = true
 	}
 }

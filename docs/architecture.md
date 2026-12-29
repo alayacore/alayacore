@@ -100,7 +100,7 @@ with phase `refused`, not the `state-busy` refusal a busy session answers a
 command with).
 
 The boundary is the only injection point there can be. It is the one place the
-agent loop lets a caller rewrite the history (`OnBeforeSend`) and the one place
+history is rewritten between steps (`llm.Prepare`) and the one place
 the history is a valid request — by then every tool call of the previous step has
 its result. Words typed while a tool is running thus reach the model *after* that
 tool returns, never between a call and its answer (which the Anthropic Messages
@@ -110,7 +110,7 @@ Delivery is a single admission at the splice, which is what keeps `Contents` and
 the adapter's view of history IDs in step. A part is fitted, given its user role,
 numbered, echoed and published to `Contents` the moment it is spliced into a
 request — the same treatment a fresh prompt gets in `runTaskNormal`, at the same
-point in its life. The echo is *not* deferred to the step's `OnStepFinish`: the
+point in its life. The echo is *not* deferred to the step's `StepDone`: the
 adapter draws windows in the order their frames arrive, so an echo that waited
 would land *under* the answer it caused — the transcript showing a prompt the
 model had already answered. And the `Contents` entry goes with the echo, not with
@@ -186,24 +186,39 @@ The agent layer handles LLM interaction and tool-calling orchestration.
 | `TypedExecute` | Type-safe tool execution via Go generics |
 | `GenerateSchema` | Auto-generates JSON schemas from struct tags |
 
-**Key pattern — Callback Streaming:**
+**Key pattern — one event stream:**
 
 ```go
-Agent.Stream(ctx, contents, llm.StreamCallbacks{
-	OnTextDelta:         func(delta string, historyID uint64) error { ... },
-	OnReasoningDelta:    func(delta string, historyID uint64) error { ... },
-	OnToolInputStart:    func(toolCallID, name string, historyID uint64) error { ... },
-	OnToolInputComplete: func(toolCallID string, input json.RawMessage, historyID uint64) error { ... },
-	OnToolOutput:        func(toolCallID string, contents []ContentPart, err error, historyID uint64) error { ... },
-	OnToolConfirm:       func(req llm.ToolConfirmRequest) <-chan bool { ... },
-	ToolNeedsConfirm:    func(name string) bool { ... },
-	OnStepStart:         func(step int) error { ... },
-	OnStepFinish:        func(contents []ContentPart, usage Usage) error { ... },
-	IDGen:               func() uint64 { ... },
-})
+agent.Run(ctx, contents, func(ev llm.Event) error {
+	switch e := ev.(type) {
+	case llm.BlockOpen:     // a block began: kind, history ID, time
+	case llm.BlockDelta:    // one fragment of its body
+	case llm.BlockClose:    // it ended: the body the record will store
+	case llm.ToolResult:    // a tool answered (or the step settled it)
+	case llm.ToolPreview:   // a running tool's output so far; display only
+	case llm.StepOpen:      // a step is beginning
+	case llm.StepDone:      // it ended: the conversation, its usage, its speed
+	case llm.Retrying:      // an attempt failed transiently; a wait is starting
+	case llm.Unfinished:    // a cut step left this many calls without a result
+	}
+	return nil
+}, prepare)
 ```
 
-Messages are appended incrementally in `OnStepFinish` so they're preserved even if the user cancels. On a canceled or failed step, the results of tools that already executed are also folded into history via `OnStepFinish` (the salvage path), so side effects stay visible to the request that follows — a cut step's automatic continuation, or the user's own `:continue` — see [tool-execution.md](tool-execution.md).
+The boundary is one function, not a struct of sixteen optional callbacks, and it
+is nil only for a walk with no step boundary. Everything the agent has to say
+arrives as an `llm.Event`; the consumer decides what to do with what arrived, so
+there is no "is anyone listening" for the agent to check and no invariant it has
+to maintain by hand at each of sixteen call sites.
+
+The fourth argument is `llm.Prepare`, which rewrites the history before each step
+and is what makes a cut step resumable — see below.
+
+Messages are appended incrementally on `StepDone` so they're preserved even if the
+user cancels. On a canceled or failed step, the results of tools that already
+executed are also folded into history (the salvage path), so side effects stay
+visible to the request that follows — a cut step's automatic continuation, or the
+user's own `:continue` — see [tool-execution.md](tool-execution.md).
 
 ### Tools Layer (`internal/tools/`)
 

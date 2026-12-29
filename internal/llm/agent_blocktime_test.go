@@ -3,7 +3,6 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"iter"
 	"testing"
 	"time"
 )
@@ -16,30 +15,19 @@ type blockTimeProvider struct {
 	calls int
 }
 
-func (p *blockTimeProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
+func (p *blockTimeProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (Stream, error) {
 	p.calls++
 	if p.calls == 1 {
-		return func(yield func(StreamEvent, error) bool) {
-			yield(TextDeltaEvent{Delta: "hello", Key: "text"}, nil)
-			yield(TextCompleteEvent{Key: "text"}, nil)
-			yield(ToolInputStartEvent{ID: "call_1", Name: "slow", Key: "tool", Position: 2}, nil)
-			yield(ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "tool", Position: 2}, nil)
-			yield(ToolInputCompleteEvent{ID: "call_1", Key: "tool", Position: 2}, nil)
-			yield(StepCompleteEvent{StopReason: "tool_use"}, nil)
-		}, nil
+		return Events(TextDeltaEvent{Delta: "hello", Key: "text"}, TextCompleteEvent{Key: "text"}, ToolInputStartEvent{ID: "call_1", Name: "slow", Key: "tool", Position: 2}, ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "tool", Position: 2}, ToolInputCompleteEvent{ID: "call_1", Key: "tool", Position: 2}, StepCompleteEvent{StopReason: "tool_use"}), nil
 	}
-	return func(yield func(StreamEvent, error) bool) {
-		yield(TextDeltaEvent{Delta: "bye", Key: "text"}, nil)
-		yield(TextCompleteEvent{Key: "text"}, nil)
-		yield(StepCompleteEvent{StopReason: "stop"}, nil)
-	}, nil
+	return Events(TextDeltaEvent{Delta: "bye", Key: "text"}, TextCompleteEvent{Key: "text"}, StepCompleteEvent{StopReason: "stop"}), nil
 }
 
 func (p *blockTimeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // TestBlockTimesAreTheBlocksOwn pins where a block's time comes from and that
 // one value follows it end to end: the start/complete callbacks carry the
-// moment the stream opened the block (read from StreamCallbacks.Now), and the
+// moment the stream opened the block (read from AgentConfig.Clock), and the
 // part the block becomes carries the same time. Two blocks of one step carry
 // their own times — the tool call opened after the text block — and a tool
 // result is its own part, timestamped when the tool ended (newToolOutput's clock
@@ -60,6 +48,8 @@ func TestBlockTimesAreTheBlocksOwn(t *testing.T) {
 	agent := NewAgent(AgentConfig{
 		Provider: p,
 		MaxSteps: 2,
+		IDs:      func() uint64 { n := next; next++; return n },
+		Clock:    clock,
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "slow"},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -67,21 +57,27 @@ func TestBlockTimesAreTheBlocksOwn(t *testing.T) {
 			},
 		}},
 	})
-	result, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen:            func() uint64 { next++; return next },
-		Now:              clock,
-		OnTextStart:      func(id uint64, at time.Time) error { textStart[id] = at; return nil },
-		OnTextComplete:   func(_ string, id uint64, at time.Time) error { textComplete[id] = at; return nil },
-		OnToolInputStart: func(_, _ string, _ uint64, at time.Time) error { callStartAt = at; return nil },
-		OnToolInputComplete: func(_ string, _ json.RawMessage, _ uint64, at time.Time) error {
-			callCompleteAt = at
-			return nil
-		},
-		OnToolOutput: func(_ string, _ []ContentPart, _ error, _ uint64, at time.Time) error {
-			resultAt = at
-			return nil
-		},
-	})
+	result, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		switch e := ev.(type) {
+		case BlockOpen:
+			switch e.Kind {
+			case BlockText:
+				textStart[e.ID] = e.At
+			case BlockToolInput:
+				callStartAt = e.At
+			}
+		case BlockClose:
+			switch e.Kind {
+			case BlockText:
+				textComplete[e.ID] = e.At
+			case BlockToolInput:
+				callCompleteAt = e.At
+			}
+		case ToolResult:
+			resultAt = e.At
+		}
+		return nil
+	}, nil)
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}

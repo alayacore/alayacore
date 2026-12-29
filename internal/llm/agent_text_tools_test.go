@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"iter"
 	"testing"
 )
 
@@ -40,19 +39,22 @@ func TestAgentPreservesTextWithToolCalls(t *testing.T) {
 		MaxSteps: 5,
 	})
 
-	// Track contents received via OnStepFinish callback
+	// Track contents received via StepDone callback
 	var allStepContents [][]ContentPart
-	_, err := agent.Stream(context.Background(), []ContentPart{
+	_, err := agent.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "What's the weather?", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-	}, StreamCallbacks{
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			allStepContents = append(allStepContents, contents)
+	}, func(ev Event) error {
+		d, ok := ev.(StepDone)
+		if !ok {
 			return nil
-		},
-	})
+		}
+		contents := d.Parts
+		allStepContents = append(allStepContents, contents)
+		return nil
+	}, nil)
 
 	if err != nil {
-		t.Fatalf("Agent.Stream failed: %v", err)
+		t.Fatalf("Run failed: %v", err)
 	}
 
 	// Verify first step has both text and tool call
@@ -106,43 +108,35 @@ type mockResponse struct {
 	toolCalls []ToolInputPart
 }
 
-func (m *mockProviderWithTextAndTools) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
+func (m *mockProviderWithTextAndTools) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (Stream, error) {
 	resp := m.responses[m.callCount]
 	m.callCount++
 
-	return func(yield func(StreamEvent, error) bool) {
-		// Send text delta
-		if resp.text != "" {
-			if !yield(TextDeltaEvent{Delta: resp.text, Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(TextCompleteEvent{Key: "block:0"}, nil) {
-				return
-			}
-		}
+	// Send tool call events — identity, arguments, then where they ended.
+	// A stub provider states only what the wire carried: llm.Agent assembles
+	// the step's record from these, so there is no second copy to build and
+	// no way for this fake to describe the task differently from the events
+	// it sent.
+	events := []StreamEvent{}
+	if resp.text != "" {
+		events = append(events,
+			TextDeltaEvent{Delta: resp.text, Key: "block:0"},
+			TextCompleteEvent{Key: "block:0"},
+		)
+	}
+	for i, tc := range resp.toolCalls {
+		key := fmt.Sprintf("block:%d", i+1) // 0 is the text block
+		events = append(events,
+			ToolInputStartEvent{ID: tc.ID, Name: tc.Name, Key: key},
+			ToolInputDeltaEvent{ID: tc.ID, Delta: string(tc.Input), Key: key},
+			ToolInputCompleteEvent{ID: tc.ID, Key: key},
+		)
+	}
 
-		// Send tool call events — identity, arguments, then where they ended.
-		// A stub provider states only what the wire carried: llm.Agent assembles
-		// the step's record from these, so there is no second copy to build and
-		// no way for this fake to describe the task differently from the events
-		// it sent.
-		for i, tc := range resp.toolCalls {
-			key := fmt.Sprintf("block:%d", i+1) // 0 is the text block
-			if !yield(ToolInputStartEvent{ID: tc.ID, Name: tc.Name, Key: key}, nil) {
-				return
-			}
-			if !yield(ToolInputDeltaEvent{ID: tc.ID, Delta: string(tc.Input), Key: key}, nil) {
-				return
-			}
-			if !yield(ToolInputCompleteEvent{ID: tc.ID, Key: key}, nil) {
-				return
-			}
-		}
-
-		yield(StepCompleteEvent{
-			Usage: Usage{InputTokens: 10, OutputTokens: 20},
-		}, nil)
-	}, nil
+	events = append(events, StepCompleteEvent{
+		Usage: Usage{InputTokens: 10, OutputTokens: 20},
+	})
+	return Events(events...), nil
 }
 
 func (m *mockProviderWithTextAndTools) SetReasoningConfigs(_ map[int]json.RawMessage) {}

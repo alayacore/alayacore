@@ -48,8 +48,7 @@ func captureRawMessages(t *testing.T, contents []llm.ContentPart) []json.RawMess
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range events {
-	}
+	drain(events)
 	return captured
 }
 

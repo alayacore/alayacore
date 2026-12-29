@@ -289,7 +289,7 @@ func TestSessionState_ReadyBroadcastExactlyOnce(t *testing.T) {
 // beginTask gates on the lifecycle state, not on MCP internals.
 func TestBeginTask_GatedOnSessionState(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""))
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
 	ms.publishRuntime(&llm.Agent{})
 	ms.provider = &mockProviderStepFail{}
 

@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/providers"
@@ -75,10 +74,8 @@ func googleGenerateContentRequest(t *testing.T, cfg providers.BaseConfig, histor
 	if err != nil {
 		t.Fatalf("StreamMessages: %v", err)
 	}
-	for _, err := range events {
-		if err != nil {
-			t.Fatalf("stream: %v", err)
-		}
+	if _, streamErr := drain(events); streamErr != nil {
+		t.Fatalf("stream: %v", streamErr)
 	}
 	var request map[string]any
 	if err := json.Unmarshal(body, &request); err != nil {
@@ -368,10 +365,8 @@ func TestGoogleGenerateContentStreamWithoutFinishReasonIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	var gotErr error
-	for _, err := range events {
-		if err != nil {
-			gotErr = err
-		}
+	if _, err := drain(events); err != nil {
+		gotErr = err
 	}
 	if gotErr == nil || !strings.Contains(gotErr.Error(), "finish reason") {
 		t.Fatalf("error = %v, want one naming the missing finish reason", gotErr)
@@ -406,13 +401,9 @@ func TestGoogleGenerateContentFinishReasons(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var gotErr error
+			all, gotErr := drain(events)
 			var stop string
-			for e, err := range events {
-				if err != nil {
-					gotErr = err
-					continue
-				}
+			for _, e := range all {
 				if sc, ok := e.(llm.StepCompleteEvent); ok {
 					stop = sc.StopReason
 				}
@@ -446,10 +437,8 @@ func TestGoogleGenerateContentBlockedPromptIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	var gotErr error
-	for _, err := range events {
-		if err != nil {
-			gotErr = err
-		}
+	if _, err := drain(events); err != nil {
+		gotErr = err
 	}
 	if gotErr == nil || !strings.Contains(gotErr.Error(), "SAFETY") {
 		t.Fatalf("error = %v, want one naming the block reason", gotErr)
@@ -584,11 +573,12 @@ func TestGoogleGenerateContentToolCallStopReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	all, streamErr := drain(events)
+	if streamErr != nil {
+		t.Fatalf("stream: %v", streamErr)
+	}
 	var stop string
-	for e, err := range events {
-		if err != nil {
-			t.Fatalf("stream: %v", err)
-		}
+	for _, e := range all {
 		if sc, ok := e.(llm.StepCompleteEvent); ok {
 			stop = sc.StopReason
 		}
@@ -617,10 +607,19 @@ func TestGoogleGenerateContentInventedCallIDsAreUniqueAcrossSteps(t *testing.T) 
 	runStep := func() string {
 		var started, completed string
 		agent := llm.NewAgent(llm.AgentConfig{Provider: provider, MaxSteps: 1})
-		_, err := agent.Stream(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), llm.StreamCallbacks{
-			OnToolInputStart:    func(id, _ string, _ uint64, _ time.Time) error { started = id; return nil },
-			OnToolInputComplete: func(id string, _ json.RawMessage, _ uint64, _ time.Time) error { completed = id; return nil },
-		})
+		_, err := agent.Run(context.Background(), testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), func(ev llm.Event) error {
+			switch e := ev.(type) {
+			case llm.BlockOpen:
+				if e.Kind == llm.BlockToolInput {
+					started = e.CallID
+				}
+			case llm.BlockClose:
+				if e.Kind == llm.BlockToolInput {
+					completed = e.CallID
+				}
+			}
+			return nil
+		}, nil)
 		if err != nil && !errors.Is(err, llm.ErrMaxStepsExceeded) {
 			t.Fatalf("agent step over this stream failed: %v", err)
 		}

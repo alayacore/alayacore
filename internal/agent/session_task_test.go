@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"iter"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -29,7 +28,7 @@ type mockProviderStepFail struct {
 	callCount int
 }
 
-func (m *mockProviderStepFail) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (m *mockProviderStepFail) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	if m.callCount >= len(m.responses) {
 		return nil, errors.New("mock: unexpected call beyond configured responses")
 	}
@@ -38,34 +37,28 @@ func (m *mockProviderStepFail) StreamMessages(_ context.Context, _ []llm.Content
 	if resp.failErr != nil {
 		return nil, resp.failErr
 	}
-	return func(yield func(llm.StreamEvent, error) bool) {
-		// A stub provider states only what the wire carried. llm.Agent assembles
-		// the step's record from these events, so a fake cannot describe the task
-		// in terms the events do not support.
-		if resp.text != "" {
-			if !yield(llm.TextDeltaEvent{Delta: resp.text, Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-				return
-			}
-		}
-		for i, tc := range resp.toolCalls {
-			key := fmt.Sprintf("block:%d", i+1) // 0 is the text block
-			if !yield(llm.ToolInputStartEvent{ID: tc.ID, Name: tc.Name, Key: key}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputDeltaEvent{ID: tc.ID, Delta: string(tc.Input), Key: key}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputCompleteEvent{ID: tc.ID, Key: key}, nil) {
-				return
-			}
-		}
-		yield(llm.StepCompleteEvent{
-			Usage: llm.Usage{InputTokens: 10, OutputTokens: 20},
-		}, nil)
-	}, nil
+	// A stub provider states only what the wire carried. llm.Agent assembles
+	// the step's record from these events, so a fake cannot describe the task
+	// in terms the events do not support.
+	events := make([]llm.StreamEvent, 0, len(resp.toolCalls)*3+2)
+	if resp.text != "" {
+		events = append(events,
+			llm.TextDeltaEvent{Delta: resp.text, Key: "block:0"},
+			llm.TextCompleteEvent{Key: "block:0"},
+		)
+	}
+	for i, tc := range resp.toolCalls {
+		key := fmt.Sprintf("block:%d", i+1) // 0 is the text block
+		events = append(events,
+			llm.ToolInputStartEvent{ID: tc.ID, Name: tc.Name, Key: key},
+			llm.ToolInputDeltaEvent{ID: tc.ID, Delta: string(tc.Input), Key: key},
+			llm.ToolInputCompleteEvent{ID: tc.ID, Key: key},
+		)
+	}
+	events = append(events, llm.StepCompleteEvent{
+		Usage: llm.Usage{InputTokens: 10, OutputTokens: 20},
+	})
+	return llm.Events(events...), nil
 }
 
 func (m *mockProviderStepFail) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -250,12 +243,18 @@ func TestDeltaWriterHandleToolOutputDelta(t *testing.T) {
 // — the shape of a bug in a provider's parser or in llm.Agent's own dispatch.
 type panicProvider struct{}
 
-func (panicProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
-	return func(yield func(llm.StreamEvent, error) bool) {
-		yield(llm.ReasoningDeltaEvent{Delta: "a thought", Key: "reasoning"}, nil)
-		yield(llm.TextDeltaEvent{Delta: "half an answ", Key: "text"}, nil)
+func (panicProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
+	i := 0
+	return llm.StreamFunc(func() (llm.StreamEvent, error) {
+		i++
+		switch i {
+		case 1:
+			return llm.ReasoningDeltaEvent{Delta: "a thought", Key: "reasoning"}, nil
+		case 2:
+			return llm.TextDeltaEvent{Delta: "half an answ", Key: "text"}, nil
+		}
 		panic("provider parser exploded")
-	}, nil
+	}), nil
 }
 
 func (panicProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -312,7 +311,7 @@ type cutStreamProvider struct {
 	requests [][]llm.ContentPart
 }
 
-func (p *cutStreamProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *cutStreamProvider) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.calls++
 	p.requests = append(p.requests, append([]llm.ContentPart(nil), history...))
 	continued := false
@@ -321,22 +320,25 @@ func (p *cutStreamProvider) StreamMessages(_ context.Context, history []llm.Cont
 			continued = true
 		}
 	}
-	return func(yield func(llm.StreamEvent, error) bool) {
-		if !continued {
-			if !yield(llm.TextDeltaEvent{Delta: "half an answer", Key: "block:0"}, nil) {
-				return
+	if !continued {
+		// The first request: the answer is cut after partial text, which is what
+		// leaves the history ending on the assistant's own message.
+		i := 0
+		return llm.StreamFunc(func() (llm.StreamEvent, error) {
+			i++
+			if i == 1 {
+				return llm.TextDeltaEvent{Delta: "half an answer", Key: "block:0"}, nil
 			}
-			yield(nil, io.ErrUnexpectedEOF)
-			return
-		}
-		if !yield(llm.TextDeltaEvent{Delta: "the rest", Key: "block:0"}, nil) {
-			return
-		}
-		if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-			return
-		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}, nil)
-	}, nil
+			return nil, io.ErrUnexpectedEOF
+		}), nil
+	}
+	// The resumed one: the boundary has made the request well-formed and the
+	// model finishes.
+	return llm.Events(
+		llm.TextDeltaEvent{Delta: "the rest", Key: "block:0"},
+		llm.TextCompleteEvent{Key: "block:0"},
+		llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}},
+	), nil
 }
 
 func (p *cutStreamProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -352,28 +354,27 @@ type partialToolCutProvider struct {
 	calls int
 }
 
-func (p *partialToolCutProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *partialToolCutProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.calls++
 	cut := p.calls == 1
-	return func(yield func(llm.StreamEvent, error) bool) {
-		if cut {
-			if !yield(llm.ToolInputStartEvent{ID: "call_1", Name: "edit", Key: "block:0", Position: 1}, nil) {
-				return
+	if cut {
+		i := 0
+		return llm.StreamFunc(func() (llm.StreamEvent, error) {
+			i++
+			switch i {
+			case 1:
+				return llm.ToolInputStartEvent{ID: "call_1", Name: "edit", Key: "block:0", Position: 1}, nil
+			case 2:
+				return llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/x","old`, Key: "block:0"}, nil
 			}
-			if !yield(llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{"path":"/tmp/x","old`, Key: "block:0"}, nil) {
-				return
-			}
-			yield(nil, io.ErrUnexpectedEOF)
-			return
-		}
-		if !yield(llm.TextDeltaEvent{Delta: "carried on", Key: "block:0"}, nil) {
-			return
-		}
-		if !yield(llm.TextCompleteEvent{Key: "block:0"}, nil) {
-			return
-		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}, nil)
-	}, nil
+			return nil, io.ErrUnexpectedEOF
+		}), nil
+	}
+	return llm.Events(
+		llm.TextDeltaEvent{Delta: "carried on", Key: "block:0"},
+		llm.TextCompleteEvent{Key: "block:0"},
+		llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}},
+	), nil
 }
 
 func (p *partialToolCutProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

@@ -2,14 +2,13 @@ package llm
 
 // Agent Tool-Calling Gotchas:
 //
-// 1. ONSTEPFINISH RECEIVES FULL HISTORY: OnStepFinish callback receives
-//    the complete allContents slice (full conversation history), not just
-//    the current step's content parts. The session layer derives the
+// 1. STEPDONE CARRIES FULL HISTORY: a step's StepDone event carries the complete
+//    conversation, not just the step's own parts. The session layer derives the
 //    step's new parts from this (the suffix after the previous step's
 //    offset) and accumulates them into its Contents incrementally; the
-//    authoritative final state is committed on task completion.
-//    OnToolOutput should only send UI notifications, not append to
-//    session contents.
+//    authoritative final state is committed on task completion. A ToolResult
+//    event is for the UI, not for history: the assembler owns the record, and
+//    reporting a result must not append to it a second time.
 //
 // 2. INCOMPLETE TOOL CALLS ON A CUT STEP: a step that ends before the agent ran the
 //    calls it announced leaves tool_use without matching tool_result. Clean up these
@@ -35,10 +34,15 @@ package llm
 //
 // 5. ONE TOOL LIFECYCLE: confirm → execute → produce-result lives in
 //    runToolCall alone. The driver decides when a call may start and nothing
-//    else (see the toolRunner comment in agent_execution.go), so anything that
+//    else (see the parallelToolRunner comment in agent_execution.go), so anything that
 //    changes what a tool call does belongs in runToolCall, never in a driver;
 //    anything that changes when calls start belongs in a driver, never in
 //    streamEvents.
+//
+// 6. ONE CARRIER FOR THE SINK: the caller's event function reaches a tool call
+//    through exactly one object, the toolEmitter, and nothing else carries it.
+//    Two carriers of one value is one too many: a second copy is a second thing
+//    that can go unset, and the code that forgot cannot tell.
 
 import (
 	"context"
@@ -47,7 +51,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"iter"
+	"io"
 	"math"
 	"runtime/debug"
 	"sync"
@@ -98,7 +102,68 @@ type AgentConfig struct {
 	// also the zero value AgentConfig literals get. An empty non-nil slice
 	// declares a model that takes no media at all.
 	InputModalities []string
+
+	// Confirmer asks about the tool calls that need asking before they run.
+	// Nil means nothing is gated.
+	//
+	// It is here rather than on each call because it never varies within an
+	// agent: it is a property of the session and its --tool-confirm list, and
+	// the agent outlives any one task.
+	Confirmer Confirmer
+
+	// IDs numbers the content blocks a step produces, one per block, in the
+	// order they first appear.
+	//
+	// Nil means the agent numbers them itself, from a counter it owns — which is
+	// what a caller that keeps no conversation wants, and it is why nil is safe
+	// here. It used to mean "number nothing", and number nothing meant every
+	// block came out carrying ID 0: not the absence of a number but one number
+	// shared by all of them, which is worse than either alternative because a
+	// consumer correlating a window with a part by ID sees one bucket and cannot
+	// tell. A default that is wrong for everyone is not a default.
+	//
+	// A caller that persists supplies its own, because the numbers have to
+	// continue past the ones a reopened session file already holds, and only that
+	// caller knows where they left off.
+	IDs func() uint64
+
+	// Clock is where block times and tool-result times are read from, so every
+	// message time comes from one source. Nil means the wall clock.
+	//
+	// Unlike IDs, nil here is a correct value rather than a convenient one: a
+	// block's time read from the wall clock is a real time, and the only thing
+	// supplying one buys is determinism for a test. The two fields differ because
+	// their nil cases differ — one produced a wrong value and one produced a
+	// right one — not because they were configured the same way.
+	Clock func() time.Time
 }
+
+// clock is the run's clock: the agent's, or the wall clock when it set none.
+func (a *Agent) clock() time.Time {
+	if a.config.Clock != nil {
+		return a.config.Clock()
+	}
+	return time.Now()
+}
+
+// historyIDs is the numbering the step's blocks are numbered from: the caller's
+// when it supplied one, and the agent's own counter otherwise.
+//
+// It always returns something. The assembler accepts no numbering at all, and a
+// caller exercising it directly can ask for that; an Agent cannot, because for an
+// Agent "number nothing" means "give every block the same number", and the whole
+// point of this method is that there is no path from an AgentConfig to that.
+func (a *Agent) historyIDs() func() uint64 {
+	if a.config.IDs != nil {
+		return a.config.IDs
+	}
+	return a.nextHistoryID
+}
+
+// nextHistoryID numbers one block from the agent's own counter. It starts at 1
+// because 0 is what an unnumbered block used to carry, and a caller still
+// treating 0 as "no number" should not be handed one by mistake.
+func (a *Agent) nextHistoryID() uint64 { return a.idSeq.Add(1) }
 
 // Agent orchestrates tool-calling loops
 type Agent struct {
@@ -112,6 +177,12 @@ type Agent struct {
 	// ([A-Za-z0-9_]); the model name is not part of it.
 	callIDPrefix string
 	callIDSeq    atomic.Uint64
+
+	// idSeq numbers blocks when the caller supplied no numbering of its own (see
+	// historyIDs). It is per agent, which is right for the caller that needs it —
+	// one that keeps no conversation, so there are no earlier numbers to continue
+	// past — and wrong for one that does, which is why such a caller sets IDs.
+	idSeq atomic.Uint64
 }
 
 // NewAgent creates a new agent
@@ -142,129 +213,9 @@ func (a *Agent) nextCallID() string {
 	return fmt.Sprintf("call_%s_%d", a.callIDPrefix, a.callIDSeq.Add(1))
 }
 
-// StreamCallbacks receives streaming events
-//
-// at is a block's time: the moment the stream opened it, taken with its history
-// ID and carried on every callback that writes one of the block's frames
-// (OnTextStart/OnTextComplete, OnReasoningStart/OnReasoningComplete,
-// OnToolInputStart/OnToolInputComplete). The part the block becomes carries the
-// same value (assembledBlock.at), so what an adapter is shown and what the
-// record stores cannot disagree. Deltas carry no time: they neither open a
-// block nor move its timestamp. OnToolOutput's at is its own moment — the tool
-// ended — because a tool result is its own part, later than the call's time.
-type StreamCallbacks struct {
-	// OnTextStart / OnReasoningStart fire once per block, when the stream
-	// opens it — the moment its history ID is minted and before any fragment
-	// of it is delivered. They are the content-plane counterpart of
-	// OnToolInputStart: the one hook that can announce a block whose
-	// authoritative frame (the empty AX) is what an adapter builds its window
-	// from. They fire whether or not any delta callback is registered, because
-	// a block is announced in every mode; what differs is whether content
-	// follows as deltas or rides the completion frame.
-	OnTextStart         func(historyID uint64, at time.Time) error
-	OnReasoningStart    func(historyID uint64, at time.Time) error
-	OnTextDelta         func(delta string, historyID uint64) error
-	OnTextComplete      func(text string, historyID uint64, at time.Time) error
-	OnReasoningDelta    func(delta string, historyID uint64) error
-	OnReasoningComplete func(text string, historyID uint64, at time.Time) error
-	OnToolInputStart    func(toolCallID, name string, historyID uint64, at time.Time) error
-	OnToolInputDelta    func(toolCallID, delta string, historyID uint64) error
-	OnToolInputComplete func(toolCallID string, input json.RawMessage, historyID uint64, at time.Time) error
-	OnToolOutput        func(toolCallID string, contents []ContentPart, err error, historyID uint64, at time.Time) error
-	OnToolOutputDelta   func(toolCallID, text string, historyID uint64) error
-
-	// OnToolConfirm is called for each tool that requires user confirmation.
-	// It returns a channel that receives the user's decision (true = allowed).
-	// Only tools for which ToolNeedsConfirm returned true trigger this callback.
-	// The callback is called from a per-tool goroutine that blocks on the
-	// returned channel until the user responds.
-	OnToolConfirm func(request ToolConfirmRequest) <-chan bool
-
-	// ToolNeedsConfirm reports whether a tool requires user confirmation.
-	// If nil, no tools trigger confirmation — they all execute immediately.
-	ToolNeedsConfirm func(name string) bool
-
-	// OnRetry is called when a step's attempt — its request, or the stream that
-	// answered it — failed transiently and the agent is about to wait and make it
-	// again: a re-send when the attempt delivered nothing, a continuation when its
-	// stream was cut (see resumeStep). It fires before the wait, so a caller can
-	// surface the rate limit (or other transient failure) while it is being
-	// handled instead of after the fact. Optional.
-	OnRetry func(RetryNotice) error
-
-	// OnUnfinishedToolCalls reports how many of a step's tool calls were left
-	// without a result when the step was cut short and did not wait for them.
-	// Optional.
-	//
-	// The wait is what normally guarantees no call outlives the step. A cut
-	// gives that up on purpose: a call blocked in a file system call cannot be
-	// interrupted, and holding the step open for it would mean a cancel that
-	// does not cancel. So the step ends, and this says what it left behind —
-	// the count is the honest answer to "did my file change?", which nothing
-	// else can tell.
-	//
-	// The count is calls with no result, not calls known to be executing: which
-	// calls are inside their tool is a fact only those calls' own goroutines
-	// hold, and this is reported at the end of a step that is ending. A call
-	// canceled at its confirmation prompt is among them, having never run.
-	OnUnfinishedToolCalls func(count int) error
-
-	// StepCanceled reports whether a person asked for this task to stop.
-	//
-	// It exists because ctx cancellation does not say who ended it, and more
-	// than one thing does: a person asking for the stop, the session tearing
-	// down, and a failed write to the adapter. Only the caller knows which, so
-	// only the caller can say. Optional — a caller that does not provide it
-	// leaves the step unable to attribute the stop, and the step then says only
-	// what it can see.
-	StepCanceled func() bool
-
-	OnStepStart  func(step int) error
-	OnStepFinish func(contents []ContentPart, usage Usage) error
-
-	// OnBeforeSend is called at the top of every step, before that step's
-	// request is sent, with the history as it currently stands. It may return
-	// a replacement history (e.g. a compacted conversation); a nil return
-	// leaves the history unchanged, and a non-nil error aborts the task.
-	//
-	// When a replacement is returned it becomes the working history for this
-	// and every subsequent step, and is what a final StreamResult reports. The
-	// caller owns the replacement's numbering: the agent does not renumber the
-	// parts it is handed, because they were numbered when the caller produced
-	// them (see Session's mid-task auto-summarization).
-	//
-	// Providing this hook is also what lets a step that was cut mid-answer be
-	// resumed: the trailing user part its continuation needs is the caller's to
-	// append, so a prompt without the hook is not resumed (see resumeStep).
-	OnBeforeSend func(contents []ContentPart) ([]ContentPart, error)
-
-	// OnStepStats reports per-step speed metrics (TTFT, duration, tok/s)
-	// computed from the provider's authoritative usage. Fired after the
-	// step's stream completes and before OnStepFinish. Not fired for
-	// failed/canceled steps that never produced a StepCompleteEvent.
-	OnStepStats func(StepStats) error
-
-	// IDGen provides unique history IDs. Called once per content block
-	// (first delta for Ax, once for each AF/UF). The returned ID is
-	// passed to callbacks and stored on the ContentPart.
-	IDGen func() uint64
-
-	// Now is the clock block times are read from (the `at` above, and the
-	// time a tool result is timestamped with). Nil means time.Now; the session
-	// passes its own clock here so every message time — a block's, a tool
-	// result's, a user part's — comes from one source, and a test can pin it
-	// instead of sleeping. See StreamCallbacks.clock and streamAssembler.now.
-	Now func() time.Time
-}
-
 // clock reads the run's clock: the caller's when it supplied one (Now), the
 // wall clock otherwise.
-func (c StreamCallbacks) clock() time.Time {
-	if c.Now != nil {
-		return c.Now()
-	}
-	return time.Now()
-}
+// clock is now a method on Agent; see Agent.clock.
 
 // ToolConfirmRequest represents a single tool call awaiting user confirmation.
 type ToolConfirmRequest struct {
@@ -273,132 +224,179 @@ type ToolConfirmRequest struct {
 	Input json.RawMessage
 }
 
-// StreamResult is the final result of streaming.
-// Contents is the full conversation history (allContents).
-// Usage is the total token usage summed across all steps.
+// RunResult is the final result of a walk: the whole conversation it left behind,
+// and the tokens every step of it cost.
 //
-// Note: Both fields are also available per-step via OnStepFinish callback.
-// StreamResult serves as a convenience return for callers that don't use
-// the callback or want a final summary after Stream() returns.
-type StreamResult struct {
+// Both are also reported per step, on that step's StepDone event. This is the
+// summary a caller that is not listening to events asks for.
+type RunResult struct {
 	Contents []ContentPart
 	Usage    Usage
 }
 
-// beforeSend applies the OnBeforeSend hook, returning the history the step
-// should be sent on: the hook's replacement when it returns one, otherwise the
-// history it was given. A nil-returning hook and a nil hook are one case here —
-// both mean "unchanged" — which keeps the loop's own control flow flat.
-func beforeSend(callbacks StreamCallbacks, contents []ContentPart) ([]ContentPart, error) {
-	if callbacks.OnBeforeSend == nil {
-		return contents, nil
-	}
-	next, err := callbacks.OnBeforeSend(contents)
-	if err != nil {
-		return nil, err
-	}
-	if next == nil {
-		return contents, nil
-	}
-	return next, nil
+// Prepare rewrites the history before the next step's request goes out, and
+// returns the history to send.
+//
+// It runs as the first act of each iteration of the walk, in the walk's own
+// goroutine, and the walk waits for it. That is what lets it do real work —
+// compact the history, splice in words the user typed while the last step ran —
+// rather than being a hook the agent calls and then moves past. A hook that does
+// real work is a nested call: this one reaches a compaction, which summarizes,
+// which runs a task of its own, and the walk is simply not going anywhere while
+// it happens.
+//
+// Nil means the walk has no step boundary. Nothing is rewritten between steps,
+// and a step that ends on an error is not resumed: a resume means sending another
+// request, a request has to end on something the model will answer, and building
+// that ending is what a boundary is for. Without one there is nowhere to put the
+// continuation, so the failure is the walk's to report.
+type Prepare func(ctx context.Context, hist []ContentPart) ([]ContentPart, error)
+
+// Step is what one round trip contributed to the conversation.
+type Step struct {
+	// Added is what the step contributed — the model's reply and the results of
+	// any tools it called. On a step that ended in an error these are the
+	// salvaged pairs: the side effects that already happened, so the history
+	// still agrees with the machine.
+	//
+	// It is the step's own slice, not the conversation: a caller driving Step
+	// appends it to the history it owns. The StepDone event carries the whole
+	// conversation, because that is what a consumer publishing progress needs —
+	// the two are deliberately different and named for it.
+	Added []ContentPart
+	Usage Usage
+	// Stats is zero when the step ended on an error, which is how a consumer
+	// tells "never completed" from "completed and measured nothing".
+	Stats     StepStats
+	Truncated bool // the model hit its output limit
+	// AskedForTools says the model called tools, so there is another round to
+	// make: its answers are the request the next step is built from.
+	AskedForTools bool
 }
 
-// Stream executes the agent with streaming callbacks.
+// Step runs one round trip: the request and its retries, the stream, the tools
+// it announced, and the salvage of whatever they produced if it ends early.
 //
-// Each tool call is confirmed and executed as soon as its arguments complete (on
-// ToolInputCompleteEvent), so calls overlap. Whether a call can start while later
-// calls are still streaming is decided by the provider, not here: Anthropic
-// closes a tool block mid-message, while OpenAI delivers every closure together
-// after its stream ends — so on OpenAI the overlap is between the tools, not
-// between a tool and the stream. See docs/providers.md → "Complete-event order".
-func (a *Agent) Stream(ctx context.Context, contents []ContentPart, callbacks StreamCallbacks) (*StreamResult, error) {
-	allContents := make([]ContentPart, len(contents))
-	copy(allContents, contents)
+// Run is a loop over it, and that is the only loop. A caller that wants one round
+// trip calls this; a caller that wants a task calls Run.
+func (a *Agent) Step(ctx context.Context, hist []ContentPart, emitEvents func(Event) error, index int) (Step, error) {
+	// Applied here and in Run, and nowhere else, so the interior never has to
+	// ask whether there is a sink. See noEvents.
+	emitEvents = noEvents(emitEvents)
+	if cbErr := emitEvents(StepOpen{Index: index}); cbErr != nil {
+		return Step{}, cbErr
+	}
 
-	var totalUsage Usage
-	// resumes counts the steps in a row that were resumed because their stream
-	// was cut mid-answer (see resumeStep). A step that lands clears it: the same
-	// budget bounds a broken connection that never recovers, not a long task that
-	// loses the network once every few steps. It is separate from sendWithRetry's
-	// own attempt budget, and bounded by the same maxRetries.
+	var out Step
+	// One attempt is the request and its stream together, and sendWithRetry
+	// re-sends both as a unit — see its docs for what "delivered nothing" means
+	// and why that is the only thing it retries. A step is announced once, above,
+	// however many attempts it takes.
+	attempt, err := a.sendWithRetry(ctx, hist, emitEvents)
+	out.Added = attempt.contents
+	out.Usage = attempt.usage
+
+	// The conversation as this step leaves it, built fresh rather than by
+	// appending to the caller's slice: hist belongs to the caller and may have
+	// spare capacity this step has no right to write into.
+	conversation := func() []ContentPart {
+		full := make([]ContentPart, 0, len(hist)+len(attempt.contents))
+		return append(append(full, hist...), attempt.contents...)
+	}
+
+	if err != nil {
+		// A step that ended on an error never completed, so its stats stay zero.
+		// The salvaged pairs are still reported: they are on screen and in
+		// history, and a consumer that is told about the step should be told what
+		// it left behind.
+		if len(attempt.contents) > 0 {
+			if cbErr := emitEvents(StepDone{Index: index, Parts: conversation(), Usage: attempt.usage}); cbErr != nil {
+				return out, cbErr
+			}
+		}
+		return out, err
+	}
+
+	a.completeStepStats(index, attempt.usage, &attempt.stats)
+	out.Stats = attempt.stats
+	out.Truncated = attempt.truncated
+	out.AskedForTools = hasToolInputs(attempt.contents)
+
+	if cbErr := emitEvents(StepDone{Index: index, Parts: conversation(), Usage: attempt.usage, Stats: attempt.stats}); cbErr != nil {
+		return out, cbErr
+	}
+	return out, nil
+}
+
+// Run walks steps until the model stops asking for tools, the budget runs out, or
+// something ends the task. It is the walk, and there is one: this is the only
+// place the rules for ending a task live.
+//
+// Each tool call is confirmed and executed as soon as its arguments complete, so
+// calls overlap. Whether a call can start while later calls are still streaming is
+// decided by the provider, not here: Anthropic closes a tool block mid-message,
+// while OpenAI delivers every closure together after its stream ends — so on
+// OpenAI the overlap is between the tools, not between a tool and the stream. See
+// docs/providers.md → "Complete-event order".
+//
+// prepare is nil for a walk with no step boundary, which is the whole difference
+// between a task and a summarize: see Prepare for what a boundary is for and why
+// a walk without one cannot resume.
+func (a *Agent) Run(ctx context.Context, contents []ContentPart, emitEvents func(Event) error, prepare Prepare) (*RunResult, error) {
+	emitEvents = noEvents(emitEvents)
+	hist := make([]ContentPart, len(contents))
+	copy(hist, contents)
+
+	// resumes counts the continuations this walk has spent. It is counted here
+	// rather than left to the caller because it is a property of one walk: two
+	// callers walking the same agent should not each get a full allowance, and a
+	// caller that forgot to count would resume a broken connection forever.
 	var resumes int
 
-	for step := 1; step <= a.config.MaxSteps; step++ {
-		// OnBeforeSend runs before the step is announced and before its
-		// request is built, so a caller that rewrites the history (e.g. to
-		// compact it) does so for a step that has not started yet.
-		next, err := beforeSend(callbacks, allContents)
-		if err != nil {
-			return nil, err
-		}
-		allContents = next
-
-		if callbacks.OnStepStart != nil {
-			if cbErr := callbacks.OnStepStart(step); cbErr != nil {
-				return nil, cbErr
+	var total Usage
+	for step := 1; ; step++ {
+		if prepare != nil {
+			next, err := prepare(ctx, hist)
+			if err != nil {
+				return nil, err
 			}
+			hist = next
 		}
 
-		// One attempt is the request and its stream together, and sendWithRetry
-		// re-sends both as a unit — see its docs for what "delivered nothing"
-		// means and why that is the only thing it retries. A step is announced
-		// once (OnStepStart above) however many attempts it takes.
-		attempt, err := a.sendWithRetry(ctx, allContents, callbacks)
+		out, err := a.Step(ctx, hist, emitEvents, step)
+		hist = append(hist, out.Added...)
+
 		if err != nil {
-			// A failed step may still have executed tools whose side effects
-			// already happened (file writes, commands). Fold their salvaged
-			// input+result pairs into the history, so the continuation this
-			// failure may become — or the user's own :continue, once the
-			// budget is spent — sees a state consistent with reality.
-			if len(attempt.contents) > 0 {
-				allContents = append(allContents, attempt.contents...)
-				if callbacks.OnStepFinish != nil {
-					if cbErr := callbacks.OnStepFinish(allContents, attempt.usage); cbErr != nil {
-						return nil, cbErr
-					}
+			// A step that ended on an error may still have run tools whose side
+			// effects happened; Step reports them and they are in hist now, so the
+			// history agrees with the machine whatever happens next.
+			//
+			// Whether to carry on is resumable's to say, and only with a boundary:
+			// see Prepare for why the two are the same question.
+			if prepare != nil && a.resumable(step, resumes, err) {
+				if werr := a.waitForRetry(ctx, resumes+1, err, emitEvents); werr != nil {
+					return nil, werr
 				}
+				resumes++
+				continue
 			}
-			// A step whose stream was cut after it delivered content cannot be
-			// re-sent — the content is on screen and in history — but it can be
-			// finished. resumeStep decides that, announcing the wait through
-			// OnRetry; a nil return means the next step is the continuation, on
-			// the history that now holds the salvage.
-			if resumeErr := a.resumeStep(ctx, step, resumes, err, callbacks); resumeErr != nil {
-				return nil, resumeErr
-			}
-			resumes++
-			continue
+			return nil, err
 		}
 		resumes = 0
 
-		allContents = append(allContents, attempt.contents...)
+		total.InputTokens += out.Usage.InputTokens
+		total.OutputTokens += out.Usage.OutputTokens
 
-		// Complete the step stats: authoritative output tokens from the
-		// provider usage; TPS is 0 for tool-only steps or degenerate
-		// durations. Fired before OnStepFinish so consumers can publish
-		// the stats ahead of the step-finish broadcast.
-		if err := a.completeStepStats(callbacks, step, attempt.usage, &attempt.stats); err != nil {
-			return nil, err
+		if out.Truncated {
+			return &RunResult{Contents: hist, Usage: total}, ErrResponseTruncated
 		}
-
-		if callbacks.OnStepFinish != nil {
-			if err := callbacks.OnStepFinish(allContents, attempt.usage); err != nil {
-				return nil, err
-			}
+		if !out.AskedForTools {
+			return &RunResult{Contents: hist, Usage: total}, nil
 		}
-
-		totalUsage.InputTokens += attempt.usage.InputTokens
-		totalUsage.OutputTokens += attempt.usage.OutputTokens
-
-		if attempt.truncated {
-			return &StreamResult{Contents: allContents, Usage: totalUsage}, ErrResponseTruncated
-		}
-		if !hasToolInputs(attempt.contents) {
-			return &StreamResult{Contents: allContents, Usage: totalUsage}, nil
+		if step >= a.config.MaxSteps {
+			return &RunResult{Contents: hist, Usage: total}, ErrMaxStepsExceeded
 		}
 	}
-
-	return &StreamResult{Contents: allContents, Usage: totalUsage}, ErrMaxStepsExceeded
 }
 
 // stepOutcome is what one successful attempt of a step produced: the record the
@@ -424,17 +422,17 @@ type stepOutcome struct {
 // died before it recorded anything — which is why both are re-sent. Once a block
 // has been opened the error comes back marked as a streamCutError: nothing is
 // re-sent, because content the user already watched stream in cannot be taken
-// back, and the step loop resumes it instead (resumeStep).
+// back, and the caller resumes it instead (Agent.resumable).
 //
 // A broken stream is retried by construction rather than by classification: a
 // stream failure never arrives inside a *url.Error and carries no status, so
 // asking IsRetryable would only ever say no.
 //
-// Each retry is announced through callbacks.OnRetry *before* the wait, so the
+// Each retry is announced through the Retrying event *before* the wait, so the
 // adapter can show what is happening; the wait itself is interruptible, so
 // :cancel is honored during a backoff. The attempt's own start time is what feeds
 // the stats, so retry waits are charged to neither TTFT nor tok/s.
-func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, callbacks StreamCallbacks) (stepOutcome, error) {
+func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
 	// The model's own declaration is applied once per request, here rather than
 	// in each provider: it is a fact about the model, not about the wire, and
 	// every provider would otherwise need the same walk. It only narrows — the
@@ -453,7 +451,7 @@ func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, callb
 			// provider's own words instead.
 			err = fmt.Errorf("provider stream failed: %w", err)
 		} else {
-			out.contents, out.usage, out.truncated, err = a.streamEvents(ctx, events, callbacks, attemptStart, &out.stats)
+			out, err = a.streamEvents(ctx, events, emitEvents, attemptStart)
 		}
 		if err == nil {
 			return out, nil
@@ -478,87 +476,46 @@ func (a *Agent) sendWithRetry(ctx context.Context, contents []ContentPart, callb
 			return out, err
 		}
 
-		if waitErr := announceAndWait(ctx, retriesUsed+1, err, callbacks); waitErr != nil {
+		if waitErr := announceAndWait(ctx, retriesUsed+1, err, emitEvents); waitErr != nil {
 			return out, waitErr
 		}
 	}
 }
 
-// resumeStep finishes a step that delivered content and stopped: a stream cut by an
-// error (streamCutError), or a model that reasoned and stopped without answering
-// (ErrNoAnswer). The content is on the adapter's screen and in history, so it cannot
-// be re-sent — the step is continued instead, the user's own `:continue`.
-//
-// What the continuation carries is the caller's, because the history is: whether a
-// trailing "Continue" is added is the same rule `:continue` follows, and it already
-// lives with the history (Session.stepUserParts). So a caller without that hook is
-// not resumed — it gets the error and answers it its own way.
-//
-// The budget is maxRetries consecutive resumes, cleared by a step that lands, and a
-// continuation spends the step budget as one.
-func (a *Agent) resumeStep(ctx context.Context, step, resumes int, err error, callbacks StreamCallbacks) error {
-	var cut *streamCutError
-	if !errors.As(err, &cut) && !errors.Is(err, ErrNoAnswer) {
-		return err
-	}
-	if callbacks.OnBeforeSend == nil {
-		return err
-	}
-	if resumes >= maxRetries || step >= a.config.MaxSteps {
-		return err
-	}
-	// The caller's cancellation outranks the failure it caused, and the budget
-	// has no say in it — the same rule sendWithRetry states for the last
-	// attempt. This is a backstop rather than the usual path: an attempt its
-	// caller gave up on comes back from sendWithRetry already reported as the
-	// cancellation, so what is left here is a cancel that lands after that,
-	// inside OnStepFinish. What it prevents is announcing a resume whose wait
-	// would return the cancellation at once.
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return ctxErr
-	}
-	return announceAndWait(ctx, resumes+1, err, callbacks)
-}
-
-// completeStepStats fills the authoritative fields of a step's stats
-// (step number, output tokens from provider usage, tok/s) and fires
-// OnStepStats.
+// completeStepStats fills the authoritative fields of a step's stats (step
+// number, output tokens from provider usage, tok/s). It reports nothing: the
+// stats ride out on the step's StepDone event.
 //
 // TokensPerSec is the end-to-end throughput — OutputTokens over
 // the whole round-trip Duration (request/network latency and TTFT
 // included). Deliberately simple and gate-free: any completed step with
 // output tokens gets a speed, so the display never blanks out. It is NOT
 // the server-side decode rate (that cannot be observed exactly from the
-// client; subtracting TTFT would inflate short/burst outputs). Returns
-// the callback error, if any.
-func (a *Agent) completeStepStats(callbacks StreamCallbacks, step int, stepUsage Usage, stepStats *StepStats) error {
+// client; subtracting TTFT would inflate short/burst outputs. It reports
+// nothing: the stats ride out on the step's StepDone event.
+func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStats) {
 	stepStats.Step = step
 	stepStats.OutputTokens = stepUsage.OutputTokens
 	if stepStats.Duration > 0 && stepStats.OutputTokens > 0 {
 		stepStats.TokensPerSec = float64(stepStats.OutputTokens) / stepStats.Duration.Seconds()
 	}
-	if callbacks.OnStepStats != nil {
-		return callbacks.OnStepStats(*stepStats)
-	}
-	return nil
 }
 
-// streamEvents iterates streaming events, firing callbacks and assembling the
-// step's record. Returns the assembled content parts (assistant response +
-// tool results), usage, and whether the response was truncated. History IDs are
-// minted by the assembler on each block's first appearance and passed to
-// callbacks, so a window on screen and the part that gets persisted are the same
-// block.
+// streamEvents pulls the provider's stream and assembles the step's record from
+// it, reporting each block on the way. History IDs are minted by the assembler on
+// each block's first appearance and carried on the events, so a window on screen
+// and the part that gets persisted are the same block.
 //
 // An error that arrives with the record still empty comes back wrapped in a
 // *streamBreakError: it means this attempt delivered nothing, which is what lets
 // the caller re-send it (see sendWithRetry). An error that arrives once a block
 // has been opened comes back wrapped in a *streamCutError instead: the attempt
-// cannot be re-sent, and the step loop resumes it (see resumeStep).
+// cannot be re-sent, and the caller resumes it (Agent.resumable and
+// Agent.waitForRetry, which is what a caller driving Step uses to do so).
 //
 // Tool goroutines (started per ToolInputCompleteEvent) are tracked with a
 // WaitGroup and run under a per-stream context. On ANY exit path — stream error,
-// callback failure, pairing failure, or a panic inside the loop — the context is
+// a sink that failed, a pairing failure, or a panic inside the loop — the context is
 // canceled first and all tool goroutines are waited on before returning, so no
 // tool keeps executing (and no goroutine leaks) after the stream has errored.
 // Once they settle, the deferred salvage builds the step's record from whatever
@@ -567,8 +524,19 @@ func (a *Agent) completeStepStats(callbacks StreamCallbacks, step int, stepUsage
 // unwind, because the task goroutine has no recover and a crash would discard
 // content the user already watched.
 //
-//nolint:gocyclo // switch dispatch over 8 event types with callback guards
-func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, error], callbacks StreamCallbacks, stepStart time.Time, stats *StepStats) (stepContents []ContentPart, stepUsage Usage, truncated bool, err error) {
+// then reports. Splitting it would mean passing the assembler, the emitter and
+// the step's state into eight handlers, which is more indirection than the
+// branches it removes.
+//
+//nolint:gocyclo // 41: the switch over the 8 event types, each of which assembles
+func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func(Event) error, stepStart time.Time) (out stepOutcome, err error) {
+	// The provider's reply is closed on every way out of the step, including a
+	// panic and an early return. That is the whole of what pulling costs the
+	// consumer: an iterator released its own reader when the range loop unwound
+	// it, and a Stream hands that to whoever holds it. Registered before the
+	// cleanup below so it runs last, after the salvage.
+	defer func() { _ = stream.Close() }()
+
 	var results []ContentPart // tool outputs as they are collected
 	// completed records that the step's terminal event arrived, which is what
 	// makes any later error the stream's epilogue rather than its verdict (see
@@ -597,56 +565,31 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// moment an adapter first hears about it, so a window on screen and the part
 	// that gets persisted are two views of one block.
 	//
-	// callbacks.IDGen may be nil: a caller that does not persist content asks for
-	// no numbering, and the blocks still carry their content. Tool call ids are
-	// the assembler's own: a call the provider did not name is minted one there,
-	// so no step reaches execution with an id that cannot pair its result.
-	assembler := newStreamAssembler(callbacks.IDGen, a.nextCallID, callbacks.Now)
+	// The numbering is the caller's or the agent's own, never none — see
+	// historyIDs for why "number nothing" is not a state an Agent can be in.
+	// Tool call ids are the assembler's own: a call the provider did not name is
+	// minted one there, so no step reaches execution with an id that cannot pair
+	// its result.
+	assembler := newStreamAssembler(a.historyIDs(), a.nextCallID, a.config.Clock)
 
 	var toolWg sync.WaitGroup
-
-	// One frame per call. A call takes exactly one result and the record holds
-	// exactly one, so the screen showing two is the screen disagreeing with the
-	// history — and the case that produces two is a cancel: the step settles a
-	// call on its way out, and the tool may still finish afterwards and report.
-	//
-	// First writer wins, which is what makes the two agree. A tool that reports
-	// while the step is still collecting has its result in the record and the
-	// settlement skips it; a tool that reports after the step has gone has its
-	// frame dropped, because the settlement already answered. Either way what a
-	// person reads is what the next request is sent.
-	//
-	// Reached from both goroutines — the step settles, tools report — so the
-	// claim is guarded. A plain map and a mutex rather than sync.Map: every key
-	// is written exactly once and read to test for that write, which is the
-	// write-heavy shape sync.Map is documented not to suit.
-	var claimedMu sync.Mutex
-	claimed := make(map[string]bool)
-	oncePerCall := callbacks
-	if callbacks.OnToolOutput != nil {
-		oncePerCall.OnToolOutput = func(id string, contents []ContentPart, err error, historyID uint64, at time.Time) error {
-			claimedMu.Lock()
-			dup := claimed[id]
-			claimed[id] = true
-			claimedMu.Unlock()
-			if dup {
-				return nil
-			}
-			return callbacks.OnToolOutput(id, contents, err, historyID, at)
-		}
-	}
 
 	// The driver for this step's tool calls. Nothing else in this function knows
 	// how they are scheduled: the event loop hands calls to it, and the
 	// collection below asks it to finish.
-	runner := a.newToolRunner(oncePerCall, resultCh, &toolWg)
-
-	// One cleanup, in the order it has to happen. It was four defers, and the
-	// order lived in the order they were registered — the reverse of the order
-	// they read, so following it took knowing that defers are LIFO and holding
-	// four registrations in mind at once. Here it is a paragraph.
+	// The driver for this step's tool calls. Nothing else in this function knows
+	// how they are scheduled: the event loop hands calls to it, and the collection
+	// below asks it to finish.
 	//
-	// Every step is load-bearing on the one before it. cancelStream before the
+	// The reporter is shared with the settlement below, and that sharing is the
+	// point: a call gets exactly one result frame, whether it is the tool that
+	// answered or the step settling a call it gave up on. See toolReporter.
+	emitter := newToolEmitter(emitEvents)
+
+	runner := a.newParallelToolRunner(emitter, resultCh, &toolWg)
+
+	// One cleanup, in the order it has to happen. Every step is load-bearing on
+	// the one before it. cancelStream before the
 	// wait, so a canceled tool is released rather than waited out; the wait
 	// before the drain, so every send that was going to land has landed; the
 	// drain before the settlement, because the drain is what collects the results
@@ -672,6 +615,9 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			err = fmt.Errorf("agent: panic while streaming the step: %v\n%s", r, debug.Stack())
 		}
 
+		// The provider is stopped before this function returns, so nothing it
+		// holds is touched afterwards: a caller that reads its own state after
+		// Run returns is not reading state the provider may still be writing.
 		cancelStream()
 		// A cancel is the user asking for this to stop, and the wait is what
 		// would keep asking after that. A tool call blocked in a file system
@@ -689,18 +635,36 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			// have calls it never answered, and settling them is what keeps the
 			// record agreeing with the window that was closed with the same
 			// sentence.
-			results = collectResults(results, resultCh)
-			if contributed, _ := attachToolResults(assembler.parts(), results, callbacks.clock(), incompleteNote(callbacks)); len(contributed) > 0 {
-				stepContents = contributed
+			// The calls have been reporting their own answers; whatever is still
+			// in flight is taken here so the settlement below can tell an answered
+			// call from one that never will be.
+			results, _ = runner.finish(streamCtx)
+			if contributed, _ := attachToolResults(assembler.parts(), results, a.clock(), incompleteNote(ctx)); len(contributed) > 0 {
+				out.contents = contributed
 			}
 		}
 
-		settleUnansweredToolCalls(oncePerCall, assembler, results)
-		reportUnfinishedToolCalls(ctx, callbacks, assembler, results)
+		// Through the emitter, so its claim holds: a call this step settles must
+		// not raise a second frame for one the tool already answered.
+		settleUnansweredToolCalls(ctx, emitter, assembler, results)
+		reportUnfinishedToolCalls(ctx, emitEvents, assembler, results)
 	}()
 
-	for event, err := range events {
+	// The provider is asked for one event at a time, and that is what makes this
+	// loop able to leave: nothing runs between two Next calls, so a step that stops
+	// asking has stopped the provider, with no tail to abandon and no buffer
+	// holding authoritative content nobody will read.
+	//
+	// Tool results are therefore reported by the calls that produced them, not by
+	// this loop. The price is that two goroutines can reach for one window — a
+	// tool that answers after the step settled it — which is what claimed makes
+	// that impossible. See the note where it is built.
+	for {
+		event, err := stream.Next()
 		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break // the reply ended; the blocks that closed are the record
+			}
 			// An error that arrives *after* the step's terminal event is about
 			// the bytes that follow the answer, not about the answer: the model
 			// finished, and a socket that dies afterwards cannot un-finish what
@@ -716,67 +680,47 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			// never opened — the OpenAI provider closes all three — are not
 			// delivery, which is why this asks the record, not an event count.
 			if assembler.empty() {
-				return nil, Usage{}, false, &streamBreakError{err: err}
+				return stepOutcome{}, &streamBreakError{err: err}
 			}
 			// Something was delivered, so the same failure is marked as a cut:
-			// it is not re-sent, it is resumed (see Agent.resumeStep). Marking
+			// it is not re-sent, it is resumed (Agent.resumable). Marking
 			// it here rather than letting the step loop guess keeps the
-			// distinction structural — a callback error, a pairing defect or a
+			// distinction structural — a sink that failed, a pairing defect or a
 			// panic is a failure of this program, and no amount of asking the
 			// model again repairs one.
-			return nil, Usage{}, false, &streamCutError{err: err}
+			return stepOutcome{}, &streamCutError{err: err}
 		}
 
-		// A note on every case below: the content method runs before the
-		// callback guard, and so does the history ID it mints along with the
-		// block. Whether the caller wants to *display* a block must not decide
-		// whether that block *has an ID* or *has content* — a missing callback
-		// used to leave the persisted part holding the zero value,
-		// indistinguishable from "never numbered".
 		switch e := event.(type) {
 		case TextDeltaEvent:
-			stats.setFirstToken(stepStart)
+			out.stats.setFirstToken(stepStart)
 			opened := assembler.text(e.Position, e.Key, e.Delta)
-			if opened && callbacks.OnTextStart != nil {
-				if err := callbacks.OnTextStart(assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
-					return nil, Usage{}, false, err
-				}
-			}
-			if callbacks.OnTextDelta != nil {
-				if err := callbacks.OnTextDelta(e.Delta, assembler.historyID(e.Key)); err != nil {
-					return nil, Usage{}, false, err
-				}
+			if err := emitBlockDelta(emitEvents, assembler, BlockText, e.Key, e.Delta, opened); err != nil {
+				return stepOutcome{}, err
 			}
 
 		case TextCompleteEvent:
 			// A boundary naming a block the stream never opened is refused here
 			// and at the assembler: no content, no ID, no empty window.
 			exists := assembler.close(e.Position, e.Key)
-			if exists && callbacks.OnTextComplete != nil {
-				if err := callbacks.OnTextComplete(assembler.body(e.Key), assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
-					return nil, Usage{}, false, err
+			if exists {
+				if err := emitEvents(BlockClose{Kind: BlockText, ID: assembler.historyID(e.Key), At: assembler.openedAt(e.Key), Text: assembler.body(e.Key)}); err != nil {
+					return stepOutcome{}, err
 				}
 			}
 
 		case ReasoningDeltaEvent:
-			stats.setFirstToken(stepStart)
+			out.stats.setFirstToken(stepStart)
 			opened := assembler.reasoning(e.Position, e.Key, e.Delta)
-			if opened && callbacks.OnReasoningStart != nil {
-				if err := callbacks.OnReasoningStart(assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
-					return nil, Usage{}, false, err
-				}
-			}
-			if callbacks.OnReasoningDelta != nil {
-				if err := callbacks.OnReasoningDelta(e.Delta, assembler.historyID(e.Key)); err != nil {
-					return nil, Usage{}, false, err
-				}
+			if err := emitBlockDelta(emitEvents, assembler, BlockReasoning, e.Key, e.Delta, opened); err != nil {
+				return stepOutcome{}, err
 			}
 
 		case ReasoningCompleteEvent:
 			exists := assembler.close(e.Position, e.Key)
-			if exists && callbacks.OnReasoningComplete != nil {
-				if err := callbacks.OnReasoningComplete(assembler.body(e.Key), assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
-					return nil, Usage{}, false, err
+			if exists {
+				if err := emitEvents(BlockClose{Kind: BlockReasoning, ID: assembler.historyID(e.Key), At: assembler.openedAt(e.Key), Text: assembler.body(e.Key)}); err != nil {
+					return stepOutcome{}, err
 				}
 			}
 
@@ -785,25 +729,21 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 			// it is the one the call is known by from here on, minted when the
 			// provider named none (or named one another call holds).
 			id := assembler.toolStart(e.Position, e.Key, e.ID, e.Name)
-			if callbacks.OnToolInputStart != nil {
-				if err := callbacks.OnToolInputStart(id, e.Name, assembler.historyID(e.Key), assembler.openedAt(e.Key)); err != nil {
-					return nil, Usage{}, false, err
-				}
+			if err := emitEvents(BlockOpen{Kind: BlockToolInput, ID: assembler.historyID(e.Key), At: assembler.openedAt(e.Key), CallID: id, Name: e.Name}); err != nil {
+				return stepOutcome{}, err
 			}
 
 		case ToolInputDeltaEvent:
-			stats.setFirstToken(stepStart)
+			out.stats.setFirstToken(stepStart)
 			assembler.toolArgs(e.Position, e.Key, e.Delta)
-			if callbacks.OnToolInputDelta != nil {
-				id := assembler.callID(e.Key)
-				if id == "" {
-					// No start event has named this block, so nothing was shown
-					// for it either: pass the event's own id along, as before.
-					id = e.ID
-				}
-				if err := callbacks.OnToolInputDelta(id, e.Delta, assembler.historyID(e.Key)); err != nil {
-					return nil, Usage{}, false, err
-				}
+			id := assembler.callID(e.Key)
+			if id == "" {
+				// No start event has named this block, so nothing was shown
+				// for it either: pass the event's own id along, as before.
+				id = e.ID
+			}
+			if err := emitEvents(BlockDelta{Kind: BlockToolInput, ID: assembler.historyID(e.Key), CallID: id, Text: e.Delta}); err != nil {
+				return stepOutcome{}, err
 			}
 
 		case ToolInputCompleteEvent:
@@ -826,7 +766,7 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 					// and the event's own is the only one there is to report.
 					id = e.ID
 				}
-				return nil, Usage{}, false, fmt.Errorf("provider streamed a tool call without a name (call-id %q)", id)
+				return stepOutcome{}, fmt.Errorf("provider streamed a tool call without a name (call-id %q)", id)
 			}
 			input := json.RawMessage(args)
 			repairToolInput(&input, name, a.config.Tools)
@@ -845,42 +785,40 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 				break
 			}
 
-			if callbacks.OnToolInputComplete != nil {
-				if err := callbacks.OnToolInputComplete(tc.ID, tc.Input, tc.HistoryID, tc.Time); err != nil {
-					return nil, Usage{}, false, err
-				}
+			if err := emitEvents(BlockClose{Kind: BlockToolInput, ID: tc.HistoryID, At: tc.Time, CallID: tc.ID, Input: tc.Input}); err != nil {
+				return stepOutcome{}, err
 			}
-			runner.add(streamCtx, tc, genHistoryID(callbacks))
+			runner.add(streamCtx, tc, a.mintHistoryID())
 
 		case BlockStateEvent:
 			// State is recorded and not displayed: an adapter draws content, and
-			// a signature is not content. Nothing here is guarded by a callback,
-			// for the same reason the delta methods are not — whether anyone is
-			// watching must not decide whether the record keeps what the protocol
+			// a signature is not content. Nothing here is conditional on the
+			// consumer, for the same reason the delta methods are not — whether
+			// anyone is watching must not decide whether the record keeps what the protocol
 			// needs replayed.
 			assembler.state(e.Position, e.Key, e.State)
 
 		case StepCompleteEvent:
-			stepUsage = e.Usage
+			out.usage = e.Usage
 			// The record is built here from what streamed, exactly as the
 			// failed-step path above builds it from what streamed — same
 			// assembler, so a step cannot be described two ways depending on how
 			// it ended. Tool calls are still incomplete at this point: their
 			// results are collected below and attached there.
-			stepContents = assembler.parts()
+			out.contents = assembler.parts()
 			completed = true
 			if e.StopReason == "max_tokens" || e.StopReason == "length" {
-				truncated = true
+				out.truncated = true
 			}
 			// Truncation outranks this: it says why the reply stopped.
-			if !truncated && !answered(stepContents) {
-				return nil, Usage{}, false, ErrNoAnswer
+			if !out.truncated && !answered(out.contents) {
+				return stepOutcome{}, ErrNoAnswer
 			}
 			// Stream ended: capture the round-trip duration (request →
 			// stream end, TTFT included). Tool execution happens after
 			// this event (parallel goroutines collected below), so tool
 			// time is excluded from the speed measurement.
-			stats.Duration = time.Since(stepStart)
+			out.stats.Duration = time.Since(stepStart)
 		}
 	}
 
@@ -889,22 +827,22 @@ func (a *Agent) streamEvents(ctx context.Context, events iter.Seq2[StreamEvent, 
 	// and a canceled step hands back the results it did produce along with the
 	// error, so the deferred salvage can still record them.
 	stepResults, runErr := runner.finish(streamCtx)
-	results = append(results, stepResults...)
+	results = stepResults
 	if runErr != nil {
-		return nil, Usage{}, false, runErr
+		return stepOutcome{}, runErr
 	}
 
 	// Attach each result to the call it answers, in the order the model made
 	// them. A step that claims it finished must have answered every call it
 	// recorded, so anything it could not answer is a defect to fail on rather
 	// than content to drop.
-	reordered, incomplete := attachToolResults(stepContents, results, time.Time{}, errToolCallIncomplete)
+	reordered, incomplete := attachToolResults(out.contents, results, time.Time{}, errToolCallIncomplete)
 	if len(incomplete) > 0 {
-		return nil, Usage{}, false, fmt.Errorf("tool call %q has no result in a step that finished", incomplete[0])
+		return stepOutcome{}, fmt.Errorf("tool call %q has no result in a step that finished", incomplete[0])
 	}
-	stepContents = reordered
+	out.contents = reordered
 
-	return stepContents, stepUsage, truncated, nil
+	return out, nil
 }
 
 // errToolCallIncomplete is what the window of a call that never finished shows.
@@ -927,7 +865,19 @@ var errToolCallIncomplete = errors.New("tool call did not complete")
 // whether the call ran, deliberately: a stop leaves one call mid-execution and
 // another canceled at its confirmation prompt and never run, and the step cannot
 // tell them apart, so any claim either way is false for one of them.
-var errCanceledByUser = errors.New("canceled by the user")
+// ErrCanceledByUser is the cause a canceller attaches when a person asked for
+// the task to stop.
+//
+// It is exported because the two ends of this are in different packages: whoever
+// cancels a task attaches the reason, and whoever settles a cut call reads it.
+// A sentinel per package would be two values that look alike and compare
+// unequal, which is exactly the bug this replaces — the session attached one and
+// the step looked for the other, and every cut call was answered with the
+// sentence that claims nothing.
+var ErrCanceledByUser = errors.New("canceled by the user")
+
+// errCanceledByUser is the package-internal spelling.
+var errCanceledByUser = ErrCanceledByUser
 
 // stepCanceled reports whether this step was cut short by its context ending.
 //
@@ -944,16 +894,16 @@ func stepCanceled(ctx context.Context) bool { return ctx.Err() != nil }
 // not evidence of who ended it: a person asking for the stop, the session
 // tearing down and a failed write to the adapter all end the same context, and
 // only the first is a decision someone made.
-func userCanceled(callbacks StreamCallbacks) bool {
-	return callbacks.StepCanceled != nil && callbacks.StepCanceled()
+func userCanceled(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errCanceledByUser)
 }
 
 // incompleteNote is the sentence a call this step leaves without a result is
 // answered with: the stop's cause when the caller named one, the generic
 // sentence otherwise. Both callers that settle a call ask here, so the window on
 // screen and the part in history cannot disagree about why.
-func incompleteNote(callbacks StreamCallbacks) error {
-	if userCanceled(callbacks) {
+func incompleteNote(ctx context.Context) error {
+	if userCanceled(ctx) {
 		return errCanceledByUser
 	}
 	return errToolCallIncomplete
@@ -973,20 +923,24 @@ func incompleteNote(callbacks StreamCallbacks) error {
 //
 // So the obligation is the step's, and it is stated once, here, rather than at
 // each path that can end one: every call a step announced is either answered or
-// settled by the time the step returns. The frame is display-only — the part it
-// returns is discarded — because a call that never completed must stay out of
+// settled by the time the step returns.
+//
+// These are display-only events: a call that never completed must stay out of
 // history, where an assistant tool_use without the tool_result answering it is a
-// conversation the next request cannot build. It settles a window the adapter
-// already holds, so it goes out through the same callback that would have
-// answered the call: a caller with no OnToolOutput has no windows either.
-func settleUnansweredToolCalls(callbacks StreamCallbacks, assembler *streamAssembler, results []ContentPart) {
-	if callbacks.OnToolOutput == nil {
-		return
-	}
-	note := incompleteNote(callbacks)
+// conversation the next request cannot build. They are raised from the same loop
+// that raises real results, which is why no two of them can describe one call.
+func settleUnansweredToolCalls(ctx context.Context, em *toolEmitter, assembler *streamAssembler, results []ContentPart) {
+	note := incompleteNote(ctx)
 	for _, b := range assembler.toolBlocks() {
 		if !resultAnswers(b.id, results) {
-			_ = newToolOutput(callbacks, b.id, nil, note, b.histID)
+			em.result(ToolResult{
+				CallID:  b.id,
+				ID:      b.histID,
+				IsError: true,
+				Cause:   note,
+				Parts:   []ContentPart{&TextPart{Text: note.Error()}},
+				At:      assembler.now(),
+			})
 		}
 	}
 }
@@ -1000,9 +954,9 @@ func settleUnansweredToolCalls(callbacks StreamCallbacks, assembler *streamAssem
 // — may a file still change — does not depend on the cause. Naming a cause is
 // incompleteNote's to do, and only when the caller attests one.
 //
-// What the count does and does not claim is OnUnfinishedToolCalls' to say.
-func reportUnfinishedToolCalls(ctx context.Context, callbacks StreamCallbacks, assembler *streamAssembler, results []ContentPart) {
-	if !stepCanceled(ctx) || callbacks.OnUnfinishedToolCalls == nil {
+// What the count does and does not claim is Unfinished's to say.
+func reportUnfinishedToolCalls(ctx context.Context, emitEvents func(Event) error, assembler *streamAssembler, results []ContentPart) {
+	if !stepCanceled(ctx) {
 		return
 	}
 	n := 0
@@ -1012,7 +966,7 @@ func reportUnfinishedToolCalls(ctx context.Context, callbacks StreamCallbacks, a
 		}
 	}
 	if n > 0 {
-		_ = callbacks.OnUnfinishedToolCalls(n)
+		_ = emitEvents(Unfinished{Count: n})
 	}
 }
 
@@ -1027,20 +981,41 @@ func resultAnswers(id string, results []ContentPart) bool {
 	return false
 }
 
-// genHistoryID numbers a part that was not streamed — a tool result, which the
-// model's reply never mentions and which the step's assembler therefore never
-// saw. It takes from the same counter as the streamed blocks, so the two kinds
-// stay in one sequence with no gap and no collision.
+// noEvents is the sink for a caller that asked for no events.
 //
-// streamEvents calls it once per completed call, before handing that call to any
-// driver, so numbering follows arrival and switching modes cannot renumber a
-// conversation.
-func genHistoryID(callbacks StreamCallbacks) uint64 {
-	if callbacks.IDGen != nil {
-		return callbacks.IDGen()
+// It is applied at the two public entries and nowhere else, which is the whole
+// point: inside the package the sink is never nil, so no call site has to ask and
+// no call site can forget to. The guard used to sit at each delivery instead —
+// one function, thirteen call sites, and thirteen chances to reach past it —
+// which left "the sink may be nil" as a state the interior had to carry. It does
+// not now.
+func noEvents(emitEvents func(Event) error) func(Event) error {
+	if emitEvents != nil {
+		return emitEvents
 	}
-	return 0
+	return func(Event) error { return nil }
 }
+
+// emitBlockDelta emits one fragment of a streaming block: its open when this
+// fragment is what opened it, then the fragment.
+//
+// Text and reasoning are the same operation on a different kind, which is why
+// they are one function rather than two that must be kept in step.
+func emitBlockDelta(emitEvents func(Event) error, as *streamAssembler, kind BlockKind, key, delta string, opened bool) error {
+	id := as.historyID(key)
+	if opened {
+		if err := emitEvents(BlockOpen{Kind: kind, ID: id, At: as.openedAt(key)}); err != nil {
+			return err
+		}
+	}
+	return emitEvents(BlockDelta{Kind: kind, ID: id, Text: delta})
+}
+
+// mintHistoryID numbers a part that was not streamed — a tool result, which the
+// model's reply never mentions and which the step's assembler therefore never
+// saw. It takes from the same source as the streamed blocks, so the two kinds
+// stay in one sequence with no gap and no collision.
+func (a *Agent) mintHistoryID() uint64 { return a.historyIDs()() }
 
 // answered reports whether a step said anything to the user: text, or a tool call,
 // never reasoning alone (see ErrNoAnswer).
@@ -1093,4 +1068,39 @@ func findToolSchema(toolName string, tools []Tool) json.RawMessage {
 		}
 	}
 	return nil
+}
+
+// resumable reports whether a failed step may be continued, and whether it still
+// may: a stream cut after the step delivered content, or a reply with nothing in
+// it. Anything else — a permanent failure, a spent budget, a step count that ran
+// out — is the walk's to report.
+//
+// It answers only the first half of the question. The other half is whether
+// anything can build the request a continuation sends, and that is the boundary's
+// to decide (see Prepare): a request has to end on something the model will
+// answer, Anthropic answers one ending on an assistant message with a 400, and on
+// a model that still accepts it the reading is "keep writing this message". A
+// walk with no boundary cannot invent that ending, so it reports the failure
+// rather than sending a request the provider may reject for a shape the walk made
+// up. That is why the walk checks its boundary before asking here.
+//
+// The budget is counted by the walk rather than left to anyone else because it is
+// a property of one walk: an allowance spent by one walk is spent, and a walk that
+// forgot to count would resume a broken connection forever.
+func (a *Agent) resumable(step, resumes int, err error) bool {
+	var cut *streamCutError
+	if !errors.As(err, &cut) && !errors.Is(err, ErrNoAnswer) {
+		return false
+	}
+	return resumes < maxRetries && step < a.config.MaxSteps
+}
+
+// waitForRetry announces that a resumed attempt is about to be made, then sleeps
+// out its backoff. It returns the context's error when the wait was cut short,
+// which is the caller's signal to stop.
+//
+// Announcing before the wait is the point: a rate limit being handled should be
+// visible while it is being handled, not after the fact.
+func (a *Agent) waitForRetry(ctx context.Context, n int, err error, emitEvents func(Event) error) error {
+	return announceAndWait(ctx, n, err, emitEvents)
 }

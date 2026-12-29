@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 )
 
 // A canceled or failed step must still contribute what it produced. The
@@ -22,36 +21,33 @@ func TestFailedStepKeepsReasoningAndText(t *testing.T) {
 	}
 	streamErr := errors.New("canceled")
 
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(ReasoningDeltaEvent{Delta: "thinking", Key: "b0"}, nil)
-		yield(ReasoningCompleteEvent{Key: "b0"}, nil)
-		yield(TextDeltaEvent{Delta: "Answer.", Key: "b1"}, nil)
-		yield(TextCompleteEvent{Key: "b1"}, nil)
-		yield(ToolInputStartEvent{ID: "c1", Name: "noop", Key: "b2"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "b2"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c1", Key: "b2"}, nil)
-		yield(nil, streamErr)
+	provider := &salvageProvider{seq: func() Stream {
+		return eventsThenErr(streamErr,
+			ReasoningDeltaEvent{Delta: "thinking", Key: "b0"},
+			ReasoningCompleteEvent{Key: "b0"},
+			TextDeltaEvent{Delta: "Answer.", Key: "b1"},
+			TextCompleteEvent{Key: "b1"},
+			ToolInputStartEvent{ID: "c1", Name: "noop", Key: "b2"},
+			ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "b2"},
+			ToolInputCompleteEvent{ID: "c1", Key: "b2"},
+		)
 	}}
 
 	// IDs as a session's counter would hand them out: one per block, in
 	// arrival order, never reused.
 	next := uint64(1)
 	var published []ContentPart
-	agent := NewAgent(AgentConfig{Provider: provider, Tools: []Tool{noop}, MaxSteps: 3})
-	_, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen:               func() uint64 { n := next; next++; return n },
-		OnReasoningDelta:    func(string, uint64) error { return nil },
-		OnReasoningComplete: func(string, uint64, time.Time) error { return nil },
-		OnTextDelta:         func(string, uint64) error { return nil },
-		OnTextComplete:      func(string, uint64, time.Time) error { return nil },
-		OnToolInputStart:    func(_, _ string, _ uint64, _ time.Time) error { return nil },
-		OnToolInputComplete: func(string, json.RawMessage, uint64, time.Time) error { return nil },
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			published = append([]ContentPart{}, contents...)
-			return nil
-		},
+	agent := NewAgent(AgentConfig{Provider: provider, Tools: []Tool{noop}, MaxSteps: 3,
+		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if !errors.Is(err, streamErr) {
+	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		d, ok := ev.(StepDone)
+		if !ok {
+			return nil
+		}
+		published = append([]ContentPart{}, d.Parts...)
+		return nil
+	}, nil); !errors.Is(err, streamErr) {
 		t.Fatalf("Stream err = %v, want %v", err, streamErr)
 	}
 
@@ -105,25 +101,25 @@ func TestFailedStepKeepsReasoningAndText(t *testing.T) {
 // does today.
 func TestCanceledStepKeepsPartialBlocks(t *testing.T) {
 	streamErr := errors.New("canceled")
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(ReasoningDeltaEvent{Delta: "a long thinki", Key: "b0"}, nil)
-		yield(TextDeltaEvent{Delta: "a half writ", Key: "b1"}, nil)
-		yield(nil, streamErr) // no complete events at all
+	provider := &salvageProvider{seq: func() Stream {
+		// no complete events at all
+		return eventsThenErr(streamErr,
+			ReasoningDeltaEvent{Delta: "a long thinki", Key: "b0"},
+			TextDeltaEvent{Delta: "a half writ", Key: "b1"},
+		)
 	}}
 
 	next := uint64(1)
 	var published []ContentPart
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 2})
-	_, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen:            func() uint64 { n := next; next++; return n },
-		OnReasoningDelta: func(string, uint64) error { return nil },
-		OnTextDelta:      func(string, uint64) error { return nil },
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			published = append([]ContentPart{}, contents...)
-			return nil
-		},
+	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 2,
+		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if !errors.Is(err, streamErr) {
+	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		if d, ok := ev.(StepDone); ok {
+			published = append([]ContentPart{}, d.Parts...)
+		}
+		return nil
+	}, nil); !errors.Is(err, streamErr) {
 		t.Fatalf("Stream err = %v, want %v", err, streamErr)
 	}
 	if len(published) != 2 {
@@ -142,21 +138,26 @@ func TestCanceledStepKeepsPartialBlocks(t *testing.T) {
 // A provider error before anything streams must not invent empty parts.
 func TestFailedStepWithNoContentAddsNothing(t *testing.T) {
 	streamErr := errors.New("died early")
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(nil, streamErr)
+	provider := &salvageProvider{seq: func() Stream {
+		return eventsThenErr(streamErr)
 	}}
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 2})
 	next := uint64(1)
 	published := -1
-	_, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen:        func() uint64 { n := next; next++; return n },
-		OnStepFinish: func(contents []ContentPart, _ Usage) error { published = len(contents); return nil },
+	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 2,
+		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if !errors.Is(err, streamErr) {
+	if _, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		d, ok := ev.(StepDone)
+		if !ok {
+			return nil
+		}
+		published = len(d.Parts)
+		return nil
+	}, nil); !errors.Is(err, streamErr) {
 		t.Fatalf("Stream err = %v, want %v", err, streamErr)
 	}
 	if published != -1 {
-		t.Errorf("OnStepFinish fired with %d parts for a step that produced nothing", published)
+		t.Errorf("StepDone fired with %d parts for a step that produced nothing", published)
 	}
 }
 
@@ -169,25 +170,33 @@ func TestFailedStepWithNoContentAddsNothing(t *testing.T) {
 // other failure: content saved, error surfaced, session alive. The stack rides
 // along in the error because recovering is what hides it.
 func TestStreamSalvagesContentOnPanic(t *testing.T) {
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(ReasoningDeltaEvent{Delta: "a thought", Key: "reasoning"}, nil)
-		yield(TextDeltaEvent{Delta: "half an answ", Key: "text"}, nil)
-		panic("provider iterator exploded")
+	i := 0
+	provider := &salvageProvider{seq: func() Stream {
+		return StreamFunc(func() (StreamEvent, error) {
+			i++
+			switch i {
+			case 1:
+				return ReasoningDeltaEvent{Delta: "a thought", Key: "reasoning"}, nil
+			case 2:
+				return TextDeltaEvent{Delta: "half an answ", Key: "text"}, nil
+			}
+			panic("provider iterator exploded")
+		})
 	}}
 
 	next := uint64(1)
 	var published []ContentPart
-	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 2})
-	_, err := agent.Stream(context.Background(), nil, StreamCallbacks{
-		IDGen:            func() uint64 { n := next; next++; return n },
-		OnReasoningDelta: func(string, uint64) error { return nil },
-		OnTextDelta:      func(string, uint64) error { return nil },
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			published = append([]ContentPart{}, contents...)
-			return nil
-		},
+	agent := NewAgent(AgentConfig{Provider: provider, MaxSteps: 2,
+		IDs: func() uint64 { n := next; next++; return n },
 	})
-
+	_, err := agent.Run(context.Background(), nil, func(ev Event) error {
+		d, ok := ev.(StepDone)
+		if !ok {
+			return nil
+		}
+		published = append([]ContentPart{}, d.Parts...)
+		return nil
+	}, nil)
 	if err == nil {
 		t.Fatal("a panicking stream loop must report an error, not return success")
 	}

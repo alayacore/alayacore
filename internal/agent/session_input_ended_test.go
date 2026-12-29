@@ -15,7 +15,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"iter"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -40,7 +39,7 @@ type stepwiseProvider struct {
 	once         sync.Once
 }
 
-func (p *stepwiseProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *stepwiseProvider) StreamMessages(ctx context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.mu.Lock()
 	p.calls++
 	n := p.calls
@@ -48,21 +47,14 @@ func (p *stepwiseProvider) StreamMessages(ctx context.Context, _ []llm.ContentPa
 
 	if n >= 3 {
 		p.once.Do(func() { close(p.thirdStarted) })
-		return func(yield func(llm.StreamEvent, error) bool) {
+		return llm.StreamFunc(func() (llm.StreamEvent, error) {
 			<-ctx.Done()
-			yield(nil, ctx.Err())
-		}, nil
+			return nil, ctx.Err()
+		}), nil
 	}
 
 	id := "call_" + strconv.Itoa(n)
-	return func(yield func(llm.StreamEvent, error) bool) {
-		yield(llm.TextDeltaEvent{Delta: "step " + strconv.Itoa(n) + " answered.", Key: "text"}, nil)
-		yield(llm.TextCompleteEvent{Key: "text"}, nil)
-		yield(llm.ToolInputStartEvent{ID: id, Name: "noop", Key: "tool"}, nil)
-		yield(llm.ToolInputDeltaEvent{ID: id, Delta: `{}`, Key: "tool"}, nil)
-		yield(llm.ToolInputCompleteEvent{ID: id, Key: "tool"}, nil)
-		yield(llm.StepCompleteEvent{StopReason: "tool_use"}, nil)
-	}, nil
+	return llm.Events(llm.TextDeltaEvent{Delta: "step " + strconv.Itoa(n) + " answered.", Key: "text"}, llm.TextCompleteEvent{Key: "text"}, llm.ToolInputStartEvent{ID: id, Name: "noop", Key: "tool"}, llm.ToolInputDeltaEvent{ID: id, Delta: `{}`, Key: "tool"}, llm.ToolInputCompleteEvent{ID: id, Key: "tool"}, llm.StepCompleteEvent{StopReason: "tool_use"}), nil
 }
 
 func (p *stepwiseProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

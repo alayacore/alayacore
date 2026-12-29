@@ -7,13 +7,13 @@ A **step** is one LLM round trip. It produces 1 or 2 messages in the conversatio
 
 ## Flow
 
-1. `Stream()` calls the provider and processes streaming events via `streamEvents()`
+1. `Agent.Step` calls the provider and processes streaming events via `streamEvents()`
 2. `streamEvents()` handles all tools concurrently — tools needing no confirmation execute immediately in goroutines, while tools needing confirmation block on per-tool channels until the user responds. All results are collected into one slice. It then re-orders tool results by ID to match the assistant message's content order and returns 1–2 pre-assembled messages (`[assistantMsg]` or `[assistantMsg, toolResultMsg]`).
-3. `Stream()` appends the returned step contents to `allContents`, fires `OnStepFinish(allContents, stepUsage)`, and checks whether the task is done.
+3. `Agent.Run` appends the returned step contents to the history it owns and reports the step on a `StepDone` event carrying the conversation, its usage and its speed, then checks whether the task is done.
 4. The session publishes the *new* parts of this step to run() as a delta
    (`stepFinishEvent.NewParts`), so `:save` mid-task sees all completed
    steps. The full history is only replaced wholesale at task completion
-   via `taskResultCh`. `Stream()` also returns the final messages as a
+   via `taskResultCh`. `Agent.Run` also returns the final messages as a
    convenience.
 5. Loop repeats until the model responds with text only (no tool calls) or the response is truncated.
 
@@ -26,4 +26,4 @@ A **step** is one LLM round trip. It produces 1 or 2 messages in the conversatio
 - **What a failed, canceled, or panicking step contributes:** the same record the step would have produced, assembled by the same code — reasoning and text as streamed, plus every `tool_use`/`tool_result` pair whose result arrived; calls still unanswered are dropped, since a `tool_use` without its result cannot be replayed. This is not a salvage path in the sense of a second implementation: `openai_chat_completions_salvage_parity_test.go` requires a cut step and a finished step over one stream to land identical history.
 - **Why partial content is kept rather than discarded:** it is what the model emitted and what the user already watched arrive — the TUI's windows are built from the same fragments and are never removed on cancel, so dropping them leaves the display holding content that history and, after save-and-reopen, the session file do not. A bare `tool_use` with no reasoning is also a task the model never sent: `openAIConvertContents` keeps `reasoning_content` on the message rather than dropping it, because DeepSeek's documentation asks for it on a request that carries tools. Keeping a partial answer matches what `max_tokens` truncation already does — the partial text is retained, which is what lets `:continue` resume the task, and what makes the automatic resume of a stream cut mid-answer possible (see [error-handling.md](error-handling.md#a-cut-stream-is-resumed-not-re-sent)).
 - **Incomplete tool calls on cancel:** messages may still end up with `tool_use` lacking a `tool_result` if a tool never returned; `cleanIncompleteToolInputs()` removes those to prevent API errors on the next request.
-- **Tool result message ordering:** `OnStepFinish` receives complete step messages including both the assistant message (with tool calls) and the tool result message. `OnToolOutput` should only send UI notifications — the agent loop handles message assembly.
+- **Tool result message ordering:** a step's `StepDone` carries the whole conversation, including both the assistant message (with tool calls) and the tool result message. A `ToolResult` event is for the UI only — the assembler owns message assembly, and reporting a result must not append to history a second time.

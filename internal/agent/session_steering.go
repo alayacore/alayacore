@@ -16,15 +16,15 @@ import (
 // Three properties decide the whole design.
 //
 // The boundary is the only injection point. A step boundary is the only place
-// the agent loop lets a caller rewrite the history (OnBeforeSend) and the only
-// place the history is a valid request — by then attachToolResults has paired
+// the history is rewritten between steps (stepWalk's prepare) and the only place
+// it is a valid request — by then attachToolResults has paired
 // every tool call of the previous step with its result. Words typed while a
 // tool is still running therefore reach the model *after* that tool returns,
 // never between a call and its answer.
 //
 // Delivery is an admission at the splice. A part is fitted, given its user role,
 // numbered, echoed to the adapter and published to Contents the moment it enters
-// a request — in processPrompt's onBeforeSend, the same point in a part's life at
+// a request — in the walk's prepare step, the same point in a part's life at
 // which runTaskNormal does all of that for a fresh prompt (spliceUserParts is
 // that one implementation). Two things follow, and they are the whole of the
 // mechanism's correctness: the words are shown before the answer they steered

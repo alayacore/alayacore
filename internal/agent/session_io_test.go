@@ -364,7 +364,7 @@ model-id: ""
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(configPath), newRuntimeManager("")),
+			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), agentDeps{}),
 			SessionConfig: SessionConfig{
 				Output: &MockOutput{},
 			},
@@ -409,7 +409,7 @@ model-id: "model-b"
 	output := &MockOutput{}
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(configPath), newRuntimeManager("")),
+			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), agentDeps{}),
 			SessionConfig: SessionConfig{
 				Input:  &nopInput{},
 				Output: output,
@@ -465,7 +465,7 @@ model-id: "claude-test"
 
 func TestStartTaskCommand_Success(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""))
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
 	ms.publishRuntime(&llm.Agent{})
 	ms.provider = &mockProviderStepFail{}
 
@@ -510,7 +510,7 @@ func TestStartTaskCommand_Success(t *testing.T) {
 // tests in summarize_status_test.go.)
 func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""))
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
 	ms.publishRuntime(&llm.Agent{})
 	ms.provider = &mockProviderStepFail{}
 
@@ -595,7 +595,7 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 			setup: func(s *Session) {
 				s.state.Store(int32(SessionReady))
 				// No active model: ensureAgentInitialized cannot build an agent.
-				s.modelService = newModelService(newModelManager(""), newRuntimeManager(""))
+				s.modelService = newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{})
 			},
 			wantCode: "config-missing",
 		},
@@ -872,7 +872,7 @@ func runCI(t *testing.T, s *Session, name, args string) string {
 // field: a command must reach its own refusal, not a nil dereference.
 func newSettingsSession() *Session {
 	s := &Session{sessionConfig: sessionConfig{
-		modelService:  newModelService(newModelManager(""), newRuntimeManager("")),
+		modelService:  newModelService(newModelManager(""), newRuntimeManager(""), agentDeps{}),
 		SessionConfig: SessionConfig{Input: &nopInput{}},
 	}}
 	s.mcpService = newMCPService(nil)
@@ -1007,7 +1007,7 @@ model-id: "beta"
 	if err := os.WriteFile(modelPath, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ms := newModelService(newModelManager(modelPath), newRuntimeManager(runtimePath))
+	ms := newModelService(newModelManager(modelPath), newRuntimeManager(runtimePath), agentDeps{})
 	ms.ResolveActiveModel()
 	if got := ms.ActiveModelName(); got != "Alpha" {
 		t.Fatalf("active model = %q, want Alpha", got)
@@ -1147,7 +1147,7 @@ func TestCancelSteeringArgumentReachesTheQueue(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := newCmdOutputSession()
-			s.activeTask = &taskHandle{cancel: func() {}}
+			s.activeTask = &taskHandle{cancel: func(_ error) {}}
 			if !s.queueSteering([]llm.ContentPart{&llm.TextPart{Text: "steered words"}}) {
 				t.Fatal("queueSteering refused a prompt that fits")
 			}
@@ -1232,7 +1232,7 @@ func TestHandleTaskDone_ReleasesTheTaskContext(t *testing.T) {
 		sessionConfig: sessionConfig{SessionConfig: SessionConfig{Output: &MockOutput{}}},
 	}
 	released := false
-	s.activeTask = &taskHandle{cancel: func() { released = true }}
+	s.activeTask = &taskHandle{cancel: func(_ error) { released = true }}
 
 	s.handleTaskDone(nil)
 
@@ -1275,32 +1275,80 @@ func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.
 		},
 	}
 
-	first := s.handleToolConfirm(llm.ToolConfirmRequest{ID: "dup", Name: "t"})
-	select {
-	case v := <-first:
-		t.Fatalf("the first confirmation was answered with %v before the user responded", v)
-	default:
+	// The shown prompt waits, so it runs where waiting is allowed.
+	shown := make(chan error, 1)
+	go func() {
+		_, err := s.Confirm(context.Background(), llm.ToolConfirmRequest{ID: "dup", Name: "t"})
+		shown <- err
+	}()
+	// Wait until the prompt is registered, so the second call below meets it.
+	for {
+		s.confirmMu.Lock()
+		pending := len(s.confirmChs)
+		s.confirmMu.Unlock()
+		if pending == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
 	}
 
-	second := s.handleToolConfirm(llm.ToolConfirmRequest{ID: "dup", Name: "t"})
-	select {
-	case v := <-second:
-		if v {
-			t.Fatal("a second call reusing the pending id was allowed without being shown")
-		}
-	default:
-		t.Fatal("a second call reusing the pending id was left waiting")
+	// The second request for an id already pending is denied at once and never
+	// reaches the user: :tool-confirm <call-id> cannot tell the two apart.
+	allowed, err := s.Confirm(context.Background(), llm.ToolConfirmRequest{ID: "dup", Name: "t"})
+	if err != nil {
+		t.Fatalf("the denied call returned an error instead of a denial: %v", err)
+	}
+	if allowed {
+		t.Fatal("a second call reusing the pending id was allowed without being shown")
 	}
 
 	if _, err := s.resolveToolConfirm("dup", true); err != nil {
 		t.Fatalf("resolveToolConfirm: %v", err)
 	}
 	select {
-	case v := <-first:
-		if !v {
-			t.Fatal("the shown confirmation was not released by :tool-confirm")
+	case err := <-shown:
+		if err != nil {
+			t.Fatalf("the shown confirmation failed instead of being answered: %v", err)
 		}
-	default:
+	case <-time.After(2 * time.Second):
 		t.Fatal("the shown confirmation channel received no answer")
+	}
+}
+
+// TestConfirmEndsWithTheTaskNotWithACleanup pins what the context bought: a wait
+// nobody answers ends when the task does, on its own, rather than when something
+// notices to sweep up the pending prompts behind it.
+func TestConfirmEndsWithTheTaskNotWithACleanup(t *testing.T) {
+	s := &Session{
+		sessionConfig: sessionConfig{
+			SessionConfig: SessionConfig{Output: &MockOutput{}},
+		},
+		sharedState: sharedState{
+			confirmChs: make(map[string]chan bool),
+		},
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Confirm(ctx, llm.ToolConfirmRequest{ID: "gone", Name: "t"})
+		done <- err
+	}()
+	cancel()
+
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a canceled wait must report why it ended, not a denial")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a canceled confirmation kept waiting")
+	}
+
+	s.confirmMu.Lock()
+	pending := len(s.confirmChs)
+	s.confirmMu.Unlock()
+	if pending != 0 {
+		t.Errorf("the canceled prompt is still pending: %d left", pending)
 	}
 }

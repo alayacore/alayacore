@@ -4,20 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"iter"
+	"io"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
-// salvageProvider emits a scripted event sequence via the seq callback.
+// salvageProvider emits a scripted event sequence, one fresh stream per request.
+//
+// The script is a factory rather than a stream because a task makes as many
+// requests as it takes steps, and a stream is spent once it is read to the end.
+// A test that walks more than one step needs the script again for each of them.
 type salvageProvider struct {
-	seq func(yield func(StreamEvent, error) bool)
+	seq func() Stream
 }
 
-func (p *salvageProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
-	return func(yield func(StreamEvent, error) bool) { p.seq(yield) }, nil
+func (p *salvageProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (Stream, error) {
+	return p.seq(), nil
 }
 
 func (p *salvageProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -44,21 +48,41 @@ func fastTool(executed chan struct{}) Tool {
 // screen that the reopened session has never heard of.
 func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	fastExecuted := make(chan struct{})
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(ToolInputStartEvent{ID: "c1", Name: "fast_tool", Key: "block:0"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
-		// c2 requires confirmation; the user never responds.
-		yield(ToolInputStartEvent{ID: "c2", Name: "confirm_tool", Key: "block:1"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c2", Delta: "{}", Key: "block:1"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c2", Key: "block:1"}, nil)
-		<-fastExecuted // end the stream only after the fast tool ran
+	var i int
+	provider := &salvageProvider{seq: func() Stream {
+		return StreamFunc(func() (StreamEvent, error) {
+			switch i {
+			case 0:
+				i++
+				return ToolInputStartEvent{ID: "c1", Name: "fast_tool", Key: "block:0"}, nil
+			case 1:
+				i++
+				return ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil
+			case 2:
+				i++
+				return ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil
+			case 3:
+				i++
+				return ToolInputStartEvent{ID: "c2", Name: "confirm_tool", Key: "block:1"}, nil
+			case 4:
+				i++
+				return ToolInputDeltaEvent{ID: "c2", Delta: "{}", Key: "block:1"}, nil
+			case 5:
+				i++
+				return ToolInputCompleteEvent{ID: "c2", Key: "block:1"}, nil
+			}
+			// c2 requires confirmation; the user never responds. A real provider's
+			// stream stays open until its request does, and this one waits for the
+			// fast tool to have run before it lets the step end.
+			<-fastExecuted
+			return nil, io.EOF
+		})
 	}}
 
 	confirmRequested := make(chan struct{})
 	var gotContents []ContentPart
 	finishCalled := 0
-	// outputEvents records the display frames fired via OnToolOutput: the
+	// outputEvents records the display frames fired via ToolResult: the
 	// canceled confirmation tool (c2) must still settle its UI window with a
 	// UF error frame, even though it never ran and stays out of the salvaged
 	// history. It is the step's settlement that answers it, on the way out —
@@ -68,43 +92,51 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 		err error
 	}
 	var outputMu sync.Mutex
-	callbacks := StreamCallbacks{
-		ToolNeedsConfirm: func(name string) bool { return name == "confirm_tool" },
-		// A cancel from a person is what this test stands for, and the session
-		// attests it the same way: canceling the ctx alone does not say who
-		// ended it, so the step will not attribute the stop without this.
-		StepCanceled: func() bool { return true },
-		OnToolConfirm: func(_ ToolConfirmRequest) <-chan bool {
-			close(confirmRequested)
-			return make(chan bool) // never answered
-		},
-		OnToolOutput: func(id string, _ []ContentPart, err error, _ uint64, _ time.Time) error {
+	callbacks := func(ev Event) error {
+		switch e := ev.(type) {
+		case ToolResult:
+			var err error
+			if e.Cause != nil {
+				err = e.Cause
+			} else if e.IsError {
+				err = errToolCallIncomplete
+			}
 			outputMu.Lock()
 			defer outputMu.Unlock()
 			outputEvents = append(outputEvents, struct {
 				id  string
 				err error
-			}{id: id, err: err})
-			return nil
-		},
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
+			}{id: e.CallID, err: err})
+		case StepDone:
+			contents := e.Parts
 			finishCalled++
 			gotContents = contents
-			return nil
-		},
+		}
+		return nil
 	}
 
 	agent := NewAgent(AgentConfig{
 		Provider: provider,
 		Tools:    []Tool{fastTool(fastExecuted)},
+		// c2 is gated, so the ask has to exist for the step to be waiting on it
+		// when the cancel lands.
+		Confirmer: testConfirmer{
+			needs: func(name string) bool { return name == "confirm_tool" },
+			ask: func(ctx context.Context, _ ToolConfirmRequest) (bool, error) {
+				close(confirmRequested)
+				<-ctx.Done()
+				return false, ctx.Err()
+			},
+		},
 	})
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	// WithCancelCause: the reason the task stopped rides the cancellation, so the
+	// step can name it when it settles a call that never answered.
+	ctx, cancel := context.WithCancelCause(context.Background())
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Stream(ctx, nil, callbacks)
+		_, err := agent.Run(ctx, nil, callbacks, nil)
 		done <- err
 	}()
 
@@ -119,7 +151,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 		t.Fatal("confirmation was never requested")
 	}
 
-	cancel()
+	cancel(errCanceledByUser)
 
 	select {
 	case err := <-done:
@@ -131,7 +163,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	}
 
 	if finishCalled != 1 {
-		t.Fatalf("OnStepFinish called %d times, want 1 (the salvage fold)", finishCalled)
+		t.Fatalf("StepDone called %d times, want 1 (the salvage fold)", finishCalled)
 	}
 	// Both calls, then both results: c1's real one and c2's settlement.
 	if len(gotContents) != 4 {
@@ -171,7 +203,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	// same sentence the record now carries. c1's normal result frame is also
 	// recorded.
 	if len(outputEvents) != 2 {
-		t.Fatalf("OnToolOutput fired %d times, want 2 (c1 result + c2 settlement)", len(outputEvents))
+		t.Fatalf("ToolResult fired %d times, want 2 (c1 result + c2 settlement)", len(outputEvents))
 	}
 	var c2Event *struct {
 		id  string
@@ -187,10 +219,10 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 		}
 	}
 	if c2Event == nil {
-		t.Fatal("no OnToolOutput frame for the canceled confirmation tool c2")
+		t.Fatal("no ToolResult frame for the canceled confirmation tool c2")
 	}
 	if c2Event.err == nil || !strings.Contains(c2Event.err.Error(), "canceled by the user") {
-		t.Errorf("c2 OnToolOutput error = %v, want it to name the cancel", c2Event.err)
+		t.Errorf("c2 ToolResult error = %v, want it to name the cancel", c2Event.err)
 	}
 }
 
@@ -216,31 +248,52 @@ func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 	}
 
 	providerErr := errors.New("provider stream failed")
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		// Both tool calls claim ID "c1" (protocol violation).
-		yield(ToolInputStartEvent{ID: "c1", Name: "tool_a", Key: "block:0"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
-		yield(ToolInputStartEvent{ID: "c1", Name: "tool_b", Key: "block:1"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:1"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, nil)
-		// Wait for both tools to execute, then fail the stream.
-		<-executed
-		<-executed
-		yield(nil, providerErr)
+	var j int
+	provider := &salvageProvider{seq: func() Stream {
+		return StreamFunc(func() (StreamEvent, error) {
+			// Both tool calls claim ID "c1" (protocol violation).
+			switch j {
+			case 0:
+				j++
+				return ToolInputStartEvent{ID: "c1", Name: "tool_a", Key: "block:0"}, nil
+			case 1:
+				j++
+				return ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil
+			case 2:
+				j++
+				return ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil
+			case 3:
+				j++
+				return ToolInputStartEvent{ID: "c1", Name: "tool_b", Key: "block:1"}, nil
+			case 4:
+				j++
+				return ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:1"}, nil
+			case 5:
+				j++
+				return ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, nil
+			}
+			// Wait for both tools to execute, then fail the stream.
+			<-executed
+			<-executed
+			return nil, providerErr
+		})
 	}}
 
 	var started []string
 	var finished []ContentPart
-	callbacks := StreamCallbacks{
-		OnToolInputStart: func(id, _ string, _ uint64, _ time.Time) error {
-			started = append(started, id)
-			return nil
-		},
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			finished = append([]ContentPart(nil), contents...)
-			return nil
-		},
+	// This handler records and never fails, so it has nothing to report back;
+	// the signature is the stream's, not a choice.
+	//nolint:unparam // the event sink returns an error so a consumer can end a step
+	callbacks := func(ev Event) error {
+		switch e := ev.(type) {
+		case BlockOpen:
+			if e.Kind == BlockToolInput {
+				started = append(started, e.CallID)
+			}
+		case StepDone:
+			finished = append([]ContentPart(nil), e.Parts...)
+		}
+		return nil
 	}
 
 	agent := NewAgent(AgentConfig{
@@ -250,7 +303,7 @@ func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Stream(context.Background(), nil, callbacks)
+		_, err := agent.Run(context.Background(), nil, callbacks, nil)
 		done <- err
 	}()
 
@@ -309,23 +362,44 @@ func TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed(t *testing.T) {
 	fastExecuted := make(chan struct{})
 	providerErr := errors.New("provider stream failed after step complete")
 	calls := 0
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
+	provider := &salvageProvider{seq: func() Stream {
 		calls++
 		if calls > 1 {
 			// The step the task continues with, once the first one landed.
-			yield(TextDeltaEvent{Delta: "final", Key: "block:0"}, nil)
-			yield(TextCompleteEvent{Key: "block:0"}, nil)
-			yield(StepCompleteEvent{Usage: Usage{InputTokens: 10, OutputTokens: 5}}, nil)
-			return
+			return Events(
+				TextDeltaEvent{Delta: "final", Key: "block:0"},
+				TextCompleteEvent{Key: "block:0"},
+				StepCompleteEvent{Usage: Usage{InputTokens: 10, OutputTokens: 5}},
+			)
 		}
-		yield(TextDeltaEvent{Delta: "partial text", Key: "block:0"}, nil)
-		yield(TextCompleteEvent{Key: "block:0"}, nil)
-		yield(ToolInputStartEvent{ID: "c1", Name: "fast_tool", Key: "block:1"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:1"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, nil)
-		<-fastExecuted // tool ran and its result is in flight
-		yield(StepCompleteEvent{Usage: Usage{InputTokens: 10, OutputTokens: 5}}, nil)
-		yield(nil, providerErr)
+		var k int
+		return StreamFunc(func() (StreamEvent, error) {
+			switch k {
+			case 0:
+				k++
+				return TextDeltaEvent{Delta: "partial text", Key: "block:0"}, nil
+			case 1:
+				k++
+				return TextCompleteEvent{Key: "block:0"}, nil
+			case 2:
+				k++
+				return ToolInputStartEvent{ID: "c1", Name: "fast_tool", Key: "block:1"}, nil
+			case 3:
+				k++
+				return ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:1"}, nil
+			case 4:
+				k++
+				return ToolInputCompleteEvent{ID: "c1", Key: "block:1"}, nil
+			}
+			<-fastExecuted // tool ran and its result is in flight
+			// The step's terminal event, and then an error about the bytes that
+			// follow it: the step is over and the error is its epilogue.
+			if k == 5 {
+				k++
+				return StepCompleteEvent{Usage: Usage{InputTokens: 10, OutputTokens: 5}}, nil
+			}
+			return nil, providerErr
+		})
 	}}
 
 	var gotContents []ContentPart
@@ -333,14 +407,12 @@ func TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed(t *testing.T) {
 	// The caller can make continuations well-formed, so the hook that would let a
 	// resumed — i.e. duplicated — answer happen is present here: this test pins
 	// that a completed step is never resumed in the first place.
-	caller := &resumeCaller{}
-	callbacks := StreamCallbacks{
-		OnBeforeSend: caller.onBeforeSend,
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
+	callbacks := func(ev Event) error {
+		if d, ok := ev.(StepDone); ok {
 			finishCalled++
-			gotContents = contents
-			return nil
-		},
+			gotContents = d.Parts
+		}
+		return nil
 	}
 
 	agent := NewAgent(AgentConfig{
@@ -349,11 +421,11 @@ func TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed(t *testing.T) {
 		MaxSteps: 3,
 	})
 
-	if _, err := agent.Stream(context.Background(), nil, callbacks); err != nil {
+	if _, err := agent.Run(context.Background(), nil, callbacks, nil); err != nil {
 		t.Fatalf("Stream() error = %v, want none: the step had already completed", err)
 	}
 	if finishCalled != 2 {
-		t.Fatalf("OnStepFinish called %d times, want 2 (the completed step, then its continuation)", finishCalled)
+		t.Fatalf("StepDone called %d times, want 2 (the completed step, then its continuation)", finishCalled)
 	}
 	// Safe history: the step's text, exactly one [tool_use, tool_result] pair —
 	// no orphaned tool_use — and then the step the task went on with.
@@ -384,22 +456,36 @@ func TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed(t *testing.T) {
 func TestStreamSalvagesExecutedToolsOnStreamError(t *testing.T) {
 	fastExecuted := make(chan struct{})
 	providerErr := errors.New("provider stream failed mid-tool")
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(ToolInputStartEvent{ID: "c1", Name: "fast_tool", Key: "block:0"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
-		<-fastExecuted // let the tool finish before failing the stream
-		yield(nil, providerErr)
+	var m int
+	provider := &salvageProvider{seq: func() Stream {
+		return StreamFunc(func() (StreamEvent, error) {
+			switch m {
+			case 0:
+				m++
+				return ToolInputStartEvent{ID: "c1", Name: "fast_tool", Key: "block:0"}, nil
+			case 1:
+				m++
+				return ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil
+			case 2:
+				m++
+				return ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil
+			}
+			<-fastExecuted // let the tool finish before failing the stream
+			return nil, providerErr
+		})
 	}}
 
 	var gotContents []ContentPart
 	finishCalled := 0
-	callbacks := StreamCallbacks{
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
-			finishCalled++
-			gotContents = contents
+	callbacks := func(ev Event) error {
+		d, ok := ev.(StepDone)
+		if !ok {
 			return nil
-		},
+		}
+		contents := d.Parts
+		finishCalled++
+		gotContents = contents
+		return nil
 	}
 
 	agent := NewAgent(AgentConfig{
@@ -407,13 +493,13 @@ func TestStreamSalvagesExecutedToolsOnStreamError(t *testing.T) {
 		Tools:    []Tool{fastTool(fastExecuted)},
 	})
 
-	_, err := agent.Stream(context.Background(), nil, callbacks)
+	_, err := agent.Run(context.Background(), nil, callbacks, nil)
 	if !errors.Is(err, providerErr) {
 		t.Fatalf("Stream() error = %v, want provider stream failure", err)
 	}
 
 	if finishCalled != 1 {
-		t.Fatalf("OnStepFinish called %d times, want 1 (the salvage fold)", finishCalled)
+		t.Fatalf("StepDone called %d times, want 1 (the salvage fold)", finishCalled)
 	}
 	if len(gotContents) != 2 {
 		t.Fatalf("salvaged contents = %d parts, want 2 (c1 pair): %#v", len(gotContents), gotContents)
@@ -443,11 +529,12 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 	toolStarted := make(chan struct{})
 	toolRelease := make(chan struct{})
 
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		yield(ToolInputStartEvent{ID: "c1", Name: "slow_tool", Key: "block:0"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil)
-		// The stream ends with the call still in flight, so finish is what waits.
+	provider := &salvageProvider{seq: func() Stream {
+		return Events(
+			ToolInputStartEvent{ID: "c1", Name: "slow_tool", Key: "block:0"},
+			ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "block:0"},
+			ToolInputCompleteEvent{ID: "c1", Key: "block:0"},
+		)
 	}}
 
 	agent := NewAgent(AgentConfig{
@@ -467,24 +554,33 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 		id  string
 		err error
 	}
-	callbacks := StreamCallbacks{
-		OnToolOutput: func(id string, _ []ContentPart, err error, _ uint64, _ time.Time) error {
-			mu.Lock()
-			defer mu.Unlock()
-			frames = append(frames, struct {
-				id  string
-				err error
-			}{id: id, err: err})
+	callbacks := func(ev Event) error {
+		tr, ok := ev.(ToolResult)
+		if !ok {
 			return nil
-		},
+		}
+		var err error
+		if tr.Cause != nil {
+			err = tr.Cause
+		} else if tr.IsError {
+			err = errToolCallIncomplete
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		frames = append(frames, struct {
+			id  string
+			err error
+		}{id: tr.CallID, err: err})
+		return nil
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	// WithCancelCause: the reason the task stopped rides the cancellation, so the
+	// step can name it when it settles a call that never answered.
+	ctx, cancel := context.WithCancelCause(context.Background())
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := agent.Stream(ctx, nil, callbacks)
+		_, err := agent.Run(ctx, nil, callbacks, nil)
 		done <- err
 	}()
 
@@ -494,7 +590,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 		t.Fatal("the tool never started")
 	}
 
-	cancel()
+	cancel(context.Canceled)
 
 	select {
 	case <-done:
@@ -537,24 +633,30 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 // cause is named only when the caller attests it. Everything else gets the
 // sentence that claims nothing beyond "no result is coming".
 func TestIncompleteNoteNamesTheCauseOnlyWhenItIsAttested(t *testing.T) {
+	// The cause now rides the cancellation, so the test cancels with a reason
+	// rather than registering a callback that would be asked after the fact.
+	cancelWith := func(cause error) context.Context {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		cancel(cause)
+		return ctx
+	}
 	tests := []struct {
-		name    string
-		note    func() bool
-		want    error
-		present bool
+		name  string
+		cause error // nil means "never canceled at all"
+		want  error
 	}{
-		{"a person asked", func() bool { return true }, errCanceledByUser, true},
-		{"the signal says no", func() bool { return false }, errToolCallIncomplete, true},
-		{"no signal at all", nil, errToolCallIncomplete, false},
+		{"a person asked", errCanceledByUser, errCanceledByUser},
+		{"the signal says no", context.Canceled, errToolCallIncomplete},
+		{"no cause at all", nil, errToolCallIncomplete},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cbs := StreamCallbacks{}
-			if tt.present {
-				cbs.StepCanceled = tt.note
+			ctx := context.Background()
+			if tt.cause != nil {
+				ctx = cancelWith(tt.cause)
 			}
 			//nolint:errorlint // identity is the assertion: the note must be the sentinel itself, not some error errors.Is would also match
-			if got := incompleteNote(cbs); got != tt.want {
+			if got := incompleteNote(ctx); got != tt.want {
 				t.Errorf("incompleteNote = %q, want %q", got, tt.want)
 			}
 		})
@@ -565,12 +667,8 @@ func TestIncompleteNoteNamesTheCauseOnlyWhenItIsAttested(t *testing.T) {
 // step decides how to finish.
 type racyProvider struct{}
 
-func (racyProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
-	return func(yield func(StreamEvent, error) bool) {
-		yield(ToolInputStartEvent{ID: "c1", Name: "racy", Key: "b:0"}, nil)
-		yield(ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "b:0"}, nil)
-		yield(ToolInputCompleteEvent{ID: "c1", Key: "b:0"}, nil)
-	}, nil
+func (racyProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (Stream, error) {
+	return Events(ToolInputStartEvent{ID: "c1", Name: "racy", Key: "b:0"}, ToolInputDeltaEvent{ID: "c1", Delta: "{}", Key: "b:0"}, ToolInputCompleteEvent{ID: "c1", Key: "b:0"}), nil
 }
 func (racyProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
@@ -595,16 +693,12 @@ func TestOneFramePerCallIsSafeUnderConcurrentReporters(t *testing.T) {
 				},
 			}},
 		})
-		cbs := StreamCallbacks{
-			OnToolOutput: func(_ string, _ []ContentPart, _ error, _ uint64, _ time.Time) error {
-				return nil
-			},
-		}
+		cbs := func(Event) error { return nil }
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			_, _ = agent.Stream(ctx, nil, cbs)
+			_, _ = agent.Run(ctx, nil, cbs, nil)
 		}()
 		cancel()
 		<-done

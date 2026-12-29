@@ -40,7 +40,8 @@ func TestOpenAIChatCompletionsCompleteEventsFollowContentPositions(t *testing.T)
 	}
 
 	var order []string
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		switch event.(type) {
 		case llm.ReasoningCompleteEvent:
 			order = append(order, "reasoning-complete")
@@ -100,7 +101,8 @@ func TestOpenAIChatCompletionsCompleteEventsIncludeToolsLast(t *testing.T) {
 	}
 
 	var order []string
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		switch event.(type) {
 		case llm.ReasoningCompleteEvent:
 			order = append(order, "reasoning")

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/alayacore/alayacore/internal/llm"
 	"github.com/alayacore/alayacore/internal/llm/factory"
@@ -77,30 +76,28 @@ func TestFullIntegration(t *testing.T) {
 	// 4. Create conversation
 	contents := []llm.ContentPart{&llm.TextPart{Text: "Hello!"}}
 
-	// 5. Stream with callbacks
-	result, err := agent.Stream(context.Background(), contents, llm.StreamCallbacks{
-		OnTextDelta: func(delta string, _ uint64) error {
-			fmt.Print(delta)
-			return nil
-		},
-		OnReasoningDelta: func(delta string, _ uint64) error {
-			fmt.Printf("[Thinking] %s", delta)
-			return nil
-		},
-		OnToolInputComplete: func(_ string, _ json.RawMessage, _ uint64, _ time.Time) error {
-			fmt.Printf("\n[Calling tool]\n")
-			return nil
-		},
-		OnStepStart: func(step int) error {
-			fmt.Printf("\n=== Step %d ===\n", step)
-			return nil
-		},
-		OnStepFinish: func(_ []llm.ContentPart, usage llm.Usage) error {
+	// 5. Stream, with one handler for everything the agent reports
+	result, err := agent.Run(context.Background(), contents, func(ev llm.Event) error {
+		switch e := ev.(type) {
+		case llm.BlockDelta:
+			switch e.Kind {
+			case llm.BlockText:
+				fmt.Print(e.Text)
+			case llm.BlockReasoning:
+				fmt.Printf("[Thinking] %s", e.Text)
+			}
+		case llm.BlockClose:
+			if e.Kind == llm.BlockToolInput {
+				fmt.Printf("\n[Calling tool]\n")
+			}
+		case llm.StepOpen:
+			fmt.Printf("\n=== Step %d ===\n", e.Index)
+		case llm.StepDone:
 			fmt.Printf("\n[Step complete: %d in, %d out tokens]\n",
-				usage.InputTokens, usage.OutputTokens)
-			return nil
-		},
-	})
+				e.Usage.InputTokens, e.Usage.OutputTokens)
+		}
+		return nil
+	}, nil)
 
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +207,7 @@ func TestAgentMultiTurnWithTools(t *testing.T) {
 	// First query - will trigger tool call
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Use echo"})
 
-	result, err := agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	result, err := agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -243,7 +240,7 @@ func TestAgentMultiTurnWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Thanks!"})...)
 
 	// Second query - should NOT fail with "tool call result does not follow tool call"
-	_, err = agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	_, err = agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Second query failed (this is the bug we're testing): %v", err)
 	}
@@ -311,7 +308,7 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 	// First query
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 1"})
 
-	result, err := agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	result, err := agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 1 failed: %v", err)
 	}
@@ -320,7 +317,7 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 2"})...)
 
-	_, err = agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	_, err = agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 2 failed: %v", err)
 	}
@@ -329,7 +326,7 @@ func TestAgentMultiTurnSequentialTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 3"})...)
 
-	_, err = agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	_, err = agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 3 failed: %v", err)
 	}
@@ -424,7 +421,7 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 	// First query - will trigger tool call
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Use echo"})
 
-	result, err := agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	result, err := agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -457,7 +454,7 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Thanks!"})...)
 
 	// Second query - should NOT fail with message order errors
-	_, err = agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	_, err = agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Second query failed (this is the bug we're testing): %v", err)
 	}
@@ -518,7 +515,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	// First query
 	allContents := testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 1"})
 
-	result, err := agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	result, err := agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 1 failed: %v", err)
 	}
@@ -527,7 +524,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 2"})...)
 
-	result, err = agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	result, err = agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 2 failed: %v", err)
 	}
@@ -536,7 +533,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Query 3"})...)
 
-	_, err = agent.Stream(context.Background(), allContents, llm.StreamCallbacks{})
+	_, err = agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 3 failed: %v", err)
 	}

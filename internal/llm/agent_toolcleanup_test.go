@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"iter"
 	"testing"
 	"time"
 )
@@ -25,13 +24,12 @@ func (t *blockingTool) Execute(ctx context.Context, _ json.RawMessage) ([]Conten
 // simulating a provider that fails mid-stream while a tool is executing.
 type errorMidStreamProvider struct{}
 
-func (m *errorMidStreamProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (iter.Seq2[StreamEvent, error], error) {
-	return func(yield func(StreamEvent, error) bool) {
-		yield(ToolInputStartEvent{ID: "call_1", Name: "block", Key: "block:0"}, nil)
-		yield(ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "block:0"}, nil)
-		yield(ToolInputCompleteEvent{ID: "call_1", Key: "block:0"}, nil)
-		yield(nil, errors.New("provider stream failed mid-tool"))
-	}, nil
+func (m *errorMidStreamProvider) StreamMessages(_ context.Context, _ []ContentPart, _ []ToolDefinition, _, _ string) (Stream, error) {
+	return eventsThenErr(errors.New("provider stream failed mid-tool"),
+		ToolInputStartEvent{ID: "call_1", Name: "block", Key: "block:0"},
+		ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "block:0"},
+		ToolInputCompleteEvent{ID: "call_1", Key: "block:0"},
+	), nil
 }
 
 func (m *errorMidStreamProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -58,9 +56,9 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := agent.Stream(context.Background(), []ContentPart{
+		_, err := agent.Run(context.Background(), []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-		}, StreamCallbacks{})
+		}, nil, nil)
 		if err == nil {
 			t.Error("expected error from provider, got nil")
 		}
@@ -86,6 +84,7 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 // goroutine exits via the canceled stream context even though the user
 // never responds to the confirmation prompt.
 func TestStreamErrorUnblocksPendingConfirm(t *testing.T) {
+	confirmRequests := make(chan struct{}, 1)
 	agent := NewAgent(AgentConfig{
 		Provider: &errorMidStreamProvider{},
 		Tools: []Tool{
@@ -98,24 +97,24 @@ func TestStreamErrorUnblocksPendingConfirm(t *testing.T) {
 			},
 		},
 		MaxSteps: 3,
-	})
-
-	confirmRequests := make(chan struct{}, 1)
-	callbacks := StreamCallbacks{
-		ToolNeedsConfirm: func(name string) bool { return name == "block" },
-		OnToolConfirm: func(_ ToolConfirmRequest) <-chan bool {
-			confirmRequests <- struct{}{}
-			ch := make(chan bool) // never answered — the user never responds
-			return ch
+		// Never answered: the test ends the task, which is what a wait no one
+		// answers ends on.
+		Confirmer: testConfirmer{
+			needs: func(name string) bool { return name == "block" },
+			ask: func(ctx context.Context, _ ToolConfirmRequest) (bool, error) {
+				confirmRequests <- struct{}{}
+				<-ctx.Done()
+				return false, ctx.Err()
+			},
 		},
-	}
+	})
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := agent.Stream(context.Background(), []ContentPart{
+		_, err := agent.Run(context.Background(), []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-		}, callbacks)
+		}, func(Event) error { return nil }, nil)
 		if err == nil {
 			t.Error("expected error from provider, got nil")
 		}

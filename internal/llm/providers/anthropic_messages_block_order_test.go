@@ -61,7 +61,8 @@ func boundaryOrder(t *testing.T, provider *providers.AnthropicMessagesProvider) 
 		t.Fatal(err)
 	}
 	var out []string
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		switch e := event.(type) {
 		case llm.ReasoningCompleteEvent:
 			out = append(out, "reasoning:"+e.Key)
@@ -195,7 +196,7 @@ func TestAnthropicMessagesCutStepStillOrdersByDeclaredIndex(t *testing.T) {
 // future event site that forgets Position silently re-opens the hole this file
 // exists to keep shut, and it would show up as scrambled order in a saved session
 // rather than as a failure anywhere near the cause.
-func TestAnthropicMessagesDeclaresPositionOnEveryContentEvent(t *testing.T) {
+func TestAnthropicMessagesDeclaresPositionOnEveryEvent(t *testing.T) {
 	provider := newAnthropicOrdered(t, anthropicToolMessageBody())
 	events, err := provider.StreamMessages(context.Background(),
 		testMsg(llm.RoleUser, &llm.TextPart{Text: "hi"}), nil, "", "")
@@ -204,7 +205,8 @@ func TestAnthropicMessagesDeclaresPositionOnEveryContentEvent(t *testing.T) {
 	}
 	checked := 0
 	seen := map[string]bool{}
-	for event := range events {
+	all, _ := drain(events)
+	for _, event := range all {
 		var pos int
 		switch e := event.(type) {
 		case llm.TextDeltaEvent:

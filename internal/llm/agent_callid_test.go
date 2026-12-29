@@ -7,7 +7,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // callIDRecorder collects the call ids a step's callbacks were given.
@@ -32,30 +31,31 @@ func (r *callIDRecorder) ids(hook string) []string {
 }
 
 // callbacks wires every tool hook to the recorder.
-func (r *callIDRecorder) callbacks(onStepFinish func(contents []ContentPart)) StreamCallbacks {
-	return StreamCallbacks{
-		OnToolInputStart: func(id, _ string, _ uint64, _ time.Time) error {
-			r.add("start", id)
-			return nil
-		},
-		OnToolInputDelta: func(id, _ string, _ uint64) error {
-			r.add("delta", id)
-			return nil
-		},
-		OnToolInputComplete: func(id string, _ json.RawMessage, _ uint64, _ time.Time) error {
-			r.add("complete", id)
-			return nil
-		},
-		OnToolOutput: func(id string, _ []ContentPart, _ error, _ uint64, _ time.Time) error {
-			r.add("output", id)
-			return nil
-		},
-		OnStepFinish: func(contents []ContentPart, _ Usage) error {
+func (rec *callIDRecorder) callbacks(onStepFinish func(contents []ContentPart)) func(Event) error {
+	return func(ev Event) error {
+		if d, ok := ev.(StepDone); ok {
 			if onStepFinish != nil {
-				onStepFinish(contents)
+				onStepFinish(d.Parts)
 			}
 			return nil
-		},
+		}
+		switch e := ev.(type) {
+		case BlockOpen:
+			if e.Kind == BlockToolInput {
+				rec.add("start", e.CallID)
+			}
+		case BlockDelta:
+			if e.Kind == BlockToolInput {
+				rec.add("delta", e.CallID)
+			}
+		case BlockClose:
+			if e.Kind == BlockToolInput {
+				rec.add("complete", e.CallID)
+			}
+		case ToolResult:
+			rec.add("output", e.CallID)
+		}
+		return nil
 	}
 }
 
@@ -79,23 +79,20 @@ func echoTool(ran *int32) Tool {
 func TestStreamMintsACallIDTheProviderOmitted(t *testing.T) {
 	t.Run("parallel", func(t *testing.T) {
 		var step int32
-		provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
+		provider := &salvageProvider{seq: func() Stream {
 			if atomic.AddInt32(&step, 1) > 1 {
-				yield(TextDeltaEvent{Delta: "done", Key: "block:0"}, nil)
-				yield(TextCompleteEvent{Key: "block:0"}, nil)
-				yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "stop"}, nil)
-				return
+				return Events(
+					TextDeltaEvent{Delta: "done", Key: "block:0"},
+					TextCompleteEvent{Key: "block:0"},
+					StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "stop"},
+				)
 			}
-			if !yield(ToolInputStartEvent{ID: "", Name: "t", Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(ToolInputDeltaEvent{ID: "", Delta: "{}", Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(ToolInputCompleteEvent{ID: "", Key: "block:0"}, nil) {
-				return
-			}
-			yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"}, nil)
+			return Events(
+				ToolInputStartEvent{ID: "", Name: "t", Key: "block:0"},
+				ToolInputDeltaEvent{ID: "", Delta: "{}", Key: "block:0"},
+				ToolInputCompleteEvent{ID: "", Key: "block:0"},
+				StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
+			)
 		}}
 
 		var ran int32
@@ -107,9 +104,9 @@ func TestStreamMintsACallIDTheProviderOmitted(t *testing.T) {
 			MaxSteps: 3,
 		})
 
-		if _, err := agent.Stream(context.Background(), nil, rec.callbacks(func(contents []ContentPart) {
+		if _, err := agent.Run(context.Background(), nil, rec.callbacks(func(contents []ContentPart) {
 			finished = append([]ContentPart(nil), contents...)
-		})); err != nil {
+		}), nil); err != nil {
 			t.Fatalf("Stream() error = %v, want none", err)
 		}
 		if got := atomic.LoadInt32(&ran); got != 1 {
@@ -152,24 +149,20 @@ func TestStreamMintsACallIDTheProviderOmitted(t *testing.T) {
 // different ids, and the id stays within the characters every wire accepts.
 func TestMintedCallIDsDifferAcrossSteps(t *testing.T) {
 	var step int32
-	provider := &salvageProvider{seq: func(yield func(StreamEvent, error) bool) {
-		n := atomic.AddInt32(&step, 1)
-		if n > 2 {
-			yield(TextDeltaEvent{Delta: "done", Key: "block:0"}, nil)
-			yield(TextCompleteEvent{Key: "block:0"}, nil)
-			yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "stop"}, nil)
-			return
+	provider := &salvageProvider{seq: func() Stream {
+		if atomic.AddInt32(&step, 1) > 2 {
+			return Events(
+				TextDeltaEvent{Delta: "done", Key: "block:0"},
+				TextCompleteEvent{Key: "block:0"},
+				StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "stop"},
+			)
 		}
-		if !yield(ToolInputStartEvent{ID: "", Name: "t", Key: "block:0"}, nil) {
-			return
-		}
-		if !yield(ToolInputDeltaEvent{ID: "", Delta: "{}", Key: "block:0"}, nil) {
-			return
-		}
-		if !yield(ToolInputCompleteEvent{ID: "", Key: "block:0"}, nil) {
-			return
-		}
-		yield(StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"}, nil)
+		return Events(
+			ToolInputStartEvent{ID: "", Name: "t", Key: "block:0"},
+			ToolInputDeltaEvent{ID: "", Delta: "{}", Key: "block:0"},
+			ToolInputCompleteEvent{ID: "", Key: "block:0"},
+			StepCompleteEvent{Usage: Usage{OutputTokens: 1}, StopReason: "tool_use"},
+		)
 	}}
 
 	var ran int32
@@ -179,7 +172,7 @@ func TestMintedCallIDsDifferAcrossSteps(t *testing.T) {
 		Tools:    []Tool{echoTool(&ran)},
 		MaxSteps: 4,
 	})
-	if _, err := agent.Stream(context.Background(), nil, rec.callbacks(nil)); err != nil {
+	if _, err := agent.Run(context.Background(), nil, rec.callbacks(nil), nil); err != nil {
 		t.Fatalf("Stream() error = %v, want none", err)
 	}
 

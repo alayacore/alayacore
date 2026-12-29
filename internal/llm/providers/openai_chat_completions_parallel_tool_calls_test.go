@@ -81,8 +81,7 @@ func TestAnthropicMessagesRequestNeverCarriesParallelToolCalls(t *testing.T) {
 		server.Close()
 		t.Fatalf("StreamMessages: %v", err)
 	}
-	for range events {
-	}
+	drain(events)
 	body := <-bodyCh
 	server.Close()
 

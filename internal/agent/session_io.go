@@ -338,12 +338,15 @@ func (s *Session) resolveToolConfirm(toolCallID string, allowed bool) (any, erro
 	return map[string]any{"call-id": toolCallID}, nil
 }
 
-// cleanupConfirmChannels removes any leftover tool-confirmation channels
-// after a task finishes. Entries remain in the map when the user never
-// responds and the task is canceled: the agent's confirmation goroutine
-// exits via ctx.Done without going through resolveToolConfirm, so nothing
-// ever deletes the entry — leaking the buffered channel (and preventing
-// GC of anything it references).
+// cleanupConfirmChannels removes any leftover tool-confirmation channels after
+// a task finishes.
+//
+// It is a backstop now, not the mechanism. Confirm selects on the task's
+// context, so a wait nobody answers ends there and deletes its own entry — the
+// ordinary path leaves nothing behind. What this still catches is the narrow
+// case where a prompt was registered and its waiter never reached the select,
+// which is why the sweep stays rather than goes: a leaked entry denies every
+// later call under that id.
 //
 // Must be called from the run() goroutine after the task has completed.
 // By then every confirmation goroutine has already sent its result (the
@@ -415,7 +418,12 @@ func (s *Session) beginTask(commandID string) (context.Context, error) {
 	if err := s.ensureAgentInitialized(); err != nil {
 		return nil, err
 	}
-	taskCtx, taskCancel := context.WithCancel(s.sessionCtx)
+	// WithCancelCause, not WithCancel: the reason a task stopped travels with the
+	// cancellation, so whoever unwinds it can say who stopped it. A bare
+	// cancel says only "this ended", and the difference between a person
+	// asking for the stop and a teardown is what decides the sentence a
+	// cut call is answered with.
+	taskCtx, taskCancel := context.WithCancelCause(s.sessionCtx)
 	s.activeTask = &taskHandle{cancel: taskCancel, step: 0, commandID: commandID}
 	// This task owns the steering queue afresh: a cancel that drained the
 	// previous task's queue (cancelSteering) must not suppress this task's
@@ -425,7 +433,6 @@ func (s *Session) beginTask(commandID string) (context.Context, error) {
 	s.steeringMu.Unlock()
 	// The previous task's stop was its own: a new task starts unbilled, so a
 	// cancel that ended the last one cannot be read as this one's.
-	s.userCanceled.Store(false)
 	// Clear the previous task's final speed: a new task has produced no step,
 	// so neither the frame below nor any later one may carry the run that just
 	// ended. Doing it here — rather than at step 1 — is what makes a summarize

@@ -27,11 +27,11 @@ func callsThenText(names ...string) *mockProviderWithTextAndTools {
 	}}
 }
 
-func runStream(t *testing.T, a *Agent) (*StreamResult, error) {
+func runStream(t *testing.T, a *Agent) (*RunResult, error) {
 	t.Helper()
-	return a.Stream(context.Background(), []ContentPart{
+	return a.Run(context.Background(), []ContentPart{
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
-	}, StreamCallbacks{})
+	}, nil, nil)
 }
 
 // TestToolCallsOverlap: every tool blocks until all three are inside, so the

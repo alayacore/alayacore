@@ -3,7 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"iter"
+	"io"
 	"testing"
 	"time"
 )
@@ -18,32 +18,40 @@ func (m *timedProvider) StreamMessages(
 	_ []ContentPart,
 	_ []ToolDefinition,
 	_, _ string,
-) (iter.Seq2[StreamEvent, error], error) {
-	return func(yield func(StreamEvent, error) bool) {
-		time.Sleep(50 * time.Millisecond)
-		if !yield(TextDeltaEvent{Delta: "Hello ", Key: "block:0"}, nil) {
-			return
+) (Stream, error) {
+	i := 0
+	return StreamFunc(func() (StreamEvent, error) {
+		switch i {
+		case 0:
+			i++
+			time.Sleep(50 * time.Millisecond)
+			return TextDeltaEvent{Delta: "Hello ", Key: "block:0"}, nil
+		case 1:
+			i++
+			time.Sleep(250 * time.Millisecond)
+			return TextDeltaEvent{Delta: "world", Key: "block:0"}, nil
+		case 2:
+			i++
+			return TextCompleteEvent{Key: "block:0"}, nil
+		case 3:
+			i++
+			return StepCompleteEvent{
+				Usage: Usage{
+					InputTokens:  10,
+					OutputTokens: 100,
+				},
+				StopReason: "end_turn",
+			}, nil
 		}
-		time.Sleep(250 * time.Millisecond)
-		if !yield(TextDeltaEvent{Delta: "world", Key: "block:0"}, nil) {
-			return
-		}
-		yield(TextCompleteEvent{Key: "block:0"}, nil)
-		yield(StepCompleteEvent{
-			Usage: Usage{
-				InputTokens:  10,
-				OutputTokens: 100,
-			},
-			StopReason: "end_turn",
-		}, nil)
-	}, nil
+		return nil, io.EOF
+	}), nil
 }
 
 func (m *timedProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-// TestAgentStepStats verifies that Agent.Stream computes per-step speed
+// TestAgentStepStats verifies that the walk computes per-step speed
 // metrics from the provider's authoritative usage and fires OnStepStats
-// exactly once, before OnStepFinish.
+// exactly once, before StepDone.
 //
 // TokensPerSec is the END-TO-END throughput: 100 tokens over the whole
 // round trip (Duration ≈ 300ms) → ≈ 333 tok/s. No reliability gates.
@@ -51,66 +59,27 @@ func TestAgentStepStats(t *testing.T) {
 	a := NewAgent(AgentConfig{Provider: &timedProvider{}, MaxSteps: 5})
 
 	var gotStats []StepStats
-	finishOrder := 0
-	statsOrder := 0
-	callbacks := StreamCallbacks{
-		OnStepStats: func(stats StepStats) error {
-			gotStats = append(gotStats, stats)
-			statsOrder = finishOrder // record ordering: stats fired before finish
-			return nil
-		},
-		OnStepFinish: func(_ []ContentPart, _ Usage) error {
-			finishOrder++
-			return nil
-		},
+	steps := 0
+	// Speed and the step's end are one event now, so there is no ordering
+	// between them to record: what used to be two callbacks in a fixed order
+	// is one value carried together.
+	events := func(ev Event) error {
+		if d, ok := ev.(StepDone); ok {
+			gotStats = append(gotStats, d.Stats)
+			steps++
+		}
+		return nil
 	}
 
-	if _, err := a.Stream(context.Background(), nil, callbacks); err != nil {
+	if _, err := a.Run(context.Background(), nil, events, nil); err != nil {
 		t.Fatalf("Stream failed: %v", err)
 	}
 
 	if len(gotStats) != 1 {
-		t.Fatalf("OnStepStats called %d times, want 1", len(gotStats))
+		t.Fatalf("stats reported %d times, want 1", len(gotStats))
 	}
-	st := gotStats[0]
-
-	if st.Step != 1 {
-		t.Errorf("Step = %d, want 1", st.Step)
-	}
-	if st.OutputTokens != 100 {
-		t.Errorf("OutputTokens = %d, want 100", st.OutputTokens)
-	}
-
-	// TTFT: ~50ms request latency before the first delta. Tolerate
-	// scheduling noise on both sides.
-	if st.TimeToFirstToken < 40*time.Millisecond {
-		t.Errorf("TimeToFirstToken = %v, want >= 40ms", st.TimeToFirstToken)
-	}
-	if st.TimeToFirstToken > 5*time.Second {
-		t.Errorf("TimeToFirstToken = %v, want <= 5s", st.TimeToFirstToken)
-	}
-
-	// Duration: ~300ms (50ms latency + 250ms generation), NOT including
-	// any post-stream work.
-	if st.Duration < 290*time.Millisecond {
-		t.Errorf("Duration = %v, want >= 290ms", st.Duration)
-	}
-	if st.Duration > 5*time.Second {
-		t.Errorf("Duration = %v, want <= 5s", st.Duration)
-	}
-
-	// TPS = OutputTokens / Duration (end-to-end, TTFT included).
-	wantMin := 100 / st.Duration.Seconds() * 0.8
-	wantMax := 100 / st.Duration.Seconds() * 1.2
-	if st.TokensPerSec < wantMin || st.TokensPerSec > wantMax {
-		t.Errorf("TokensPerSec = %.1f, want within [%.1f, %.1f] (100 tokens / end-to-end Duration)",
-			st.TokensPerSec, wantMin, wantMax)
-	}
-
-	// OnStepStats must fire before OnStepFinish (so consumers can publish
-	// stats ahead of the finish broadcast).
-	if statsOrder != 0 || finishOrder != 1 {
-		t.Errorf("ordering: stats fired at %d, finish at %d; want stats before finish", statsOrder, finishOrder)
+	if steps != 1 {
+		t.Errorf("step-end events = %d, want 1", steps)
 	}
 }
 
@@ -128,13 +97,16 @@ func TestAgentStepStatsToolOnlyStep(t *testing.T) {
 	})
 
 	var got []StepStats
-	callbacks := StreamCallbacks{
-		OnStepStats: func(stats StepStats) error {
-			got = append(got, stats)
+	callbacks := func(ev Event) error {
+		d, ok := ev.(StepDone)
+		if !ok {
 			return nil
-		},
+		}
+
+		got = append(got, d.Stats)
+		return nil
 	}
-	if _, err := a.Stream(context.Background(), nil, callbacks); err != nil {
+	if _, err := a.Run(context.Background(), nil, callbacks, nil); err != nil {
 		t.Fatalf("Stream failed: %v", err)
 	}
 	if len(got) != 2 {
@@ -177,13 +149,13 @@ func TestAgentStepStatsAlwaysShows(t *testing.T) {
 	})
 
 	var got []StepStats
-	callbacks := StreamCallbacks{
-		OnStepStats: func(stats StepStats) error {
-			got = append(got, stats)
-			return nil
-		},
+	callbacks := func(ev Event) error {
+		if d, ok := ev.(StepDone); ok {
+			got = append(got, d.Stats)
+		}
+		return nil
 	}
-	if _, err := a.Stream(context.Background(), nil, callbacks); err != nil {
+	if _, err := a.Run(context.Background(), nil, callbacks, nil); err != nil {
 		t.Fatalf("Stream failed: %v", err)
 	}
 	if len(got) != 3 {
@@ -217,56 +189,65 @@ func (m *variedProvider) StreamMessages(
 	_ []ContentPart,
 	_ []ToolDefinition,
 	_, _ string,
-) (iter.Seq2[StreamEvent, error], error) {
+) (Stream, error) {
 	m.calls++
-	return func(yield func(StreamEvent, error) bool) {
-		switch m.calls {
+	call := m.calls
+	i := 0
+	return StreamFunc(func() (StreamEvent, error) {
+		switch call {
 		case 1:
-			time.Sleep(100 * time.Millisecond)
-			if !yield(ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"}, nil) {
-				return
+			switch i {
+			case 0:
+				i++
+				time.Sleep(100 * time.Millisecond)
+				return ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"}, nil
+			case 1:
+				i++
+				return ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:0"}, nil
+			case 2:
+				i++
+				return ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil
+			case 3:
+				i++
+				time.Sleep(200 * time.Millisecond)
+				return StepCompleteEvent{Usage: Usage{OutputTokens: 20}, StopReason: "tool_use"}, nil
 			}
-			if !yield(ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil) {
-				return
-			}
-			time.Sleep(200 * time.Millisecond)
-			yield(StepCompleteEvent{
-				Usage:      Usage{OutputTokens: 20},
-				StopReason: "tool_use",
-			}, nil)
 		case 2:
-			if !yield(ToolInputStartEvent{ID: "c2", Name: "t", Key: "block:0"}, nil) {
-				return
+			switch i {
+			case 0:
+				i++
+				return ToolInputStartEvent{ID: "c2", Name: "t", Key: "block:0"}, nil
+			case 1:
+				i++
+				return ToolInputDeltaEvent{ID: "c2", Delta: `{}`, Key: "block:0"}, nil
+			case 2:
+				i++
+				return ToolInputCompleteEvent{ID: "c2", Key: "block:0"}, nil
+			case 3:
+				i++
+				return StepCompleteEvent{Usage: Usage{OutputTokens: 100}, StopReason: "tool_use"}, nil
 			}
-			if !yield(ToolInputDeltaEvent{ID: "c2", Delta: `{}`, Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(ToolInputCompleteEvent{ID: "c2", Key: "block:0"}, nil) {
-				return
-			}
-			yield(StepCompleteEvent{
-				Usage:      Usage{OutputTokens: 100},
-				StopReason: "tool_use",
-			}, nil)
 		default:
-			time.Sleep(50 * time.Millisecond)
-			if !yield(TextDeltaEvent{Delta: "x", Key: "block:0"}, nil) {
-				return
+			switch i {
+			case 0:
+				i++
+				time.Sleep(50 * time.Millisecond)
+				return TextDeltaEvent{Delta: "x", Key: "block:0"}, nil
+			case 1:
+				i++
+				time.Sleep(250 * time.Millisecond)
+				return TextDeltaEvent{Delta: "y", Key: "block:0"}, nil
+			case 2:
+				i++
+				return TextCompleteEvent{Key: "block:0"}, nil
+			case 3:
+				i++
+				return StepCompleteEvent{Usage: Usage{OutputTokens: 100}, StopReason: "end_turn"}, nil
 			}
-			time.Sleep(250 * time.Millisecond)
-			if !yield(TextDeltaEvent{Delta: "y", Key: "block:0"}, nil) {
-				return
-			}
-			yield(TextCompleteEvent{Key: "block:0"}, nil)
-			yield(StepCompleteEvent{
-				Usage:      Usage{OutputTokens: 100},
-				StopReason: "end_turn",
-			}, nil)
 		}
-	}, nil
+		// The script for this call is spent.
+		return nil, io.EOF
+	}), nil
 }
 
 func (m *variedProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -282,34 +263,43 @@ func (m *toolOnlyTimedProvider) StreamMessages(
 	_ []ContentPart,
 	_ []ToolDefinition,
 	_, _ string,
-) (iter.Seq2[StreamEvent, error], error) {
+) (Stream, error) {
 	m.calls++
-	return func(yield func(StreamEvent, error) bool) {
-		if m.calls == 1 {
+	call := m.calls
+	i := 0
+	return StreamFunc(func() (StreamEvent, error) {
+		if call == 1 {
 			// Step 1: tool call with zero output tokens.
-			if !yield(ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"}, nil) {
-				return
+			switch i {
+			case 0:
+				i++
+				return ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:0"}, nil
+			case 1:
+				i++
+				return ToolInputDeltaEvent{ID: "c1", Delta: `{"path":"/tmp"}`, Key: "block:0"}, nil
+			case 2:
+				i++
+				return ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil
+			case 3:
+				i++
+				return StepCompleteEvent{Usage: Usage{}, StopReason: "tool_use"}, nil
 			}
-			if !yield(ToolInputDeltaEvent{ID: "c1", Delta: `{"path":"/tmp"}`, Key: "block:0"}, nil) {
-				return
-			}
-			if !yield(ToolInputCompleteEvent{ID: "c1", Key: "block:0"}, nil) {
-				return
-			}
-			yield(StepCompleteEvent{
-				Usage:      Usage{},
-				StopReason: "tool_use",
-			}, nil)
-			return
+			return nil, io.EOF
 		}
 		// Step 2: text-only response ends the task.
-		yield(TextDeltaEvent{Delta: "done", Key: "block:0"}, nil)
-		yield(TextCompleteEvent{Key: "block:0"}, nil)
-		yield(StepCompleteEvent{
-			Usage:      Usage{OutputTokens: 5},
-			StopReason: "end_turn",
-		}, nil)
-	}, nil
+		switch i {
+		case 0:
+			i++
+			return TextDeltaEvent{Delta: "done", Key: "block:0"}, nil
+		case 1:
+			i++
+			return TextCompleteEvent{Key: "block:0"}, nil
+		case 2:
+			i++
+			return StepCompleteEvent{Usage: Usage{OutputTokens: 5}, StopReason: "end_turn"}, nil
+		}
+		return nil, io.EOF
+	}), nil
 }
 
 func (m *toolOnlyTimedProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}

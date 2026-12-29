@@ -4,7 +4,6 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"iter"
 	"strings"
 	"time"
 )
@@ -404,6 +403,6 @@ func (BlockStateEvent) isStreamEvent() {}
 
 // Provider defines the interface for LLM providers
 type Provider interface {
-	StreamMessages(ctx context.Context, contents []ContentPart, tools []ToolDefinition, systemPrompt string, extraSystemPrompt string) (iter.Seq2[StreamEvent, error], error)
+	StreamMessages(ctx context.Context, contents []ContentPart, tools []ToolDefinition, systemPrompt string, extraSystemPrompt string) (Stream, error)
 	SetReasoningConfigs(configs map[int]json.RawMessage)
 }

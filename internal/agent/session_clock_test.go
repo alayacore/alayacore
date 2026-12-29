@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"iter"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -23,23 +22,12 @@ type blockTimeProvider struct {
 	calls int
 }
 
-func (p *blockTimeProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *blockTimeProvider) StreamMessages(_ context.Context, _ []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.calls++
 	if p.calls == 1 {
-		return func(yield func(llm.StreamEvent, error) bool) {
-			yield(llm.TextDeltaEvent{Delta: "hello", Key: "text"}, nil)
-			yield(llm.TextCompleteEvent{Key: "text"}, nil)
-			yield(llm.ToolInputStartEvent{ID: "call_1", Name: "slow", Key: "tool", Position: 2}, nil)
-			yield(llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "tool", Position: 2}, nil)
-			yield(llm.ToolInputCompleteEvent{ID: "call_1", Key: "tool", Position: 2}, nil)
-			yield(llm.StepCompleteEvent{StopReason: "tool_use"}, nil)
-		}, nil
+		return llm.Events(llm.TextDeltaEvent{Delta: "hello", Key: "text"}, llm.TextCompleteEvent{Key: "text"}, llm.ToolInputStartEvent{ID: "call_1", Name: "slow", Key: "tool", Position: 2}, llm.ToolInputDeltaEvent{ID: "call_1", Delta: `{}`, Key: "tool", Position: 2}, llm.ToolInputCompleteEvent{ID: "call_1", Key: "tool", Position: 2}, llm.StepCompleteEvent{StopReason: "tool_use"}), nil
 	}
-	return func(yield func(llm.StreamEvent, error) bool) {
-		yield(llm.TextDeltaEvent{Delta: "bye", Key: "text"}, nil)
-		yield(llm.TextCompleteEvent{Key: "text"}, nil)
-		yield(llm.StepCompleteEvent{StopReason: "stop"}, nil)
-	}, nil
+	return llm.Events(llm.TextDeltaEvent{Delta: "bye", Key: "text"}, llm.TextCompleteEvent{Key: "text"}, llm.StepCompleteEvent{StopReason: "stop"}), nil
 }
 
 func (p *blockTimeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
@@ -58,20 +46,9 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 	}
 
 	provider := &blockTimeProvider{}
-	agent := llm.NewAgent(llm.AgentConfig{
-		Provider: provider,
-		MaxSteps: 2,
-		Tools: []llm.Tool{{
-			Definition: llm.ToolDefinition{Name: "slow"},
-			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
-				return []llm.ContentPart{&llm.TextPart{Text: "done"}}, nil
-			},
-		}},
-	})
 	out := &syncOutput{}
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService:  testModelService(agent, nil, 0),
 			SessionConfig: SessionConfig{Output: out, MaxSteps: 2},
 			clock:         clock,
 		},
@@ -79,6 +56,26 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	s.taskResultCh = make(chan []llm.ContentPart, 1)
+
+	// The session is built first so the agent can be handed the session's own
+	// counter and clock rather than a pair of its own. That is not tidiness: two
+	// counters would number the same blocks differently in the frames and the
+	// parts, and two clocks would put a different time on each. The agent gets
+	// what the session has, which is the whole reason the numbering is one
+	// sequence.
+	agent := llm.NewAgent(llm.AgentConfig{
+		Provider: provider,
+		MaxSteps: 2,
+		IDs:      s.histIncAndGet,
+		Clock:    clock,
+		Tools: []llm.Tool{{
+			Definition: llm.ToolDefinition{Name: "slow"},
+			Execute: func(_ context.Context, _ json.RawMessage) ([]llm.ContentPart, error) {
+				return []llm.ContentPart{&llm.TextPart{Text: "done"}}, nil
+			},
+		}},
+	})
+	s.modelService = testModelService(agent, nil, 0)
 	s.runTaskNormal(context.Background(), []llm.ContentPart{&llm.TextPart{Text: "hi"}})
 	contents := <-s.taskResultCh
 

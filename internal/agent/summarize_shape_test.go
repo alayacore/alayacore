@@ -9,7 +9,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"iter"
 	"strings"
 	"sync"
 	"testing"
@@ -38,7 +37,7 @@ type scriptedSummarizer struct {
 	histories [][]llm.ContentPart
 }
 
-func (p *scriptedSummarizer) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (iter.Seq2[llm.StreamEvent, error], error) {
+func (p *scriptedSummarizer) StreamMessages(_ context.Context, history []llm.ContentPart, _ []llm.ToolDefinition, _, _ string) (llm.Stream, error) {
 	p.mu.Lock()
 	cp := make([]llm.ContentPart, len(history))
 	copy(cp, history)
@@ -50,43 +49,41 @@ func (p *scriptedSummarizer) StreamMessages(_ context.Context, history []llm.Con
 	step := p.steps[idx]
 	p.mu.Unlock()
 
-	return func(yield func(llm.StreamEvent, error) bool) {
-		reasoning := func() bool {
-			if step.reasoning == "" {
-				return true
-			}
-			return yield(llm.ReasoningDeltaEvent{Delta: step.reasoning, Key: "reasoning"}, nil)
+	// The order the two deltas arrive in is what this script exists to vary, so
+	// both orders are written out rather than derived.
+	var events []llm.StreamEvent
+	textFirst := func() {
+		if step.text != "" {
+			events = append(events, llm.TextDeltaEvent{Delta: step.text, Key: "text"})
 		}
-		text := func() bool {
-			if step.text == "" {
-				return true
-			}
-			return yield(llm.TextDeltaEvent{Delta: step.text, Key: "text"}, nil)
+		if step.reasoning != "" {
+			events = append(events, llm.ReasoningDeltaEvent{Delta: step.reasoning, Key: "reasoning"})
 		}
-		if step.textFirst {
-			if !text() || !reasoning() {
-				return
-			}
-		} else {
-			if !reasoning() || !text() {
-				return
-			}
+	}
+	reasoningFirst := func() {
+		if step.reasoning != "" {
+			events = append(events, llm.ReasoningDeltaEvent{Delta: step.reasoning, Key: "reasoning"})
 		}
-		if step.toolCall {
-			if !yield(llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "tool"}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "tool"}, nil) {
-				return
-			}
-			if !yield(llm.ToolInputCompleteEvent{ID: "c1", Key: "tool"}, nil) {
-				return
-			}
-			yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}, StopReason: "tool_use"}, nil)
-			return
+		if step.text != "" {
+			events = append(events, llm.TextDeltaEvent{Delta: step.text, Key: "text"})
 		}
-		yield(llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}}, nil)
-	}, nil
+	}
+	if step.textFirst {
+		textFirst()
+	} else {
+		reasoningFirst()
+	}
+	if step.toolCall {
+		events = append(events,
+			llm.ToolInputStartEvent{ID: "c1", Name: "t", Key: "tool"},
+			llm.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "tool"},
+			llm.ToolInputCompleteEvent{ID: "c1", Key: "tool"},
+			llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}, StopReason: "tool_use"},
+		)
+		return llm.Events(events...), nil
+	}
+	events = append(events, llm.StepCompleteEvent{Usage: llm.Usage{InputTokens: 10, OutputTokens: 5}})
+	return llm.Events(events...), nil
 }
 
 func (p *scriptedSummarizer) SetReasoningConfigs(_ map[int]json.RawMessage) {}
