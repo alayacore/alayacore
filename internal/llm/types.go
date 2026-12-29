@@ -53,10 +53,11 @@ type ContentPart interface {
 // item. The domain never interprets Data — only the provider named by Protocol
 // reads it, and only when that name is its own.
 //
-// It exists because two of the three protocols reject the request without it:
-// a Gemini function call sent back without its signature fails with a 400, and
-// the same history is re-sent by every later task, so a missing signature would
-// end the session rather than one request. A part is produced by one
+// It exists because two of the three protocols reject a request that omits it:
+// Anthropic refuses a thinking block replayed without its signature, and Gemini
+// refuses a function-calling step whose first call carries none. The cost of
+// getting this wrong is not one request — the same history is re-sent by every
+// later task, so a missing signature ends the session. A part is produced by one
 // model response, so it carries at most one protocol's state, and a part that
 // arrived from a user or a tool carries none.
 type ProtocolState struct {
@@ -286,9 +287,9 @@ type TextDeltaEvent struct {
 	// Position is where this block belongs in the step's record: 1-based, so
 	// the zero value means "not declared" and a consumer can tell a missing
 	// declaration from the first slot. It travels with the content because a
-	// block's closure — the other place layout is declared — may never arrive:
-	// a stream cut before any block closed left the record ordered by arrival,
-	// which can invert the shape the protocol defines for an assistant message.
+	// block's closure — the other place layout is declared — may never arrive: a
+	// stream cut before any block closes orders the record by arrival, which can
+	// invert the shape the protocol defines for an assistant message.
 	// 1-based rather than 0-based also keeps a provider that never declares
 	// anything from accidentally claiming the first slot.
 	Position int

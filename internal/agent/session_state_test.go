@@ -396,7 +396,7 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 // The terminal frame does not depend on having been ready: a session that
 // ends while MCP init is still in flight still announces that it is over.
 // That is what lets an adapter wait for a frame instead of inferring the end
-// from its own EOF — the ready frame it was waiting for can no longer arrive.
+// from its own EOF — the ready frame it was waiting for is not coming.
 func TestSessionState_ClosedFrameWithoutEverBeingReady(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{

@@ -4,10 +4,10 @@ package providers
 //
 // message_stop flushes the closures that an earlier, never-closed block was
 // holding back, and a consumer can stop in the middle of that flush — the flush
-// is a yield loop like any other. The handler used to answer by reporting "keep
-// iterating" and returning, which left parseStream reading a stream nobody wanted
-// any more, and took the step's completion out of the sequence by accident rather
-// than by rule. This pins the rule at the one place that decides it.
+// is a yield loop like any other. Answering it by reporting "keep iterating" and
+// returning would leave parseStream reading a stream nobody wanted any more, and
+// would take the step's completion out of the sequence by accident rather than by
+// rule. This pins the rule at the one place that decides it.
 
 import (
 	"testing"

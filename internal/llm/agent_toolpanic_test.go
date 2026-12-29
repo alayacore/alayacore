@@ -35,10 +35,10 @@ func boomTool() []Tool {
 	}}
 }
 
-// The bug this covers: the panic used to reach the runtime from a tool
-// goroutine, and the runtime answers that by ending the process — taking the
-// conversation with it, which is the one thing the agent's own recover refuses to
-// allow.
+// A panic in a tool must end the step, not the process. The call runs on a
+// goroutine of its own, where the runtime's answer to an unrecovered panic is to
+// end the program — taking the conversation with it, which is the one thing the
+// agent's own recover refuses to allow.
 //
 // The panic must not become a tool result either: a result is model-visible text
 // that history keeps and every later request re-sends. The frame asserted below

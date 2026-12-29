@@ -688,7 +688,7 @@ func TestOpenAIChatCompletionsReasoningField(t *testing.T) {
 			wantText:      "Answer.",
 		},
 		{
-			// The pre-rename vLLM failure mode, now explicit: the default
+			// The vLLM case stated outright: the default
 			// does not chase vLLM's spelling, so a vLLM endpoint needs
 			// reasoning-field: "reasoning".
 			name:          "unset does not read reasoning (vLLM needs config)",
@@ -829,9 +829,8 @@ func TestOpenAIChatCompletionsReasoningField(t *testing.T) {
 			// content array positions (gotcha 5). The agent strips the empty
 			// placeholder after assigning history IDs, not the provider.
 			// Only blocks that carried content enter the record: a slot the
-			// stream never filled is not an empty part in the conversation, and
-			// never was — the agent used to strip those placeholders before
-			// persisting, so asserting them here tested a discarded artifact.
+			// stream never filled is not an empty part in the conversation, so
+			// asserting one here would be asserting a discarded artifact.
 			var wantParts []string
 			if tt.wantReasoning != "" {
 				wantParts = append(wantParts, "reasoning:"+tt.wantReasoning)

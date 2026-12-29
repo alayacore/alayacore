@@ -228,10 +228,9 @@ func (ToolResult) event() {}
 // where two separate functions would only have said "these two go together".
 //
 // Confirm takes a context, and that is what makes a wait endable. Without one the
-// only way out was for the caller to notice the task was over and clean up the
+// only way out is for the caller to notice the task is over and clean up the
 // pending answers behind it; with one, a cancel ends the wait the same way it ends
-// everything else, and the cleanup is a backstop rather than
-// the mechanism.
+// everything else, and the cleanup is a backstop rather than the mechanism.
 type Confirmer interface {
 	// NeedsConfirm reports whether a call by this name must be asked about.
 	NeedsConfirm(name string) bool

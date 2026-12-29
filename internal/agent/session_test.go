@@ -491,7 +491,7 @@ func TestTextAndReasoningInSameMessage(t *testing.T) {
 }
 
 func TestModelSetWhileTaskRunning(t *testing.T) {
-	// A model switch is no longer refused while a task runs: the replacement is
+	// A model switch is not refused while a task runs: the replacement is
 	// published as a snapshot, the running step keeps the agent it started with,
 	// and the session says which is which. The test drives the real entry point
 	// (handleInputMsg) so the dispatch path is the one that ships.

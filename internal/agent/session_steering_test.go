@@ -401,8 +401,8 @@ func TestSteeringInjectedAtStepBoundary(t *testing.T) {
 // The words must reach Contents the moment they are echoed — at the splice —
 // and not when the step that carries them finishes. The transcript shows them
 // from the splice, so a :save or :fork during that step must see them too; and
-// they must be published exactly once, which is why the step's delta no longer
-// carries them.
+// they must be published exactly once, which is why the step's delta does not
+// carry them.
 //
 // The task is run with nothing draining its event channel, so the sequence it
 // left behind can be read back afterwards — no concurrency, and the ordering is
@@ -1422,7 +1422,7 @@ func TestCancelKeepsSteeringArrivingAfterIt(t *testing.T) {
 	// The canceled task is still unwinding; the user types again.
 	s.submitPrompt([]llm.ContentPart{&llm.TextPart{Text: "and use Y"}})
 
-	// The task ends; what is queued now is post-cancel intent.
+	// The task ends; what is queued is post-cancel intent.
 	s.activeTask = nil
 	s.handleTaskDone(nil)
 	driveRun(t, s)
@@ -1442,8 +1442,8 @@ func TestCancelKeepsSteeringArrivingAfterIt(t *testing.T) {
 // same session-wide queue. processPrompt's deferred discard runs in exactly that
 // window — it fires whenever the task's context is canceled — so it must leave
 // the post-cancel intent alone. cancelSteering already disposed of the task's
-// own words at the instant of the cancel; a second drain here is what used to
-// sweep up the post-cancel prompt and lose it.
+// own words at the instant of the cancel; a second drain here would sweep up the
+// post-cancel prompt and lose it.
 func TestPostCancelSteeringSurvivesDeferredDiscard(t *testing.T) {
 	output := &syncOutput{}
 	provider := &steeringProvider{steps: []steeringStep{{text: "the answer"}}}
@@ -1578,7 +1578,7 @@ func TestCancelKeepsSplicedBatch(t *testing.T) {
 	}
 	close(releaseTool)
 
-	// Step 2's request is now in flight with the words spliced in: they have
+	// Step 2's request is in flight with the words spliced in: they have
 	// been taken from the queue, so there is nothing left for cancelTask to
 	// drain. The user cancels here.
 	waitFor(t, func() bool { return provider.callCount() == 2 }, "the second request to be in flight")
@@ -1769,7 +1769,7 @@ func TestSteeringSpliceIsOnceOnly(t *testing.T) {
 		t.Fatalf("the steering was echoed %d times (IDs %v), want exactly 1", seen, ids)
 	}
 	// The splice must be in every later request too — it is part of the
-	// conversation now, not a one-shot injection.
+	// conversation, not a one-shot injection.
 	for _, n := range []int{1, 2} {
 		if indexOfSteering(provider.request(n)) < 0 {
 			t.Fatalf("step %d request lost the steering: %v", n+1, provider.request(n))

@@ -32,7 +32,7 @@ func TestNewHTTPClientWithProxy_EmptyURL(t *testing.T) {
 // against http.DefaultTransport rather than against numbers, because the claim
 // is "unchanged", not "10 seconds" — and a fresh http.Transport has none of
 // these, which is the state this pins: an endpoint that accepts the connection
-// and goes quiet used to hang here forever instead of failing in 30s or 10s.
+// and goes quiet would otherwise hang forever instead of failing in 30s or 10s.
 func TestNewHTTPClientWithProxy_KeepsTheDefaultTransportRails(t *testing.T) {
 	want := http.DefaultTransport.(*http.Transport)
 

@@ -112,8 +112,8 @@ answer.
 
 ### Provider-level errors (content filter, refusal, unknown reasons)
 
-1. The provider's parse tree records the failure and the stream ends: `llm.Stream.Next` returns the error
-2. The agent's loop in `streamEvents` receives it as a stream result carrying an error, and classifies it — re-send if nothing was recorded, cut if the step had already delivered content
+1. The provider's parse tree records the failure and sends it down the stream as a result carrying the error
+2. The agent's loop in `streamEvents` classifies it — re-send if nothing was recorded, cut if the step had already delivered content
 3. The agent loop terminates and returns the error to the caller
 4. The UI displays the error message to the user
 
@@ -126,10 +126,11 @@ The agent detects truncation in `streamEvents` and checks for it in `Agent.Run`,
 ```go
 // In streamEvents:
 case StepCompleteEvent:
-	stepContents = assembler.parts()
-	stepUsage = e.Usage
+	out.usage = e.Usage
+	out.contents = assembler.parts()
+	completed = true
 	if e.StopReason == "max_tokens" || e.StopReason == "length" {
-		truncated = true
+		out.truncated = true
 	}
 ```
 
@@ -513,10 +514,10 @@ Automatic retry is tested in `internal/llm/retry_test.go`,
 | `TestAgentRetriesStreamThatRecordedNothing` | A stream error from an attempt that recorded nothing is re-sent and announced as `provider stream ended early`, with the step announced once — and the error is a bare `io.EOF`, which the classifier alone would refuse |
 | `TestAgentRetriesStreamWithBoundariesForUnopenedBlocks` | Boundaries for blocks the stream never opened (the OpenAI shape) leave the record empty, so the attempt is still re-sent — the gate asks the record, not whether an event arrived |
 | `TestAgentResumesStreamThatDiedAfterContent` | A stream error after a block was opened is resumed, not re-sent: the continuation carries the salvage and the boundary's `Continue` last, the step is announced a second time, one notice names the cut stream, and the partial answer appears exactly once |
-| `TestAgentSurfacesCutStreamWhenTheCallerCannotResume` | Without a `Prepare` boundary there is no one to make the next request well-formed, so the cut stream is surfaced in the provider's own words: no continuation, no notice, no pre-stream prefix |
+| — | Without a `Prepare` boundary there is no one to make the next request well-formed, so the cut stream is surfaced in the provider's own words: no continuation, no notice, no pre-stream prefix. **No test pins this** — the one that did was dropped when the three step loops became one, and the property is stated in `llm.Prepare`'s doc rather than held by anything |
 | `TestAgentResumeLeavesAnUnfinishedToolCallOut` | A tool call whose block opened and whose arguments never completed is neither re-sent nor recorded: the continuation does not carry it, so this is also what makes the gate ask about blocks rather than parts |
 | `TestAgentResumeSendsWhatTheCallerAllows` | The agent never invents the continuation's trailing part: a salvage ending on the tool result the model asked for is sent as it stands |
-| `TestAgentDoesNotRetryStreamThatDiedWithAnOpenToolCall` | The same shape with no caller to resume for: surfaced, never re-sent |
+| — | The same shape with no caller to resume for: surfaced, never re-sent. Also unpinned, for the same reason |
 | `TestAgentResumeStopsWhenTheBudgetIsSpent` | A step that keeps being cut spends the resume budget and reports the provider's error unchanged |
 | `TestAgentResumesEmptyStep` | A step the provider reported as finished with nothing in it is resumed by the agent alone — no caller hook — with the identical request, announced as `provider answered nothing` |
 | `TestAgentResumesStepThatOnlyReasoned` | Reasoning with no answer is resumed through the caller's boundary: the thinking stays in the record once, and the continuation's request ends on `Continue` |

@@ -78,11 +78,10 @@ func TestOpenAIChatCompletionsHistoryIDsMonotonicWithContentPositions(t *testing
 	}
 }
 
-// A server that numbers its tool calls non-contiguously used to lose an ID
-// outright: the second tool sat at array position 3 while its synthetic index
-// was 2+2=4, so the positional lookup found nothing and the part was persisted
-// with a zero HistoryID, silently. Identity is bound by block key now, so the
-// array position is irrelevant and every part claims its own ID.
+// A server that numbers its tool calls non-contiguously must still give every
+// one an ID. Identity is bound by block key, so the array position is irrelevant
+// and every part claims its own ID — a positional lookup would find nothing for a
+// gap and persist the part with a zero HistoryID, silently.
 func TestOpenAIChatCompletionsNonContiguousToolIndicesAllGetIDs(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer.\"}}]}\n\n")

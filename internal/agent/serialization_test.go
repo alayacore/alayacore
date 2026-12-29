@@ -39,7 +39,7 @@ func TestMarshalToolInputDataValidJSON(t *testing.T) {
 }
 
 func TestMarshalToolInputDataMalformedFallback(t *testing.T) {
-	// Truncated JSON — the exact class that used to abort the step.
+	// Truncated JSON — the exact class that must not abort the step.
 	input := json.RawMessage(`{"path":"/tmp/x","content":"hel`)
 	data, err := marshalToolInputBody(protocol.ContentMeta{}, "call_1", "write", input)
 	if err != nil {

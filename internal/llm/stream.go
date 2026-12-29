@@ -91,21 +91,16 @@ func StreamFunc(next func() (StreamEvent, error)) Stream {
 // stopped, and keeps the stack.
 //
 // It is deferred directly rather than inside another closure, and that matters:
-// recover only reports a panic to the function the defer named. Wrapped in
-// func(){ reportPanic(ch) } it always returned nil and the panic went on to end
-// the process.
+// recover reports a panic only to the function the defer named, so a closure
+// that calls this one gets nil back and the panic goes on to end the process.
 //
-// It exists because the goroutine is new. A provider whose parse tree panics used
-// to panic on the consumer's goroutine, where the step's recover caught it and
-// turned it into a failed step with its salvaged content — which is the behavior
-// TestStreamSalvagesContentOnPanic pins. Moving the parse onto a goroutine of its
-// own would have moved the panic somewhere nobody is listening, and an
-// unrecovered panic there ends the process holding nothing.
+// It exists because the goroutine is new. A panic in a provider's parse tree
+// arrives here rather than on the consumer's goroutine, where the step's recover
+// would catch it — which is the behavior TestStreamSalvagesContentOnPanic pins.
+// An unrecovered panic on a goroutine of its own ends the process holding nothing.
 //
 // So the panic travels as the reply's failure instead: the step is cut, what it
-// streamed is salvaged, and the session lives. The stack goes into the error
-// because recovering is what hides a panic, and a swallowed one nobody can
-// diagnose is worse than a crash.
+// streamed is salvaged, and the session lives.
 func reportPanic(ch chan StreamResult) {
 	if r := recover(); r != nil {
 		ch <- StreamResult{Err: NewProviderPanic(r)}
@@ -115,12 +110,11 @@ func reportPanic(ch chan StreamResult) {
 // providerPanicError is a panic that happened inside the provider, on the
 // goroutine delivering its reply.
 //
-// It exists so the panic keeps being what it was. The step's own recover used to
-// catch it, and what it made of it was a failed step: this program has a bug, and
-// asking the model again repairs nothing. Delivered as an ordinary stream failure
-// it would instead read as a cut reply — worth resuming — and the task would send
-// the same request again, once per resume, each time salvaging the same content
-// into history a second time.
+// It exists so the panic keeps being what it is: a bug in this program. The
+// step's recover makes of it a failed step, and asking the model again repairs
+// nothing. Delivered as an ordinary stream failure it would instead read as a cut
+// reply — worth resuming — and the task would send the same request again once
+// per resume, salvaging the same content into history each time.
 //
 // So the two are told apart by type rather than by message.
 type providerPanicError struct{ err error }

@@ -13,8 +13,8 @@ import (
 //
 // It stands in for the only kind of provider that can outlive its step: one whose
 // server is still talking after the consumer has moved on. What matters is not
-// what it sends but when it stops — and that is the whole of what used to be
-// stream.Close, now carried by the context instead.
+// what it sends but when it stops — and stopping is the context's job, because a
+// reply delivered by a goroutine has no Close for a consumer to call.
 type neverEndingProvider struct {
 	started     chan struct{}
 	stopped     chan struct{}
@@ -41,10 +41,9 @@ func (p *neverEndingProvider) StreamMessages(ctx context.Context, _ []ContentPar
 
 func (*neverEndingProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
-// TestEndingTheStepEndsTheProvider pins what replaced stream.Close.
+// TestEndingTheStepEndsTheProvider pins who releases a reply.
 //
-// A reply used to be released by the consumer calling Close on the way out of the
-// step. A reply delivered by a goroutine has no such method to call, so the
+// A reply delivered by a goroutine has no Close for a consumer to call, so the
 // guarantee has to come from somewhere: the context the provider was given ends
 // with the attempt, and the goroutine selects on it at every send.
 //

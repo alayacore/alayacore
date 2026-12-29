@@ -467,10 +467,10 @@ func TestCancelWithNoTaskRecordsNothing(t *testing.T) {
 //
 // It pinned a real hazard: a flag set by one task's cancel had to be cleared
 // before the next task started, and forgetting to was a task inheriting somebody
-// else's stop. The flag is now the cause on a task's own context, and every task
-// is handed a fresh one — so the hazard is not a mistake a reader can make,
-// because there is no state left to forget to reset. A test that re-created the
-// old setup would be testing a mechanism that no longer exists.
+// else's stop. The cause rides on a task's own context instead, and every task is
+// handed a fresh one — so the hazard is not a mistake a reader can make, because
+// there is no state left to forget to reset. Re-creating the old setup would be
+// testing a mechanism the tree does not have.
 
 // TestCancelTask_SaysWhoStoppedIt reads the frame off the wire for the case the
 // whole chain exists for: a person canceled while a tool was still running.

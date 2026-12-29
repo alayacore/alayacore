@@ -14,7 +14,7 @@ package agent
 // client cannot see that stage and one at EOF has no way to send the prompt
 // again (see submitPrompt).
 //
-// Extracted from session_task.go to separate concerns:
+// What lives where:
 //   - session_task.go:        prompt processing, agent loop, auto-summarization
 //   - session_loop.go:        event loop
 //   - session_io.go:          input pump, command dispatch

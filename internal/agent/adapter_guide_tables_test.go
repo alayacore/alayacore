@@ -233,9 +233,8 @@ func TestDocsCommandsTableMatchesTheRegistry(t *testing.T) {
 // list, where a name is a CI `name` value and carries no colon. Both directions:
 // a name in the table that the session does not dispatch is a client sending a
 // command that can only fail, and a command missing from the table is one a
-// client built from the guide never learns — `quit` was missing while the count
-// below hid it behind the two async commands, so the check is now membership,
-// not a number.
+// client built from the guide never learns. A count hides a missing name behind
+// the commands that are not in the table at all, so the check is membership.
 func TestAdapterGuideCommandTableMatchesTheRegistry(t *testing.T) {
 	known := dispatchedCommands(t)
 	guide := readDoc(t, "../../adapter-guide/README.md")

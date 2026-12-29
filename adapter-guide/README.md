@@ -136,8 +136,8 @@ start. Every block has its own time — a reasoning block, the text after it and
 a tool call in one step carry their own times — and a block's opening and closing
 frames carry the same value. Deltas (`Ax`, `Af`, `Uf`) carry `"id"` but not
 `"time"`. Input frames carry neither — the core assigns the id and sets the
-time on ingest. There is no NUL-delimited prefix any more: `"id"` is an
-ordinary field.
+time on ingest. `"id"` is an ordinary JSON field, not a prefix: the value starts
+with `{`.
 
 ## Tag Naming Convention
 
@@ -499,7 +499,7 @@ sent can be answered.
 ### Handling user tags on stdout
 
 1. **Parse the history id** from the JSON top-level `"id"` field of a content or
-   function frame. There is no NUL-delimited prefix any more.
+   function frame. It is inside the value, so parsing the value is all there is.
 
 2. **Group by position:** consecutive `UX` frames belong to one user message.
    When a non-`UX` tag arrives (AX, Ax, AF, Af, UF, Uf, SM), it starts the next

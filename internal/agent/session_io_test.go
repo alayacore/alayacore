@@ -169,7 +169,7 @@ func TestInputFrame_CommandIn_MissingCommandID(t *testing.T) {
 }
 
 func TestInputFrame_UserText_NoCommandSniffing(t *testing.T) {
-	// UT no longer carries commands: ":cancel" is plain user text now.
+	// UT carries no commands: ":cancel" arriving on it is plain user text.
 	s := newInputFrameSession()
 
 	staged := s.handleInputFrame(wire.TagUserX, wiretest.UserText("", ":cancel"), nil)
@@ -797,7 +797,8 @@ func TestSaveSessionWhitespaceOnlyUsesTheSessionFile(t *testing.T) {
 
 // A command whose shape declares an argument this test does not supply takes no
 // argument at all: a stray word is a typo, and ignoring it hides the mistake.
-// `:quit` has always refused one; the rest used to accept and discard it.
+// `:quit` refuses one, and so does every other: accepting and discarding a stray
+// word is how a typo becomes a no-op.
 // `:cancel` is deliberately absent — its one declared word is covered by
 // TestCancelRejectsAnUndeclaredSteeringFate, where a wrong value and a wrong
 // count are told apart.
@@ -865,7 +866,7 @@ func newSettingsSession() *Session {
 //
 // :reasoning-level-set and :video-config-set change a default that the task's next
 // request, or the next video it ingests, picks up — a well-defined thing to ask
-// mid-task, and the same "from now on" the commands were documented to have.
+// mid-task, and the same "from now on" the docs give them.
 // :mcp-authorize and :mcp-decline hand an answer to the goroutine waiting for it,
 // and there is never a pending authorization while a task runs (Ready is what
 // lets a task start; "init in progress" is what these need), so the busy gate
@@ -966,9 +967,9 @@ func TestMCPCommandsReadAQuotedServerName(t *testing.T) {
 
 // A model switch that cannot build its provider leaves the session as it was:
 // the active model, the persisted runtime preference, the agent a prompt runs
-// on. The command used to rewrite the manager and runtime.conf first, so a
-// failed SwitchModel left the broken model active for this run and the next
-// start, where its first prompt fails — the failure named neither the file nor
+// on. Rewriting the manager and runtime.conf first would leave a failed
+// SwitchModel with the broken model active for this run and the next
+// start, where its first prompt fails — the failure naming neither the file nor
 // the line to fix.
 func TestModelSetLeavesTheSessionIntactWhenTheProviderCannotBeBuilt(t *testing.T) {
 	dir := t.TempDir()
@@ -1022,7 +1023,7 @@ model-id: "beta"
 }
 
 // A command that declares arguments keeps its exact count: a third token on
-// :video-config-set used to be ignored, which turns a typo into a setting.
+// :video-config-set that is ignored turns a typo into a setting.
 func TestVideoConfigRejectsExtraTokens(t *testing.T) {
 	s := newSettingsSession()
 
@@ -1144,9 +1145,9 @@ func TestCancelSteeringArgumentReachesTheQueue(t *testing.T) {
 }
 
 // The MCP commands take whitespace-separated tokens, so a server name holding a
-// space arrives as two tokens. Rejecting the count names the problem; parsing
-// on used to answer NOT_FOUND for a server the user never typed, and the real
-// authorization was never confirmed or declined.
+// space arrives as two tokens. Rejecting the count names the problem; parsing on
+// would answer NOT_FOUND for a server the user never typed, and the real
+// authorization would never be confirmed or declined.
 func TestMCPCommandsRejectTheWrongNumberOfTokens(t *testing.T) {
 	s, _ := newCmdOutputSession()
 

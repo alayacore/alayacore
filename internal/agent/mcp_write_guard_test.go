@@ -18,8 +18,8 @@ type brokenOutput struct{ err error }
 func (b brokenOutput) Write([]byte) (int, error) { return 0, b.err }
 
 // An MCP system message that cannot be written must be seen by the session, not
-// swallowed. The service used to hold its own io.Writer and discard the write
-// error, so a dead adapter during init produced no reaction at all: run() would
+// swallowed. A service holding its own io.Writer and discarding the write error
+// would let a dead adapter during init produce no reaction at all: run() would
 // keep going and announce the session ready to a stream nobody was reading.
 //
 // The consequence is the session's own: the first failed frame marks the output

@@ -73,10 +73,9 @@ func echoTool(ran *int32) Tool {
 
 // A provider that names no tool call still gets one identity end to end: the id
 // the assembler mints at the start event is the one every frame about the call
-// carries and the one history records. What used to happen instead was that the
-// empty id reached execution — the tool ran, its result could not be paired
-// with the call, and a finished step failed with `tool result missing for tool
-// call ""`.
+// carries and the one history records. An empty id reaching execution instead
+// means the tool ran and its result could not be paired with the call, so a
+// finished step fails on a pair it cannot build.
 func TestStreamMintsACallIDTheProviderOmitted(t *testing.T) {
 	var step int32
 	provider := &salvageProvider{seq: func() Stream {

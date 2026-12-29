@@ -72,10 +72,9 @@ func TestAssemblerAppendsUnclosedAfterClosed(t *testing.T) {
 	}
 }
 
-// Naming the end of a block that never sent content must not create one. This is
-// the fabrication case that used to need an explicit rejection where the step was
-// assembled: with one assembler and content arriving through one channel there
-// is nothing to reject, because the record is built from what was streamed.
+// Naming the end of a block that never sent content must not create one. With one
+// assembler and content arriving through one channel there is nothing to reject:
+// the record is built from what was streamed, so a ghost has no content to carry.
 func TestAssemblerCannotBeToldContentItNeverReceived(t *testing.T) {
 	a := newStreamAssembler(counter(1), nil, nil)
 	a.text(0, "text", "real")
@@ -206,8 +205,9 @@ func TestAssemblerIsIdempotentOnCloseAndKind(t *testing.T) {
 
 // The declaration travels with the content, not only with the closure, because a
 // stream can be cut before any block closes. Here nothing closes, and the deltas
-// arrive in the wrong order — the case that left the persisted record inverted
-// against the protocol's shape for an assistant message, and replayed that way.
+// arrive in the wrong order — without the declaration the persisted record comes
+// out inverted against the protocol's shape for an assistant message, and is
+// replayed that way on every later task.
 func TestDeclaredPositionOrdersBlocksThatNeverClosed(t *testing.T) {
 	a := newStreamAssembler(counter(1), nil, nil)
 	a.text(2, "text", "ANSWER")          // arrives first, declared second

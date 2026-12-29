@@ -35,10 +35,10 @@ func (m *errorMidStreamProvider) StreamMessages(_ context.Context, _ []ContentPa
 func (m *errorMidStreamProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // TestStreamErrorCancelsInFlightTool verifies that when the provider
-// errors while a tool is executing, Stream cancels the in-flight tool and
-// waits for it to terminate BEFORE returning. Previously the tool
-// goroutine leaked and kept running (side effects continued) after the
-// error; now no tool outlives Stream's return.
+// errors while a tool is executing, the step cancels the in-flight tool and
+// waits for it to terminate BEFORE returning. A tool that outlived the step
+// would keep running with its side effects, and the caller would be reading a
+// machine that was still changing underneath it.
 func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 	tool := &blockingTool{canceled: make(chan struct{})}
 
@@ -70,12 +70,12 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 		t.Fatal("Run did not return after provider error — tool goroutine leaked or cleanup blocked")
 	}
 
-	// The in-flight tool must have been canceled before Stream returned
-	// (Stream waits for the tool goroutine, which closes canceled first).
+	// The in-flight tool must have been canceled before Run returned
+	// (the step waits for the tool goroutine, which closes canceled first).
 	select {
 	case <-tool.canceled:
 	default:
-		t.Fatal("in-flight tool was not canceled before Stream returned")
+		t.Fatal("in-flight tool was not canceled before Run returned")
 	}
 }
 

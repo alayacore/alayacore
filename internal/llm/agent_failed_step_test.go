@@ -161,14 +161,12 @@ func TestFailedStepWithNoContentAddsNothing(t *testing.T) {
 	}
 }
 
-// A panic in the stream loop used to be the one exit that lost content: the
-// named err stayed nil, the salvage deferred above skipped itself, and the
-// unwinding reached a task goroutine with no recover, killing the process with
-// the reasoning and text unreachable in a dead frame.
-//
-// Now the panic becomes the step's error, so it takes the same path as every
-// other failure: content saved, error surfaced, session alive. The stack rides
-// along in the error because recovering is what hides it.
+// A panic in the stream loop becomes the step's error, so it takes the same path
+// as every other failure: content saved, error surfaced, session alive. Without
+// that the named error stays nil, the salvage skips itself, and the unwinding
+// reaches a task goroutine with no recover — the process dies holding the
+// reasoning and text the user watched. The stack rides along in the error because
+// recovering is what hides it.
 func TestStreamSalvagesContentOnPanic(t *testing.T) {
 	i := 0
 	provider := &salvageProvider{seq: func() Stream {

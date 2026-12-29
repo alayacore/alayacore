@@ -68,8 +68,8 @@ func TestNewToolOutputFitsOversizeImages(t *testing.T) {
 	}
 	// The result is raised from the part itself: newToolOutput reads the event's
 	// fields off what it just built, so what a caller draws cannot disagree with
-	// what is stored. That is stronger than the old guarantee — the two used to be
-	// two arguments to one callback, kept in step by hand.
+	// what is stored. Deriving one from the other is what makes the disagreement
+	// unrepresentable rather than merely unlikely.
 	if len(seen) != 1 || seen[0] != got.Output[0] {
 		t.Fatalf("the echoed frame and the stored part disagree: %#v vs %#v", seen, got.Output)
 	}

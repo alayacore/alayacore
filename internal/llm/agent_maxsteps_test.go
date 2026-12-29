@@ -180,12 +180,12 @@ func TestAgentNoTruncationOnEndTurn(t *testing.T) {
 	t.Log("PASS: Agent does not return ErrResponseTruncated for end_turn")
 }
 
-// TestAgentNonPositiveMaxStepsMeansNoLimit covers the gap between the CLI
-// (which now rejects a negative --max-steps at startup) and the agent itself:
-// NewAgent normalized only 0 to "unlimited", so a negative bound — reachable
-// through a hand-edited session file's max-steps — left the loop body
-// unreachable. The agent then did no work at all and still returned
-// ErrMaxStepsExceeded, reporting a bad setting as a runaway model.
+// TestAgentNonPositiveMaxStepsMeansNoLimit pins the agent's own half of the
+// rule the CLI enforces at startup: a non-positive bound means no limit. A
+// negative value reachable through a hand-edited session file's max-steps must
+// not make the loop body unreachable — the agent would then do no work at all
+// and still return ErrMaxStepsExceeded, reporting a bad setting as a runaway
+// model.
 func TestAgentNonPositiveMaxStepsMeansNoLimit(t *testing.T) {
 	for _, maxSteps := range []int{0, -1, -100, math.MinInt} {
 		agent := NewAgent(AgentConfig{

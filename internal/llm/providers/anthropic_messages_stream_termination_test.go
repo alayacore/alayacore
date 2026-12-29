@@ -71,10 +71,10 @@ func mustStreamAnthropic(t *testing.T, withStop bool) []llm.ContentPart {
 }
 
 // message_stop is the only event that ends an Anthropic message and the only
-// place StepCompleteEvent is emitted. Without it the old code returned no
-// events and no error: the task was reported successful while the reasoning and
-// text streamed to the display never reached history, so they vanished on
-// save-and-reopen. The premature end is now an error, and llm.Agent's
+// place StepCompleteEvent is emitted. Without it a stream that simply stops
+// returns no events and no error: the task would be reported successful while
+// the reasoning and text streamed to the display never reached history, so they
+// would vanish on save-and-reopen. The premature end is an error, and llm.Agent's
 // failed-step path still contributes the streamed blocks.
 func TestAnthropicMessagesStreamWithoutMessageStopIsAnError(t *testing.T) {
 	_, err := streamAnthropic(t, anthropicEvents(false))

@@ -52,7 +52,7 @@ func TestForkKeepsToolResults(t *testing.T) {
 		wantIDs  []uint64 // history IDs expected in the forked prefix, in order
 	}{
 		{
-			// The regression: this used to write a file ending in a bare tool_use.
+			// The shape that must not reach a file: a fork ending in a bare tool_use.
 			name:     "fork at a tool call pulls in its result",
 			contents: oneCall(), forkID: 4,
 			wantIDs: []uint64{1, 2, 3, 4, 5},

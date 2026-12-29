@@ -537,7 +537,7 @@ func (s *Session) initToolConfirmSet(tools []string) {
 // tool answers to.
 //
 // Confirmation is the one gate that fails silently when it is off:
-// needsToolConfirm only asks whether a name is in the set, so a typo
+// NeedsConfirm only asks whether a name is in the set, so a typo
 // ("--tool-confirm serch") leaves every tool unguarded and produces no
 // symptom at all — not at startup, not during the task that writes the file the
 // gate existed to protect. Validation cannot catch it either, because an MCP
@@ -585,6 +585,7 @@ func (s *Session) announceUnmatchedToolConfirms() {
 // the moment the cancel is made, and putting it there means nothing has to be
 // read back afterwards. A task that ended for any other reason carries a
 // different cause or none, and the step then says only what it can see.
+//
 // It is llm's sentinel, not a local one: the reader of this cause is the agent's
 // settlement path, and a second value that looks alike would compare unequal.
 var errCanceledByUser = llm.ErrCanceledByUser

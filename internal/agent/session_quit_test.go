@@ -136,7 +136,7 @@ func TestQuit_WaitsForRunningTask(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	// The task finishes — run() now sees nothing in flight and exits.
+	// The task finishes — run() sees nothing in flight and exits.
 	s.taskResultCh <- nil
 	select {
 	case <-s.Done():

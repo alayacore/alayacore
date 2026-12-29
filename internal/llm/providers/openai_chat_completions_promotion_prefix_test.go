@@ -39,7 +39,7 @@ func captureRawMessages(t *testing.T, contents []llm.ContentPart) []json.RawMess
 		t.Fatal(err)
 	}
 	// fps/media_resolution are embedded in every video block, so they must be a
-	// pure function of the record. They now live on the VideoPart (below,
+	// pure function of the record. They live on the VideoPart (below,
 	// non-default on purpose) rather than on the provider — the exact property
 	// that keeps an earlier message from being rewritten when a later setting
 	// changes.

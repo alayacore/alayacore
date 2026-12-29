@@ -11,10 +11,10 @@ import (
 // streamAssembler tasks one step's event stream into that step's content parts.
 // It is the only place that does this: providers describe what arrived and where
 // a block ended, and the record is built from those descriptions alone. Being
-// the only one is the point — a step used to be assembled in three places, on
-// the path that finished and the paths that were cut, and nothing could keep
-// them in agreement. This assembler serves every path a step can end by, which
-// is the property its tests are named for.
+// the only one is the point — two implementations of one fact disagree, and a
+// step assembled in more than one place would be described one way when it
+// finished and another when it was cut. This assembler serves every path a step
+// can end by, which is the property its tests are named for.
 //
 // Two rules make that possible:
 //
@@ -247,10 +247,6 @@ func (a *streamAssembler) toolArgs(position int, key, delta string) {
 	a.declare(b, position).body.WriteString(delta)
 }
 
-// close records that the provider declared this block finished and reports
-// whether such a block exists. It is idempotent, and a boundary naming a block
-// the stream never opened is refused: that block has no content, no history ID,
-// and must not reach either the record or the display as an empty window.
 // declare records a layout claim. The first one for a block wins, and a later
 // event carrying no position (a provider that declares on some events only) keeps
 // it rather than erasing it back to the undeclared zero.
@@ -261,10 +257,15 @@ func (a *streamAssembler) declare(b *assembledBlock, position int) *assembledBlo
 	return b
 }
 
-// close also adopts the position the boundary event declares, so a provider that
-// states layout only where it knows it best — at closure, from the complete set of
-// blocks — is still heard. declare() keeps the first claim, which means a delta
-// that already pinned the block wins unless it pinned nothing.
+// close records that the provider declared this block finished and reports
+// whether such a block exists. It is idempotent, and a boundary naming a block
+// the stream never opened is refused: that block has no content, no history ID,
+// and must not reach either the record or the display as an empty window.
+//
+// It also adopts the position the boundary event declares, so a provider that
+// states layout only where it knows it best — at closure, from the complete set
+// of blocks — is still heard. declare() keeps the first claim, which means a
+// delta that already pinned the block wins unless it pinned nothing.
 func (a *streamAssembler) close(position int, key string) bool {
 	b, ok := a.byKey[key]
 	if !ok {
@@ -358,23 +359,6 @@ func (a *streamAssembler) beginToolCall(key string, input json.RawMessage) (*Too
 	return b.part, true
 }
 
-// collectResults finishes what attachToolResults needs on a path that never
-// waited for the tools: whatever was already collected, plus everything still
-// queued. The channel is buffered and every sender has already returned by the
-// time this runs (the caller waits on the tool WaitGroup first), so the drain is
-// non-blocking and complete.
-func collectResults(collected []ContentPart, queue <-chan ContentPart) []ContentPart {
-	out := collected
-	for {
-		select {
-		case r := <-queue:
-			out = append(out, r)
-		default:
-			return out
-		}
-	}
-}
-
 // attachToolResults pairs each recorded tool call with the result that answers
 // it, appending the results in call order after the step's other content. It
 // also reports the calls it could not answer, and what it did about each:
@@ -392,9 +376,9 @@ func collectResults(collected []ContentPart, queue <-chan ContentPart) []Content
 // ones that know how the step ended.
 //
 // This is the second half of the record, and it is shared by every path a step
-// can end by — which is the point. It used to be two functions: one for the path
-// that finished and one for salvage, agreeing on the pairing rules only because
-// both were written from the same idea.
+// can end by — which is the point: one implementation of the pairing rules, so a
+// finished step and a cut one cannot be paired by two rules that happen to agree
+// today.
 //
 // settledAt is when the pairing happened, and the time a settled result carries:
 // the moment the step gave up on the call, not the moment the call was announced.
@@ -467,23 +451,6 @@ func attachToolResults(record, results []ContentPart, settledAt time.Time, note 
 	return append(kept, answered...), incomplete
 }
 
-// parts renders the step's blocks into content parts, ordered by lessForRecord:
-// the position the provider declared for each block, wherever it declared it.
-//
-// Layout is protocol knowledge, and it is the record's own property — not a
-// by-product of how the transport ended. A block the server announced first is
-// placed first whether it closed at once, at the end, or never at all, because
-// this array is what gets replayed to the model on the next task and what a
-// reopened session re-lays.
-//
-// A tool block contributes only if it got a part — its arguments were complete
-// and execution started. A call the stream never finished is not recorded,
-// because an assistant tool_use must never appear without the tool_result that
-// answers it. An empty text or reasoning block is skipped likewise — a slot the
-// provider opened but never filled adds nothing to the conversation — unless it
-// carries protocol state, which is a thing the protocol handed us and expects
-// back: a signature-only part is a slot the provider filled with something the
-// conversation cannot be replayed without.
 // empty reports whether this attempt recorded nothing at all: no block was ever
 // opened or closed. It is the question the retry loop must ask, and it is not
 // "did an event arrive": a provider may declare the boundaries of blocks it never
@@ -506,6 +473,23 @@ func (a *streamAssembler) toolBlocks() []*assembledBlock {
 	return out
 }
 
+// parts renders the step's blocks into content parts, ordered by lessForRecord:
+// the position the provider declared for each block, wherever it declared it.
+//
+// Layout is protocol knowledge, and it is the record's own property — not a
+// by-product of how the transport ended. A block the server announced first is
+// placed first whether it closed at once, at the end, or never at all, because
+// this array is what gets replayed to the model on the next task and what a
+// reopened session re-lays.
+//
+// A tool block contributes only if it got a part — its arguments were complete
+// and execution started. A call the stream never finished is not recorded,
+// because an assistant tool_use must never appear without the tool_result that
+// answers it. An empty text or reasoning block is skipped likewise — a slot the
+// provider opened but never filled adds nothing to the conversation — unless it
+// carries protocol state, which is a thing the protocol handed us and expects
+// back: a signature-only part is a slot the provider filled with something the
+// conversation cannot be replayed without.
 func (a *streamAssembler) parts() []ContentPart {
 	out := make([]ContentPart, 0, len(a.touched))
 	emit := func(b *assembledBlock) {

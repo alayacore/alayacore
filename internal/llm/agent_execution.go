@@ -21,12 +21,10 @@ import (
 // run — it hands each completed call to add while the stream runs, and calls
 // finish once the stream has ended.
 //
-// The stream's context is passed to both methods rather than stored on the
-// driver: revive's context-as-argument rule is on, and this package holds no
-// parallelToolRunner launches one goroutine per call the moment its arguments
-// complete, so calls overlap each other — and, where a provider closes a tool
-// block mid-stream, the calls still streaming behind it. Results are gathered in
-// whatever order they happen to arrive.
+// One goroutine runs per call the moment its arguments complete, so calls overlap
+// each other — and, where a provider closes a tool block mid-stream, the calls
+// still streaming behind it. Results are gathered in whatever order they happen
+// to arrive.
 //
 // The step's history order does not depend on that arrival order:
 // attachToolResults re-pairs every result with its call by ID, in the sequence the
@@ -443,7 +441,7 @@ func newToolOutput(em *toolEmitter, id string, contents []ContentPart, err error
 	//
 	// Reported here, from the call's own goroutine, because the alternative costs
 	// more than it saves: reporting from the step's loop would need that loop to
-	// read the provider and the tools at once, and pulling one event at a time is
+	// read the provider and the tools at once, and reading one source at a time is
 	// what lets the step leave the provider whenever it needs to.
 	//
 	// The price is that two goroutines can reach for one window — this one, and

@@ -175,12 +175,11 @@ func IsRetryable(err error) bool {
 // without an answer: the connection died mid-request, or was never made.
 //
 // The default is to retry, deliberately. The vocabulary for "the answer is not
-// here" is open — kernels, resolvers, proxies and gateways each have their own —
-// and the last three fixes each added a shape the previous
-// classification had not anticipated: io.EOF, then net.ErrClosed, then
-// ECONNREFUSED. Enumerating that set is a treadmill. What a retry cannot
-// change is closed and small, so that is the list that gets written down
-// (unchangedByRetry), and everything else is retried.
+// here" is open — kernels, resolvers, proxies and gateways each have their own,
+// and no enumeration of it is complete: every shape one layer invents is a shape
+// the next list misses. What a retry cannot change is closed and small, so that
+// is the list that gets written down (unchangedByRetry), and everything else is
+// retried.
 //
 // "Reached the transport" is structural: http.Client.Do wraps everything it
 // returns in *url.Error, so an error without one never left this process — a

@@ -7,98 +7,18 @@ import (
 
 // Steering: a prompt that arrives while a task is already running.
 //
-// The session runs one task at a time and has no task queue (see the run()
-// comment in session_loop.go). Steering is not one. It does not park a second
-// task — it splices the user's words into the task that is already in flight,
-// at the one point where that is both safe and useful: the boundary between two
-// agent steps.
+// One task runs at a time and there is no task queue, so such a prompt is
+// spliced into the running task at that task's next step boundary rather than
+// parked or refused. The argument for that shape — why the boundary is the only
+// injection point, where a batch ends up on every outcome, and why only a
+// userPrompt may take the words — is docs/architecture.md → "Steering — a prompt
+// that arrives mid-task", and it is stated once there rather than here as well.
 //
-// Three properties decide the whole design.
-//
-// The boundary is the only injection point. A step boundary is the only place
-// the history is rewritten between steps (onBeforeSend) and the only place
-// it is a valid request — by then attachToolResults has paired
-// every tool call of the previous step with its result. Words typed while a
-// tool is still running therefore reach the model *after* that tool returns,
-// never between a call and its answer.
-//
-// Delivery is an admission at the splice. A part is fitted, given its user role,
-// numbered, echoed to the adapter and published to Contents the moment it enters
-// a request — in the walk's prepare step, the same point in a part's life at
-// which runTaskNormal does all of that for a fresh prompt (spliceUserParts is
-// that one implementation). Two things follow, and they are the whole of the
-// mechanism's correctness: the words are shown before the answer they steered
-// (the adapter draws windows in frame order — see spliceUserParts for why the
-// echo cannot wait for the step's finish), and an ID the adapter is shown always
-// resolves in Contents, on any outcome — a step that fails takes nothing back,
-// because processPrompt puts what the boundary appended into the returned
-// Contents. :save and :fork therefore agree with the transcript at every
-// instant, not merely once the step is over.
-//
-// One policy decides where a steering message ends up, and it turns on a single
-// question: had the task already sent it — spliced it in — by the time the task
-// ended? Only a task of kind userPrompt has a queue at all (see promptKind), so
-// "the task" here is always that one.
-//
-//   - Spliced → delivered. It was numbered, echoed and sent; it is in the
-//     conversation from that moment, and a failure or a cancel afterwards does
-//     not take it back — the model has been given it, and Contents holds it.
-//   - Not spliced, still in the queue when the task ended → delivered as the
-//     next prompt if the task landed (this is "type the next thing while it is
-//     working", and the common case), dropped with an SM notice if it did not.
-//     The words never put anything on the wire, so a task that dies cannot
-//     leave them to run on afterwards: a queue that survived a cancel would
-//     start a task on its own the moment the canceled one unwound — a stop
-//     button that keeps going. A cancel may therefore drop the queue
-//     (dropQueuedSteering, what a bare :cancel does), or — only when the user
-//     says so, with :cancel keep-steering — keep it, in which case this same
-//     branch promotes it: the words are the user's next request, and the task
-//     that would run them is one the user asked for. The distinction is not a
-//     mode of the queue but who decided: a button that keeps going on its own is
-//     a bug, one the user asked to keep going is an instruction.
-//
-// The drop side has one place, not two: only the queue is ever dropped, because
-// it is the only thing holding words the model has not been sent. run()'s
-// cancelTask drains it on a cancel — unless the cancel keeps it (steeringOnCancel)
-// — and processPrompt's deferred discard drains it on a failure; a part a boundary
-// had already appended left the queue and is in the conversation, where nothing
-// can take it back. Every drop is announced: the words are in neither the
-// transcript nor the session file, so the user has to be told, and retyping them
-// is their call. Input arriving after a task ends is untouched by any of this,
-// because it was never part of the task that ended.
-//
-// A kept queue stays a queue: it is not announced at the cancel, and it ends in
-// the same place a landed task's leftover does — deliverLeftoverSteering, which
-// reports it "delivered" and submits it. So keeping needs no second owner and no
-// new terminal phase, and the contract that every queued submission ends in
-// exactly one is untouched: what a cancel decides is when the queue's fate is
-// settled, not whether a second place may settle it.
-//
-// The queue is reachable only from a userPrompt, and that follows from the kind
-// rather than from any knowledge held here: processPrompt installs the step
-// boundary through which this queue can be reached for that kind alone (see
-// promptKind), so a summarizeCall can no more take the words than it
-// can publish its own steps. The gate is not bookkeeping — a summarize call's
-// history is a copy that either replaces the conversation or is thrown away, so
-// words consumed by it would vanish with nothing to report, because from the
-// queue's point of view they had been delivered. So a summarizeCall never touches
-// the queue — it is given no boundary, and cannot splice — and the
-// queue's fate is still the task's: a summarize that fails is a task that did not
-// land, so whatever is queued at that moment goes with it (for a standalone
-// :summarize that task is the task; for a mid-task compaction it is the enclosing
-// one).
-//
-// The lifecycle is reported as a "steering" system message — a dedicated SM
-// type (phase: queued / delivered / dropped / refused), not a line of text an
-// adapter has to match, so an adapter can tell the four apart mechanically.
-// Queued and refused are per submission; delivered and dropped are per
-// batch, because the whole queue is spliced or discarded at once (takeSteering
-// drains it), so there is never a partial delivery to correlate.
-//
-// The type was additive, but the protocol version moved 12 → 13 with it
-// regardless (protocol.MessageVersion moves for additive changes too). Session
-// files record that number and load only on an exact match, so an older file
-// must be edited to load — see parseSessionMeta.
+// What this file adds is the queue itself, and one invariant worth naming at the
+// point it can be broken: takeSteering is called from two places that cannot
+// overlap — a step boundary on the task goroutine, and a task's end on run(),
+// which is reached through the task goroutine's own last message. So no batch is
+// ever taken twice, and nothing needs to claim one first.
 
 // maxSteeringParts bounds the queue. A prompt arriving with a task in flight is
 // accepted only while there is room, so a client that sends without reading

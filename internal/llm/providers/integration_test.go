@@ -4,8 +4,8 @@
 // credentials, real network. They are behind the `integration` build tag so
 // that `go test ./...` — the unit suite, which must be hermetic — never
 // compiles them, and the tag, not an environment variable, is what says "run
-// these": RUN_INTEGRATION_TESTS used to be a second switch that could be set
-// by hand and skip silently when it was not.
+// these": a variable is a second switch, settable by hand and skipped silently
+// when it is not.
 //
 //	go test -tags=integration ./internal/llm/providers/
 //
@@ -30,9 +30,9 @@ import (
 // text and records every tool call's arguments in calls, either of which may be
 // nil when the test cares about only one.
 //
-// One callback for both, because the content plane is one channel now: a test
-// that wants text and tool calls registers one handler and switches, rather
-// than filling two fields of a bag whose other fields it must leave nil.
+// One callback for both, because the content plane is one channel: a test that
+// wants text and tool calls registers one handler and switches, rather than
+// filling two fields of a bag whose other fields it must leave nil.
 func collectContent(text *strings.Builder, calls *[]string) func(llm.Event) error {
 	return func(ev llm.Event) error {
 		switch e := ev.(type) {

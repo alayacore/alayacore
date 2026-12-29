@@ -14,7 +14,7 @@ import (
 // The rule: a layer adds only what the layer above it cannot know. The command
 // layer names the operation, the OS error names the path and the reason, and a
 // layer in between that repeats the operation's name produces noise that grows
-// with the call depth — one failure here used to read
+// with the call depth — repeating the operation's name here produced
 // "save: failed to save session: save: save: open …".
 
 func TestSaveSessionErrorNamesTheOperationOnce(t *testing.T) {

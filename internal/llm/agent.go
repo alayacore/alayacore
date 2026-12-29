@@ -115,11 +115,11 @@ type AgentConfig struct {
 	//
 	// Nil means the agent numbers them itself, from a counter it owns — which is
 	// what a caller that keeps no conversation wants, and it is why nil is safe
-	// here. It used to mean "number nothing", and number nothing meant every
-	// block came out carrying ID 0: not the absence of a number but one number
-	// shared by all of them, which is worse than either alternative because a
-	// consumer correlating a window with a part by ID sees one bucket and cannot
-	// tell. A default that is wrong for everyone is not a default.
+	// here. Numbering nothing would not be the absence of a number: every block
+	// would come out carrying the same one, which is worse than either alternative
+	// because a consumer correlating a window with a part by ID sees a single
+	// bucket and cannot tell. A default that is wrong for everyone is not a
+	// default.
 	//
 	// A caller that persists supplies its own, because the numbers have to
 	// continue past the ones a reopened session file already holds, and only that
@@ -160,8 +160,8 @@ func (a *Agent) historyIDs() func() uint64 {
 }
 
 // nextHistoryID numbers one block from the agent's own counter. It starts at 1
-// because 0 is what an unnumbered block used to carry, and a caller still
-// treating 0 as "no number" should not be handed one by mistake.
+// so that a caller still reading 0 as "no number" is never handed one by
+// mistake: 0 is what an unnumbered block looks like.
 func (a *Agent) nextHistoryID() uint64 { return a.idSeq.Add(1) }
 
 // Agent orchestrates tool-calling loops
@@ -532,7 +532,7 @@ func (a *Agent) completeStepStats(step int, stepUsage Usage, stepStats *StepStat
 // and the step's state into eight handlers, which is more of both than the
 // branches it removes.
 //
-//nolint:gocyclo // 41: the switch over the 8 event types, each of which assembles
+//nolint:gocyclo // 41: the switch over the 9 event types, each of which assembles
 func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func(Event) error, stepStart time.Time) (out stepOutcome, err error) {
 	var results []ContentPart // tool outputs as they are collected
 	// completed records that the step's terminal event arrived, which is what
@@ -859,27 +859,26 @@ func (a *Agent) streamEvents(ctx context.Context, stream Stream, emitEvents func
 // frame would have said.
 var errToolCallIncomplete = errors.New("tool call did not complete")
 
-// errCanceledByUser is what a call a person stopped shows instead.
+// ErrCanceledByUser is the cause a canceller attaches when a person asked for
+// the task to stop, and what a call a person stopped shows instead of the generic
+// sentence.
 //
 // Naming the cause matters because the cause decides what happens next: "did not
 // complete" reads as a tool failing on its own, and a model answers a failing
 // tool by running it again — which is the one thing someone who asked for this
 // to stop does not want.
 //
-// It is written only from what the caller attests (see userCanceled), never from
+// It is attached only from what the caller attests (see userCanceled), never from
 // ctx cancellation, which does not say who ended it. And it says nothing about
 // whether the call ran, deliberately: a stop leaves one call mid-execution and
 // another canceled at its confirmation prompt and never run, and the step cannot
 // tell them apart, so any claim either way is false for one of them.
-// ErrCanceledByUser is the cause a canceller attaches when a person asked for
-// the task to stop.
 //
 // It is exported because the two ends of this are in different packages: whoever
 // cancels a task attaches the reason, and whoever settles a cut call reads it.
 // A sentinel per package would be two values that look alike and compare
-// unequal, which is exactly the bug this replaces — the session attached one and
-// the step looked for the other, and every cut call was answered with the
-// sentence that claims nothing.
+// unequal, and the session attaching one while the step looked for the other
+// would answer every cut call with the sentence that claims nothing.
 var ErrCanceledByUser = errors.New("canceled by the user")
 
 // errCanceledByUser is the package-internal spelling.
@@ -991,10 +990,9 @@ func resultAnswers(id string, results []ContentPart) bool {
 //
 // It is applied at the two public entries and nowhere else, which is the whole
 // point: inside the package the sink is never nil, so no call site has to ask and
-// no call site can forget to. The guard used to sit at each delivery instead —
-// one function, thirteen call sites, and thirteen chances to reach past it —
-// which left "the sink may be nil" as a state the interior had to carry. It does
-// not now.
+// no call site can forget to. A guard at each delivery instead would be one place
+// to remember per call site, and "the sink may be nil" would be a state the
+// interior had to carry.
 func noEvents(emitEvents func(Event) error) func(Event) error {
 	if emitEvents != nil {
 		return emitEvents

@@ -146,16 +146,16 @@ func RepairToolInput(input json.RawMessage, schema json.RawMessage) json.RawMess
 // decodeToolInput decodes a tool call's arguments, keeping every number as the
 // literal the model wrote.
 //
-// json.Unmarshal is the wrong decoder here, and using it was a silent
-// corruption: it turns every number into a float64, which holds integers exactly
-// only up to 2^53. A tool whose argument is a 64-bit identifier — a snowflake, a
-// database key, a nanosecond timestamp; anything MCP-shaped — was handed an
-// identifier the model never sent (…789 arrived as …800), and because the
-// repaired value is what the tool runs with AND what history records, nothing
-// anywhere disagreed out loud: the transcript showed the model's call, the tool
-// received a different one. json.Number is the literal text, so a number this
-// package does not deliberately change comes out byte for byte as it went in —
-// including 1.0 and 1e10, whose spelling float64 also normalizes.
+// json.Unmarshal is the wrong decoder here, and using it corrupts silently: it
+// turns every number into a float64, which holds integers exactly only up to
+// 2^53. A tool whose argument is a 64-bit identifier — a snowflake, a database
+// key, a nanosecond timestamp; anything MCP-shaped — is handed an identifier the
+// model never sent (…789 arrives as …800), and because the repaired value is
+// what the tool runs with AND what history records, nothing disagrees out loud:
+// the transcript shows the model's call while the tool received a different one.
+// json.Number is the literal text, so a number this package does not deliberately
+// change comes out byte for byte as it went in — including 1.0 and 1e10, whose
+// spelling float64 also normalizes.
 //
 // Decoded with a Decoder rather than json.Unmarshal because UseNumber is a
 // Decoder option. The trailing check keeps Unmarshal's strictness: an argument

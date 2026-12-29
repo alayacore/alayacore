@@ -152,7 +152,7 @@ Three consequences of promotion worth knowing:
   while still parsing `cache_read_input_tokens` into usage). The costs that are
   genuinely repeated are upload bytes and server-side tokenization, plus full
   input pricing on endpoints that do not cache. Nothing in alayacore rewrites an
-  *earlier* block any more — a video's `fps`/`media_resolution` is fixed on the
+  *earlier* block: a video's `fps`/`media_resolution` is fixed on the
   part when it enters the conversation, so `:video-config-set` cannot invalidate the
   prefix from the point of an existing video. One caveat remains for adoption:
   `video_url` itself is a non-standard extension — so promoting
@@ -165,7 +165,7 @@ Three consequences of promotion worth knowing:
 User message:   OpenAI can send audio/video natively,
                 Anthropic can only send image & document.
 
-Tool result:    Both can now deliver media to the model —
+Tool result:    Both can deliver media to the model —
                 Anthropic nests it in tool_result natively,
                 OpenAI promotes it to a follow-up user message.
 
@@ -186,13 +186,12 @@ Tool arguments arrive in chunks across multiple delta events:
 
 One place assembles a step: `internal/llm/assemble.go`'s `streamAssembler`, inside `llm.Agent`. Providers decode their wire format and say where each block ended; they hold no content.
 
-That was not the shape until recently, and the reason to insist on it is not tidiness. Three pieces of code used to turn a stream into `[]ContentPart` — one per provider for the path that finished, two more in the agent for the paths that were cut — and none could keep the others in agreement. A differential probe (same body, terminated vs cut) found where the convention failed: a tool call whose arguments had fully streamed was neither executed nor recorded on the cut path, because only the provider's tail produced it, while the adapter had already drawn it from its deltas. Two implementations of one fact reproduce that class of bug indefinitely; one cannot.
+One assembler is not tidiness. Two implementations of one fact reproduce a class of bug indefinitely, and this one was found that way: a differential probe over the same body, run terminated and run cut, showed a tool call whose arguments had fully streamed neither executed nor recorded on the cut path — only the provider's tail produced it, while the adapter had already drawn it from its deltas. Two implementations is how that happens; one cannot.
 
 Two rules make one assembler possible:
 
-- **Content reaches the record through the delta methods only.** Boundary events (`TextCompleteEvent`, `ReasoningCompleteEvent`, `ToolInputCompleteEvent`) carry a block key and nothing else, and `StepCompleteEvent` carries `Usage` and `StopReason` and nothing else. A provider handed a whole block at once — a buffered final chunk, a non-streaming transport — sends it as one delta and then closes it. So the record cannot be told something the stream did not carry, and the check that used to reject a provider persisting a part it never streamed has nothing left to check: there is no second source to disagree with.
-- **The assembler owns each block's history ID**, minting it when the block first appears. A window an adapter builds and the part that gets persisted are two views of one block, not two records to be reconciled.
-- **And each tool call's id.** The provider's own id is used as it came; a call it left unnamed — an empty id, or one another call of the same step already holds — is minted one (`streamAssembler.claimCallID`). The id a start event names is therefore the one the adapter is shown, the one the tool runs under and the one history pairs the result by, so a provider that omits the field or repeats a value cannot produce two calls no result can be matched to. A repeated start for one block keeps the id it has: the adapter already holds a window for it.
+- **Content reaches the record through the delta methods only.** Boundary events (`TextCompleteEvent`, `ReasoningCompleteEvent`, `ToolInputCompleteEvent`) carry a block key and nothing else, and `StepCompleteEvent` carries `Usage` and `StopReason` and nothing else. A provider handed a whole block at once — a buffered final chunk, a non-streaming transport — sends it as one delta and then closes it. So the record cannot be told something the stream did not carry, and there is no second source to disagree with: a provider that persisted a part the stream never carried would have nothing to persist it from.
+- **The assembler owns every identity**: a block's history ID, minted when the block first appears, and each tool call's id. A window an adapter builds and the part that gets persisted are two views of one block, not two records to be reconciled. The provider's own call id is used as it came; a call it left unnamed — an empty id, or one another call of the same step already holds — is minted one (`streamAssembler.claimCallID`). The id a start event names is therefore the one the adapter is shown, the one the tool runs under and the one history pairs the result by, so a provider that omits the field or repeats a value cannot produce two calls no result can be matched to. A repeated start for one block keeps the id it has: the adapter already holds a window for it.
 
 What stays in the providers is what only they can know: that OpenAI splits tool arguments across chunks whose continuation carries no ID, that `arguments` may be a JSON string or raw JSON (`unquoteToolArg`), that a chunk has no per-field terminator, that Anthropic declares a block index and closes blocks in it.
 
@@ -201,7 +200,7 @@ What stays in the providers is what only they can know: that OpenAI splits tool 
 only hoped for: the same stream, run finished and run cut, lands the same
 history — same parts, same order, same IDs.
 
-The adapter's `pendingTextDeltas` is a third buffer and unrelated to any of this: it exists to batch redraws, is emptied at flush, and holds nothing durable. `--no-delta` changes none of this — it selects which frames the session sends to its adapter, not whether the response streams, so numbering is still arrival-based there (`TestStreamNumbersBlocksAtDeltasEvenWithNoDeltaCallbacks`).
+The adapter's `pendingTextDeltas` is a third buffer and unrelated to any of this: it exists to batch redraws, is emptied at flush, and holds nothing durable. `--no-delta` changes none of this — it selects which frames the session sends to its adapter, not whether the response streams, so numbering is still arrival-based there (`TestStreamNumbersBlocksAtDeltasNotAtBoundaries`).
 
 ## Complete-event order
 
@@ -225,7 +224,7 @@ Why the declaration must ride with the content rather than only with the closure
 
 `Position` is the record's layout and nothing else: it never renumbers history IDs, which stay arrival-based because they are how the display addresses a block (`TestPositionDoesNotReorderIDs`). A block no one declared for lands after the declared ones; ordering it any other way would invent a slot the protocol never named.
 
-Pinned by `TestDeclaredPositionOrdersBlocksThatNeverClosed`, `TestAnthropicMessagesCutStepStillOrdersByDeclaredIndex` and `TestOpenAIChatCompletionsCutStepRecordsAssistantTurnShape`. Guarded for the future by `TestAnthropicMessagesDeclaresPositionOnEveryContentEvent` and `TestOpenAIChatCompletionsDeclaresPositionOnEveryContentEvent`: each walks a full stream from its provider and fails if ANY content event arrives without a position, or declares two different ones for one block. Without that guard the rule decays the day someone adds a fourth event site — the failure would surface as scrambled order in a saved session, far from the cause.
+Pinned by `TestDeclaredPositionOrdersBlocksThatNeverClosed`, `TestAnthropicMessagesCutStepStillOrdersByDeclaredIndex` and `TestOpenAIChatCompletionsCutStepRecordsAssistantTurnShape`. Guarded for the future by `TestAnthropicMessagesDeclaresPositionOnEveryEvent` and `TestOpenAIChatCompletionsDeclaresPositionOnEveryEvent`: each walks a full stream from its provider and fails if ANY content event arrives without a position, or declares two different ones for one block. Without that guard the rule decays the day someone adds a fourth event site — the failure would surface as scrambled order in a saved session, far from the cause.
 
 `TestSessionFileKeepsProtocolOrderForCutStep` (internal/agent) closes the loop at the level that actually matters: a cut stream, through a real task, written by `saveContentToFile`, read back by `loadSession`, asserting the **file** reads thinking-then-answer.
 
@@ -238,7 +237,7 @@ Both swaps are applied: `ReasoningCompleteEvent` precedes `TextCompleteEvent`, a
 |----------------|------|--------|-------|
 | reasoning, text, tool | delta (default) | 100 / 101 / 102 ✅ | 100 / 101 / 102 ✅ |
 | reasoning, text, tool | `--no-delta` | 102 / 103 / **100** ❌ | 100 / 101 / 102 ✅ |
-| tool_calls first | delta | 101 / 102 / **100** ❌ | 101 / 102 / **100** ❌ |
+| tool_calls first | delta | 101 / 102 / **100** ❌ | unchanged ❌ — the reorder cannot reach this one, see below |
 
 Row 2's numbering did not move because of the frame reorder. It moved because numbering happens at a block's first streamed event whatever the caller's callbacks are, so a block is numbered even when no delta frame is emitted for it — which makes numbering arrival-based in *every* mode, `--no-delta` included (measured identical with and without). The frame reorder is what fixed row 2's *display*: under `--no-delta` the TUI used to create a window from each block's complete frame, so with tools emitted first, `TOOL CALL` landed *above* the `REASONING` that produced it. Since v26 a content window comes from the block's `AX` start frame, written when the block first appears (its first streamed event, whatever the mode), so the display order is the block-open order in `--no-delta` too.
 
@@ -252,7 +251,7 @@ Order *within* the tools is the protocol's, not ours to reinterpret: `closedTool
 
 So the remaining residue is OpenAI-only, needs a server to stream against its own message shape, and has never been observed; the code path is confirmed with a synthetic stream. Note also that array order carries no weight on OpenAI's *request* side (`openAIConvertContents` routes parts into separate fields by kind) — it is Anthropic, where the array becomes an ordered block list, where record order decides what the model sees next task. Either way the divergence is not durable: IDs are not saved, and reload renumbers in record order.
 
-**Separately fixed:** an ID no longer depends on a position matching. Blocks are bound by the opaque key they stream under (see [data-mapping.md](internal/data-mapping.md) → "Block keys"), which retired the `2 + index` arithmetic entirely. A server whose tool-call indices skipped a number used to leave that tool holding `HistoryID = 0` for the rest of the session — indistinguishable from "never numbered", invisible, and unresolvable by `:fork`, which looks parts up by ID. It now claims its own ID, and a part naming a block that was never streamed is rejected with an error instead. (The bad value never reached disk: history IDs are not stored in the session file and are re-issued on load — see [architecture.md](architecture.md) → session file format.)
+**An ID does not depend on a position matching.** Blocks are bound by the opaque key they stream under (see [data-mapping.md](internal/data-mapping.md) → "Block keys"), which retired the `2 + index` arithmetic entirely. A server whose tool-call indices skip a number would otherwise leave that tool holding `HistoryID = 0` for the rest of the session — indistinguishable from "never numbered", invisible, and unresolvable by `:fork`, which looks parts up by ID. So it claims its own, and a part naming a block that was never streamed is rejected with an error instead. (The bad value never reached disk: history IDs are not stored in the session file and are re-issued on load — see [architecture.md](architecture.md) → session file format.)
 
 Pinned by `openai_chat_completions_event_order_test.go` (emission order, tools last), `openai_chat_completions_history_id_order_test.go` (ID numbering monotonic with content position; non-contiguous tool indices all get IDs), and `agent_blockkey_test.go` in the llm package (unstreamed block key is an error; an agent built with no `IDs` still numbers every block, from a counter of its own).
 
@@ -260,13 +259,13 @@ Pinned by `openai_chat_completions_event_order_test.go` (emission order, tools l
 
 Each protocol ends a stream differently, and the difference is load-bearing for what reaches history.
 
-**Anthropic** ends a message with `message_stop`, and that event is the only place this provider emits `StepCompleteEvent`. A body that simply stops — a proxy timeout, an upstream close — therefore yielded no events and no error: `llm.Agent` saw a step that produced nothing, reported the task as a success, and the reasoning and text the user had watched stream in existed only in the display, so they disappeared on save-and-reopen. `parseStream` now tracks whether `message_stop` arrived and, on a clean EOF without it, yields `anthropic-messages stream ended before message_stop`. The error is the point: `llm.Agent`'s failed-step path then contributes the streamed blocks to history (see [step-messages.md](step-messages.md)), so a truncated task is kept *and* known to be truncated. Synthesizing a `StepCompleteEvent` instead was rejected because there would be no stop reason, and a cut connection presented as a normally finished task makes a retry believe the assistant concluded.
+**Anthropic** ends a message with `message_stop`, and that event is the only place this provider emits `StepCompleteEvent`. A body that simply stops — a proxy timeout, an upstream close — would therefore yield no events and no error: `llm.Agent` would see a step that produced nothing, report the task as a success, and the reasoning and text the user watched stream in would exist only in the display, gone on save-and-reopen. So `parseStream` tracks whether `message_stop` arrived and, on a clean EOF without it, yields `anthropic-messages stream ended before message_stop`. The error is the point: `llm.Agent`'s failed-step path then contributes the streamed blocks to history (see [step-messages.md](step-messages.md)), so a truncated task is kept *and* known to be truncated. Synthesizing a `StepCompleteEvent` instead was rejected because there would be no stop reason, and a cut connection presented as a normally finished task makes a retry believe the assistant concluded.
 
-**OpenAI** has no terminal event, but it has two terminal *signals*: the `finish_reason` field on the last chunk, and the `[DONE]` sentinel that closes the stream. Neither used to be required — `parseStream` rebuilt the step from its accumulators whenever the body ended, so a proxy timeout or upstream close completed a task with whatever `finish_reason` had arrived, which for a cut stream is none at all, and `llm.Agent` treats only `max_tokens`/`length` as truncation. Measured before the change: a stream with no `[DONE]` returned `err = nil` and persisted its reasoning and text as a concluded answer, so a retry believed the assistant had finished thinking.
+**OpenAI** has no terminal event, but it has two terminal *signals*: the `finish_reason` field on the last chunk, and the `[DONE]` sentinel that closes the stream. Requiring either is what stops a proxy timeout or an upstream close from completing a task with whatever `finish_reason` had arrived — none at all for a cut stream — while `llm.Agent` treats only `max_tokens`/`length` as truncation. Measured: a stream with no `[DONE]`, with no acceptance rule in place, returned `err = nil` and persisted its reasoning and text as a concluded answer, so a retry believed the assistant had finished thinking.
 
-`parseStream` now requires **either** signal and errors on a body carrying neither, which puts all four protocols under one rule: a premature end is an error, and the streamed content still reaches history through the failed-step path (see [step-messages.md](step-messages.md)), kept *and* known to be partial.
+`parseStream` requires **either** signal and errors on a body carrying neither, which puts all four protocols under one rule: a premature end is an error, and the streamed content still reaches history through the failed-step path (see [step-messages.md](step-messages.md)), kept *and* known to be partial.
 
-**Where the error is raised matters as much as raising it.** It replaces the step's *conclusion* only — the per-block complete events are still emitted first, because a block whose arguments arrived in full did complete individually regardless of how the message ended. Reporting the error before them (the first version of this rule) made a cut stream drop the tool call entirely: never executed, never recorded, while the adapter had already drawn it from its deltas. Measured, that version gave `tool ran=0 history=[]` where the terminated stream gave `tool ran=1 history=[call result]` — the same "display holds what history lacks" shape as the ordering bug above, reached from the opposite direction.
+**Where the error is raised matters as much as raising it.** It replaces the step's *conclusion* only — the per-block complete events are still emitted first, because a block whose arguments arrived in full did complete individually regardless of how the message ended. Reporting the error before them instead drops the tool call entirely: never executed, never recorded, while the adapter has already drawn it from its deltas. Measured, that ordering gave `tool ran=0 history=[]` where the one above gives `tool ran=1 history=[call result]` — the same "display holds what history lacks" shape as the ordering bug above, reached from the opposite direction.
 
 Why *either*, not both: each signal alone is a legitimate ending for real endpoints, and demanding the pair would reject them. Measured against this repo's own suite — requiring `finish_reason` specifically fails 12 tests whose bodies close with `[DONE]` and never name a reason (including every tool-call streaming test); requiring `[DONE]` on top of a `finish_reason` fails the ones that end the body after the final chunk. A body with neither is the only shape that cannot be a finished task.
 
@@ -274,8 +273,8 @@ Pinned by `anthropic_messages_stream_termination_test.go` and
 `openai_chat_completions_stream_termination_test.go` (each terminal signal
 accepted on its own, no signal rejected, and the rejected stream's content
 verified to land in history anyway). `openai_chat_completions_salvage_parity_test.go`
-pins the stronger property, which is the one that keeps the two independent
-assemblers honest: the same body run terminated and run cut must land the *same*
+pins the stronger property, which is the one that keeps the single assembler
+honest across both ways a step can end: the same body run terminated and run cut must land the *same*
 history — same parts, same order, same IDs — and must execute the tool both
 times.
 
@@ -283,7 +282,7 @@ times.
 
 An SSE event is bounded at 8MB, and the bound is on the **decoded event** — the data accumulated between blank lines — not on a line. The reader is `internal/sse`, shared with the MCP HTTP transport; `internal/llm/providers/sse.go` holds the constant and this package's wording for a bound hit. The same reader bounds one line, which is what keeps a stream that never sends a terminator from growing the buffer instead.
 
-The distinction is the point. SSE lets one event's data span several `data:` lines, so a per-line cap makes the same payload pass or fail depending on how the provider chose to break it up — and that is what the cap used to be: `bufio.Scanner`'s token budget, 1MB. A provider that sent a large tool call atomically (one `data:` line) failed the read; the same call streamed as many small deltas did not. The scanner is gone, so line breaks decide nothing.
+The distinction is the point. SSE lets one event's data span several `data:` lines, so a per-line cap makes the same payload pass or fail depending on how the provider chose to break it up — A per-line cap — what `bufio.Scanner`'s token budget was, at 1MB — fails a provider that sends a large tool call atomically (one `data:` line) while the same call streamed as many small deltas passes. Bounding the decoded event makes line breaks decide nothing.
 
 8MB is fixed rather than derived from `max-tokens`: it is the memory ceiling, and a ceiling a config value can raise is not a ceiling. Provider output limits are tens of thousands to ~128K tokens — around half a megabyte of text, a few MB at the worst with JSON escaping — so nothing legitimate is rejected, while a misbehaving server is still bounded.
 
@@ -326,8 +325,8 @@ sent there.
 A server may enforce the Chat Completions shape literally. llama.cpp's Jinja chat templates for the
 Qwen3.5 family raise `System message must be at the beginning.` on the second `role: "system"`
 message, and every request in that session comes back 500 — permanently, so it outlives the retries
-and the conversation cannot recover. Two messages was the shape sent until this rule existed, and it
-is not one this wire promises.
+and the conversation cannot recover. Two messages is not a shape this wire
+promises, and a default the client cannot see is not a choice it made.
 
 `anthropic-messages` and `google-generate-content` are unaffected: Anthropic's `system` field takes
 an array of text blocks and Gemini's `systemInstruction` takes an array of parts, so the two halves
@@ -376,7 +375,7 @@ its own item, and a tool result carries content items rather than a string.
 - **The reasoning item is the state.** With the server not storing, the only way
   the model's own thinking comes back is the reasoning item it was issued (`id`
   plus `encrypted_content`), sent back on the next request. (`include:
-  ["reasoning.encrypted_content"]` is sent with every request; stateless mode now
+  ["reasoning.encrypted_content"]` is sent with every request; stateless mode
   returns the field by default, and the API accepts the value for compatibility.)
   The item rides the part as its protocol state (see
   [data-mapping.md](internal/data-mapping.md) → "Protocol state"); a reasoning

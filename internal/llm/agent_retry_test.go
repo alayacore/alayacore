@@ -361,9 +361,9 @@ func TestAgentCallerDeadlineIsNotRetried(t *testing.T) {
 }
 
 // A cancel that lands on the last attempt is still the cancellation: the budget
-// being spent does not turn the user's decision into a connection failure. The
-// loop used to check the budget first, so this exact case reported whatever the
-// transport said when the context died.
+// being spent does not turn the user's decision into a connection failure. A loop
+// that checked the budget first would report whatever the transport said when the
+// context died.
 func TestAgentCancelOnLastAttemptReportsCancellation(t *testing.T) {
 	fastRetries(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -420,8 +420,8 @@ func TestAgentRetryCanceledDuringBackoff(t *testing.T) {
 // a request that never got a response: the step's record is empty and the adapter
 // saw nothing, so the attempt is re-sent. The error here is a bare one that the
 // *classifier* rejects — a stream failure never arrives inside a *url.Error, and
-// io.EOF is not it either, since a stream now ends by being exhausted — so the
-// retry comes from the marker, not from the shape.
+// io.EOF is not it either, since a stream ends by being exhausted rather than by
+// failing — so the retry comes from the marker, not from the shape.
 func TestAgentRetriesStreamThatRecordedNothing(t *testing.T) {
 	fastRetries(t)
 	p := &streamScriptProvider{script: []streamScript{{err: errBareStreamFailure}}}

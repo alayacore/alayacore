@@ -341,7 +341,7 @@ func (s *Session) resolveToolConfirm(toolCallID string, allowed bool) (any, erro
 // cleanupConfirmChannels removes any leftover tool-confirmation channels after
 // a task finishes.
 //
-// It is a backstop now, not the mechanism. Confirm selects on the task's
+// It is a backstop, not the mechanism. Confirm selects on the task's
 // context, so a wait nobody answers ends there and deletes its own entry — the
 // ordinary path leaves nothing behind. What this still catches is the narrow
 // case where a prompt was registered and its waiter never reached the select,
@@ -485,8 +485,8 @@ func (s *Session) startTaskCommand(commandID string, run func(context.Context)) 
 //   - The session is idle: the prompt starts a task.
 //   - A task is in flight: the prompt is spliced into that task at its next
 //     step boundary (steering — see session_steering.go) instead of being
-//     refused. This is the case that used to be a plain BUSY error and the
-//     reason a correction no longer costs a cancel plus a wasted task.
+//     refused. A plain BUSY here would cost the user a cancel plus a wasted
+//     task for every correction.
 //   - The session cannot start a task at all: refused. A *stage* it is passing
 //     through — MCP initialization — is not a refusal but a hold: the adapter
 //     has no way to know when that stage ends, and a client that submitted its
@@ -687,10 +687,9 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 
 	// Build and publish the provider and agent before touching the active
 	// model or persisting the preference: a failed build must leave the
-	// session exactly as it was. The old order wrote the manager and
-	// runtime.conf first, so a SwitchModel failure (a provider that cannot be
-	// constructed) left the broken model active — and saved for the next
-	// start, where it fails the first prompt.
+	// session exactly as it was. Doing it the other way round leaves a broken
+	// model active on a failure — and saved for the next start, where it fails
+	// the first prompt.
 	if err := s.modelService.SwitchModel(model, s.BaseTools, s.SystemPrompt, s.ExtraSystemPrompt, s.MaxSteps); err != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: "Failed to switch model: " + err.Error()}
 	}

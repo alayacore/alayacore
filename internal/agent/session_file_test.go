@@ -145,11 +145,11 @@ func TestVideoSettingsLiveOnThePartNotTheFrontmatter(t *testing.T) {
 }
 
 // A persisted tool call carries its name; the writer always writes it. A frame
-// with no name is refused where it is read — the old loader skipped it as an
-// "AF start frame" (the comment was inverted: a start frame is the one with a
-// name and no input), and the result left behind then failed the whole file as
-// an orphan ("tool result … answers no tool call"), hiding both the real defect
-// and the frame it was on.
+// with no name is refused where it is read. Skipping it as an "AF start frame"
+// would be reading it backwards — a start frame is the one with a name and no
+// input — and the result left behind would then fail the whole file as an orphan
+// ("tool result … answers no tool call"), hiding both the real defect and the
+// frame it was on.
 func TestSessionFileRefusesAToolCallFrameWithoutAName(t *testing.T) {
 	raw := "---\ncreated-at: 2026-01-01T00:00:00Z\nupdated-at: 2026-01-01T00:00:00Z\nmessage-version: " + strconv.Itoa(protocol.MessageVersion) + "\nreasoning-level: 1\n---\n" +
 		`AF{"call-id":"c1","input":{}}` + "\n" +

@@ -95,7 +95,7 @@ context-limit: 1000000
 //
 // The second half matters as much as the first: after the level changes, the SAME
 // provider must build the next body from the new level. A copy would keep sending
-// the old one for the rest of that provider's life.
+// the old one for as long as that provider lived.
 func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 	var lastBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

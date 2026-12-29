@@ -200,7 +200,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	}
 
 	// c2's window does not spin: the step settles it on the way out with the
-	// same sentence the record now carries. c1's normal result frame is also
+	// same sentence the record carries. c1's normal result frame is also
 	// recorded.
 	if len(outputEvents) != 2 {
 		t.Fatalf("ToolResult fired %d times, want 2 (c1 result + c2 settlement)", len(outputEvents))
@@ -232,9 +232,9 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 // so the two tools run under distinct ids and both pairs — side effects that
 // really happened — reach the salvaged history.
 //
-// Before identity was the assembler's, the two calls shared the provider's id
-// verbatim, no result could be assigned to either of them, and the forgiving
-// path dropped both: the record lost work that had been done.
+// Were identity the provider's, the two calls would share one id verbatim, no
+// result could be assigned to either of them, and the forgiving path would drop
+// both: the record would lose work that had been done.
 func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 	executed := make(chan struct{}, 2)
 	mkTool := func(name string) Tool {
@@ -353,7 +353,7 @@ func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 // the answer, so the step lands: its tool call runs, its pair is attached, and the
 // task carries on.
 //
-// It used to fail the task. That put a complete answer behind an error whose only
+// Failing the task here would put a complete answer behind an error whose only
 // recovery is :continue, which asks the model to continue an answer it already
 // finished — the duplication the retry design exists to prevent, arriving through
 // the error path instead. Dropping the epilogue hides nothing: if the connection
@@ -633,8 +633,8 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 // cause is named only when the caller attests it. Everything else gets the
 // sentence that claims nothing beyond "no result is coming".
 func TestIncompleteNoteNamesTheCauseOnlyWhenItIsAttested(t *testing.T) {
-	// The cause now rides the cancellation, so the test cancels with a reason
-	// rather than registering a callback that would be asked after the fact.
+	// The cause rides the cancellation, so the test cancels with a reason rather
+	// than registering a callback that would be asked after the fact.
 	cancelWith := func(cause error) context.Context {
 		ctx, cancel := context.WithCancelCause(context.Background())
 		cancel(cause)

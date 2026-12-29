@@ -365,7 +365,6 @@ type blockAccumulator struct {
 	emitted bool
 }
 
-// anthropicStreamState tracks accumulation state during streaming
 // pendingClose is the fact that a block closed, before it is delivered: index,
 // kind and call identity, never content.
 type pendingClose struct {
@@ -373,6 +372,10 @@ type pendingClose struct {
 	id        string
 }
 
+// anthropicStreamState tracks what the wire said about each block while it
+// streams: which kind, which identity, whether a delta opened it, and the order
+// its closure must be delivered in. It holds no content — the assembler owns
+// that, and a provider that kept a copy would be a second source for one fact.
 type anthropicStreamState struct {
 	usage      llm.Usage
 	stopReason string

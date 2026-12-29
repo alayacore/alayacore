@@ -9,7 +9,7 @@ import (
 
 func TestAnthropicMessagesSystemMessageArray(t *testing.T) {
 	// Test that the Anthropic request body supports the system message
-	// array shape. The body is now built as map[string]any in
+	// array shape. The body is built as map[string]any in
 	// StreamMessages, with thinking-related keys merged in from
 	// reasoning_N. This test exercises the system-message assembly
 	// without going through StreamMessages so the assertion is on the

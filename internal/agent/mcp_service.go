@@ -2,9 +2,9 @@ package agent
 
 // MCP service: manages the MCP initialization lifecycle.
 //
-// Owns the MCP init
-// state machine (mcp.Initializer) and the ready flag. Session delegates MCP
-// operations (start, cancel, confirm, event handling) to this service.
+// Owns the MCP init state machine (mcp.Initializer) and the ready flag.
+// Session delegates MCP operations (start, cancel, confirm, event handling) to
+// this service.
 
 import (
 	"context"
@@ -22,9 +22,9 @@ import (
 // It holds no output writer. The frames it produces are the session's — the same
 // plane, the same broken-output rule — so it hands the payload back to run() (via
 // mcpEventResult) and the session writes it with writeSystemMsg. A private writer
-// here was one frame per init that a dead adapter could not report: the write
-// failed into a discarded error while the rest of the session went on writing to
-// nowhere.
+// here would be one frame per init that a dead adapter could not report: the
+// write would fail into a discarded error while the rest of the session went on
+// writing to nowhere.
 type mcpService struct {
 	initializer *mcp.Initializer
 	ready       atomic.Bool

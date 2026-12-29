@@ -54,12 +54,10 @@ func TestStreamNumbersBlocksAtDeltasNotAtBoundaries(t *testing.T) {
 }
 
 // A boundary for a block the stream never opened describes nothing: no content,
-// no history ID, and nothing an adapter should draw. This is where the old code
-// needed an explicit rejection — a provider could persist a part claiming a block
-// it had never streamed, and the record kept it with a zero ID that no frame
-// could address and that :fork could never resolve. There is no such part to
-// reject now: the record is built from the blocks that were streamed, so a
-// provider cannot describe content it did not send.
+// no history ID, and nothing an adapter should draw. There is no part to reject
+// here at all — the record is built from the blocks that were streamed, so a
+// provider cannot describe content it did not send, and a boundary naming a block
+// that never arrived has nothing to attach to.
 func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
 	provider := &salvageProvider{seq: func() Stream {
 		return Events(
@@ -107,12 +105,11 @@ func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
 // numbers for it: every block gets its own number rather than all of them
 // sharing one.
 //
-// This test used to assert the opposite — that an unnumbered block carries ID 0 —
-// and that assertion is why the bug survived. Zero is not the absence of a number
-// here: it is a number, and giving every block the same one is worse than giving
-// them distinct ones, because a consumer correlating a window with a part by ID
-// sees a single bucket and has no way to notice. The parts still have to be
-// told apart, whether or not anything persists them.
+// Zero is not the absence of a number here: it is a number, and giving every
+// block the same one is worse than giving them distinct ones, because a consumer
+// correlating a window with a part by ID sees a single bucket and has no way to
+// notice. The parts still have to be told apart, whether or not anything
+// persists them.
 func TestRunNumbersEveryBlockWhenConfigSuppliesNoIDs(t *testing.T) {
 	provider := &salvageProvider{seq: func() Stream {
 		return Events(

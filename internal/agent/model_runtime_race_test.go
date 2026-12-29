@@ -1,8 +1,8 @@
 package agent
 
-// A model switch may now land while a task is running, so the published runtime
-// is the one piece of state two goroutines share: run() replaces it, the task
-// reads the one it started with. These pin the two properties that make that
+// A model switch can land while a task is running, so the published runtime is
+// the one piece of state two goroutines share: run() replaces it, the task reads
+// the one it started with. These pin the two properties that make that
 // safe — the reader takes a snapshot and never sees it change, and the pair
 // inside a snapshot always belongs to the same model.
 

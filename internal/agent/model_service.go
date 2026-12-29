@@ -22,9 +22,6 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
-// modelService manages model configuration, provider/agent lifecycle, and
-// reasoning/video settings. All owned by the run() goroutine, except the two
-// atomically held settings a running task reads.
 // modelRuntime is one model's live runtime as a task sees it: the agent that
 // runs the steps, the context window they are measured against, and the model's
 // name.
@@ -37,10 +34,13 @@ type modelRuntime struct {
 	// (saveContentToFileWithContext) and the file's active-model is this name;
 	// it rides the snapshot so the task goroutine never reads modelManager,
 	// which run() is allowed to rewrite while a task runs (:model-set,
-	// :model-load). A plain manager read there was a data race.
+	// :model-load). Reading the manager there instead would be a data race.
 	modelName string
 }
 
+// modelService manages model configuration, provider/agent lifecycle, and
+// reasoning/video settings. All owned by the run() goroutine, except the two
+// atomically held settings a running task reads.
 type modelService struct {
 	manager    *modelManager
 	runtimeMgr *runtimeManager
@@ -100,11 +100,14 @@ type modelService struct {
 //
 // It is a parameter rather than fields set afterwards because the alternative
 // fails quietly, and quietly is the worst available outcome here. An agent with
-// no Clock reads the wall clock; an agent with no IDs numbers nothing, so every
-// block carries the zero ID. Neither crashes and neither complains — they
-// produce frames and parts that disagree about when a block appeared, or IDs no
-// frame can address, and the disagreement surfaces much later as a display bug
-// someone has to go and chase.
+// no Clock reads the wall clock, so a test that pins times has to say so; an
+// agent with no IDs numbers from a counter of its own, which is right for a
+// caller that keeps no conversation and wrong for one that persists — its
+// numbers would not continue past the ones a reopened session file holds.
+// Neither case crashes and neither complains: they produce frames and parts
+// that disagree about when a block appeared, or IDs a reopened record cannot
+// resolve, and the disagreement surfaces much later as a display bug someone has
+// to go and chase.
 //
 // A parameter means the caller states what it wants at the one place the service
 // is built, and the compiler is what says so when it does not.

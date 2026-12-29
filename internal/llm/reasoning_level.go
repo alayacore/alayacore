@@ -9,9 +9,8 @@ import "sync/atomic"
 // The level is the one request setting that changes while a request may already
 // be in flight: the session stores a new one when :reasoning-level-set arrives,
 // and a provider reads the current one while building the next body. As a field
-// on each side those were two integers kept in step by hand — one seeding the
-// other at every provider construction. As one object there is nothing to keep in
-// step.
+// on each side those are two integers kept in step by hand, one seeding the other
+// at every provider construction. As one object there is nothing to keep in step.
 //
 // The session owns the instance and a provider borrows it, so it must outlive
 // every provider built from it: true by construction, since the model service
@@ -21,8 +20,7 @@ import "sync/atomic"
 // session setting and becomes a request parameter.
 //
 // Its zero value is usable and means level 0, so a provider built without one — a
-// provider used outside a session, a test — carries its own and behaves exactly
-// as the field it replaced did.
+// provider used outside a session, a test — carries its own.
 //
 // Access is atomic because the reader is a different goroutine from the writer,
 // and no invariant ties the level to another field: a request built from the old

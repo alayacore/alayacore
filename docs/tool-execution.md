@@ -140,7 +140,7 @@ a compare-and-swap at commit time.
 | Phase | Confirmation | Execution |
 |-------|--------------|-----------|
 | **During streaming** | Not needed | Goroutine per call, results appended and re-ordered by ID |
-| **During streaming** | Needed | Goroutine blocks on per-tool confirm channel, then executes |
+| **During streaming** | Needed | The call's own goroutine blocks in `Confirmer.Confirm` until the answer arrives, then executes |
 | **Final** | — | Re-ordered by tool call ID to match LLM response order |
 
 ### Two Producers, One Window, and the Lock That Chooses
@@ -153,7 +153,7 @@ dead weight.
 
 | | What it means |
 |---|---|
-| **The step reads the model** | The loop pulls one event at a time, so stopping is immediate and nothing is left running behind it |
+| **The step reads the model** | The loop reads the reply as it arrives and stops reading when it is done, so nothing runs a tail behind it |
 | **A tool reports at once** | The moment a command finishes its answer is out, without waiting for the model to pause |
 | **One writer per call** | Exactly one goroutine raises a given call's result, so no two can pick the same window |
 
@@ -248,10 +248,10 @@ ends its context, `streamEvents` does not wait: a tool call blocked in a file
 system call cannot be interrupted — Go has no cancellable form for one — so
 waiting would mean a cancel that does not cancel, with the step, the task and
 `:quit` all held open by a call nobody can stop. The step ends instead, and
-`OnUnfinishedToolCalls` reports how many calls it left without a result,
+the `llm.Unfinished` event reports how many calls it left without a result,
 because the question that follows a cancel is whether a file may still change.
 The count is calls with no result rather than calls still executing, and the
-callback's own doc says why it cannot be the other. Every
+event's own doc says why it cannot be the other. Every
 other way out of a step — a provider error, a panic — still waits, and the
 guarantee above holds for all of them.
 

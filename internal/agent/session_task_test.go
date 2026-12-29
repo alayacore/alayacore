@@ -309,8 +309,8 @@ func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
 // cutStreamProvider answers the first request by streaming part of an answer and
 // then losing the connection, and answers the continuation — the request whose
 // history carries the boundary's "Continue" — in full. It is the shape a session
-// sees when a provider goes away mid-answer, the one that used to end the task
-// with nothing but "unexpected EOF" on screen.
+// sees when a provider goes away mid-answer, and ending the task there would put
+// nothing but "unexpected EOF" on screen.
 type cutStreamProvider struct {
 	calls    int
 	requests [][]llm.ContentPart
@@ -536,7 +536,7 @@ func TestRunTaskResumesACutStream(t *testing.T) {
 			countText(session.Contents, "half an answer"))
 	}
 	// The Continue part is a part like any other: numbered, and echoed under the
-	// ID the adapter now holds a window for.
+	// ID the adapter holds a window for.
 	if continueID == 0 {
 		t.Fatal("the Continue part was never numbered")
 	}

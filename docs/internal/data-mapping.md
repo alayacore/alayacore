@@ -467,38 +467,56 @@ ToolInputPart{
 
 ## Stream State Machines
 
-### OpenAI: Parallel accumulators
+Neither state machine holds content. What a provider tracks is which blocks the
+wire described, under what identity, and in what order they closed — because that
+is the part only the parser can know. The bodies belong to the assembler
+("Who accumulates streamed content" in [providers.md](../providers.md)), and a
+provider keeping a copy would be a second source for one fact.
+
+### OpenAI: identity by index, plus the ending
 
 ```
 openAIStreamState {
-	textBuilder       strings.Builder                ← "content" delta chunks
-	reasoningBuilder  strings.Builder                ← delta chunks under the configured reasoning-field
-	toolAccumulators  map[int]*openAIToolAccumulator ← tool calls keyed by index
+	toolAccumulators  map[int]*openAIToolAccumulator // tool call index → identity
+	usage             llm.Usage
+	stopReason        string
 }
 
 openAIToolAccumulator {
-	id   string          ← tool call id
-	name string          ← function name
-	args strings.Builder ← accumulated arguments fragments
+	id   string // the call's id, as sent
+	name string // the function's name
 }
 ```
 
-All three accumulate simultaneously during streaming. At `StepCompleteEvent`, they merge into a single `[]ContentPart` slice.
+The accumulator carries no arguments: the fragments go out as
+`ToolInputDeltaEvent` and the assembler joins them. What it exists for is the
+protocol's one awkwardness — the id and the name arrive once, on the first chunk
+of a call, and every later chunk carries neither.
 
-### Anthropic: Indexed block accumulator (like OpenAI)
+### Anthropic: identity by index, plus the closing order
 
 ```
 blockAccumulator {
-	blockType string              // "text" | "thinking" | "tool_use"
-	buffer    strings.Builder     // text, thinking, or tool_use partial_json
-	id, name string
+	blockType string // "text" | "thinking" | "tool_use"
+	id        string // tool_use id, empty for the other two
+	name      string // tool_use name, empty for the other two
+	emitted   bool   // a delta has already opened this block's stream
 }
 
 anthropicStreamState {
-	contentParts  map[int]ContentPart          ← finished blocks by index
-	blocks        map[int]*blockAccumulator    ← in-progress blocks by index
+	usage          llm.Usage
+	stopReason     string
+	blocks         map[int]*blockAccumulator // index → block still open
+	pendingCloses  map[int]pendingClose      // a closure, held until its turn
+	started        []int                     // the indices that have opened
+	closureEmitted map[int]bool
+	sawMessageStop bool                      // the only thing that ends a message
 }
 ```
+
+`pendingClose` is why a closure waits: the server's index order is the record's
+order, so delivering a stop on arrival would let block 1 close before block 0 and
+record the answer ahead of the thinking that produced it.
 
 Every wire event carries an `index` (start, delta, stop), just like OpenAI's `tool_calls[index]`. Blocks may arrive interleaved — block 1 can start before block 0 finishes. Each block is independently accumulated by index. `content_block_stop(i)` records that block `i` closed and emits no content; closures are delivered in declared index order (a stop arriving early waits for the blocks before it, and `message_stop` releases whatever is left), so the assembler's record follows the index the server named rather than the order its stop events happened to arrive in.
 

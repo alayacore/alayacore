@@ -54,9 +54,9 @@ func systemMsgFrames(t *testing.T, output string, want string) []json.RawMessage
 	return frames
 }
 
-// A themes folder whose path glob cannot parse leaves the list unsent, and that
-// used to be silent too: an unmatched bracket in the path is legal on Unix, and
-// it is the user's own directory name, not a malformed theme.
+// A themes folder whose path glob cannot parse leaves the list unsent, and it
+// must not be silent about it: an unmatched bracket in the path is legal on
+// Unix, and it is the user's own directory name, not a malformed theme.
 func TestThemeListReportsUnparsableFolderPath(t *testing.T) {
 	output := &syncOutput{}
 	s := &Session{
@@ -83,8 +83,8 @@ func TestThemeListReportsUnparsableFolderPath(t *testing.T) {
 }
 
 // A theme file that cannot be read is named instead of silently vanishing from
-// the list: the adapter offers what it was sent, so a missing theme used to be
-// indistinguishable from a theme file that is not there.
+// the list: the adapter offers what it was sent, so a theme missing from it is
+// indistinguishable from one whose file is not there.
 func TestThemeListReportsUnreadableThemeFile(t *testing.T) {
 	output := &syncOutput{}
 	s := &Session{
@@ -118,9 +118,9 @@ func TestThemeListReportsUnreadableThemeFile(t *testing.T) {
 	}
 }
 
-// A theme that cannot even be checked must not be reported as applied. The
-// command used to return success, persist the name, and leave the UI on its
-// previous colors — the adapter resolves a theme by name against the list it
+// A theme that cannot even be checked must not be reported as applied. Returning
+// success, persisting the name and leaving the UI on its previous colors would
+// disagree with itself: the adapter resolves a theme by name against the list it
 // was sent, and an unreadable one is not in it.
 func TestThemeSetRejectsUnreadableThemesFolder(t *testing.T) {
 	notADirectory := filepath.Join(t.TempDir(), "themes")
@@ -156,7 +156,7 @@ func TestThemeSetRejectsUnreadableThemesFolder(t *testing.T) {
 
 // ":theme-set <name>" trims its argument. A theme is named by its file
 // (my theme.conf → "my theme"), so inner spaces are the name and surrounding
-// whitespace is not: ":theme-set  my theme  " used to look for the file
+// whitespace is not: ":theme-set  my theme  " must not look for
 // " my theme .conf" and answer NOT_FOUND for a theme that exists. The trimming
 // belongs to the declaration's reader, so the proof is a real request.
 func TestThemeSetTrimsTheName(t *testing.T) {

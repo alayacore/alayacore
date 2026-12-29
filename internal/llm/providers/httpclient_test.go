@@ -283,10 +283,10 @@ func TestNewHTTPClientPinsHTTP1(t *testing.T) {
 
 // A streamed response is passed through as it arrives — that is the whole point
 // of the debug log for a streaming answer — and the response's content type is
-// what decides it. It used to be the *request's* `stream` field, which only the
-// OpenAI-shaped protocols carry: Gemini streams by endpoint
-// (`:streamGenerateContent`) and has no such field, so every Gemini answer was
-// buffered whole and logged, and delivered, as one lump.
+// what decides it. Deciding from the *request's* `stream` field would miss the
+// protocols that do not carry one: Gemini streams by endpoint
+// (`:streamGenerateContent`), so every Gemini answer would be buffered whole and
+// logged, and delivered, as one lump.
 func TestDebugTransportStreamsByResponseContentType(t *testing.T) {
 	pr, pw := io.Pipe()
 	var log strings.Builder

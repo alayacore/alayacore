@@ -156,8 +156,8 @@ func TestAnthropicMessagesStrandedBoundaryReleasedAtMessageStop(t *testing.T) {
 // inverted against the shape Anthropic defines for an assistant message, and replayed
 // to the model that way.
 //
-// What the closure still decides is whether a block is *finished*; it no longer
-// has to decide where things go.
+// What the closure still decides is whether a block is *finished*; it does not
+// decide where things go.
 func TestAnthropicMessagesCutStepStillOrdersByDeclaredIndex(t *testing.T) {
 	server := newMockSSEServer(t, func(w io.Writer) {
 		fmt.Fprint(w, "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n")

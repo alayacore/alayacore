@@ -91,7 +91,7 @@ func (rm *runtimeManager) write(cfg runtimeConfig) error {
 // update applies one change to the file on disk, after re-reading it.
 //
 // The in-memory copy is loaded once, at startup, and writing that whole copy
-// back is what let two instances overwrite each other wholesale: switching a
+// back would let two instances overwrite each other wholesale: switching a
 // theme in one terminal reverted the model another had chosen hours earlier,
 // because the writer's snapshot predated it. Re-reading first shrinks that window
 // from the lifetime of a process to the few syscalls below. What is left is two
@@ -106,8 +106,8 @@ func (rm *runtimeManager) update(mutate func(*runtimeConfig)) error {
 
 	current, err := rm.readCurrent()
 	if err != nil {
-		// The file cannot be read, so there is nothing to merge with; writing
-		// this process's copy is the behavior every write had before the merge.
+		// The file cannot be read, so there is nothing to merge with, and this
+		// process's copy is what gets written.
 		current = rm.config
 	}
 	mutate(&current)

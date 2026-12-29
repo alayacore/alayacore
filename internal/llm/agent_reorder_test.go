@@ -136,23 +136,3 @@ func TestAttachToolResultsNoCalls(t *testing.T) {
 		t.Fatalf("len(out) = %d, want 1", len(out))
 	}
 }
-
-// collectResults is what lets the forgiving policy see a result that arrived
-// after the stream was already abandoned.
-func TestCollectResultsDrainsQueueOnce(t *testing.T) {
-	queue := make(chan ContentPart, 2)
-	queue <- toolResultHelper("a")
-	queue <- toolResultHelper("b")
-
-	got := collectResults([]ContentPart{toolResultHelper("already")}, queue)
-	if len(got) != 3 {
-		t.Fatalf("collected %d results, want 3", len(got))
-	}
-	if len(queue) != 0 {
-		t.Errorf("queue still holds %d results", len(queue))
-	}
-	// A second call on an empty queue must return, not block.
-	if again := collectResults(got, queue); len(again) != 3 {
-		t.Errorf("draining an empty queue changed the count to %d", len(again))
-	}
-}

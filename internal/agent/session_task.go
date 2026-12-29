@@ -23,9 +23,9 @@ import (
 // ============================================================================
 // Core: processPrompt
 //
-// The central function that sends a conversation to the LLM via the agent's
-// Stream method. All task goroutines (runTaskNormal, runTaskContinue,
-// runTaskSummarize) ultimately call this function.
+// The central function that walks a conversation through the agent. All task
+// goroutines (runTaskNormal, runTaskContinue, runTaskSummarize) ultimately call
+// this function.
 //
 // The deltaWriter, the event handlers (renderBlock, writeToolResult, Confirm,
 // etc.), and cleanIncompleteToolInputs below are its direct dependencies.
@@ -51,7 +51,7 @@ import (
 // needs to say which says kind.
 //
 // Named rather than a bare bool because the value is read at the call site,
-// where "false" said only "do not publish steps" — one of the three things it
+// where "false" says only "do not publish steps" — one of the three things it
 // actually means.
 type promptKind int
 
@@ -391,11 +391,10 @@ func (s *Session) applyVideoDefaults(parts []llm.ContentPart) {
 	}
 }
 
-// deltaWriter writes streaming delta frames directly to the frame output,
-// bypassing the session layer. Delta frames are ephemeral and not persisted.
 // deltaWriter turns a delta into its frame. It writes through the session
 // rather than to a writer of its own, because the session's output lock is the
-// one that keeps two frames from interleaving — see sharedState.outMu.
+// one that keeps two frames from interleaving — see sharedState.outMu. Delta
+// frames are ephemeral and are never persisted.
 type deltaWriter struct {
 	s *Session
 }
@@ -791,10 +790,10 @@ func (s *Session) summarizeContents(ctx context.Context, contents []llm.ContentP
 	// trailing resume task) would then group into the same task as the summary
 	// and bury the instruction inside it.
 	//
-	// Its text is the request the model actually answered. It used to read
-	// "Continue", which named an instruction nobody gave — the summary answers
-	// "summarize the conversation", not "continue" — and collided with the
-	// resume task, which is the only other thing that word means here.
+	// Its text is the request the model actually answered: calling it "Continue"
+	// would name an instruction nobody gave — the summary answers "summarize the
+	// conversation", not "continue" — and collide with the resume task, which is
+	// the only other thing that word means here.
 	result := make([]llm.ContentPart, 0, 2)
 	now := s.now()
 	requestID := s.histIncAndGet()
