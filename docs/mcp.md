@@ -446,9 +446,10 @@ If the directory cannot be created or is not writable, alayacore rejects the
 flag at startup (exit code 2) rather than falling back to stderr — stderr is
 part of the protocol surface in the plain/terse adapters and would corrupt the
 TUI. The check runs once, before any server connects, so a bad path is one
-clear error instead of a repeated per-server failure. Log files are never
-reused: an existing `alayacore-debug-mcp-N.log` is skipped and the next free
-slot taken.
+clear error instead of a repeated per-server failure. A slot is reused only
+when all 1000 are taken, and then the oldest log is the one rotated out:
+refusing to log was a startup failure reached by nothing more than a
+debugging habit, and the oldest log is scratch by definition.
 
 ## Error Handling
 
@@ -636,10 +637,14 @@ impact.
   lines from the server and dispatches them to the waiting caller by ID.
   This eliminates the risk of response desynchronization on cancellation.
 
-- **No process killing on cancel**: If the user cancels a task during
-  an MCP tool call, the tool is simply abandoned — the server process
-  continues running and its response is discarded. This preserves
-  server state and avoids reconnection overhead.
+- **Cancellation is best-effort, and the server usually survives it**: a canceled
+  tool call unregisters its request and sends `notifications/cancelled` so the
+  server can stand down; a late response is discarded either way. The server
+  process is not killed, so its state survives and no reconnection is needed. The
+  one exception is a **write that has not completed** — the server is not reading
+  its stdin, which is why the write is stuck — and there closing stdin is the
+  only stop available, so that server does go. See
+  [How It Works](#how-it-works) step 4.
 
 - **Concurrent tool execution**: Multiple MCP tools from different
   servers can execute concurrently, matching the same concurrency model

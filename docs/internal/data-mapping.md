@@ -96,16 +96,19 @@ openAIMessage{
 The Anthropic adapter is a **direct 1:1 mapping** — each `ContentPart` becomes one `anthropicContentBlock`:
 
 ```go
-// Anthropic — simple type switch, one block per ContentPart
+// Anthropic — simple type switch, one block per ContentPart.
+// Every part is a pointer, so every case is a pointer type: that is what
+// isContentPart's pointer receivers mean, and the same part never arrives as a
+// value.
 for _, part := range msg.Contents {
 	switch v := part.(type) {
-	case llm.TextPart:
+	case *llm.TextPart:
 		→ {Type:"text", Text: v.Text}
-	case llm.ReasoningPart:
+	case *llm.ReasoningPart:
 		→ {Type:"thinking", Thinking: &v.Text}
-	case llm.ToolInputPart:
+	case *llm.ToolInputPart:
 		→ {Type:"tool_use", ID: v.ID, Name: v.Name, Input: v.Input}
-	case llm.ToolOutputPart:
+	case *llm.ToolOutputPart:
 		→ {Type:"tool_result", ToolCallID: v.ID, Output: [...], IsError: v.IsError}
 	// Output is an array of content blocks (text, image, etc.)
 	// Single text block uses string shorthand for backward compat
@@ -507,7 +510,7 @@ anthropicStreamState {
 	usage          llm.Usage
 	stopReason     string
 	blocks         map[int]*blockAccumulator // index → block still open
-	pendingCloses  map[int]pendingClose      // a closure, held until its turn
+	pendingCloses  map[int]pendingClose      // a closure, held until the blocks before it are delivered
 	started        []int                     // the indices that have opened
 	closureEmitted map[int]bool
 	sawMessageStop bool                      // the only thing that ends a message

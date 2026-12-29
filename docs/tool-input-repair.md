@@ -126,13 +126,15 @@ Provider streaming parser (e.g. openAIStreamState)
     │  accumulates partial JSON in tool accumulators
     ▼
 ToolInputCompleteEvent
-    │  e.Input = raw accumulated JSON
+    │  the assembler's accumulated arguments for that block key
     │
-    ├── RepairToolInput(e.Input, toolSchema)
+    ├── repairToolInput → RepairToolInput(input, toolSchema)
     │       │
     │       ├── parseSchema(schema)     → simplified schema tree
     │       ├── repairObject(input, schema) → recursively fix
     │       └── return fixed JSON
+    │
+    ├── assembler.beginToolCall(key, repaired)  → the record holds the repaired bytes
     │
     ├── BlockClose event                → the consumer is told the repaired input
     │
@@ -142,17 +144,20 @@ ToolInputCompleteEvent
     │
     ▼
 attachToolResults (record from the assembler)
-    │  independent ToolInputParts from provider
-    │
-    └── repairToolInputsInContents()    → history gets repaired input
-        ↓
-    StepDone event                      → persisted (unfixable bytes kept as-is)
+    │  pairs each result with the call it answers
+    ↓
+StepDone event                      → persisted (unfixable bytes kept as-is)
 ```
 
-Repair is applied at **two points** in the streaming pipeline, because the
-`ToolInputCompleteEvent` and `StepCompleteEvent` carry **different object
-instances** — the former delivers the input for immediate tool execution,
-the latter assembles fresh content parts for history persistence.
+Repair happens at **one point**, and that is the point the design turns on. The
+repaired bytes are what the assembler records, so the value the tool runs with
+and the value history stores are the same bytes — a tool cannot run with an
+input the next request will not replay. It used to be two: providers assembled
+their own content parts, so `ToolInputCompleteEvent` fed execution while
+`StepCompleteEvent` fed persistence, and the two carried different instances
+that each had to be repaired. One assembler serving every path a step can end
+by removed the second point rather than merging it (see
+[providers.md](providers.md) → "Who accumulates streamed content").
 
 ## The repair function
 
@@ -198,8 +203,8 @@ only converts a value from "wrong form" to "correct form" — never back.
 | File | What changed |
 |------|-------------|
 | `internal/llm/toolinput_repair.go` | Core repair logic + schema parser |
-| `internal/llm/toolinput_repair_test.go` | ~50 test cases covering all patterns |
-| `internal/llm/agent.go` | Calls `repairToolInput` in `streamEvents` at two points |
+| `internal/llm/toolinput_repair_test.go` | Table-driven cases covering all four patterns and the edge cases |
+| `internal/llm/agent.go` | Calls `repairToolInput` once, where the block closes and the assembler records it |
 
 ## Relationship to existing fixes
 

@@ -26,15 +26,18 @@ Every provider reports why a streaming response ended — a finish reason, a sto
 
 ### Implementation
 
-`internal/llm/providers/openai_chat_completions.go` → `handleEvent`:
+`internal/llm/providers/openai_chat_completions.go` → `checkFinishReason`, which
+`handleEvent` calls for every choice in the chunk:
 
 ```go
-if choice.FinishReason == "content_filter" {
-	return fmt.Errorf("content blocked by safety filter")
-}
-if choice.FinishReason != "" && choice.FinishReason != "stop" &&
-	choice.FinishReason != "length" && choice.FinishReason != "tool_calls" {
-	return fmt.Errorf("stream finished with unexpected reason: %s", choice.FinishReason)
+func (p *OpenAIChatCompletionsProvider) checkFinishReason(reason string) (bool, error) {
+	if reason == "content_filter" {
+		return false, fmt.Errorf("content blocked by safety filter")
+	}
+	if reason != "" && reason != "stop" && reason != "length" && reason != "tool_calls" {
+		return false, fmt.Errorf("stream finished with unexpected reason: %s", reason)
+	}
+	return true, nil
 }
 ```
 
@@ -59,15 +62,28 @@ if choice.FinishReason != "" && choice.FinishReason != "stop" &&
 
 ### Implementation
 
-`internal/llm/providers/anthropic_messages.go` → `handleStopReason`:
+`internal/llm/providers/anthropic_messages.go` → `handleStopReason`. It reports
+through the stream's `yield` rather than returning the error, because the
+provider's job is to end the stream, and the boolean says whether to keep read
+it:
 
 ```go
-if stopReason == "refusal" {
-	return fmt.Errorf("model refused to respond: content policy violation")
-}
-if stopReason != "" && stopReason != "end_turn" && stopReason != "max_tokens" &&
-	stopReason != "stop_sequence" && stopReason != "tool_use" && stopReason != "pause_turn" {
-	return fmt.Errorf("stream finished with unexpected stop reason: %s", stopReason)
+func (p *AnthropicMessagesProvider) handleStopReason(stopReason string, yield func(llm.StreamEvent, error) bool, state *anthropicStreamState) bool {
+	if stopReason == "" {
+		return true
+	}
+	if stopReason == "refusal" {
+		yield(nil, fmt.Errorf("model refused to respond: content policy violation"))
+		return false
+	}
+	valid := stopReason == "end_turn" || stopReason == stopReasonMaxTokens ||
+		stopReason == "stop_sequence" || stopReason == stopReasonToolUse || stopReason == "pause_turn"
+	if !valid {
+		yield(nil, fmt.Errorf("stream finished with unexpected stop reason: %s", stopReason))
+		return false
+	}
+	state.setStopReason(stopReason)
+	return true
 }
 ```
 

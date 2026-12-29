@@ -25,8 +25,8 @@ Four things run, and each owns one thing:
 | Each tool call | Its own execution and its own output |
 | Each provider reply | Its own response body and its own parsing |
 
-The edges between them are messages. Two of the four are done, and the honest
-state of the other two matters more than the two that are:
+The edges between them are messages. One of the four is done, and the honest
+state of the other three matters more than the one that is:
 
 | Edge | Shape | Cost of the shape it has instead |
 |------|-------|----------------------------------|

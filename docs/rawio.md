@@ -77,6 +77,12 @@ having its input quietly discarded.
 |------|---------|
 | `0` | Normal exit — the session finished |
 | `1` | Error — startup failure (config, no models) |
+| `130` | SIGINT (128+2) — the task was canceled and the session wound down |
+| `143` | SIGTERM (128+15) — the same, for the signal `kill` sends by default |
+
+The two signal codes are what the task reports rather than what the process died
+to: both cancel the task in flight and end the input, so the session writes
+itself before the process leaves. See [Input](#input).
 
 ## Example
 
