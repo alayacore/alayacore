@@ -20,6 +20,7 @@ package elm
 //	EditorStartMsg, EditorFinishedMsg, DisplayErrorMsg, DisplayNoticeMsg
 
 func (QuitMsg) isMsg()                {}
+func (InputEndedMsg) isMsg()          {}
 func (SuspendMsg) isMsg()             {}
 func (execMsg) isMsg()                {}
 func (BatchMsg) isMsg()               {}

@@ -84,20 +84,42 @@ func TestInputIsDrainedBeforeOutputBacklog(t *testing.T) {
 	}
 }
 
-// TestProgramExitsWhenItsInputSourceEnds pins the program's answer to a source
-// that is gone for good. A read ends with an error for one reason — the terminal
-// is no longer there; in raw mode Ctrl-D is a byte, not EOF — and no input can
-// ever arrive again after it, so the loop must end rather than wait on a keyboard
-// that does not exist. The failure this guards against is the silent one: the
-// reader gone, the tick chain still arming, and a process painting nowhere, which
-// is how a program outlives its terminal without anybody noticing.
-func TestProgramExitsWhenItsInputSourceEnds(t *testing.T) {
+// handoverModel records the messages the loop delivers and quits on QuitMsg. It
+// reports on a channel rather than by filling a slice, because the loop is still
+// writing the model while a test would be reading it.
+type handoverModel struct{ got chan Msg }
+
+func (m *handoverModel) Init() Cmd { return nil }
+
+func (m *handoverModel) Update(msg Msg) (Model, Cmd) {
+	select {
+	case m.got <- msg:
+	default: // a model that is not being watched yet still works
+	}
+	if _, quit := msg.(QuitMsg); quit {
+		return m, Quit
+	}
+	return m, nil
+}
+
+func (m *handoverModel) View() View { return NewView("frame") }
+
+// TestProgramHandsOverWhenItsInputSourceEnds pins what the loop does when the
+// keyboard's reader is gone for good. A read ends with an error for one reason —
+// the terminal is no longer there; in raw mode Ctrl-D is a byte, not EOF — and no
+// input can ever arrive again. That ends the input, not the program: a task the
+// user asked for may still be running, and it is work that can finish, so the
+// loop tells the model and keeps going rather than deciding here. Leaving on the
+// reader was the old behavior, and it discarded that work — see
+// docs/tui.md#session-commands for who owns the exit.
+func TestProgramHandsOverWhenItsInputSourceEnds(t *testing.T) {
 	msgs := make(chan Msg, 1)
 	p, _ := newTestProgram(msgs)
 	input := newFakeKeys()
 	close(input.tokens) // the next read is io.EOF, the way a terminal that is gone reads
 	p.keys, p.parser, p.inputStopped = input, &KeyParser{}, make(chan struct{})
-	m := &fakeModel{}
+	got := make(chan Msg, 4)
+	m := &handoverModel{got: got}
 
 	done := make(chan error, 1)
 	go func() {
@@ -105,13 +127,31 @@ func TestProgramExitsWhenItsInputSourceEnds(t *testing.T) {
 		done <- err
 	}()
 
+	// The model is told, and the loop is still there to act on it.
+	select {
+	case msg := <-got:
+		if _, ok := msg.(InputEndedMsg); !ok {
+			t.Fatalf("first message = %T, want InputEndedMsg", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the loop never told the model its input had ended")
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("the loop left when its input ended (err=%v) — the session decides when the work is done", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	// It leaves when the model says so, which is how the session's terminal frame
+	// ends it.
+	msgs <- QuitMsg{}
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatal(err)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("run did not return after its input source ended")
+		t.Fatal("the loop did not leave when the model quit")
 	}
 }
 

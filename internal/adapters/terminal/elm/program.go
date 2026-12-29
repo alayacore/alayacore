@@ -97,6 +97,12 @@ func Quit() Msg { return QuitMsg{} }
 // QuitMsg signals that the program should quit.
 type QuitMsg struct{}
 
+// InputEndedMsg tells the model that the keyboard's reader has ended, so no
+// keystroke will arrive again. It is not a request to quit: what the program
+// does about it is the model's, and the loop keeps running until the model says
+// otherwise. A model that wants to leave on this returns elm.Quit from it.
+type InputEndedMsg struct{}
+
 // Suspend is a special command that tells the program to suspend.
 // The loop releases the terminal (exit alt screen, restore cooked mode),
 // suspends the process group (Ctrl-Z), and re-acquires the terminal on
@@ -320,6 +326,10 @@ func (p *Program) run(model Model) (Model, error) {
 	}
 	p.render(model)
 
+	// A local, not the field: once the reader has ended this stops selecting on
+	// it, and nil-ing the field would take the one thing stopKeys waits for.
+	inputStopped := p.inputStopped
+
 	for {
 		// Input first, without blocking: a keystroke must not wait behind a
 		// backlog of output messages. Drain what is already queued, then wait
@@ -345,16 +355,21 @@ func (p *Program) run(model Model) (Model, error) {
 		select {
 		case msg, ok = <-p.inputMsgs:
 		case msg, ok = <-p.msgs:
-		case <-p.inputStopped:
-			// The keyboard's only reader is gone for good, and the only thing that
-			// ends it is the terminal going away: in raw mode a read cannot end on
-			// Ctrl-D (ISIG, ICANON and VEOF are off), so what it ends on is EOF or
-			// EIO from a pty whose other end is closed. No input can ever arrive
-			// again, so the session is over — and it ends the way a signal ends it,
-			// with the same teardown and the same exit code. Waiting instead is what
-			// leaves a process whose reader has stopped, kept alive by the tick chain
-			// alone and painting into a terminal nobody holds the other end of.
-			return model, nil
+		case <-inputStopped:
+			// The reader is gone, which ends the input and not the program: a task
+			// the user asked for may still be running. The model is told and decides
+			// — see docs/tui.md#session-commands for who owns the exit.
+			//
+			// Dropping this case is what keeps the loop from spinning, since a closed
+			// channel is ready forever and would win every round. The field stays:
+			// stopKeys waits on it, and only this loop stops caring.
+			inputStopped = nil
+			m, quit, err := p.handleMsg(model, InputEndedMsg{}, ctxDone)
+			if quit || err != nil {
+				return m, err
+			}
+			model = m
+			continue
 		}
 		if !ok {
 			// A closed channel ends the loop, as `for range` did before the

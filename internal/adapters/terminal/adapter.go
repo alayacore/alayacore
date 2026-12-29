@@ -81,9 +81,19 @@ func (a *Adapter) Start() int {
 
 	// If the session failed to load asynchronously, report the error now
 	// that the terminal is back in cooked mode.
-	if term, ok := finalModel.(Terminal); ok && term.loadingError != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", term.loadingError)
-		return 1
+	if term, ok := finalModel.(Terminal); ok {
+		if term.loadingError != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", term.loadingError)
+			return 1
+		}
+		// The terminal went away on its own, so the exit was not asked for and a
+		// task may have been canceled to get here. Nothing can be printed — the
+		// terminal is gone and stderr usually went with it — which leaves this
+		// status as the only thing a wrapper can read. Zero would say the task
+		// ran to its end, and it did not.
+		if term.inputEnded() {
+			return 1
+		}
 	}
 
 	return 0

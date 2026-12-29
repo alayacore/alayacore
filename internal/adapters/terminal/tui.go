@@ -330,6 +330,7 @@ type Terminal struct {
 
 	// ── Transient state (set once or infrequently, not Elm-copied semantically) ─
 	quitting              bool         // terminal is shutting down
+	inputGone             bool         // the reader ended on its own: the exit was not asked for
 	quitCancelSent        bool         // the wait window's 'c' went out (its next phase takes no keys)
 	confirmFromCommand    bool         // cancel came from :cancel command (vs Ctrl+G)
 	hasFocus              bool         // terminal has OS-level application focus
@@ -520,6 +521,9 @@ func (m Terminal) Update(msg elm.Msg) (elm.Model, elm.Cmd) {
 	case elm.TickMsg:
 		return m.handleTick()
 
+	case elm.InputEndedMsg:
+		return m.handleInputEnded()
+
 	case elm.SubmitTickMsg:
 		// A submit's one early refresh: the work of a beat, without arming a
 		// chain of its own (see keybinds.go → scheduleTick).
@@ -636,6 +640,38 @@ func tickCmd() elm.Cmd {
 		return elm.TickMsg{}
 	})
 }
+
+// handleInputEnded hands the exit over. The keystrokes are gone but the work
+// may not be, and the session is what decides when it is done — see
+// docs/tui.md#session-commands.
+func (m Terminal) handleInputEnded() (Terminal, elm.Cmd) {
+	m.inputGone = true
+	if m.sessionPipe == nil {
+		return m, nil
+	}
+	// The task is canceled rather than left running, and canceling is what saves
+	// it: a task that unwinds hands processPrompt's accumulated contents back
+	// through taskResultCh, and handleTaskDone writes them. So one command does
+	// what waiting could not — stop the work, keep the steps it already ran, and
+	// end without a process nobody can reach.
+	//
+	// Cancel then close, in one command: the pipe is synchronous, so the write has
+	// been taken by the session's reader when it returns, and closing after it is
+	// what tells the session the stream ended. Closing first would discard the
+	// cancel with the input, and with it the only thing that ends the task.
+	w := m.sessionPipe
+	return m, func() elm.Msg {
+		_, _ = tuiCommands.Write(w, ":"+commands.CommandNameCancel)
+		_ = w.Close()
+		return nil
+	}
+}
+
+// inputEnded reports that the reader ended on its own, so the exit was not
+// asked for. Start reads it after Run: the terminal is gone and stderr usually
+// goes with it, which leaves the exit status as the only channel that can tell a
+// wrapper the task did not run to its end.
+func (m Terminal) inputEnded() bool { return m.inputGone }
 
 // handleSessionClosed finishes the exit sequence after the session's terminal
 // frame. It does not flush pending deltas: that frame is an authoritative,

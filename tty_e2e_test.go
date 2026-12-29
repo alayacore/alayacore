@@ -561,10 +561,13 @@ func TestEndToEndOverPty(t *testing.T) {
 		if !ended {
 			t.Fatal("the program outlived its terminal")
 		}
-		// The same orderly end a signal gets, not an error: there is no terminal
-		// left to report one to.
-		if code := state.ExitCode(); code != 0 {
-			t.Errorf("the program exited %d when its terminal went away, want 0", code)
+		// Not the orderly end a signal gets. Nothing asked for this exit: the
+		// terminal went, a task may have been canceled to get here, and the work
+		// did not run to its end. Zero would claim otherwise, and with the terminal
+		// gone there is nowhere to print the difference — the status is the only
+		// channel left.
+		if code := state.ExitCode(); code == 0 {
+			t.Errorf("the program exited 0 when its terminal went away, want a status that says it was not asked for")
 		}
 	})
 }
