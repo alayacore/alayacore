@@ -80,6 +80,15 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	}}
 
 	confirmRequested := make(chan struct{})
+	// c1Answered says c1's result frame has gone out, which is a later moment
+	// than the tool returning: the result still travels to the collector and is
+	// recorded before the step can tell an answered call from one that never
+	// will be. Canceling on the tool's return alone races that, and a cancel
+	// does not wait for a call it leaves running — so the cancel can land
+	// inside the gap and settle c1, the one call this test says must keep its
+	// result. Waiting for the frame is what makes the assertion true by
+	// construction rather than by timing.
+	c1Answered := make(chan struct{}, 1)
 	var gotContents []ContentPart
 	finishCalled := 0
 	// outputEvents records the display frames fired via ToolResult: the
@@ -107,6 +116,12 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 				id  string
 				err error
 			}{id: e.CallID, err: err})
+			if e.CallID == "c1" {
+				select {
+				case c1Answered <- struct{}{}:
+				default:
+				}
+			}
 		case StepDone:
 			contents := e.Parts
 			finishCalled++
@@ -141,9 +156,9 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	}()
 
 	select {
-	case <-fastExecuted:
+	case <-c1Answered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("fast tool never executed")
+		t.Fatal("c1's result frame never went out")
 	}
 	select {
 	case <-confirmRequested:
