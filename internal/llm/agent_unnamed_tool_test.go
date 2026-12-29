@@ -12,8 +12,8 @@ import (
 // sends it back under that name, and the session file refuses a call frame
 // without one. A provider that completes a call without ever naming it fails
 // the step with an error that says so, records no ToolInputPart and executes
-// nothing. The old path recorded the unnamed call, ran "unknown tool: ", and
-// wrote a session file that could not be loaded again.
+// nothing — recording it would mean running "unknown tool: " and writing a
+// session file that could not be loaded again.
 func TestToolCallWithoutNameFailsTheStep(t *testing.T) {
 	provider := &salvageProvider{seq: func() Stream {
 		return Events(

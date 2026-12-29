@@ -2,7 +2,7 @@ package agent
 
 // The notice a cancel leaves behind is user-facing, and this is where this tree
 // pins a user-facing sentence: the wording, and the claim it must not make —
-// see llm.OnUnfinishedToolCalls for what the count covers.
+// see llm.Unfinished for what the count covers.
 
 import (
 	"bytes"

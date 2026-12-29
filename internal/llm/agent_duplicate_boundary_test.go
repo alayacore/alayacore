@@ -11,9 +11,9 @@ import (
 // not cause the tool to run twice. beginToolCall reports the repeat via its
 // second result, and streamEvents starts the call only for the first boundary.
 //
-// The bug this pins: beginToolCall returns the *existing* part on a repeat
-// (nil would break the record), so a caller that only checks for nil — which is
-// exactly what the code did — ran the tool a second time, with real side
+// What makes it worth pinning is that beginToolCall returns the *existing* part
+// on a repeat, because nil would break the record — so a caller that checks only
+// for nil sees a call to start and starts it, a second time, with real side
 // effects.
 func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
 	var runs int32

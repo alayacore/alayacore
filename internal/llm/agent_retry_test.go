@@ -974,10 +974,3 @@ func TestAgentRetriesStreamBreakUntilTheBudgetIsSpent(t *testing.T) {
 		t.Errorf("retry notices = %d, want %d", len(p.notices), maxRetries)
 	}
 }
-
-// A tool call whose block was opened and whose arguments never completed: the
-// adapter has already drawn the call, so the attempt delivered something and must
-// not be re-sent — a second attempt would show it a second call under a new
-// history ID. This is why the gate asks whether a block was opened rather than
-// whether a *part* exists: an unfinished call yields no part, and asking parts
-// would call this attempt delivered-nothing and re-send it. (The deliver-something

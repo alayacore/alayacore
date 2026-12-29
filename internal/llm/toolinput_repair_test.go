@@ -93,7 +93,7 @@ func TestRepairToolInput_StringifiedArray(t *testing.T) {
 			want:  json.RawMessage(`{"files":["a","b"]}`),
 		},
 		{
-			name:  "non-array string kept as string (not an array in schema? actually it is)",
+			name:  "bare string where an array is declared becomes a one-element array",
 			input: json.RawMessage(`{"files":"hello"}`),
 			want:  json.RawMessage(`{"files":["hello"]}`),
 		},

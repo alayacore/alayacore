@@ -239,10 +239,12 @@ func TestAgentMultiTurnWithTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Thanks!"})...)
 
-	// Second query - should NOT fail with "tool call result does not follow tool call"
+	// The second query must build from that history: a tool result that does not
+	// follow its call is a request the API rejects, so this is the query that
+	// proves the pair survived the round trip.
 	_, err = agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
-		t.Fatalf("Second query failed (this is the bug we're testing): %v", err)
+		t.Fatalf("Second query failed: %v", err)
 	}
 
 	// Should have made 3 API calls: tool call, tool response, second query
@@ -453,10 +455,11 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(llm.RoleUser, &llm.TextPart{Text: "Thanks!"})...)
 
-	// Second query - should NOT fail with message order errors
+	// The second query must build from that history without an ordering error:
+	// this is the query that proves the pair survived the round trip.
 	_, err = agent.Run(context.Background(), allContents, nil, nil)
 	if err != nil {
-		t.Fatalf("Second query failed (this is the bug we're testing): %v", err)
+		t.Fatalf("Second query failed: %v", err)
 	}
 
 	// Should have made 3 API calls: tool call, tool response, second query

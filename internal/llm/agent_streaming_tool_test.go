@@ -189,12 +189,11 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 // A preview has to reach the caller through the path a task actually takes, not
 // only through the function that raises it.
 //
-// This test exists because the other three above all call executeTool directly,
-// and the production path did not: the sink reached the tool lifecycle twice —
-// once inside the emitter, once as its own argument — and the argument was never
-// set on the runner, so a streaming tool's live output was dropped on every real
-// run while every test passed. Calling the leaf directly cannot catch that; only
-// composing a step can.
+// The other three tests above all call executeTool directly, and a leaf called
+// directly cannot show whether the production path carries the sink at all: an
+// emitter that is built but never handed to the runner drops a streaming tool's
+// live output on every real run while every test that calls the leaf passes.
+// Only composing a step shows the difference.
 func TestToolPreviewReachesTheCallerThroughAWholeStep(t *testing.T) {
 	var previews []string
 	prov := &mockProviderWithTextAndTools{responses: []mockResponse{
