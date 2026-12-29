@@ -3,8 +3,7 @@ package agent
 // Session persistence: the file format and the two operations over it.
 //
 // Loading and saving are functions, not a service: there is no state to carry
-// between them (a session file is read whole or written whole), and the wrappers
-// that used to sit between the Session methods and these had nothing to add.
+// between them, because a session file is read whole or written whole.
 
 import (
 	"errors"

@@ -130,7 +130,7 @@ type runState struct {
 
 	inputMsgCh   chan inputMsg // inputPump → run: parsed frames
 	taskEventCh  chan taskEvent
-	taskResultCh chan []llm.ContentPart
+	taskResultCh chan []llm.ContentPart // task → run: the final contents, on completion
 
 	// cancelReqCh lets adapters request a task cancellation from any
 	// goroutine. The request carries a channel for the outcome (true if a

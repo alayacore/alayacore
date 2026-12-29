@@ -102,8 +102,6 @@ type sessionMeta struct {
 	ContextTokens  int64     `config:"context-tokens,omitempty"`
 }
 
-// taskResultCh carries the final content list from the task goroutine to run().
-
 // sessionData is the persisted form of a Session.
 type sessionData struct {
 	sessionMeta

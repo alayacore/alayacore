@@ -253,9 +253,9 @@ func validateModel(m modelConfig) []string {
 // url.Parse on its own is not a check: it accepts nearly every string, because a
 // bare word is a valid *relative reference*. "localhost:11434" and
 // "api.example.com/v1" both parse without complaint, so a base-url missing its
-// scheme used to pass validation and resurface much later, from inside a task,
-// as "unsupported protocol scheme """ — an error that names neither the file nor
-// the line to fix. The three questions here are the ones a request will ask
+// scheme passes it and resurfaces much later, from inside a task, as
+// "unsupported protocol scheme """ — an error that names neither the file nor the
+// line to fix. The three questions here are the ones a request will ask
 // anyway: it can be parsed, it names a scheme this client speaks, and it names a
 // host.
 func baseURLProblem(raw string) string {

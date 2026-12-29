@@ -2,8 +2,7 @@ package agent
 
 // Model service: model management, provider/agent creation, reasoning level.
 //
-// Extracted from session_model.go. Owns modelManager, runtimeManager, and
-// the agent/provider pair. The run() goroutine owns the service; the task
+// Owns modelManager, runtimeManager, and the agent/provider pair. The run() goroutine owns the service; the task
 // goroutine reaches the model through the published runtime snapshot, which is
 // the one piece of state a switch and a running step share — see the field's
 // comment in the struct.

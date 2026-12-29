@@ -2,7 +2,7 @@ package agent
 
 // MCP service: manages the MCP initialization lifecycle.
 //
-// Extracted from session_loop.go and session_io.go. Owns the MCP init
+// Owns the MCP init
 // state machine (mcp.Initializer) and the ready flag. Session delegates MCP
 // operations (start, cancel, confirm, event handling) to this service.
 
