@@ -4,8 +4,8 @@ package session
 // promptPartsEvent, contentsReplacedEvent):
 //
 //   - TestStepPublishDeltas               — run() accumulates Contents from
-//     per-step deltas; user prompt is published at task start; final
-//     taskResultCh replacement converges.
+//     per-step deltas; user prompt is published at task start; the final
+//     replacement converges.
 //   - TestRunTaskSummarize_NoTransientPollution — summarization internals
 //     (prompt/response) must not leak into Contents; only the final
 //     [Continue, summary] replacement appears.
@@ -72,7 +72,6 @@ func TestStepPublishDeltas(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
@@ -112,16 +111,18 @@ func TestStepPublishDeltas(t *testing.T) {
 					t.Fatalf("unexpected stepFinishEvent #%d", steps)
 				}
 			}
-		case result := <-session.taskResultCh:
-			// Drain pending events first, like run()'s flushPendingEvents:
-			// the final replacement must be applied last.
-			session.drainAndHandleDone(t, result)
-			for _, want := range []string{"hi", "hello", "do it", "Step 1.", "Step 2."} {
-				if !containsText(session.Contents, want) {
-					t.Fatalf("final Contents missing %q: %v", want, session.Contents)
+			if _, ok := ev.(taskResultEvent); ok {
+				// The result is the task's last event, so it arrives after every
+				// check above has run: the final replacement has been applied and
+				// there is no pending work left to drain. The order is the order
+				// the sends went out in.
+				for _, want := range []string{"hi", "hello", "do it", "Step 1.", "Step 2."} {
+					if !containsText(session.Contents, want) {
+						t.Fatalf("final Contents missing %q: %v", want, session.Contents)
+					}
 				}
+				return
 			}
-			return
 		case <-deadline:
 			t.Fatal("timed out waiting for task events/result")
 		}
@@ -148,7 +149,6 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
@@ -173,25 +173,30 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			case contentsReplacedEvent:
 				t.Fatalf("summarize published contentsReplacedEvent: %v", e.Contents)
 			}
+			if _, ok := ev.(taskResultEvent); ok {
+				// The result is what legitimately replaces Contents, so it is
+				// checked before the rule below rather than after: the summary's
+				// internals must not touch Contents, and then the result does.
+				if len(session.Contents) != 2 {
+					t.Fatalf("final Contents = %v, want [summary request, summary]", session.Contents)
+				}
+				// The summary is an assistant message, so the compacted history
+				// opens on the user message it answers: the summary request.
+				if tp, ok := session.Contents[0].(*chat.TextPart); !ok ||
+					tp.Text != "Summarize the conversation so far." || tp.Role != chat.RoleUser {
+					t.Fatalf("final[0] = %#v, want the user summary request", session.Contents[0])
+				}
+				if tp, ok := session.Contents[1].(*chat.TextPart); !ok || !strings.Contains(tp.Text, "Summary") {
+					t.Fatalf("final[1] = %#v, want summary text", session.Contents[1])
+				}
+				return
+			}
+			// Everything ahead of the result may not touch Contents: the summary's
+			// prompt, its deltas and any replacement are its internals.
 			if len(session.Contents) != 2 ||
 				!containsText(session.Contents, "hi") || !containsText(session.Contents, "hello") {
 				t.Fatalf("Contents mutated during summarize: %v", session.Contents)
 			}
-		case result := <-session.taskResultCh:
-			session.drainAndHandleDone(t, result)
-			if len(session.Contents) != 2 {
-				t.Fatalf("final Contents = %v, want [summary request, summary]", session.Contents)
-			}
-			// The summary is an assistant message, so the compacted history
-			// opens on the user message it answers: the summary request.
-			if tp, ok := session.Contents[0].(*chat.TextPart); !ok ||
-				tp.Text != "Summarize the conversation so far." || tp.Role != chat.RoleUser {
-				t.Fatalf("final[0] = %#v, want the user summary request", session.Contents[0])
-			}
-			if tp, ok := session.Contents[1].(*chat.TextPart); !ok || !strings.Contains(tp.Text, "Summary") {
-				t.Fatalf("final[1] = %#v, want summary text", session.Contents[1])
-			}
-			return
 		case <-deadline:
 			t.Fatal("timed out waiting for summarize task")
 		}
@@ -220,7 +225,6 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
@@ -236,7 +240,7 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 	//   contentsReplacedEvent ([Continue, summary])
 	//   promptPartsEvent   (user "do it")
 	//   stepFinishEvent    (final answer, 1 NewPart)
-	//   taskResultCh
+	//   taskResultEvent (last)
 	deadline := time.After(5 * time.Second)
 	phase := 0
 	for {
@@ -278,35 +282,24 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 					t.Fatalf("user prompt missing after promptPartsEvent: %v", session.Contents)
 				}
 			}
-		case result := <-session.taskResultCh:
-			session.drainAndHandleDone(t, result)
-			for _, want := range []string{"Summarize the conversation so far.", "Summary", "do it", "Final answer."} {
-				if !containsText(session.Contents, want) {
-					t.Fatalf("final Contents missing %q: %v", want, session.Contents)
+			if _, ok := ev.(taskResultEvent); ok {
+				for _, want := range []string{"Summarize the conversation so far.", "Summary", "do it", "Final answer."} {
+					if !containsText(session.Contents, want) {
+						t.Fatalf("final Contents missing %q: %v", want, session.Contents)
+					}
 				}
+				return
 			}
-			return
 		case <-deadline:
 			t.Fatal("timed out waiting for auto-summarize task")
 		}
 	}
 }
 
-// drainAndHandleDone applies any remaining task events (mirroring run()'s
-// flushPendingEvents) before the final replacement, so the taskResultCh
-// contents always win regardless of select scheduling.
-func (s *Session) drainAndHandleDone(t *testing.T, result taskResult) {
-	t.Helper()
-	for {
-		select {
-		case ev := <-s.taskEventCh:
-			s.handleTaskEvent(ev)
-		default:
-			s.handleTaskDone(result)
-			return
-		}
-	}
-}
+// drainAndHandleDone is gone: it existed to apply the events still queued on a
+// second channel before the result arrived, because select could pick the result
+// first and the final replacement would then lose to them. The result is the
+// task's last event on one channel now, so there is nothing it can lose to.
 
 // stepBlockingProvider yields step 1 (text + tool call), then blocks on
 // release before yielding step 2.
@@ -356,10 +349,9 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]chat.ContentPart, 0),
-			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan taskResult, 1),
-			cancelReqCh:  make(chan chan bool, 1),
+			Contents:    make([]chat.ContentPart, 0),
+			taskEventCh: make(chan taskEvent, 64),
+			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,

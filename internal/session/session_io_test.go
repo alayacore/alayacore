@@ -672,7 +672,7 @@ func TestHandleTaskDone_CompletionTaskMsgCarriesCommandID(t *testing.T) {
 		},
 	}
 
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 
 	joined := strings.Join(output.Messages, "")
 	if !strings.Contains(joined, `"command-id":"x1"`) {
@@ -741,7 +741,7 @@ func TestHandleTaskDone_CleansUpConfirmChannels(t *testing.T) {
 		},
 	}
 
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 
 	if len(s.confirmChs) != 0 {
 		t.Fatalf("confirmChs has %d entries after handleTaskDone, want 0", len(s.confirmChs))
@@ -1207,7 +1207,7 @@ func TestHandleTaskDone_ReleasesTheTaskContext(t *testing.T) {
 	released := false
 	s.activeTask = &taskHandle{cancel: func(_ error) { released = true }}
 
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 
 	if !released {
 		t.Error("the finished task's cancel func was not called, so its context outlives it")
@@ -1225,7 +1225,7 @@ func TestHandleTaskDone_ToleratesAHandleWithoutCancel(t *testing.T) {
 	}
 	s.activeTask = &taskHandle{}
 
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 
 	if s.activeTask != nil {
 		t.Error("activeTask is still set after the task completed")

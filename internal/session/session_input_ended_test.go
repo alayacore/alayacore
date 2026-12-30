@@ -5,7 +5,7 @@ package session
 // The adapter cancels it rather than waiting: with the keyboard gone there is no
 // `c` to press, so a task left running is one the user cannot stop, and when it
 // ends is not knowable. Canceling is also what saves the work — a task that
-// unwinds hands processPrompt's accumulated contents back through taskResultCh,
+// unwinds hands processPrompt's accumulated contents back as its last event,
 // and handleTaskDone writes them. So the steps that already ran are in the file.
 //
 // These checks hold that to the case it exists for: a task several steps in, a
@@ -91,10 +91,9 @@ func TestCanceledTaskKeepsTheStepsItAlreadyRun(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]chat.ContentPart, 0),
-			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan taskResult, 1),
-			cancelReqCh:  make(chan chan bool, 1),
+			Contents:    make([]chat.ContentPart, 0),
+			taskEventCh: make(chan taskEvent, 64),
+			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,

@@ -87,7 +87,7 @@ type ask struct {
 //
 // It asks for one thing only: the batch. What happens to the queue when a task
 // ends is not a question — it is a fact about the task, and it travels on the
-// task's own result (taskResult.err), so run() learns both at once and
+// task's own result (taskResultEvent.err), so run() learns both at once and
 // cannot act on them in the wrong order.
 type steeringReq struct {
 	reply chan []chat.ContentPart
@@ -225,8 +225,8 @@ func (s *Session) cancelSteering(fate steeringOnCancel) bool {
 //
 // Ordering: called from run()'s handleTaskDone, after Contents has been
 // committed and the idle state broadcast. The task's last word about the queue —
-// its discard, if it failed — is answered before it sends taskResultCh, and
-// taskResultCh is what gets us here, so nothing is racing this.
+// its discard, if it failed — is answered before it sends the result, and the
+// result is what gets us here, so nothing is racing this.
 func (s *Session) deliverLeftoverSteering() {
 	parts := s.takeSteering()
 	if len(parts) == 0 {

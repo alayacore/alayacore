@@ -24,14 +24,13 @@ package session
 //        publishes finalized parts to run() as they are produced
 //        (prompt parts, per-step deltas via stepFinishEvent.NewParts,
 //        auto-summarize replacements), and sends the final state back
-//        to run() via taskResultCh on completion.
+//        to run() as the task's last event on completion.
 //
 //   Cross-goroutine communication:
 //     inputMsgCh (inputMsg channel)  — inputPump → run()
 //     frameCh    (outFrame)          — anyone → writeLoop (the frames)
-//     taskEventCh (taskEvent)        — task → run()
+//     taskEventCh (taskEvent)        — task → run() (progress, and the result last)
 //     taskCancel (func call)         — run() → task (cancellation via cancelRunningTask)
-//     taskResultCh                   — task → run (full ContentParts list)
 //     mcpService.Events()            — mcpService → run() (MCP init events: connect/OAuth/discover)
 //
 // Related files:
@@ -133,9 +132,12 @@ type runState struct {
 	lastStepTPS float64 // latest step's end-to-end tok/s (0 = none/no output)
 	lastTTFTMS  int64   // latest step's time-to-first-token (ms)
 
-	inputMsgCh   chan inputMsg // inputPump → run: parsed frames
-	taskEventCh  chan taskEvent
-	taskResultCh chan taskResult // task → run: the final contents, and whether the task landed
+	inputMsgCh  chan inputMsg // inputPump → run: parsed frames
+	taskEventCh chan taskEvent
+
+	// taskEventCh carries everything the task goroutine has to say, the result
+	// among it — see taskResultEvent for why the result rides along rather than having
+	// a channel of its own.
 
 	// cancelReqCh lets adapters request a task cancellation from any
 	// goroutine. The request carries a channel for the outcome (true if a
@@ -452,10 +454,9 @@ func buildSession(cfg Config, data *sessionData) *Session {
 			Config: cfg,
 		},
 		runState: runState{
-			Contents:     contents,
-			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan taskResult, 1),
-			cancelReqCh:  make(chan chan bool, 1),
+			Contents:    contents,
+			taskEventCh: make(chan taskEvent, 64),
+			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,

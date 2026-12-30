@@ -675,7 +675,7 @@ func (m Terminal) handleInputEnded() (Terminal, elm.Cmd) {
 	}
 	// The task is canceled rather than left running, and canceling is what saves
 	// it: a task that unwinds hands processPrompt's accumulated contents back
-	// through taskResultCh, and handleTaskDone writes them. So one command does
+	// through the task's result, and handleTaskDone writes them. So one command does
 	// what waiting could not — stop the work, keep the steps it already ran, and
 	// end without a process nobody can reach.
 	//

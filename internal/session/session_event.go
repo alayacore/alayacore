@@ -40,7 +40,7 @@ func (stepStartEvent) taskEvent() {}
 // publication; immutability-after-publish is the contract that makes the
 // shared part objects race-free.
 //
-// The authoritative final contents still arrive via taskResultCh on task
+// The authoritative final contents still arrive on the task's result at
 // completion — these per-step deltas only give :save/:fork mid-task
 // visibility and are self-corrected by the final replacement.
 type stepFinishEvent struct {
@@ -127,7 +127,7 @@ func (s *Session) sendEvent(ev taskEvent) {
 	}
 }
 
-// taskResult is what a task goroutine hands back when it is done.
+// taskResultEvent is what a task goroutine hands back when it is done.
 //
 // It carries one fact about the task itself — the error that ended it — and
 // nothing about what should follow from it. Whether that means the steering
@@ -140,7 +140,7 @@ func (s *Session) sendEvent(ev taskEvent) {
 // to produce its answer — a failed walk, a task-start summarization that could
 // not run, a cancellation — arrives as an error, so representing it as one costs
 // nothing and says more. It also gives the zero value the safe meaning: no error
-// is the task that finished, so a bare taskResult{} reads as "it landed" rather
+// is the task that finished, so a bare taskResultEvent{} reads as "it landed" rather
 // than the destructive reading a false bool would carry.
 //
 // The fact rides on the result rather than being a message of its own because
@@ -149,7 +149,21 @@ func (s *Session) sendEvent(ev taskEvent) {
 // those arrive in either order, and the wrong order hands a task that never
 // landed the words meant for a task that was never asked for. One message cannot
 // be reordered.
-type taskResult struct {
+//
+// It travels on the task's own event channel rather than on one of its own, and
+// that is what turns "the result is last" from an argument about two channels
+// into a fact about one. run() is the only receiver and it takes a single message
+// per iteration, so by the time it reads a taskResultEvent every event the task sent
+// ahead of it has already been handled: there is no second buffer still holding
+// one, and nothing needs draining first. The order is the order of the sends.
+//
+// It goes out through sendEvent like every other event, and for the reason
+// sendEvent gives: once run() has exited nothing drains the channel, so waiting
+// would hold the goroutine for the life of the process. The contents are lost
+// either way at that point — run() is the only writer of Contents and of the
+// session file, and it is gone — so giving up is the same outcome reached without
+// parking.
+type taskResultEvent struct {
 	contents []chat.ContentPart
 
 	// err is why the task did not produce its answer, or nil when it did. The
@@ -158,25 +172,4 @@ type taskResult struct {
 	err error
 }
 
-// sendTaskResult hands the finished task back to run(), which is the one message
-// that ends a task.
-//
-// It carries the same guard as sendEvent, and for the same reason, even though
-// nothing observes it today: taskResultCh is buffered with room for one, and only
-// one task runs at a time, so the send always has a place to go and never parks.
-// That is three facts holding at once — the buffer's capacity, the single-task
-// gate in beginTask, and run() having drained the previous result before the next
-// task starts — and none of them is visible from here. A guard costs nothing on
-// the path that works and turns a latent park into a drop on the one where run()
-// has exited while a task was still in flight (its output broke, or the process is
-// going away), which is the same situation sendEvent already handles.
-//
-// The contents are lost either way once run() is gone: there is no one left to
-// write them to Contents or to the session file. Dropping them is not a second
-// outcome, it is the same outcome reached without holding a goroutine.
-func (s *Session) sendTaskResult(contents []chat.ContentPart, err error) {
-	select {
-	case s.taskResultCh <- taskResult{contents: contents, err: err}:
-	case <-s.runDoneCh:
-	}
-}
+func (taskResultEvent) taskEvent() {}

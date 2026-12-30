@@ -1042,10 +1042,10 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
 	copy(contents, s.Contents)
 
 	// Why the work did not produce its answer, nil when it did. The task reports
-	// the fact; what follows from it is run()'s to decide — see taskResult.
+	// the fact; what follows from it is run()'s to decide — see taskResultEvent.
 	var walkErr error
 	defer func() {
-		s.sendTaskResult(contents, walkErr)
+		s.sendEvent(taskResultEvent{contents: contents, err: walkErr})
 	}()
 
 	if s.shouldAutoSummarize() {
@@ -1095,7 +1095,7 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 
 	var walkErr error
 	defer func() {
-		s.sendTaskResult(contents, walkErr)
+		s.sendEvent(taskResultEvent{contents: contents, err: walkErr})
 	}()
 
 	if len(contents) == 0 {
@@ -1146,7 +1146,7 @@ func (s *Session) runTaskSummarize(ctx context.Context) {
 
 	var walkErr error
 	defer func() {
-		s.sendTaskResult(contents, walkErr)
+		s.sendEvent(taskResultEvent{contents: contents, err: walkErr})
 	}()
 
 	// Task-start: as in doAutoSummarize, s.ContextTokens is ours to read here.

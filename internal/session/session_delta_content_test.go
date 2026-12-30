@@ -90,7 +90,6 @@ func TestBlockFramesInBothModes(t *testing.T) {
 				sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
 				runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 			}
-			s.taskResultCh = make(chan taskResult, 1)
 			serveAsk(t, s)
 
 			s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
@@ -146,7 +145,6 @@ func TestBlockStartFramePrecedesTheFragments(t *testing.T) {
 		sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	s.taskResultCh = make(chan taskResult, 1)
 	// The session's counter, not one of the loop's own: the frames an adapter
 	// reads and the parts a record stores have to number a block the same way.
 	loop := chat.NewLoop(chat.LoopConfig{

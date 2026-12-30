@@ -31,7 +31,7 @@ import (
 // run is the main event loop. It processes:
 //   - Input messages from the user (via inputPump → inputMsgCh)
 //   - Task state changes (via task goroutine → taskEventCh)
-//   - Task completion signals (via taskResultCh)
+//   - Task completion signals (the task's last event on taskEventCh)
 //   - MCP initialization events (via mcpService.Events())
 func (s *Session) run() {
 	// The writer's queue and its exit signal. Declared before the deferred
@@ -142,9 +142,6 @@ func (s *Session) run() {
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
 
-		case result := <-s.taskResultCh:
-			s.handleTaskDone(result)
-
 		case a := <-s.askCh:
 			s.answerAsk(a)
 
@@ -250,9 +247,7 @@ func (s *Session) handleMCPEvent(evt *mcp.InitEvent) {
 }
 
 // handleTaskDone processes a task completion signal from the task goroutine.
-func (s *Session) handleTaskDone(result taskResult) {
-	s.flushPendingEvents()
-
+func (s *Session) handleTaskDone(result taskResultEvent) {
 	// A task that did not land takes the steering it was holding with it, and then
 	// the user is told why.
 	//
@@ -312,22 +307,12 @@ func (s *Session) handleTaskDone(result taskResult) {
 	s.deliverLeftoverSteering()
 }
 
-// flushPendingEvents drains remaining taskEventCh events from the
-// just-finished task before the next one starts.
-func (s *Session) flushPendingEvents() {
-	for {
-		select {
-		case ev := <-s.taskEventCh:
-			s.handleTaskEvent(ev)
-		default:
-			return
-		}
-	}
-}
-
 // handleTaskEvent processes a state change event from the task goroutine.
 func (s *Session) handleTaskEvent(ev taskEvent) {
 	switch e := ev.(type) {
+	case taskResultEvent:
+		s.handleTaskDone(e)
+
 	case stepStartEvent:
 		if s.activeTask != nil {
 			s.activeTask.step = e.Step

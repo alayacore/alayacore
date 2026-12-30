@@ -15,7 +15,33 @@ package session
 import (
 	"errors"
 	"testing"
+	"time"
 )
+
+// taskResultOf takes the session's events until the task's result arrives and
+// returns it.
+//
+// The result is the task's last event, so a test that wants it has to take the
+// events in front of it first — there is no second channel to read from instead,
+// and the order it comes out in is the order the sends went out in.
+//
+// What is in front is discarded rather than handled, which is what these tests
+// always did: they read the result and nothing else, and handling the events
+// would write to Contents behind the test's back.
+func taskResultOf(t *testing.T, s *Session) taskResultEvent {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-s.taskEventCh:
+			if res, ok := ev.(taskResultEvent); ok {
+				return res
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for the task's result")
+		}
+	}
+}
 
 // serveAsk answers the requests run() would answer, for a test that drives a
 // task or a confirmation without one.

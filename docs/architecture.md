@@ -123,7 +123,7 @@ The session uses four goroutines for concurrent operation:
 | **Main loop** (`run()`) | `Session.Start()` | Owns all mutable state, processes commands |
 | **Input pump** (`inputPump()`) | launched by `run()` | Reads frames from the input stream, sends parsed messages to the main loop |
 | **Writer** (`writeLoop()`) | launched by `run()` | Owns `Output`; the only goroutine that writes a frame once the session has started |
-| **Task worker** (`runTaskNormal` / `runTaskContinue` / `runTaskSummarize`) | spawned by `run()` per task | Executes a single task (LLM streaming + tool calls), returns final messages via `taskResultCh` |
+| **Task worker** (`runTaskNormal` / `runTaskContinue` / `runTaskSummarize`) | spawned by `run()` per task | Executes a single task (LLM streaming + tool calls), returns final messages as its last event |
 
 The pump and the writer are mirrors: reading blocks on the stream, writing blocks
 on the terminal, and neither stage owns session state or makes a decision. That
@@ -136,8 +136,7 @@ symmetry is what lets `run()` stay the only owner of everything else.
 | `inputMsgCh` (buffered, cap 100) | inputPump | run() | Parsed user input messages |
 | `frameCh` (buffered, cap 256) | run(), task worker, tool calls | writeLoop | The frames. A frame is two strings, so it cannot be changed after it is queued |
 | `cancelReqCh` (buffered, cap 1) | any goroutine | run() | Request task cancellation; run() replies with whether a task was canceled |
-| `taskResultCh` (buffered, cap 1) | task worker | run() | Return final messages and signal task completion |
-| `taskEventCh` (buffered, cap 64) | task worker | run() | Step progress, token counts |
+| `taskEventCh` (buffered, cap 64) | task worker | run() | Everything the task has to say: step progress, token counts, and the final messages last |
 | `outputBroken` (atomic.Bool) | both | — | Output stream failure flag (the writer sets it, every producer checks it) |
 | `askCh` | task worker, tool calls | run() | The two things a goroutine other than run() asks run() for: the steering queue, and a place in the confirmation registry. One channel because they are one kind of request |
 | `steering` (slice, `run()` only) | run() | — | Prompts that arrive while a task runs, waiting for that task's next step boundary |

@@ -19,7 +19,7 @@ part".
 4. The session publishes the *new* parts of this step to run() as a delta
    (`stepFinishEvent.NewParts`), so `:save` mid-task sees all completed
    steps. The full history is only replaced wholesale at task completion
-   via `taskResultCh`. `Loop.Run` also returns the final contents as a
+   via the task's last event. `Loop.Run` also returns the final contents as a
    convenience.
 5. Loop repeats until the model responds with text only (no tool calls) or the response is truncated.
 

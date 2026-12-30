@@ -4,7 +4,7 @@ package terminal
 // canceled, and the input stream is closed so the session can end.
 //
 // Canceling is what saves the work, not a separate write. A task that unwinds
-// hands processPrompt's accumulated contents back through taskResultCh and
+// hands processPrompt's accumulated contents back as its last event and
 // handleTaskDone writes them, so the steps that already ran are in the file —
 // and the process ends instead of living on with nobody able to reach it. The
 // terminal adapter has no other lever: with the keyboard gone there is no `c`

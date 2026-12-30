@@ -288,8 +288,7 @@ func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 		},
 		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
 		runState: runState{
-			taskEventCh:  make(chan taskEvent, 20),
-			taskResultCh: make(chan taskResult, 1),
+			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
 	session.Contents = []chat.ContentPart{
@@ -303,8 +302,9 @@ func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 		select {
 		case ev := <-session.taskEventCh:
 			session.handleTaskEvent(ev)
-		case result := <-session.taskResultCh:
-			session.drainAndHandleDone(t, result)
+			if _, ok := ev.(taskResultEvent); !ok {
+				continue
+			}
 			if got := provider.summarizeCalls(); got != 2 {
 				t.Fatalf("summarizeCalls = %d, want 2 (the attempt and its retry)", got)
 			}
@@ -349,7 +349,7 @@ func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
 		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
-		runState:    runState{taskEventCh: make(chan taskEvent, 20), taskResultCh: make(chan taskResult, 1)},
+		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -363,8 +363,9 @@ func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 		select {
 		case ev := <-session.taskEventCh:
 			session.handleTaskEvent(ev)
-		case result := <-session.taskResultCh:
-			session.drainAndHandleDone(t, result)
+			if _, ok := ev.(taskResultEvent); !ok {
+				continue
+			}
 			if got := provider.summarizeCalls(); got != 1 {
 				t.Fatalf("summarizeCalls = %d, want 1 (task-start summarize on :continue)", got)
 			}

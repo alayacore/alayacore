@@ -75,7 +75,7 @@ func (r *stepRecord) spliced(contents, parts []chat.ContentPart) []chat.ContentP
 // alone, which keeps that true — and slicing on that faith once turned a broken
 // assumption into a panic ("slice bounds out of range") inside the task goroutine,
 // so it is checked. When it does not hold nothing is published for this step, and
-// run() still receives the complete history from taskResultCh at task end.
+// run() still receives the complete history from the task's result at task end.
 func (r *stepRecord) finished(contents []chat.ContentPart) []chat.ContentPart {
 	r.injected = nil
 	var parts []chat.ContentPart

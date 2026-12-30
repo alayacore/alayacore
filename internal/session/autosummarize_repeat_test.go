@@ -104,16 +104,15 @@ func runOneTask(t *testing.T, s *Session, parts []chat.ContentPart) {
 	// The task asks the queue at its first step boundary, and this helper is the
 	// session's whole run() for the duration — so it answers that too.
 	serveAsk(t, s)
-	s.taskResultCh = make(chan taskResult, 1)
 	go s.runTaskNormal(context.Background(), parts)
 	deadline := time.After(5 * time.Second)
 	for {
 		select {
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
-		case result := <-s.taskResultCh:
-			s.drainAndHandleDone(t, result)
-			return
+			if _, ok := ev.(taskResultEvent); ok {
+				return
+			}
 		case <-deadline:
 			t.Fatal("timed out waiting for task")
 		}
@@ -179,10 +178,9 @@ func TestAutoSummarizeEndToEnd_RealRunLoop(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]chat.ContentPart, 0),
-			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan taskResult, 1),
-			cancelReqCh:  make(chan chan bool, 1),
+			Contents:    make([]chat.ContentPart, 0),
+			taskEventCh: make(chan taskEvent, 64),
+			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,

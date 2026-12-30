@@ -135,9 +135,8 @@ func TestTheSessionNeverWritesTwoFramesAtOnce(t *testing.T) {
 			Config:       Config{Input: r, Output: out},
 		},
 		runState: runState{
-			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan taskResult, 1),
-			cancelReqCh:  make(chan chan bool, 1),
+			taskEventCh: make(chan taskEvent, 64),
+			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			histCounter:   200,

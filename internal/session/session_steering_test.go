@@ -168,10 +168,9 @@ func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, t
 			// run() does — including answering a task's ask for the queue.
 		},
 		runState: runState{
-			Contents:     contents,
-			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan taskResult, 1),
-			cancelReqCh:  make(chan chan bool, 1),
+			Contents:    contents,
+			taskEventCh: make(chan taskEvent, 64),
+			cancelReqCh: make(chan chan bool, 1),
 		},
 	}
 	s.state.Store(int32(StateReady))
@@ -194,10 +193,10 @@ func driveRun(t *testing.T, s *Session) {
 		select {
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
-		case result := <-s.taskResultCh:
-			s.handleTaskDone(result)
-			if s.activeTask == nil {
-				return
+			if _, ok := ev.(taskResultEvent); ok {
+				if s.activeTask == nil {
+					return
+				}
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("driveRun timed out waiting for task events")
@@ -424,33 +423,53 @@ func TestSteeringPublishedBeforeItsStepFinishes(t *testing.T) {
 	}
 	close(releaseTool)
 
-	// The events the task left queued, in order.
+	// The events the task sent, in the order it sent them.
 	var seq []string
-	drain := func() {
-		for {
-			select {
-			case ev := <-s.taskEventCh:
-				switch e := ev.(type) {
-				case promptPartsEvent:
-					if countText(e.Parts, steeringText) > 0 {
-						seq = append(seq, "published")
-					}
-				case stepFinishEvent:
-					if countText(e.NewParts, steeringText) > 0 {
-						seq = append(seq, "in-a-step-delta")
-					} else {
-						seq = append(seq, "step-finished")
-					}
-				}
-			default:
-				return
+	record := func(ev taskEvent) {
+		switch e := ev.(type) {
+		case promptPartsEvent:
+			if countText(e.Parts, steeringText) > 0 {
+				seq = append(seq, "published")
+			}
+		case stepFinishEvent:
+			if countText(e.NewParts, steeringText) > 0 {
+				seq = append(seq, "in-a-step-delta")
+			} else {
+				seq = append(seq, "step-finished")
 			}
 		}
 	}
-	result := <-s.taskResultCh
-	drain()
+
+	// The result is the task's last event, so taking it means taking everything
+	// ahead of it — which is the record this test is about.
+	var result taskResultEvent
+	deadline := time.After(5 * time.Second)
+found:
+	for {
+		select {
+		case ev := <-s.taskEventCh:
+			if res, ok := ev.(taskResultEvent); ok {
+				result = res
+				break found
+			}
+			record(ev)
+		case <-deadline:
+			t.Fatal("timed out waiting for the task")
+		}
+	}
+
 	s.handleTaskDone(result)
-	drain()
+
+	// Whatever the commit published on the way out.
+draining:
+	for {
+		select {
+		case ev := <-s.taskEventCh:
+			record(ev)
+		default:
+			break draining
+		}
+	}
 
 	first, last := -1, -1
 	for i, x := range seq {
@@ -1128,10 +1147,9 @@ func TestSteeringEndToEndThroughInputPipe(t *testing.T) {
 			},
 		},
 		runState: runState{
-			Contents:     make([]chat.ContentPart, 0),
-			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan taskResult, 1),
-			cancelReqCh:  make(chan chan bool, 1),
+			Contents:    make([]chat.ContentPart, 0),
+			taskEventCh: make(chan taskEvent, 64),
+			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
@@ -1209,7 +1227,7 @@ func TestQuitDropsLeftoverSteeringWithNotice(t *testing.T) {
 
 	// The task ends; the queued words are leftover and the session is quitting.
 	s.activeTask = nil
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 
 	got := output.String()
 	if !strings.Contains(got, `"phase":"dropped"`) || !strings.Contains(got, `"reason":"quit"`) {
@@ -1243,7 +1261,7 @@ func TestCancelDropsQueuedSteering(t *testing.T) {
 
 	// And the task ending afterwards delivers nothing: no task starts by itself.
 	s.activeTask = nil
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 	if n := provider.callCount(); n != 0 {
 		t.Fatalf("provider was called %d times after a cancel, want 0 — canceled steering must not start a task", n)
 	}
@@ -1280,7 +1298,7 @@ func TestCancelKeepsQueuedSteeringWhenAsked(t *testing.T) {
 
 	// The task ends, and the spared batch runs as the next one.
 	s.activeTask = nil
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 	driveRun(t, s)
 
 	if n := provider.callCount(); n != 1 {
@@ -1360,7 +1378,7 @@ func TestCancelKeepSteeringWithNothingQueuedIsSilent(t *testing.T) {
 
 	cancelNow(t, s, keepQueuedSteering)
 	s.activeTask = nil
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 
 	if got := output.String(); strings.Contains(got, `"phase":`) {
 		t.Errorf("a keep with nothing queued reported steering: %q", got)
@@ -1386,7 +1404,7 @@ func TestCancelKeepSteeringStillDropsOnQuit(t *testing.T) {
 	cancelNow(t, s, keepQueuedSteering)
 	s.quitting = true
 	s.activeTask = nil
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 
 	got := output.String()
 	if !strings.Contains(got, `"phase":"dropped"`) || !strings.Contains(got, `"reason":"quit"`) {
@@ -1417,7 +1435,7 @@ func TestCancelKeepsSteeringArrivingAfterIt(t *testing.T) {
 
 	// The task ends; what is queued is post-cancel intent.
 	s.activeTask = nil
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 	driveRun(t, s)
 
 	if n := provider.callCount(); n != 1 {
@@ -1458,7 +1476,7 @@ func TestPostCancelSteeringSurvivesDeferredDiscard(t *testing.T) {
 
 	// The canceled task ends; the post-cancel prompt becomes the next task.
 	s.activeTask = nil
-	s.handleTaskDone(taskResult{})
+	s.handleTaskDone(taskResultEvent{})
 	driveRun(t, s)
 
 	if n := provider.callCount(); n != 1 {
