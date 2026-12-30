@@ -38,40 +38,71 @@ import (
 // never touches session state — all command handling lives in run().
 // ============================================================================
 
-// inputMsg carries a parsed input message from the I/O pump to run().
+// inputMsg is one thing the input pump has to say to run().
 //
-// For prompt messages:
-//   - contentParts holds the combined message (media parts + optional text part)
-//   - isCmd is false, cmd is empty
+// The five kinds are mutually exclusive, and saying so in the type is the point
+// rather than a comment's: a struct of optionals let every combination compile,
+// and handleInputMsg's if-cascade decided what a contradictory message meant by
+// the order its checks happened to be written in. err and reject, for instance,
+// are opposites — one is a frame that could not be read and has no id to answer
+// to, the other a request that was read and has one — yet nothing stopped both
+// from being set, and the cascade answered err and dropped the id.
 //
-// For command messages (from CI frames):
-//   - cmd holds the command name (no ':' prefix)
-//   - args holds the command's argument string
-//   - commandID holds the adapter-generated command id, echoed in the CO result
-//   - contentParts is nil, isCmd is true
-//
-// For the input-end frame (CE):
-//   - inputEnd is true and carries nothing else
-//
-// err is a frame-level failure: a malformed frame, a bad content frame, an
-// unknown tag, or a CI whose JSON cannot be read. None of those is a command
-// request, and the last one cannot even yield an id, so they are reported as an
-// SM error — the session plane — not as a CO.
-//
-// reject is a command request that was read but refused before dispatch
-// (currently only "a CI arrived with unsent content still staged"). It has an
-// id, so it is answered with a CO like any other command: the request exists
-// even though the answer is no.
-type inputMsg struct {
-	contentParts []chat.ContentPart // combined user content (media + text)
-	cmd          string             // command name for commands, empty for prompts
-	args         string             // command argument string (from CI frame)
-	commandID    string             // command id (from CI frame), echoed in CO
-	isCmd        bool               // true when cmd is set
-	inputEnd     bool               // true for CE: the adapter has no more input
-	err          error              // non-nil for a frame-level failure (reported as an SM error)
-	reject       *cmdErr            // non-nil for a readable command request that must be refused
+// Which kind it is also decides which plane answers it. A command request gets a
+// CO carrying its id, because the adapter can match that to what it sent. A frame
+// that could not be read gets an SM error, because there is no id: a CI whose
+// JSON cannot be read has precisely the part that could not be read.
+type inputMsg interface {
+	inputMsg()
 }
+
+// promptMsg is a user message: media parts plus an optional text part, combined
+// by the pump as they arrive and flushed at UE or EOF.
+type promptMsg struct {
+	parts []chat.ContentPart
+}
+
+func (promptMsg) inputMsg() {}
+
+// commandMsg is a command request, read in full and answerable: it carries the
+// id the adapter will match the CO to.
+type commandMsg struct {
+	name      string // command name, no ':' prefix
+	args      string // the command's argument string
+	commandID string // adapter-generated, echoed in the CO result
+}
+
+func (commandMsg) inputMsg() {}
+
+// rejectedMsg is a command request that was read but refused before dispatch
+// (currently only a CI arriving with unsent content still staged). It has an id,
+// so it is answered with a CO like any other command: the request exists even
+// though the answer is no.
+//
+// It carries no name or argument text, because nothing reads them — the refusal
+// is the whole answer. The struct this replaced did carry them, set at the one
+// site that builds this case and read by nobody.
+type rejectedMsg struct {
+	commandID string
+	why       *cmdErr
+}
+
+func (rejectedMsg) inputMsg() {}
+
+// inputEndMsg is the CE frame: the adapter has no more input. It carries nothing
+// else, and run() treats it exactly like the stream ending.
+type inputEndMsg struct{}
+
+func (inputEndMsg) inputMsg() {}
+
+// frameErrorMsg is a frame-level failure: a malformed frame, a bad content frame,
+// an unknown tag, or a CI whose JSON cannot be read. Reported as an SM error —
+// the session plane — not as a CO, for the reason above.
+type frameErrorMsg struct {
+	err error
+}
+
+func (frameErrorMsg) inputMsg() {}
 
 // inputPump runs in its own goroutine.  It reads frames from the input
 // stream, builds inputMsg values, and sends them to inputMsgCh. It does NOT
@@ -93,7 +124,7 @@ func (s *Session) inputPump() {
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				if len(staged) > 0 {
-					s.inputMsgCh <- inputMsg{contentParts: staged}
+					s.inputMsgCh <- promptMsg{parts: staged}
 				}
 			} else {
 				// A malformed frame: the bytes are not a frame and there is no
@@ -103,7 +134,7 @@ func (s *Session) inputPump() {
 				// the session quietly going deaf. The stream is over at this
 				// point, which is a session event, not a command result: there is
 				// no CI to answer and no id to echo.
-				s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid frame: %w", err)}
+				s.inputMsgCh <- frameErrorMsg{err: fmt.Errorf("invalid frame: %w", err)}
 			}
 			close(s.inputMsgCh)
 			return
@@ -124,7 +155,7 @@ func (s *Session) handleInputFrame(tag, value string, staged []chat.ContentPart)
 	case wire.TagUserX:
 		part, err := contentPartFromJSON(wire.TagUserX, []byte(value))
 		if err != nil {
-			s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid content frame: %w", err)}
+			s.inputMsgCh <- frameErrorMsg{err: fmt.Errorf("invalid content frame: %w", err)}
 			return nil
 		}
 		if tp, ok := part.(*chat.TextPart); ok && tp.Text == "" {
@@ -136,8 +167,8 @@ func (s *Session) handleInputFrame(tag, value string, staged []chat.ContentPart)
 		if err := json.Unmarshal([]byte(value), &cmd); err != nil {
 			// The id is part of what could not be read, so there is nothing to
 			// echo and no CO can be correlated: this is a frame-level failure and
-			// goes out as an SM error (see inputMsg.err).
-			s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid command frame: %w", err)}
+			// goes out as an SM error (see frameErrorMsg).
+			s.inputMsgCh <- frameErrorMsg{err: fmt.Errorf("invalid command frame: %w", err)}
 			return staged
 		}
 		if cmd.CommandID == "" {
@@ -145,26 +176,23 @@ func (s *Session) handleInputFrame(tag, value string, staged []chat.ContentPart)
 			// effect the adapter could not match to anything it sent, and a CO
 			// would carry the empty id this plane exists not to have — so the
 			// frame is refused on the session plane instead.
-			s.inputMsgCh <- inputMsg{err: fmt.Errorf("command frame without command-id: %q", cmd.Name)}
+			s.inputMsgCh <- frameErrorMsg{err: fmt.Errorf("command frame without command-id: %q", cmd.Name)}
 			return staged
 		}
 		if len(staged) > 0 {
 			// The request is readable, so it gets its answer: refusing it is
 			// still a command result, and the adapter can correlate it.
-			s.inputMsgCh <- inputMsg{
-				isCmd:     true,
-				cmd:       cmd.Name,
-				args:      cmd.Args,
+			s.inputMsgCh <- rejectedMsg{
 				commandID: cmd.CommandID,
-				reject:    &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: "command can not be sent with staged content"},
+				why:       &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: "command can not be sent with staged content"},
 			}
 			return nil
 		}
-		s.inputMsgCh <- inputMsg{isCmd: true, cmd: cmd.Name, args: cmd.Args, commandID: cmd.CommandID}
+		s.inputMsgCh <- commandMsg{name: cmd.Name, args: cmd.Args, commandID: cmd.CommandID}
 		return staged
 	case wire.TagUserEnd:
 		if len(staged) > 0 {
-			s.inputMsgCh <- inputMsg{contentParts: staged}
+			s.inputMsgCh <- promptMsg{parts: staged}
 		}
 		return nil
 	case wire.TagInputEnd:
@@ -174,12 +202,12 @@ func (s *Session) handleInputFrame(tag, value string, staged []chat.ContentPart)
 		// swapped — one goroutine sending on one channel is FIFO, so the prompt
 		// is always dequeued before the end.
 		if len(staged) > 0 {
-			s.inputMsgCh <- inputMsg{contentParts: staged}
+			s.inputMsgCh <- promptMsg{parts: staged}
 		}
-		s.inputMsgCh <- inputMsg{inputEnd: true}
+		s.inputMsgCh <- inputEndMsg{}
 		return nil
 	default:
-		s.inputMsgCh <- inputMsg{err: fmt.Errorf("invalid input tag: %s", tag)}
+		s.inputMsgCh <- frameErrorMsg{err: fmt.Errorf("invalid input tag: %s", tag)}
 		return nil
 	}
 }
@@ -541,46 +569,55 @@ func (s *Session) startDeferredPrompt() {
 	go s.runTaskNormal(ctx, parts)
 }
 
-// handleInputMsg processes a parsed input message. Called from run() goroutine.
+// handleInputMsg processes one message from the input pump. Called from the
+// run() goroutine.
+//
+// Which kind arrives decides which plane answers it, and the switch is that
+// decision in one place — the shape handleTaskEvent and answerAsk already have.
+// The if-cascade this replaces reached the same answers by the sequence its
+// checks happened to be written in, so a message setting two of them got the
+// first answer and had the rest dropped without a word.
 func (s *Session) handleInputMsg(msg inputMsg) {
-	if msg.inputEnd {
+	switch m := msg.(type) {
+	case inputEndMsg:
 		// The adapter is done sending prompts. Whatever it sent before this
 		// was already handled (one goroutine, one channel, FIFO), so all that
 		// is left is to stop accepting new work and let run() finish what it
 		// already took on.
 		s.inputEnded = true
-		return
-	}
 
-	if msg.err != nil {
+	case frameErrorMsg:
 		// Frame-level failures go to the session plane, not the command plane.
 		// A CO answers exactly one command request, and none of these is one: a
 		// malformed frame, a bad content frame, an unknown tag. A CI whose JSON
 		// cannot be read lands here too — its id is precisely the part that
 		// could not be read, so a CO would be a frame no adapter could match to
 		// anything it sent.
-		s.writeError(msg.err.Error())
-		return
-	}
+		s.writeError(m.err.Error())
 
-	// A readable command request that was refused before dispatch still gets
-	// its CO: the request exists, the id is there to echo, and the adapter can
-	// match the refusal to what it sent.
-	if msg.reject != nil {
-		s.writeCmdResult(msg.commandID, nil, msg.reject)
-		return
-	}
+	case rejectedMsg:
+		// A readable command request that was refused before dispatch still gets
+		// its CO: the request exists, the id is there to echo, and the adapter
+		// can match the refusal to what it sent.
+		s.writeCmdResult(m.commandID, nil, m.why)
 
-	if !msg.isCmd {
-		s.submitPrompt(msg.contentParts)
-		return
-	}
+	case promptMsg:
+		s.submitPrompt(m.parts)
 
+	case commandMsg:
+		s.dispatchCommand(m)
+	}
+}
+
+// dispatchCommand runs one command request through the vocabulary, the argument
+// declarations and the registry. Split out because the switch above is the list
+// of what can arrive, and this is the length of what one of them costs.
+func (s *Session) dispatchCommand(msg commandMsg) {
 	// command dispatch. A CI frame carries the command name and its argument
 	// text separately; a short form (:q) resolves to its canonical name here,
 	// before anything looks a command up — which words name a command is the
 	// vocabulary package's business, not the dispatcher's.
-	name := commands.Canonical(msg.cmd)
+	name := commands.Canonical(msg.name)
 	args := msg.args
 	if name == "" {
 		s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeRequestInvalidArgs, Message: "empty command"})
@@ -623,7 +660,7 @@ func (s *Session) handleInputMsg(msg inputMsg) {
 
 	cmdDef, ok := lookupCommand(name)
 	if !ok {
-		s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeRequestUnknownCommand, Message: fmt.Sprintf("unknown command: %s", msg.cmd)})
+		s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeRequestUnknownCommand, Message: fmt.Sprintf("unknown command: %s", msg.name)})
 		return
 	}
 	// A handler whose command has no declaration would be handed no values at

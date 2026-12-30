@@ -40,8 +40,24 @@ func readInputMsg(t *testing.T, s *Session) inputMsg {
 		return msg
 	default:
 		t.Fatal("expected an inputMsg on inputMsgCh, got none")
-		return inputMsg{}
+		return nil
 	}
+}
+
+// asInputMsg asserts which kind of message arrived and returns it as that kind.
+//
+// The kind is the assertion now. The struct this replaced could be probed field
+// by field, so a test could check isCmd and cmd and args and never establish
+// that what arrived was a command at all — a promptMsg with those fields set
+// would have passed. Naming the kind first is what the type now guarantees.
+func asInputMsg[T inputMsg](t *testing.T, msg inputMsg) T {
+	t.Helper()
+	got, ok := msg.(T)
+	if !ok {
+		var want T
+		t.Fatalf("expected %T, got %T", want, msg)
+	}
+	return got
 }
 
 func TestInputFrame_CommandIn_Valid(t *testing.T) {
@@ -58,21 +74,15 @@ func TestInputFrame_CommandIn_Valid(t *testing.T) {
 		t.Errorf("CI frame should not stage content, got %d parts", len(staged))
 	}
 
-	msg := readInputMsg(t, s)
-	if !msg.isCmd {
-		t.Error("expected isCmd=true")
-	}
-	if msg.cmd != "save" {
-		t.Errorf("cmd = %q, want %q", msg.cmd, "save")
+	msg := asInputMsg[commandMsg](t, readInputMsg(t, s))
+	if msg.name != "save" {
+		t.Errorf("name = %q, want %q", msg.name, "save")
 	}
 	if msg.args != "/tmp/x.alaya" {
 		t.Errorf("args = %q, want %q", msg.args, "/tmp/x.alaya")
 	}
 	if msg.commandID != "a1b2" {
 		t.Errorf("commandID = %q, want %q", msg.commandID, "a1b2")
-	}
-	if msg.contentParts != nil {
-		t.Errorf("command should have no contentParts, got %d", len(msg.contentParts))
 	}
 }
 
@@ -87,9 +97,9 @@ func TestInputFrame_CommandIn_NoInput(t *testing.T) {
 
 	s.handleInputFrame(wire.TagCommandIn, string(payload), nil)
 
-	msg := readInputMsg(t, s)
-	if msg.cmd != "cancel" || msg.args != "" {
-		t.Errorf("unexpected command fields: cmd=%q args=%q", msg.cmd, msg.args)
+	msg := asInputMsg[commandMsg](t, readInputMsg(t, s))
+	if msg.name != "cancel" || msg.args != "" {
+		t.Errorf("unexpected command fields: name=%q args=%q", msg.name, msg.args)
 	}
 }
 
@@ -101,10 +111,7 @@ func TestInputFrame_CommandIn_InvalidJSON(t *testing.T) {
 		t.Errorf("invalid CI should not stage content")
 	}
 
-	msg := readInputMsg(t, s)
-	if msg.err == nil {
-		t.Fatal("expected err for invalid CI JSON")
-	}
+	msg := asInputMsg[frameErrorMsg](t, readInputMsg(t, s))
 	if !strings.Contains(msg.err.Error(), "invalid command frame") {
 		t.Errorf("unexpected error: %v", msg.err)
 	}
@@ -128,18 +135,14 @@ func TestInputFrame_CommandIn_WithStagedContent(t *testing.T) {
 		t.Errorf("CI with staged content should return nil staged")
 	}
 
-	msg := readInputMsg(t, s)
-	if msg.err != nil {
-		t.Fatalf("a readable CI must not be a frame error: %v", msg.err)
-	}
-	if msg.reject == nil {
-		t.Fatal("expected the request to be refused before dispatch")
-	}
+	// The kind is the assertion that mattered here: a readable CI must not come
+	// through as a frame error, and rejectedMsg carries no err to get wrong.
+	msg := asInputMsg[rejectedMsg](t, readInputMsg(t, s))
 	if msg.commandID != "x" {
 		t.Errorf("commandID = %q, want the id the CI carried", msg.commandID)
 	}
-	if msg.reject.Code != "request-invalid-args" {
-		t.Errorf("reject code = %q, want request-invalid-args", msg.reject.Code)
+	if msg.why.Code != "request-invalid-args" {
+		t.Errorf("reject code = %q, want request-invalid-args", msg.why.Code)
 	}
 }
 
@@ -156,15 +159,11 @@ func TestInputFrame_CommandIn_MissingCommandID(t *testing.T) {
 		t.Errorf("refused CI should not stage content")
 	}
 
-	msg := readInputMsg(t, s)
-	if msg.err == nil {
-		t.Fatal("expected a frame-level error for a CI without command-id")
-	}
+	// A refused CI is a frame error, not a command: the kind rules out dispatch,
+	// which is what the isCmd and commandID checks below were reaching for.
+	msg := asInputMsg[frameErrorMsg](t, readInputMsg(t, s))
 	if !strings.Contains(msg.err.Error(), "command-id") {
 		t.Errorf("error should name the missing field: %v", msg.err)
-	}
-	if msg.isCmd || msg.commandID != "" {
-		t.Errorf("a refused CI must not be dispatched: %+v", msg)
 	}
 }
 
@@ -201,12 +200,9 @@ func TestInputFrame_UserText_ThenEnd(t *testing.T) {
 		t.Errorf("UE should clear staged content, got %d parts", len(staged))
 	}
 
-	msg := readInputMsg(t, s)
-	if msg.isCmd {
-		t.Error("expected prompt, not command")
-	}
-	if len(msg.contentParts) != 1 {
-		t.Fatalf("expected 1 content part, got %d", len(msg.contentParts))
+	msg := asInputMsg[promptMsg](t, readInputMsg(t, s))
+	if len(msg.parts) != 1 {
+		t.Fatalf("expected 1 content part, got %d", len(msg.parts))
 	}
 }
 
@@ -292,7 +288,7 @@ func TestWriteCmdResult_PlainErrorDefaultsToUnclassified(t *testing.T) {
 func TestHandleInputMsg_UnknownCommand(t *testing.T) {
 	s, output := newCmdOutputSession()
 
-	s.handleInputMsg(inputMsg{isCmd: true, cmd: "nope", commandID: "x1"})
+	s.handleInputMsg(commandMsg{name: "nope", commandID: "x1"})
 
 	joined := strings.Join(output.Messages, "")
 	if !strings.Contains(joined, `"code":"request-unknown-command"`) {
@@ -310,7 +306,7 @@ func TestHandleInputMsg_UnknownCommand(t *testing.T) {
 func TestHandleInputMsg_FrameErrorGoesToSessionPlane(t *testing.T) {
 	s, output := newCmdOutputSession()
 
-	s.handleInputMsg(inputMsg{err: fmt.Errorf("invalid command frame: boom")})
+	s.handleInputMsg(frameErrorMsg{err: fmt.Errorf("invalid command frame: boom")})
 
 	joined := strings.Join(output.Messages, "")
 	if !strings.Contains(joined, `SM{"type":"error","data":{"text":"invalid command frame: boom"}}`) {
@@ -332,12 +328,9 @@ func TestHandleInputMsg_RejectAnswersWithCOAndDoesNotRun(t *testing.T) {
 	}}
 	s.inputMsgCh = make(chan inputMsg, 1)
 
-	s.handleInputMsg(inputMsg{
-		isCmd:     true,
-		cmd:       "save",
-		args:      path,
+	s.handleInputMsg(rejectedMsg{
 		commandID: "z1",
-		reject:    &cmdErr{Code: "request-invalid-args", Message: "command can not be sent with staged content"},
+		why:       &cmdErr{Code: "request-invalid-args", Message: "command can not be sent with staged content"},
 	})
 
 	joined := strings.Join(output.Messages, "")
@@ -808,7 +801,7 @@ func TestZeroArgumentCommandsRejectArguments(t *testing.T) {
 			}}
 			s.inputMsgCh = make(chan inputMsg, 1)
 
-			s.handleInputMsg(inputMsg{isCmd: true, cmd: name, args: "now", commandID: "z1"})
+			s.handleInputMsg(commandMsg{name: name, args: "now", commandID: "z1"})
 
 			joined := strings.Join(output.Messages, "")
 			if !strings.Contains(joined, `"code":"request-invalid-args"`) {
@@ -836,7 +829,7 @@ func runCI(t *testing.T, s *Session, name, args string) string {
 	output := &MockOutput{}
 	s.Output = output
 	s.inputMsgCh = make(chan inputMsg, 1)
-	s.handleInputMsg(inputMsg{isCmd: true, cmd: name, args: args, commandID: "c1"})
+	s.handleInputMsg(commandMsg{name: name, args: args, commandID: "c1"})
 	return strings.Join(output.Messages, "")
 }
 

@@ -322,17 +322,13 @@ func TestInputFrame_InputEndFlushesStagedFirst(t *testing.T) {
 	}
 
 	// The prompt first, then the end — one goroutine on one channel is FIFO.
-	first := readInputMsg(t, s)
-	if first.inputEnd {
-		t.Fatal("CE must not be seen before the content it flushed")
+	// The kinds carry the order claim: a CE arriving first would be an
+	// inputEndMsg here, and the assertion below would fail on the type.
+	first := asInputMsg[promptMsg](t, readInputMsg(t, s))
+	if len(first.parts) != 1 {
+		t.Fatalf("flushed message has %d parts, want 1", len(first.parts))
 	}
-	if len(first.contentParts) != 1 {
-		t.Fatalf("flushed message has %d parts, want 1", len(first.contentParts))
-	}
-	second := readInputMsg(t, s)
-	if !second.inputEnd {
-		t.Error("CE should report the end of input")
-	}
+	asInputMsg[inputEndMsg](t, readInputMsg(t, s))
 }
 
 // CE with nothing staged is just the end.
@@ -341,10 +337,9 @@ func TestInputFrame_InputEndAlone(t *testing.T) {
 
 	s.handleInputFrame(wire.TagInputEnd, "", nil)
 
-	msg := readInputMsg(t, s)
-	if !msg.inputEnd || msg.isCmd || len(msg.contentParts) != 0 {
-		t.Errorf("CE produced %+v, want an input-end marker alone", msg)
-	}
+	// inputEndMsg carries nothing, so naming the kind is the whole assertion:
+	// there is no isCmd or contentParts left for it to have wrong.
+	asInputMsg[inputEndMsg](t, readInputMsg(t, s))
 }
 
 // A CE frame ends the run the way EOF does — and, like EOF, it does not cut

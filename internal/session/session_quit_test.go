@@ -159,7 +159,7 @@ func TestHandleInputMsg_PromptAfterQuitIsRejected(t *testing.T) {
 		},
 	}
 
-	s.handleInputMsg(inputMsg{contentParts: []chat.ContentPart{&chat.TextPart{Text: "hi"}}})
+	s.handleInputMsg(promptMsg{parts: []chat.ContentPart{&chat.TextPart{Text: "hi"}}})
 
 	joined := strings.Join(output.Messages, "")
 	if !strings.Contains(joined, "the session is shutting down") {
@@ -180,7 +180,7 @@ func TestHandleInputMsg_QuitWithArguments(t *testing.T) {
 		},
 	}
 
-	s.handleInputMsg(inputMsg{isCmd: true, cmd: commands.CommandNameQuit, args: "now", commandID: "q3"})
+	s.handleInputMsg(commandMsg{name: commands.CommandNameQuit, args: "now", commandID: "q3"})
 
 	joined := strings.Join(output.Messages, "")
 	if !strings.Contains(joined, `"code":"request-invalid-args"`) {
@@ -201,7 +201,7 @@ func TestHandleInputMsg_QuitAlias(t *testing.T) {
 		},
 	}
 
-	s.handleInputMsg(inputMsg{isCmd: true, cmd: "q", commandID: "q4"})
+	s.handleInputMsg(commandMsg{name: "q", commandID: "q4"})
 
 	if !s.quitting {
 		t.Error(":q should have ended the session")

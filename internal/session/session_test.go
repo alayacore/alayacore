@@ -541,7 +541,7 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	// Test 1: model-set works when no task is running — and stays quiet, because
 	// there is no in-flight task to warn about.
 	output.Messages = nil
-	session.handleInputMsg(inputMsg{cmd: "model-set", args: "1", isCmd: true, commandID: "t1"})
+	session.handleInputMsg(commandMsg{name: "model-set", args: "1", commandID: "t1"})
 
 	if hasCOError(output.Messages) {
 		t.Error("model-set should succeed when no task is running, but got error")
@@ -555,7 +555,7 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	// answer arriving is from the old model, and nothing else would say so.
 	output.Messages = nil
 	session.activeTask = &taskHandle{}
-	session.handleInputMsg(inputMsg{cmd: "model-set", args: "1", isCmd: true, commandID: "t2"})
+	session.handleInputMsg(commandMsg{name: "model-set", args: "1", commandID: "t2"})
 
 	if hasCOError(output.Messages) {
 		t.Errorf("model-set must be accepted while a task runs, but was refused: %s", joined())
@@ -570,7 +570,7 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	// Test 3: after the task lands it works again, and is quiet again.
 	output.Messages = nil
 	session.activeTask = nil
-	session.handleInputMsg(inputMsg{cmd: "model-set", args: "1", isCmd: true, commandID: "t3"})
+	session.handleInputMsg(commandMsg{name: "model-set", args: "1", commandID: "t3"})
 
 	if hasCOError(output.Messages) {
 		t.Error("model-set should succeed after task completes, but got error")
