@@ -422,6 +422,12 @@ already published, which is the one time the answer cannot be used. Writing the
 prose by hand and reading it back is how the wrap goes wrong, four times running,
 because the eye cannot see that a line had room left — only a measurement can.
 
+There is no git hook for it, and that is the arrangement rather than an oversight.
+A hook lives in `.git/hooks`, which is not part of the repository, so it reaches a
+clone as an absence: the gate would be real on one machine and invisible on every
+other, which is a rule nobody can see being broken. The check is one command run
+by hand before the commit, and that costs the same everywhere.
+
 That is also why the fix mode lives in the same file rather than as a separate
 script: the tool that reports a line broke early and the tool that fills lines to
 85 are the same judgment, and implemented twice they drift, with the second copy
