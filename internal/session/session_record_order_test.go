@@ -60,7 +60,7 @@ func TestSessionFileKeepsProtocolOrderForCutStep(t *testing.T) {
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
-	serveSteering(t, session)
+	serveAsk(t, session)
 
 	session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},

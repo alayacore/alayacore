@@ -100,7 +100,7 @@ func runOneTask(t *testing.T, s *Session, parts []chat.ContentPart) {
 	t.Helper()
 	// The task asks the queue at its first step boundary, and this helper is the
 	// session's whole run() for the duration — so it answers that too.
-	serveSteering(t, s)
+	serveAsk(t, s)
 	s.taskResultCh = make(chan taskResult, 1)
 	go s.runTaskNormal(context.Background(), parts)
 	deadline := time.After(5 * time.Second)
@@ -124,7 +124,6 @@ func newAutoSummarizeTestSession(provider chat.Provider, limit int64, tokens int
 			Config:       Config{NoDelta: true, AutoSummarize: 65},
 		},
 		sharedState: sharedState{
-			steeringReqCh: make(chan steeringReq),
 			ContextTokens: tokens,
 		},
 		runState: runState{
@@ -183,7 +182,6 @@ func TestAutoSummarizeEndToEnd_RealRunLoop(t *testing.T) {
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
-			steeringReqCh: make(chan steeringReq),
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),

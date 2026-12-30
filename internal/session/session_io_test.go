@@ -694,10 +694,9 @@ func newSessionWithConfirmChannels() *Session {
 			confirmChs: make(map[string]chan bool),
 		},
 	}
-	s.confirmMu.Lock()
+	// run() owns the registry; these tests are its goroutine.
 	s.confirmChs["call_1"] = make(chan bool, 1)
 	s.confirmChs["call_2"] = make(chan bool, 1)
-	s.confirmMu.Unlock()
 	return s
 }
 
@@ -709,8 +708,6 @@ func TestCleanupConfirmChannels_RemovesAll(t *testing.T) {
 
 	s.cleanupConfirmChannels()
 
-	s.confirmMu.Lock()
-	defer s.confirmMu.Unlock()
 	if len(s.confirmChs) != 0 {
 		t.Fatalf("confirmChs has %d entries after cleanup, want 0", len(s.confirmChs))
 	}
@@ -729,8 +726,6 @@ func TestCleanupConfirmChannels_AfterResolved(t *testing.T) {
 
 	s.cleanupConfirmChannels()
 
-	s.confirmMu.Lock()
-	defer s.confirmMu.Unlock()
 	if len(s.confirmChs) != 0 {
 		t.Fatalf("confirmChs has %d entries after cleanup, want 0", len(s.confirmChs))
 	}
@@ -748,8 +743,6 @@ func TestHandleTaskDone_CleansUpConfirmChannels(t *testing.T) {
 
 	s.handleTaskDone(taskResult{})
 
-	s.confirmMu.Lock()
-	defer s.confirmMu.Unlock()
 	if len(s.confirmChs) != 0 {
 		t.Fatalf("confirmChs has %d entries after handleTaskDone, want 0", len(s.confirmChs))
 	}
@@ -1254,6 +1247,7 @@ func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.
 			confirmChs: make(map[string]chan bool),
 		},
 	}
+	csv := serveConfirm(t, s)
 
 	// The shown prompt waits, so it runs where waiting is allowed.
 	shown := make(chan error, 1)
@@ -1262,13 +1256,7 @@ func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.
 		shown <- err
 	}()
 	// Wait until the prompt is registered, so the second call below meets it.
-	for {
-		s.confirmMu.Lock()
-		pending := len(s.confirmChs)
-		s.confirmMu.Unlock()
-		if pending == 1 {
-			break
-		}
+	for csv.pending() != 1 {
 		time.Sleep(time.Millisecond)
 	}
 
@@ -1282,7 +1270,7 @@ func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.
 		t.Fatal("a second call reusing the pending id was allowed without being shown")
 	}
 
-	if _, err := s.resolveToolConfirm("dup", true); err != nil {
+	if err := csv.resolve("dup", true); err != nil {
 		t.Fatalf("resolveToolConfirm: %v", err)
 	}
 	select {
@@ -1308,6 +1296,8 @@ func TestConfirmEndsWithTheTaskNotWithACleanup(t *testing.T) {
 		},
 	}
 
+	serveConfirm(t, s)
+
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -1325,10 +1315,7 @@ func TestConfirmEndsWithTheTaskNotWithACleanup(t *testing.T) {
 		t.Fatal("a canceled confirmation kept waiting")
 	}
 
-	s.confirmMu.Lock()
-	pending := len(s.confirmChs)
-	s.confirmMu.Unlock()
-	if pending != 0 {
-		t.Errorf("the canceled prompt is still pending: %d left", pending)
+	if len(s.confirmChs) != 0 {
+		t.Errorf("the canceled prompt is still pending: %d left", len(s.confirmChs))
 	}
 }

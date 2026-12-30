@@ -97,7 +97,7 @@ func TestDeferredPromptStartsAfterReady(t *testing.T) {
 	s := newDeferredPromptSession(t, output, probe)
 	// The held prompt is started by syncState below, from this goroutine, with no
 	// run() to answer the task's ask for the queue.
-	serveSteering(t, s)
+	serveAsk(t, s)
 
 	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "hello"}})
 

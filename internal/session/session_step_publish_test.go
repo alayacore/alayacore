@@ -78,7 +78,7 @@ func TestStepPublishDeltas(t *testing.T) {
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
-	serveSteering(t, session)
+	serveAsk(t, session)
 	go session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it"},
 	})
@@ -226,7 +226,7 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
-	serveSteering(t, session)
+	serveAsk(t, session)
 	go session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it"},
 	})

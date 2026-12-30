@@ -139,9 +139,20 @@ symmetry is what lets `run()` stay the only owner of everything else.
 | `taskResultCh` (buffered, cap 1) | task worker | run() | Return final messages and signal task completion |
 | `taskEventCh` (buffered, cap 64) | task worker | run() | Step progress, token counts |
 | `outputBroken` (atomic.Bool) | both | — | Output stream failure flag (the writer sets it, every producer checks it) |
-| `confirmChs` (map + mutex) | both | — | Per-tool confirmation channel map (MCP-style) |
-| `steeringReqCh` | task worker | run() | The task asking for the steering queue |
-| `steering` (slice, `run()` only) | run() | — | Prompts that arrive while a task runs, waiting for that task's next step boundary. No lock: one goroutine touches it, and the other one asks |
+| `askCh` | task worker, tool calls | run() | The two things a goroutine other than run() asks run() for: the steering queue, and a place in the confirmation registry. One channel because they are one kind of request |
+| `steering` (slice, `run()` only) | run() | — | Prompts that arrive while a task runs, waiting for that task's next step boundary |
+| `confirmChs` (map, `run()` only) | run() | — | Per-tool confirmation channels (MCP-style). A tool call registers and unregisters by asking |
+
+**No locks.** Three goroutines used to reach into two pieces of state that run()
+also used — the steering queue and the confirmation registry — and each was
+serialized by a mutex. Both are run()'s alone now, and everyone else asks on
+`askCh`. That removed the mutexes, and it is worth saying what replaced them:
+**a convention and a call graph, not a compiler.** The ask methods are ordinary
+methods on Session; nothing marks them run()'s, and calling one from a signal
+handler is a data race that nothing will report. `session_steering.go` carries
+that, along with why run() rather than the task goroutine owns them — the task is
+reading a stream at every moment run() needs to settle something, so a request
+sent to it would go unanswered.
 
 **Why a queue and not a lock.** Three goroutines have a frame to send — `run()`,
 the task worker reporting the walk, and each tool call reporting its own result

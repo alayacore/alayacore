@@ -10,7 +10,7 @@ package session
 // that arrives mid-task", and it is stated once there rather than here as well.
 //
 // What this file adds is the queue, and the rule that keeps it single-owner:
-// run() holds it, and the task goroutine asks for it on steeringReqCh. Every
+// run() holds it, and the task goroutine asks for it on askCh. Every
 // function below is run()'s — a task that wants the queue sends a request rather
 // than reaching into a slice another goroutine is appending to. That is what
 // replaced the mutex this used to sit under.
@@ -73,7 +73,17 @@ import (
 // attachment-heavy prompt occupies more of it than a sentence.
 const maxSteeringParts = 16
 
-// steeringReq is how the task goroutine asks run() for the queue.
+// ask is a request from a goroutine other than run() for state run() owns.
+// Exactly one of the two is set.
+//
+// They share a channel because they are one kind of thing: run() holds the
+// state, someone else needs it, and the answer comes back on the request.
+type ask struct {
+	steering *steeringReq
+	confirm  *confirmReq
+}
+
+// steeringReq is the task goroutine asking run() for the queue.
 //
 // It asks for one thing only: the batch. What happens to the queue when a task
 // ends is not a question — it is a fact about the task, and it travels on the
@@ -120,7 +130,7 @@ func (s *Session) takeSteering() []chat.ContentPart {
 func (s *Session) askSteering() []chat.ContentPart {
 	reply := make(chan []chat.ContentPart, 1)
 	select {
-	case s.steeringReqCh <- steeringReq{reply: reply}:
+	case s.askCh <- ask{steering: &steeringReq{reply: reply}}:
 		return <-reply
 	case <-s.runDoneCh:
 		return nil
@@ -237,4 +247,49 @@ func (s *Session) deliverLeftoverSteering() {
 	// echo.
 	s.writeSteering(protocol.SteeringDelivered, "", "")
 	s.submitPrompt(parts)
+}
+
+// confirmReq is one ask about the confirmation registry, which run() owns.
+//
+// waiting is the channel this call blocks on, and reply receives whether the
+// registration was taken. A removal carries neither: it only names the call whose
+// entry should go, and run() drops it.
+type confirmReq struct {
+	callID string
+
+	// A registration: waiting is the channel the call blocks on, and reply says
+	// whether it was taken.
+	waiting chan bool
+	reply   chan bool
+
+	// A removal: done, closed once the entry is gone.
+	//
+	// It waits, and the wait is what keeps the registry honest. Removing
+	// asynchronously would leave the entry in place for a moment, and a later call
+	// under the same id would be denied by a prompt that is no longer on any
+	// screen — which is exactly what the removal exists to prevent. Call ids come
+	// from the provider or are minted, so reuse is unlikely; "unlikely" is what a
+	// mutex used to make impossible, and this is one round trip on the path that
+	// only cancellation takes.
+	done chan struct{}
+}
+
+// handleConfirmReq answers one ask from a tool call.
+//
+// A second request for an id already waiting is denied rather than queued: the
+// one command the plane has, :tool-confirm <call-id>, cannot tell two calls
+// sharing an id apart, so answering the shown one must not release the other —
+// and overwriting its channel would park that goroutine forever.
+func (s *Session) handleConfirmReq(req confirmReq) {
+	if req.waiting == nil {
+		delete(s.confirmChs, req.callID)
+		close(req.done)
+		return
+	}
+	if _, pending := s.confirmChs[req.callID]; pending {
+		req.reply <- false
+		return
+	}
+	s.confirmChs[req.callID] = req.waiting
+	req.reply <- true
 }

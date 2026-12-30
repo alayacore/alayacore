@@ -98,7 +98,7 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
-	serveSteering(t, session)
+	serveAsk(t, session)
 
 	session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it"},
@@ -287,7 +287,7 @@ func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
 
-	serveSteering(t, session)
+	serveAsk(t, session)
 
 	session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},

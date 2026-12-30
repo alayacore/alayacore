@@ -439,30 +439,27 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 // sharing an id apart, so answering the shown one must not release the other —
 // and overwriting its channel would park that goroutine forever.
 func (s *Session) Confirm(ctx context.Context, req chat.ToolConfirmRequest) (bool, error) {
-	ch := make(chan bool, 1)
-
 	if s.outputBroken.Load() {
 		return false, nil
 	}
 
-	s.confirmMu.Lock()
-	if _, pending := s.confirmChs[req.ID]; pending {
-		s.confirmMu.Unlock()
+	ch := make(chan bool, 1)
+	accepted := make(chan bool, 1)
+	select {
+	case s.askCh <- ask{confirm: &confirmReq{callID: req.ID, waiting: ch, reply: accepted}}:
+		if !<-accepted {
+			return false, nil
+		}
+	case <-s.runDoneCh:
 		return false, nil
 	}
-	s.confirmChs[req.ID] = ch
-	s.confirmMu.Unlock()
 
 	if err := s.wireSystemMsg(protocol.ToolConfirmMsg{CallID: req.ID}); err != nil {
 		s.markOutputBroken()
-		// Only answer if handleConfirmCommand hasn't consumed it already;
-		// otherwise that write and this one would race.
-		s.confirmMu.Lock()
-		if existing, ok := s.confirmChs[req.ID]; ok {
-			delete(s.confirmChs, req.ID)
-			existing <- false
-		}
-		s.confirmMu.Unlock()
+		// Nobody is waiting on this any more, so the registry does not need the
+		// entry either — and whether resolveToolConfirm got there first does not
+		// change the answer: this call is returning false either way.
+		s.forgetConfirm(req.ID)
 		return false, nil
 	}
 
@@ -472,10 +469,21 @@ func (s *Session) Confirm(ctx context.Context, req chat.ToolConfirmRequest) (boo
 	case <-ctx.Done():
 		// Nobody will answer this now. Drop it so a later call under the same
 		// id is not denied by a prompt that is no longer on any screen.
-		s.confirmMu.Lock()
-		delete(s.confirmChs, req.ID)
-		s.confirmMu.Unlock()
+		s.forgetConfirm(req.ID)
 		return false, ctx.Err()
+	}
+}
+
+// forgetConfirm removes a call's entry from the registry, which run() owns.
+//
+// It waits for run() to have removed it, which is what the mutex used to give
+// for free by making the removal atomic with the check.
+func (s *Session) forgetConfirm(callID string) {
+	done := make(chan struct{})
+	select {
+	case s.askCh <- ask{confirm: &confirmReq{callID: callID, done: done}}:
+		<-done
+	case <-s.runDoneCh:
 	}
 }
 

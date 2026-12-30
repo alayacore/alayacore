@@ -76,7 +76,7 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 		}},
 	})
 	s.modelService = testModelService(loop, nil, 0)
-	serveSteering(t, s)
+	serveAsk(t, s)
 
 	s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
 	contents := (<-s.taskResultCh).contents

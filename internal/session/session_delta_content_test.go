@@ -91,7 +91,7 @@ func TestBlockFramesInBothModes(t *testing.T) {
 				runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 			}
 			s.taskResultCh = make(chan taskResult, 1)
-			serveSteering(t, s)
+			serveAsk(t, s)
 
 			s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
 
@@ -155,7 +155,7 @@ func TestBlockStartFramePrecedesTheFragments(t *testing.T) {
 		IDs:      s.histIncAndGet,
 	})
 	s.modelService = testModelService(loop, nil, 0)
-	serveSteering(t, s)
+	serveAsk(t, s)
 
 	s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
 

@@ -326,10 +326,10 @@ func (s *Session) handleToolDeclineCmd(values []string) (any, error) {
 // it arrives as this command's argument, and the CO result echoes it as
 // "call-id" so the adapter can match the decision to the confirm prompt.
 func (s *Session) resolveToolConfirm(toolCallID string, allowed bool) (any, error) {
-	s.confirmMu.Lock()
+	// run() owns the registry, so this is a plain read — no lock, because no other
+	// goroutine touches the map. A tool call reaches it by asking.
 	ch, ok := s.confirmChs[toolCallID]
 	delete(s.confirmChs, toolCallID)
-	s.confirmMu.Unlock()
 
 	if !ok {
 		return nil, &cmdErr{Code: protocol.ErrCodeRequestNotFound, Message: "No pending tool confirmation for " + toolCallID}
@@ -355,8 +355,6 @@ func (s *Session) resolveToolConfirm(toolCallID string, allowed bool) (any, erro
 // can be waiting on a removed channel — entries are simply dropped, never
 // signaled.
 func (s *Session) cleanupConfirmChannels() {
-	s.confirmMu.Lock()
-	defer s.confirmMu.Unlock()
 	if len(s.confirmChs) == 0 {
 		return
 	}

@@ -54,7 +54,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -189,8 +188,20 @@ type sharedState struct {
 	sessionCtx    context.Context //nolint:containedctx // lifetime ≡ Session's; CancelTask is reached from a signal handler with no ctx to pass
 	sessionCancel context.CancelFunc
 
+	// confirmChs maps a tool call's id to the channel its answer arrives on.
+	//
+	// run() owns it and nothing else touches it: the answer arrives as a CI frame,
+	// which only run() reads, and a task that ends clears the leftovers. A tool
+	// call registers and unregisters through askCh instead of reaching in,
+	// which is what let the mutex go.
 	confirmChs map[string]chan bool
-	confirmMu  sync.Mutex
+
+	// askCh is how a goroutine other than run() reaches the state run() owns. Two
+	// things ask today — a task for the steering queue, a tool call for the
+	// confirmation registry — and they share one channel because they are one kind
+	// of thing: run() holds the state, someone else needs it, and the answer comes
+	// back on the request's own channel.
+	askCh chan ask
 
 	// frameCh carries frames to writeLoop, the goroutine that owns Output.
 	//
@@ -218,7 +229,7 @@ type sharedState struct {
 	// that task's next step boundary.
 	//
 	// It belongs to run() alone, and so does steeringSettled below: a task that
-	// wants the queue asks for it on steeringReqCh rather than reaching in, which
+	// wants the queue asks for it on askCh rather than reaching in, which
 	// is what lets both be plain fields. The queue used to be shared and locked,
 	// because run() wrote it (a prompt arrived) and the task drained it (a step
 	// boundary, a failure) — two goroutines, one slice.
@@ -243,11 +254,7 @@ type sharedState struct {
 	// so the flag needs no lock of its own.
 	steeringSettled bool
 
-	// steeringReqCh is how the task goroutine asks run() for the queue. A step
-	// boundary takes it (take), a task that did not land drops it (the zero value).
-	// run() answers on the request's own reply channel, so nothing is shared but
-	// the question.
-	steeringReqCh chan steeringReq
+	// (the steering ask rides askCh; see below)
 
 	outputBroken atomic.Bool
 

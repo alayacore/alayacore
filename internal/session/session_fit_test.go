@@ -75,7 +75,7 @@ func TestRunTaskNormalFitsOversizeImagesBeforeStoring(t *testing.T) {
 	session.taskResultCh = make(chan taskResult, 1)
 
 	oversize := fitTestDataURI(t, testMaxEdge+1, 3)
-	serveSteering(t, session)
+	serveAsk(t, session)
 
 	session.runTaskNormal(context.Background(), []chat.ContentPart{&chat.ImagePart{URI: oversize}})
 	result := <-session.taskResultCh
@@ -144,7 +144,7 @@ func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
 	session.taskResultCh = make(chan taskResult, 1)
 
 	webp := &chat.ImagePart{URI: "data:image/webp;base64,AAAA"}
-	serveSteering(t, session)
+	serveAsk(t, session)
 
 	session.runTaskNormal(context.Background(), []chat.ContentPart{webp})
 	result := <-session.taskResultCh

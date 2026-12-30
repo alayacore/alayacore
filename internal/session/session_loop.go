@@ -69,7 +69,7 @@ func (s *Session) run() {
 	// constructor because a session built by hand and started still needs it: the
 	// queue is run()'s, so the thing that asks for it is created by the thing that
 	// holds it.
-	s.steeringReqCh = make(chan steeringReq)
+	s.askCh = make(chan ask)
 
 	// The writer starts here rather than in the constructor because everything
 	// written before this point belongs to the constructing goroutine alone —
@@ -145,11 +145,8 @@ func (s *Session) run() {
 		case result := <-s.taskResultCh:
 			s.handleTaskDone(result)
 
-		case req := <-s.steeringReqCh:
-			// The task goroutine asking for the queue. Answering it here rather
-			// than letting it reach in is the whole of what replaced the mutex:
-			// one goroutine owns the slice, and the other one asks.
-			req.reply <- s.takeSteering()
+		case a := <-s.askCh:
+			s.answerAsk(a)
 
 		case evt, ok := <-mcpEvents:
 			if !ok {
@@ -373,4 +370,18 @@ func (s *Session) handleTaskEvent(ev taskEvent) {
 		}
 		s.sendSystemInfo(systemInfoTask)
 	}
+}
+
+// answerAsk answers one request from another goroutine.
+//
+// Answering here rather than letting the asker reach in is the whole of what
+// replaced the two mutexes: run() owns the queue and the registry, and everyone
+// else asks. Which ask it is decides what gets answered, and that decision lives
+// here so the loop stays a list of sources rather than a list of behaviors.
+func (s *Session) answerAsk(a ask) {
+	if a.steering != nil {
+		a.steering.reply <- s.takeSteering()
+		return
+	}
+	s.handleConfirmReq(*a.confirm)
 }

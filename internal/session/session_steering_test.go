@@ -166,7 +166,6 @@ func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, t
 			outputBroken:  atomic.Bool{},
 			// driveRun stands in for run(), so it has to stand in for everything
 			// run() does — including answering a task's ask for the queue.
-			steeringReqCh: make(chan steeringReq),
 		},
 		runState: runState{
 			Contents:     contents,
@@ -181,7 +180,7 @@ func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, t
 	// driveRun because the task asks at its FIRST step boundary — before the tool
 	// it is about to call has started — and a test that waits for that tool before
 	// it begins driving would be waiting on an answer nobody is there to give.
-	serveSteering(t, s)
+	serveAsk(t, s)
 	return s
 }
 
@@ -968,7 +967,7 @@ func TestSteeringDroppedWhenTaskStartSummarizeFails(t *testing.T) {
 	s.AutoSummarize, s.ContextTokens = 100, 10
 	setTestContextLimit(s, 10)
 
-	serveSteering(t, s)
+	serveAsk(t, s)
 	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// The auto-summarize is in flight; this is when the user types.

@@ -185,7 +185,6 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: output, SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
 		},
 		sharedState: sharedState{
-			steeringReqCh: make(chan steeringReq),
 			ContextTokens: 10,
 		},
 		runState: runState{
@@ -253,7 +252,7 @@ func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
-		sharedState: sharedState{ContextTokens: 70, steeringReqCh: make(chan steeringReq)}, // over the 65% threshold
+		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	session.Contents = []chat.ContentPart{
@@ -287,7 +286,7 @@ func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
-		sharedState: sharedState{ContextTokens: 70, steeringReqCh: make(chan steeringReq)}, // over the 65% threshold
+		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
 		runState: runState{
 			taskEventCh:  make(chan taskEvent, 20),
 			taskResultCh: make(chan taskResult, 1),
@@ -349,7 +348,7 @@ func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
-		sharedState: sharedState{ContextTokens: 70, steeringReqCh: make(chan steeringReq)}, // over the 65% threshold
+		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
 		runState:    runState{taskEventCh: make(chan taskEvent, 20), taskResultCh: make(chan taskResult, 1)},
 	}
 	session.Contents = []chat.ContentPart{
@@ -357,7 +356,7 @@ func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 		&chat.TextPart{Text: "partial", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
-	serveSteering(t, session)
+	serveAsk(t, session)
 	go session.runTaskContinue(context.Background())
 	deadline := time.After(5 * time.Second)
 	for {
@@ -408,7 +407,6 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 				SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
 		},
 		sharedState: sharedState{
-			steeringReqCh: make(chan steeringReq),
 			ContextTokens: 10, // below threshold: the task-start check stays quiet
 		},
 		runState: runState{
@@ -481,7 +479,6 @@ func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 			Config:       Config{NoDelta: true, AutoSummarize: 65},
 		},
 		sharedState: sharedState{
-			steeringReqCh: make(chan steeringReq),
 			ContextTokens: 10,
 		},
 		runState: runState{
