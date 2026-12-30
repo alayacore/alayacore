@@ -79,8 +79,16 @@ const maxSteeringParts = 16
 // state, someone else needs it, and the answer comes back on the request. An
 // interface rather than a struct of optionals because "exactly one is set" is
 // then the type's business instead of a comment's: the three kinds are
-// *steeringReq, *confirmReq and *cancelReq, and answerAsk says which is which
-// by taking them.
+// steeringReq, confirmReq and cancelReq, and answerAsk says which is which by
+// taking them.
+//
+// Values, not pointers, like taskEvent and inputMsg. The pointer bought nothing:
+// the reply is a channel, which is a reference already, so answerAsk sends on
+// r.reply whether r is a value or a pointer — and it took confirmReq back to a
+// value the moment it had it. What a pointer would have added is a heap
+// allocation per request and a door for the asker to keep mutating what run()
+// was handed. Each kind is small enough that the copy is the cheaper thing: 8,
+// 8 and 40 bytes.
 type ask interface {
 	ask()
 }
@@ -97,7 +105,7 @@ type cancelReq struct {
 	reply chan bool
 }
 
-func (*cancelReq) ask() {}
+func (cancelReq) ask() {}
 
 // steeringReq is the task goroutine asking run() for the queue.
 //
@@ -109,7 +117,7 @@ type steeringReq struct {
 	reply chan []chat.ContentPart
 }
 
-func (*steeringReq) ask() {}
+func (steeringReq) ask() {}
 
 // queueSteering appends parts to the steering queue, reporting whether they
 // fitted. Called from run() (submitPrompt) — never from a task goroutine.
@@ -148,7 +156,7 @@ func (s *Session) takeSteering() []chat.ContentPart {
 func (s *Session) askSteering() []chat.ContentPart {
 	reply := make(chan []chat.ContentPart, 1)
 	select {
-	case s.askCh <- &steeringReq{reply: reply}:
+	case s.askCh <- steeringReq{reply: reply}:
 		return <-reply
 	case <-s.runDoneCh:
 		return nil
@@ -292,7 +300,7 @@ type confirmReq struct {
 	done chan struct{}
 }
 
-func (*confirmReq) ask() {}
+func (confirmReq) ask() {}
 
 // handleConfirmReq answers one ask from a tool call.
 //

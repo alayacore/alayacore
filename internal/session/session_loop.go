@@ -355,12 +355,12 @@ func (s *Session) handleTaskEvent(ev taskEvent) {
 // here so the loop stays a list of sources rather than a list of behaviors.
 func (s *Session) answerAsk(a ask) {
 	switch r := a.(type) {
-	case *steeringReq:
+	case steeringReq:
 		r.reply <- s.takeSteering()
-	case *cancelReq:
+	case cancelReq:
 		_, err := s.cancelTask(dropQueuedSteering)
 		r.reply <- err == nil
-	case *confirmReq:
-		s.handleConfirmReq(*r)
+	case confirmReq:
+		s.handleConfirmReq(r)
 	}
 }

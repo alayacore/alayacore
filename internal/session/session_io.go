@@ -1062,7 +1062,7 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 func (s *Session) CancelTask() bool {
 	done := make(chan bool, 1)
 	select {
-	case s.askCh <- &cancelReq{reply: done}:
+	case s.askCh <- cancelReq{reply: done}:
 	case <-s.sessionCtx.Done():
 		return false
 	}
