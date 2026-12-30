@@ -529,7 +529,7 @@ Both rows were taken on the reference machine at `-benchtime 1s`. This input now
 costs nothing, and that is the correct answer rather than a lucky one: every line
 already fits, so `cellwidth.Hardwrap` returns the string it was given (`linesFit`
 early-out), and the content carries no escape, so the style pass has nothing to
-re-apply and returns that same string (`canRestyleNothing`). Two functions each
+re-apply and returns that same string (`CanRestyleNothing`). Two functions each
 handing back their input is what 0 B and 0 allocs mean.
 
 **The two fixes.** A wrapped line used to cost one `WrapWriter` construction per
@@ -540,7 +540,7 @@ allocations; `text.WrapVisualLines` on a 200-line message cost **7,815**. The wr
 holds its byte in a field now (safe: an `io.Writer` must not retain what it is
 given) and the style pass is skipped when there is nothing to re-apply, so a plain
 single-row line costs 0 and the 200-line message 211 — one per line, the rows
-slice `wrapRows` produces. `TestWrapVisualLinesKeepsOneWidthScratch` asserts the
+slice `WrapRows` produces. `TestWrapVisualLinesKeepsOneWidthScratch` asserts the
 slope rather than a count, because counts move and slopes do not.
 
 **Skipping the style pass needs a condition, and it is not the obvious one.** Every

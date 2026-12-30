@@ -58,7 +58,7 @@ know what it is standing in for:
 
 - **A panic does not stay in its goroutine.** In Erlang a crashing process is
   contained and linked neighbors are told. Here it ends the program, so each
-  process that can panic on the user's behalf recovers for itself — four of them,
+  process that can panic on the user's behalf recovers for itself — three of them,
   one per goroutine that runs someone else's code: the provider's parsing, a tool
   call, and the step's own loop. That is a supervision tree written as `defer`.
 - **A channel send blocks the sender.** Erlang mailboxes do not. So every send

@@ -1,19 +1,25 @@
 # Step Messages
 
-A **step** is one LLM round trip. It produces 1 or 2 messages in the conversation history:
+A **step** is one LLM round trip. It contributes one or two runs of same-role
+parts to the conversation history — which is what a provider groups into messages
+when it builds the next request, and the only sense in which they are messages:
 
-- `[assistantMsg]` — text-only response (no tool calls)
-- `[assistantMsg, toolResultMsg]` — tool calls followed by tool results
+- an assistant run — text-only response (no tool calls)
+- an assistant run followed by a tool run — tool calls followed by their results
+
+The history itself is one flat, ordered slice of `chat.ContentPart`; there is no
+message type for a step to fill in. See [vocabulary.md](vocabulary.md) → "content
+part".
 
 ## Flow
 
 1. `Loop.Step` calls the provider and processes streaming events via `streamEvents()`
-2. `streamEvents()` handles all tools concurrently — a call that needs no confirmation runs at once, while one that does blocks in `Confirmer.Confirm` on its own goroutine until the answer arrives. All results are collected into one slice. It then re-orders tool results by ID to match the assistant message's content order and returns 1–2 pre-assembled messages (`[assistantMsg]` or `[assistantMsg, toolResultMsg]`).
+2. `streamEvents()` handles all tools concurrently — a call that needs no confirmation runs at once, while one that does blocks in `Confirmer.Confirm` on its own goroutine until the answer arrives. All results are collected into one slice. It then re-orders them by ID to match the order the model made the calls, and returns them as one flat slice of content parts (`Step.Added`) — the loop assembles parts, and grouping them into a request is a provider's job (`chat.GroupByRole`, and Anthropic's own merge, which differs from it in one place).
 3. `Loop.Run` appends the returned step contents to the history it owns and reports the step on a `StepDone` event carrying the conversation, its usage and its speed, then checks whether the task is done.
 4. The session publishes the *new* parts of this step to run() as a delta
    (`stepFinishEvent.NewParts`), so `:save` mid-task sees all completed
    steps. The full history is only replaced wholesale at task completion
-   via `taskResultCh`. `Loop.Run` also returns the final messages as a
+   via `taskResultCh`. `Loop.Run` also returns the final contents as a
    convenience.
 5. Loop repeats until the model responds with text only (no tool calls) or the response is truncated.
 
