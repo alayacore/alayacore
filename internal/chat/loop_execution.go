@@ -359,6 +359,10 @@ type toolEmitter struct {
 	// has to outlive the call that made it: the settlement runs after the step,
 	// and a late tool runs after that.
 	claimed map[string]bool
+	// closed says this step's windows are final: every call it announced has been
+	// answered or settled, so a preview from a call still running describes a
+	// window that is no longer on screen. See close.
+	closed bool
 }
 
 func newToolEmitter(emit func(Event) error) *toolEmitter {
@@ -399,8 +403,56 @@ func (e *toolEmitter) result(tr ToolResult) {
 
 // preview raises one fragment of a call's running output. Never claimed and
 // never persisted: the authoritative result is what the call returns.
+//
+// It is dropped once the step has closed its windows (see close), and unlike
+// result it holds the mutex across the emit. That is not an inconsistency but
+// the whole of the guarantee: a preview has no claim to fall back on, so the
+// mutex is the only thing that can order one against the close. Checking the
+// flag and emitting outside the lock would leave the race it exists to prevent —
+// a call descheduled between the check and the send lands its fragment after the
+// settlement, which is exactly how a canceled call's window ends up showing a
+// stray line of output instead of the sentence that stopped it.
+//
+// Holding the mutex across the emit costs nothing new here: every frame the
+// session writes is already serialized on its own output lock, held across the
+// write, so a slow sink already stalls every writer. Nothing takes the emitter's
+// lock from inside a write, so there is no order to invert.
+//
+// The one thing it does add is that close() waits for a preview already on its
+// way out, so a sink that has stopped reading stalls the step's cleanup as well
+// as its frames. That is not a new way for a step to end late: the settlement
+// raises results through this same emitter, and a sink that never reads holds
+// that write open too. A step held by a dead adapter is held by the adapter.
 func (e *toolEmitter) preview(callID string, historyID uint64, text string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return
+	}
 	_ = e.emit(ToolPreview{CallID: callID, ID: historyID, Text: text})
+}
+
+// close marks this step's windows final, and it is the step's obligation rather
+// than the call's: a step that ends on a cancel does not wait for its calls
+// (streamEvents skips the wait on purpose, because a tool blocked in a file
+// system call cannot be interrupted), so a call can still be running when the
+// step settles it. Its result is then dropped by the claim, and before this
+// existed its previews were not dropped at all — a Uf frame arriving after the
+// settlement overwrote the sentence that answered the call with a fragment of
+// the output the step had already given up on.
+//
+// It is called before the settlement, not after, and that order is the point:
+// the settlement is the last word about these windows, so nothing may be raised
+// after it. Closing first also means the close waits for any preview already
+// emitting (preview holds the mutex across its send), so when it returns no
+// preview is in flight and none can start.
+//
+// result is deliberately not gated by this: the settlement raises results
+// through the same emitter, and the claim is what already decides those.
+func (e *toolEmitter) close() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.closed = true
 }
 
 // newToolOutput creates a ToolOutputPart and raises the result that answers it

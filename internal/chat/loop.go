@@ -644,6 +644,12 @@ func (l *Loop) streamEvents(ctx context.Context, stream Stream, emitEvents func(
 
 		// Through the emitter, so its claim holds: a call this step settles must
 		// not raise a second frame for one the tool already answered.
+		//
+		// The windows are closed before the settlement raises anything through
+		// them, so a call still running when the step ends cannot put a preview
+		// on the wire afterwards — the settlement is the last word about this
+		// step's windows. See toolEmitter.close.
+		emitter.close()
 		settleUnansweredToolCalls(ctx, emitter, assembler, results)
 		reportUnfinishedToolCalls(ctx, emitEvents, assembler, results)
 	}()

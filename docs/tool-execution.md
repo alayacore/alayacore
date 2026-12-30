@@ -177,6 +177,34 @@ dead weight.
 So a `toolEmitter` with a mutex in it is not a leftover. It is the bill for two
 of the three, and the comment on the emitter says which two.
 
+**The claim covers results. The step also closes the windows.**
+
+A call the step settles has its result claimed, so the tool's own late answer is
+dropped. Its *previews* had no such protection, and the gap was visible rather
+than theoretical: a step that ends on a cancel does not wait for its calls (see
+[Error Handling](#error-handling)), so a command can still be running when the
+settlement answers it — and `shell` flushes its last preview after `cmd.Wait()`
+returns, which on a cancel is after the process was killed. That frame arrived
+after the settlement and overwrote the sentence that had answered the call with a
+fragment of the output the step had given up on: a tool marked as stopped,
+explaining itself with a line of whatever it printed last. Neither the reason nor
+the result.
+
+So the emitter carries a second rule, and it belongs to the step rather than to
+the call: `close()` marks the step's windows final *before* the settlement raises
+anything through them, and a preview raised afterwards is dropped. The settlement
+is the last word about a step's windows, whichever operation would otherwise have
+had it.
+
+`preview` holds the mutex across its send to make that ordering real. A preview
+has no claim to fall back on, so the mutex is the only thing that can order one
+against the close — checking the flag and sending outside the lock would leave
+exactly the race the rule exists to prevent, a call descheduled between the two
+landing its fragment after the settlement. It buys no new blocking: every frame
+is already serialized on the session's output lock, held across the write, so a
+sink that has stopped reading already stalls every writer, the settlement
+included. `TestACutStepLeavesNoPreviewAfterTheSettlement` runs the case.
+
 ## Confirmation
 
 `Confirmer.NeedsConfirm` filters which tools need user approval. When one does,
