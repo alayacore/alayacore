@@ -134,7 +134,7 @@ symmetry is what lets `run()` stay the only owner of everything else.
 | Mechanism | From | To | Purpose |
 |-----------|------|----|---------|
 | `inputMsgCh` (buffered, cap 100) | inputPump | run() | Parsed user input messages |
-| `frameCh` (buffered, cap 256) | run(), task worker, tool calls | writeLoop | The frames. A frame is two strings, so it cannot be changed after it is queued |
+| `outFrameCh` (buffered, cap 256) | run(), task worker, tool calls | writeLoop | The frames. A frame is two strings, so it cannot be changed after it is queued |
 | `taskEventCh` (buffered, cap 64) | task worker | run() | Everything the task has to say: step progress, token counts, and the final messages last |
 | `outputBroken` (atomic.Bool) | both | — | Output stream failure flag (the writer sets it, every producer checks it) |
 | `askCh` (unbuffered) | task worker, tool calls, adapters | run() | The three things a goroutine other than run() asks run() for: the steering queue, a place in the confirmation registry, and cancellation of the task in flight. One channel because they are one kind of request. Allocated by the constructor, not by run(): the adapter's signal handler is a sender run() does not spawn |
@@ -162,15 +162,20 @@ would have been correct, and it is what this used to do.
 A frame is a `tag` and a `value`, both strings, so it is immutable once built:
 handing one to another goroutine cannot let the sender change what gets written.
 That is the whole reason a queue works here where a pointer would have needed an
-ownership rule. One writer means there is nothing to serialize against, and a
-sender that finds the queue full waits *cancellably* — which a mutex wait never
-is.
+ownership rule. One writer means there is nothing to serialize against, and a sender
+that finds the queue full waits for the writer to drain or for the session to shut
+down. Cancellation is not one of them — there is no context in that select — and
+`run()` is what closes the shutdown signal, so a `run()` blocked here cannot close it
+itself; for that sender only the writer draining ends the wait. The queue therefore
+did not buy interruptibility, which it does not have either. What it bought is that a
+slow writer stops the others only once the buffer is full, where a mutex held across
+the write stopped every sender the moment it blocked.
 
 `TestTheSessionNeverWritesTwoFramesAtOnce` holds it: it drives a real `run()` with
 a tool whose previews overlap the stream, and fails if two writes are ever inside
 `Output.Write` at once.
 
-**The one path that is not queued.** `frameCh` does not exist until `run()`
+**The one path that is not queued.** `outFrameCh` does not exist until `run()`
 creates it, and a frame written before that goes straight to `Output`. That is not
 a fallback but the session's other half of its life: before `Start()` there is one
 goroutine — whoever is constructing the session, writing the restored contents and

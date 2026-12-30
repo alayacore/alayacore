@@ -16,7 +16,7 @@ package session
 //        cancellation.
 //     3. writeLoop — owns Output and is the only goroutine that writes to
 //        it once the session has started. Frames reach it through
-//        s.frameCh; see enqueue. The mirror of inputPump: reading blocks
+//        s.outFrameCh; see enqueue. The mirror of inputPump: reading blocks
 //        on the stream, writing blocks on the terminal, and neither stage
 //        owns session state.
 //     4. task goroutine — spawned by run() to execute each task. It
@@ -28,7 +28,7 @@ package session
 //
 //   Cross-goroutine communication:
 //     inputMsgCh (inputMsg channel)  — inputPump → run()
-//     frameCh    (outFrame)          — anyone → writeLoop (the frames)
+//     outFrameCh (outFrame)          — anyone → writeLoop (the frames)
 //     taskEventCh (taskEvent)        — task → run() (progress, and the result last)
 //     taskCancel (func call)         — run() → task (cancellation via cancelRunningTask)
 //     mcpService.Events()            — mcpService → run() (MCP init events: connect/OAuth/discover)
@@ -205,7 +205,7 @@ type sharedState struct {
 	// between them is a race however wide the window looks.
 	askCh chan ask
 
-	// frameCh carries frames to writeLoop, the goroutine that owns Output.
+	// outFrameCh carries frames to writeLoop, the goroutine that owns Output.
 	//
 	// It replaces a mutex, and the reason it can is that a frame is a value:
 	// tag and value are strings, which Go makes immutable, so a frame handed over
@@ -219,7 +219,7 @@ type sharedState struct {
 	// is nothing to serialize against. Start() hands that goroutine to the runtime
 	// before run() creates the channel, which is the ordering that makes the two
 	// paths never overlap.
-	frameCh chan outFrame
+	outFrameCh chan outFrame
 
 	// shutdownCh tells writeLoop to drain what is already queued and stop, and
 	// tells a sender that the writer is gone. run() closes it last — after the
@@ -275,8 +275,17 @@ type sharedState struct {
 // that, so in practice the queue never holds more than a handful — the depth is
 // for the case where it does.
 //
-// A sender that finds it full waits, and waits cancellably: that is the difference
-// from the mutex this replaced, which could not be interrupted by anything.
+// A sender that finds it full waits. Two things end that wait: the writer takes the
+// frame, or the session shuts down — shutdownCh, which enqueue selects on too.
+// Cancellation is not one of them: there is no context in that select, so a task
+// that has stopped does not release a sender blocked here. And run() is the
+// goroutine that closes shutdownCh, in its own deferred teardown, so a run() blocked
+// on this send cannot reach the teardown that would close it. For that sender the
+// writer draining is the only way out.
+//
+// So the queue did not buy interruptibility, which it does not have. What it bought
+// is that a slow writer stops the others only once the buffer is full, where a mutex
+// held across the write stopped every sender the moment it blocked.
 const frameQueueDepth = 256
 
 // outFrame is one frame on its way to Output.

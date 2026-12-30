@@ -36,7 +36,7 @@ import (
 func (s *Session) run() {
 	// The writer's queue and its exit signal. Declared before the deferred
 	// teardown because that teardown waits on the signal.
-	s.frameCh = make(chan outFrame, frameQueueDepth)
+	s.outFrameCh = make(chan outFrame, frameQueueDepth)
 	s.shutdownCh = make(chan struct{})
 	writerDone := make(chan struct{})
 

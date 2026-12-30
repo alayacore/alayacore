@@ -125,11 +125,11 @@ func (s *Session) wireSystemMsg(msg protocol.SystemMsg) error {
 // after the terminal frame is queued, so anything still trying to speak after
 // that has nothing to say to.
 func (s *Session) enqueue(f outFrame) error {
-	if s.frameCh == nil {
+	if s.outFrameCh == nil {
 		return wire.WriteFrame(s.Output, f.tag, f.value)
 	}
 	select {
-	case s.frameCh <- f:
+	case s.outFrameCh <- f:
 		return nil
 	case <-s.shutdownCh:
 		return errOutputClosed
@@ -155,7 +155,7 @@ var errOutputClosed = errors.New("session output is closed")
 func (s *Session) writeLoop() {
 	for {
 		select {
-		case f := <-s.frameCh:
+		case f := <-s.outFrameCh:
 			s.writeOut(f)
 		case <-s.shutdownCh:
 			// Drain what is already queued before stopping, so the frames run()
@@ -164,7 +164,7 @@ func (s *Session) writeLoop() {
 			// session said.
 			for {
 				select {
-				case f := <-s.frameCh:
+				case f := <-s.outFrameCh:
 					s.writeOut(f)
 				default:
 					return

@@ -414,9 +414,10 @@ func (e *toolEmitter) result(tr ToolResult) {
 // stray line of output instead of the sentence that stopped it.
 //
 // Holding the mutex across the emit costs nothing new here: every frame the
-// session writes is already serialized on its own output lock, held across the
-// write, so a slow sink already stalls every writer. Nothing takes the emitter's
-// lock from inside a write, so there is no order to invert.
+// session writes already travels one queue to one writer, so a sender blocks once
+// that buffer is full and a sink that has stopped reading stalls every producer
+// either way. Nothing takes the emitter's lock from inside a write, so there is no
+// order to invert.
 //
 // The one thing it does add is that close() waits for a preview already on its
 // way out, so a sink that has stopped reading stalls the step's cleanup as well
