@@ -31,7 +31,7 @@ func readySessionWithTools(tools []chat.Tool, confirm []string) (*Session, *Mock
 	// No MCP servers: the service is ready by construction, which is the
 	// ordinary case and the one where the tool list is final immediately.
 	s.mcpService = newMCPService(nil)
-	s.state.Store(int32(StateInitializing)) // the phase run() begins in
+	s.state = StateInitializing // the phase run() begins in
 	return s, output
 }
 
@@ -48,8 +48,8 @@ func TestUnmatchedToolConfirmIsAnnounced(t *testing.T) {
 
 	s.syncState() // Initializing → Ready
 
-	if s.State() != StateReady {
-		t.Fatalf("State() = %v, want ready", s.State())
+	if s.state != StateReady {
+		t.Fatalf("state = %v, want ready", s.state)
 	}
 	// The names travel inside a JSON frame, so their quotes arrive escaped;
 	// the plain name is what the assertions can look for, and "shell"

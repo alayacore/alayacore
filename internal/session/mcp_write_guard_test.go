@@ -44,7 +44,7 @@ func TestMCPFramesAreWrittenThroughTheSessionGuard(t *testing.T) {
 	}
 	s.Output = brokenOutput{err: errors.New("adapter gone")}
 	s.mcpService = newMCPService(&mcp.Initializer{})
-	s.state.Store(int32(StateInitializing))
+	s.state = StateInitializing
 
 	s.handleMCPEvent(&mcp.InitEvent{Type: mcp.InitConnecting, Server: "fs"})
 

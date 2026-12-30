@@ -63,7 +63,6 @@ func TestTheWriterDoesNotOutliveTheSession(t *testing.T) {
 		}
 		s.mcpService = newMCPService(nil)
 		s.Start()
-		waitForReady(t, s)
 
 		if err := wire.WriteFrame(w, wire.TagUserX, wiretest.UserText("1", "hi")); err != nil {
 			t.Fatalf("write UT: %v", err)

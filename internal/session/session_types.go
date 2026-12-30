@@ -48,8 +48,8 @@ const (
 
 	// StateClosed: the session has ended. This is a terminal phase, never
 	// a startup one: run() broadcasts it once on its way out, after every
-	// other frame, and nothing else is written afterwards. State() never
-	// leaves it, so beginTask's "must be ready" check keeps refusing new
+	// other frame, and nothing else is written afterwards. Nothing moves the
+	// phase off it, so beginTask's "must be ready" check keeps refusing new
 	// work.
 	StateClosed
 )

@@ -111,6 +111,12 @@ type runState struct {
 	// nothing could be executing behind it.
 	pending []chat.ContentPart
 
+	// state is the startup lifecycle phase. run() is its only writer and, in
+	// production, its only reader: an adapter cannot ask for it, so what it
+	// gets is the SM frame setState broadcasts at Ready and Closed. Nothing
+	// outside run() reads it, which is why this needs no synchronization.
+	state State
+
 	// quitting is set by :quit (handleQuit). The session stops accepting
 	// new work and run() returns once nothing is in flight, so a task that
 	// is already running still finishes.
@@ -259,11 +265,6 @@ type sharedState struct {
 	// (the steering ask rides askCh; see below)
 
 	outputBroken atomic.Bool
-
-	// state is the startup lifecycle phase (State), published
-	// atomically so adapters can query it from any goroutine. Written
-	// only by the run() goroutine (and constructors); see syncState().
-	state atomic.Int32
 }
 
 // frameQueueDepth is how many frames may be waiting for the writer.
@@ -327,14 +328,6 @@ func (s *Session) Done() <-chan struct{} {
 	return s.runDoneCh
 }
 
-// State returns the session's startup lifecycle phase.
-// Safe to call from any goroutine; the value is published atomically.
-// External callers may observe StateStarting until run() has processed
-// the first events — see setState/syncState for the exact transition points.
-func (s *Session) State() State {
-	return State(s.state.Load())
-}
-
 // setState writes a new lifecycle phase. Transitions to StateReady and
 // StateClosed broadcast exactly one SM "session" frame, so adapters have an
 // authoritative lifecycle signal: ready to accept prompts, and the session is
@@ -342,10 +335,10 @@ func (s *Session) State() State {
 // run() goroutine (constructors store the initial StateStarting directly —
 // it is never broadcast).
 func (s *Session) setState(phase State) {
-	if s.State() == phase {
+	if s.state == phase {
 		return
 	}
-	s.state.Store(int32(phase))
+	s.state = phase
 	if phase == StateReady || phase == StateClosed {
 		s.writeSystemMsg(protocol.SessionMsg{State: phase.String()})
 	}
@@ -368,13 +361,13 @@ func (s *Session) setState(phase State) {
 // session becoming ready and its first task beginning in the other order.
 // Idempotent: only transitions StateInitializing → StateReady once
 // mcpService reports ready. Must only be called from the run() goroutine
-// (or run()'s own setup); readers use the atomic publish in State().
+// (or run()'s own setup).
 //
 // The deferred prompt is started here rather than in setState: setState is
 // "publish this phase" and is also called by run()'s setup, where the slot is
 // necessarily empty. Advancing past a stage is this function's job.
 func (s *Session) syncState() {
-	if s.State() == StateInitializing && s.mcpService.IsReady() {
+	if s.state == StateInitializing && s.mcpService.IsReady() {
 		s.setState(StateReady)  // 1. the ready frame goes out first
 		s.startDeferredPrompt() // 2. then the prompt that waited for it
 	}
@@ -536,7 +529,7 @@ func buildSession(cfg Config, data *sessionData) *Session {
 
 	// Session load + replay are synchronous and complete by construction
 	// (LoadOrNew), so the initial lifecycle state is Starting.
-	s.state.Store(int32(StateStarting))
+	s.state = StateStarting
 
 	// The startup broadcast and the restored history are NOT written here.
 	//

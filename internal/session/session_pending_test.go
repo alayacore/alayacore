@@ -82,7 +82,7 @@ func newDeferredPromptSession(t *testing.T, output *syncOutput, provider chat.Pr
 		},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
-	s.state.Store(int32(StateInitializing))
+	s.state = StateInitializing
 	return s
 }
 
@@ -119,8 +119,8 @@ func TestDeferredPromptStartsAfterReady(t *testing.T) {
 	s.mcpService.HandleEvent(&mcp.InitEvent{Type: mcp.InitDone})
 	s.syncState()
 
-	if s.State() != StateReady {
-		t.Fatalf("State() = %v after init settled, want ready", s.State())
+	if s.state != StateReady {
+		t.Fatalf("state = %v after init settled, want ready", s.state)
 	}
 	if s.pending != nil {
 		t.Error("the held prompt should have been taken out of the slot")
@@ -168,7 +168,7 @@ func TestPromptWhileTaskRunningIsSteered(t *testing.T) {
 	output := &syncOutput{}
 	s := newDeferredPromptSession(t, output, &mockProviderStepFail{})
 
-	s.state.Store(int32(StateReady))
+	s.state = StateReady
 	s.activeTask = &taskHandle{}
 
 	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "actually, use Y"}})
@@ -203,7 +203,7 @@ func TestPromptWhileTaskRunningIsSteered(t *testing.T) {
 func TestSteeringQueueFullIsRefused(t *testing.T) {
 	output := &syncOutput{}
 	s := newDeferredPromptSession(t, output, &mockProviderStepFail{})
-	s.state.Store(int32(StateReady))
+	s.state = StateReady
 	s.activeTask = &taskHandle{}
 
 	filler := make([]chat.ContentPart, maxSteeringParts)

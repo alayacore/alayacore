@@ -204,8 +204,6 @@ func startStatusTestSession(t *testing.T, provider chat.Provider, cfg Config, co
 	s.mcpService = newMCPService(nil)
 	s.Start()
 
-	// Commands and prompts are refused until the session is ready.
-	waitForReady(t, s)
 	return output, w
 }
 

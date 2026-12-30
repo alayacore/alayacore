@@ -172,7 +172,7 @@ func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, t
 			taskEventCh: make(chan taskEvent, 64),
 		},
 	}
-	s.state.Store(int32(StateReady))
+	s.state = StateReady
 	// The queue has one owner, and these tests drive the task from their own
 	// goroutine rather than through run(). Serving starts here rather than in
 	// driveRun because the task asks at its FIRST step boundary — before the tool

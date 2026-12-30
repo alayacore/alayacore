@@ -435,8 +435,8 @@ func (s *Session) beginTask(commandID string) (context.Context, error) {
 	// incomplete. Sending an LLM request would produce a response without
 	// MCP tools, and the subsequent loop reset (when MCP init completes)
 	// would invalidate the provider's cache. beginTask only runs after
-	// run() has started, so State() is Initializing or Ready here.
-	if s.State() != StateReady {
+	// run() has started, so the phase is Initializing or Ready here.
+	if s.state != StateReady {
 		return nil, errMCPNotReady
 	}
 	if s.activeTask != nil {
@@ -550,9 +550,9 @@ func (s *Session) submitPrompt(parts []chat.ContentPart) {
 // startDeferredPrompt starts the prompt that was held back until the session
 // became ready.
 //
-// Invariant: pending != nil implies State() != StateReady, and syncState is
-// the only place that transition happens — so this runs at most once, and only
-// after the ready frame has been written.
+// Invariant: pending != nil implies the phase is not StateReady, and
+// syncState is the only place that transition happens — so this runs at most
+// once, and only after the ready frame has been written.
 func (s *Session) startDeferredPrompt() {
 	if s.pending == nil {
 		return

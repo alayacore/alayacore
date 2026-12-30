@@ -474,7 +474,7 @@ func TestStartTaskCommand_Success(t *testing.T) {
 	}
 	// startTaskCommand goes through beginTask, which gates on the
 	// lifecycle state — simulate a session whose init has completed.
-	s.state.Store(int32(StateReady))
+	s.state = StateReady
 
 	started := make(chan struct{})
 	s.startTaskCommand("x1", func(context.Context) { close(started) })
@@ -516,7 +516,7 @@ func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 		},
 		sharedState: sharedState{sessionCtx: sessionCtx},
 	}
-	s.state.Store(int32(StateReady))
+	s.state = StateReady
 	// A prior task left its final speed behind; accepting the new task must
 	// clear it so the in-progress frame carries no stale telemetry.
 	s.lastStepTPS = 42
@@ -562,20 +562,20 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 		{
 			name: "quitting",
 			setup: func(s *Session) {
-				s.state.Store(int32(StateReady))
+				s.state = StateReady
 				s.quitting = true
 			},
 			wantCode: "state-shutting-down",
 		},
 		{
 			name:     "not_ready",
-			setup:    func(s *Session) { s.state.Store(int32(StateStarting)) },
+			setup:    func(s *Session) { s.state = StateStarting },
 			wantCode: "state-mcp-not-ready",
 		},
 		{
 			name: "busy",
 			setup: func(s *Session) {
-				s.state.Store(int32(StateReady))
+				s.state = StateReady
 				s.activeTask = &taskHandle{}
 			},
 			wantCode: "state-busy",
@@ -583,7 +583,7 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 		{
 			name: "agent_init_failed",
 			setup: func(s *Session) {
-				s.state.Store(int32(StateReady))
+				s.state = StateReady
 				// No active model: ensureLoopInitialized cannot build a loop.
 				s.modelService = newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
 			},

@@ -21,23 +21,6 @@ import (
 	"github.com/alayacore/alayacore/internal/mcp"
 )
 
-// waitForReady polls s.State() until the session is ready or the deadline
-// passes. Ready is the only state a caller waits for: it is the one that says
-// prompts and commands will be accepted, which is what every test below needs
-// before it can send anything. The state is a parameter in the general case and
-// was one here until every caller turned out to want this one.
-func waitForReady(t *testing.T, s *Session) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if s.State() == StateReady {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatalf("state = %v, want %v", s.State(), StateReady)
-}
-
 // countSessionFrames returns how many SM "session" frames carry state in
 // the captured output.
 func countSessionFrames(output *MockOutput, state string) int {
@@ -84,11 +67,11 @@ func TestSessionState_NewSessionStartsStarting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadOrNew: %v", err)
 	}
-	if got := s.State(); got != StateStarting {
-		t.Errorf("State() = %v, want starting", got)
+	if got := s.state; got != StateStarting {
+		t.Errorf("state = %v, want starting", got)
 	}
-	if s.State() == StateReady {
-		t.Error("State() = ready before Start(), want not ready")
+	if s.state == StateReady {
+		t.Error("state = ready before Start(), want not ready")
 	}
 }
 
@@ -98,11 +81,11 @@ func TestSessionState_RestoreStartsStarting(t *testing.T) {
 		Input:  &nopInput{},
 		Output: &nopOutput{},
 	}, &sessionData{})
-	if got := s.State(); got != StateStarting {
-		t.Errorf("State() = %v, want starting", got)
+	if got := s.state; got != StateStarting {
+		t.Errorf("state = %v, want starting", got)
 	}
-	if s.State() == StateReady {
-		t.Error("State() = ready before Start(), want not ready")
+	if s.state == StateReady {
+		t.Error("state = ready before Start(), want not ready")
 	}
 }
 
@@ -139,10 +122,6 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 	s.mcpService = newMCPService(nil)
 
 	s.Start()
-	waitForReady(t, s)
-	if s.State() != StateReady {
-		t.Error("State() = not ready after MCP-less Start(), want ready")
-	}
 
 	// The input ends, run() returns, and only then is the terminal frame
 	// written — waiting for Done() also makes the (not thread-safe)
@@ -175,12 +154,12 @@ func TestSessionState_MCPInitDoneTransitionsToReady(t *testing.T) {
 		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
-	s.state.Store(int32(StateInitializing)) // simulate run() initial phase
+	s.state = StateInitializing // simulate run() initial phase
 
 	s.handleMCPEvent(&mcp.InitEvent{Type: mcp.InitDone})
 
-	if got := s.State(); got != StateReady {
-		t.Errorf("State() = %v after InitDone, want ready", got)
+	if got := s.state; got != StateReady {
+		t.Errorf("state = %v after InitDone, want ready", got)
 	}
 	if got := countSessionReadyFrames(output); got != 1 {
 		t.Errorf("session-ready frames = %d, want exactly 1", got)
@@ -200,12 +179,12 @@ func TestSessionState_MCPCanceledTransitionsToReady(t *testing.T) {
 		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
-	s.state.Store(int32(StateInitializing)) // simulate run() initial phase
+	s.state = StateInitializing // simulate run() initial phase
 
 	s.handleMCPEvent(&mcp.InitEvent{Type: mcp.InitCanceled})
 
-	if got := s.State(); got != StateReady {
-		t.Errorf("State() = %v after canceled, want ready", got)
+	if got := s.state; got != StateReady {
+		t.Errorf("state = %v after canceled, want ready", got)
 	}
 	if got := countSessionReadyFrames(output); got != 1 {
 		t.Errorf("session-ready frames = %d, want exactly 1", got)
@@ -226,13 +205,13 @@ func TestSessionState_MarkAbortedTransitionsToReady(t *testing.T) {
 		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
-	s.state.Store(int32(StateInitializing)) // simulate run() initial phase
+	s.state = StateInitializing // simulate run() initial phase
 
 	s.mcpService.MarkAborted()
 	s.syncState()
 
-	if got := s.State(); got != StateReady {
-		t.Errorf("State() = %v after MarkAborted, want ready", got)
+	if got := s.state; got != StateReady {
+		t.Errorf("state = %v after MarkAborted, want ready", got)
 	}
 	if got := countSessionReadyFrames(output); got != 1 {
 		t.Errorf("session-ready frames = %d, want exactly 1", got)
@@ -252,12 +231,12 @@ func TestSessionState_SyncStateIgnoresInProgressEvents(t *testing.T) {
 		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
-	s.state.Store(int32(StateInitializing)) // simulate run() initial phase
+	s.state = StateInitializing // simulate run() initial phase
 
 	s.syncState()
 
-	if got := s.State(); got != StateInitializing {
-		t.Errorf("State() = %v before init settles, want initializing", got)
+	if got := s.state; got != StateInitializing {
+		t.Errorf("state = %v before init settles, want initializing", got)
 	}
 	if got := countSessionReadyFrames(output); got != 0 {
 		t.Errorf("session-ready frames = %d before init settles, want 0", got)
@@ -277,7 +256,7 @@ func TestSessionState_ReadyBroadcastExactlyOnce(t *testing.T) {
 		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
-	s.state.Store(int32(StateInitializing)) // simulate run() initial phase
+	s.state = StateInitializing // simulate run() initial phase
 
 	s.syncState()          // Initializing → Ready: broadcast #1
 	s.syncState()          // idempotent — no second broadcast
@@ -286,8 +265,8 @@ func TestSessionState_ReadyBroadcastExactlyOnce(t *testing.T) {
 	if got := countSessionReadyFrames(output); got != 1 {
 		t.Errorf("session-ready frames = %d, want exactly 1", got)
 	}
-	if s.State() != StateReady {
-		t.Error("State() = not ready after ready broadcast, want ready")
+	if s.state != StateReady {
+		t.Error("state = not ready after ready broadcast, want ready")
 	}
 }
 
@@ -318,7 +297,7 @@ func TestBeginTask_GatedOnSessionState(t *testing.T) {
 	}
 
 	// StateReady → accepted.
-	s.state.Store(int32(StateReady))
+	s.state = StateReady
 	ctx, err := s.beginTask("")
 	if err != nil {
 		t.Fatalf("beginTask() after ready: %v", err)
@@ -387,8 +366,8 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 	if got := countSessionReadyFrames(output); got != 1 {
 		t.Errorf("ready frames = %d, want exactly 1", got)
 	}
-	if s.State() != StateClosed {
-		t.Errorf("State() = %v after run() returned, want closed", s.State())
+	if s.state != StateClosed {
+		t.Errorf("state = %v after run() returned, want closed", s.state)
 	}
 	closedAt := strings.LastIndex(joined, `"state":"closed"`)
 	if closedAt < 0 {
@@ -412,7 +391,7 @@ func TestSessionState_ClosedFrameWithoutEverBeingReady(t *testing.T) {
 		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
-	s.state.Store(int32(StateInitializing)) // init never settled
+	s.state = StateInitializing // init never settled
 
 	s.setState(StateClosed) // what run()'s defer does on the way out
 
@@ -422,8 +401,8 @@ func TestSessionState_ClosedFrameWithoutEverBeingReady(t *testing.T) {
 	if got := countSessionReadyFrames(output); got != 0 {
 		t.Errorf("ready frames = %d, want 0 (init never settled)", got)
 	}
-	if s.State() != StateClosed {
-		t.Errorf("State() = %v, want closed", s.State())
+	if s.state != StateClosed {
+		t.Errorf("state = %v, want closed", s.state)
 	}
 
 	// A closed session accepts nothing — the existing "must be ready" gate

@@ -69,7 +69,6 @@ func TestSessionSurvivesConcurrentCallers(t *testing.T) {
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()
-	waitForReady(t, s)
 
 	const prompters, pollers, rounds = 4, 4, 60
 
@@ -95,13 +94,18 @@ func TestSessionSurvivesConcurrentCallers(t *testing.T) {
 		}()
 	}
 
-	// What any goroutine may call while the loop runs.
+	// What may be called from outside run() while the loop runs: CancelTask,
+	// which is what the adapters' signal handlers reach, and Done(), which is
+	// how rawio waits for the session to end.
+	//
+	// The lifecycle phase is not on this list and cannot be: run() owns it, and
+	// an adapter learns it from the SM frame rather than by reading the field.
+	// A poller that read it would be racing the one goroutine allowed to write.
 	for i := 0; i < pollers; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for n := 0; n < rounds; n++ {
-				_ = s.State()
 				select {
 				case <-s.Done():
 					return
