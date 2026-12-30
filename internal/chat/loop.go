@@ -145,24 +145,29 @@ func (l *Loop) clock() time.Time {
 	return time.Now()
 }
 
-// historyIDs is the numbering the step's blocks are numbered from: the caller's
-// when it supplied one, and the loop's own counter otherwise.
+// nextHistoryID numbers one part: the caller's counter when it supplied one
+// (LoopConfig.IDs), and the loop's own otherwise.
 //
-// It always returns something. The assembler accepts no numbering at all, and a
-// caller exercising it directly can ask for that; an Loop cannot, because for an
-// Loop "number nothing" means "give every block the same number", and the whole
-// point of this method is that there is no path from an LoopConfig to that.
-func (l *Loop) historyIDs() func() uint64 {
+// It is one rule for both kinds of part a step mints — a streamed block and a
+// tool result the model's reply never mentions and the step's assembler
+// therefore never saw — so the two stay in one sequence with no gap and no
+// collision.
+//
+// There is no path from an LoopConfig to numbering nothing, and that is the
+// point: for an Loop that would not be the absence of a number, it would be
+// every part carrying the same one, which a consumer correlating a window with
+// a part by ID cannot tell from a single bucket. The assembler does accept no
+// numbering at all, but only a caller exercising it directly can ask for that.
+//
+// The loop's own counter starts at 1 so that a caller still reading 0 as "no
+// number" is never handed one by mistake: 0 is what an unnumbered block looks
+// like.
+func (l *Loop) nextHistoryID() uint64 {
 	if l.config.IDs != nil {
-		return l.config.IDs
+		return l.config.IDs()
 	}
-	return l.nextHistoryID
+	return l.idSeq.Add(1)
 }
-
-// nextHistoryID numbers one block from the loop's own counter. It starts at 1
-// so that a caller still reading 0 as "no number" is never handed one by
-// mistake: 0 is what an unnumbered block looks like.
-func (l *Loop) nextHistoryID() uint64 { return l.idSeq.Add(1) }
 
 // Loop orchestrates tool-calling loops
 type Loop struct {
@@ -177,8 +182,8 @@ type Loop struct {
 	callIDPrefix string
 	callIDSeq    atomic.Uint64
 
-	// idSeq numbers blocks when the caller supplied no numbering of its own (see
-	// historyIDs). It is per loop, which is right for the caller that needs it —
+	// idSeq numbers parts when the caller supplied no numbering of its own (see
+	// nextHistoryID). It is per loop, which is right for the caller that needs it —
 	// one that keeps no conversation, so there are no earlier numbers to continue
 	// past — and wrong for one that does, which is why such a caller sets IDs.
 	idSeq atomic.Uint64
@@ -563,11 +568,11 @@ func (l *Loop) streamEvents(ctx context.Context, stream Stream, emitEvents func(
 	// that gets persisted are two views of one block.
 	//
 	// The numbering is the caller's or the loop's own, never none — see
-	// historyIDs for why "number nothing" is not a state an Loop can be in.
+	// nextHistoryID for why "number nothing" is not a state an Loop can be in.
 	// Tool call ids are the assembler's own: a call the provider did not name is
 	// minted one there, so no step reaches execution with an id that cannot pair
 	// its result.
-	assembler := newStreamAssembler(l.historyIDs(), l.nextCallID, l.config.Clock)
+	assembler := newStreamAssembler(l.nextHistoryID, l.nextCallID, l.config.Clock)
 
 	var toolWg sync.WaitGroup
 
@@ -800,7 +805,7 @@ func (l *Loop) streamEvents(ctx context.Context, stream Stream, emitEvents func(
 			if err := emitEvents(BlockClose{Kind: BlockToolInput, ID: tc.HistoryID, At: tc.Time, CallID: tc.ID, Input: tc.Input}); err != nil {
 				return stepOutcome{}, err
 			}
-			runner.add(streamCtx, tc, l.mintHistoryID())
+			runner.add(streamCtx, tc, l.nextHistoryID())
 
 		case BlockStateEvent:
 			// State is recorded and not displayed: an adapter draws content, and
@@ -1020,12 +1025,6 @@ func emitBlockDelta(emitEvents func(Event) error, as *streamAssembler, kind Bloc
 	}
 	return emitEvents(BlockDelta{Kind: kind, ID: id, Text: delta})
 }
-
-// mintHistoryID numbers a part that was not streamed — a tool result, which the
-// model's reply never mentions and which the step's assembler therefore never
-// saw. It takes from the same source as the streamed blocks, so the two kinds
-// stay in one sequence with no gap and no collision.
-func (l *Loop) mintHistoryID() uint64 { return l.historyIDs()() }
 
 // answered reports whether a step said anything to the user: text, or a tool call,
 // never reasoning alone (see ErrNoAnswer).

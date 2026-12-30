@@ -18,6 +18,17 @@ func counter(start uint64) func() uint64 {
 	}
 }
 
+// callNameMinter is a call-id source that behaves like a Loop's: one id per
+// call, ascending, never reused, and carrying a prefix of its own so a minted
+// id cannot meet one already in the conversation.
+func callNameMinter(prefix string) func() string {
+	n := 0
+	return func() string {
+		n++
+		return "call_" + prefix + "_" + strconv.Itoa(n)
+	}
+}
+
 // render summarizes a record as "kind:text id=N" entries for comparison.
 func render(parts []ContentPart) string {
 	out := make([]string, 0, len(parts))
@@ -167,7 +178,7 @@ func TestAssemblerSkipsEmptyBlocks(t *testing.T) {
 // This is the assembler's own contract, reached by a caller constructing one
 // directly. It is not what an Loop does with an unconfigured LoopConfig.IDs:
 // an Loop supplies its own counter there, because at that level "number nothing"
-// means every block carries ID 0 (see Loop.historyIDs).
+// means every block carries ID 0 (see Loop.nextHistoryID).
 func TestAssemblerToleratesNoNumbering(t *testing.T) {
 	a := newStreamAssembler(nil, nil, nil)
 	a.reasoning(0, "r", "thought")
@@ -296,7 +307,7 @@ func TestDeclaredPositionOutranksClosureOrder(t *testing.T) {
 // pairing are keyed by. Without it the tool ran under an empty id and the step
 // failed when its result could not be paired with the call.
 func TestAssemblerMintsAnIDTheProviderOmitted(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil, nil)
+	a := newStreamAssembler(counter(1), callNameMinter("t"), nil)
 	id := a.toolStart(1, "tool:0", "", "read")
 	if id == "" {
 		t.Fatal("a call the provider left unnamed got no id")
@@ -321,7 +332,7 @@ func TestAssemblerMintsAnIDTheProviderOmitted(t *testing.T) {
 // holds two calls each result can be paired with rather than one id the pairing
 // would have to guess at.
 func TestAssemblerRenamesARepeatedCallID(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil, nil)
+	a := newStreamAssembler(counter(1), callNameMinter("t"), nil)
 	first := a.toolStart(1, "tool:0", "c1", "a")
 	second := a.toolStart(2, "tool:1", "c1", "b")
 	if first != "c1" {
@@ -341,7 +352,7 @@ func TestAssemblerRenamesARepeatedCallID(t *testing.T) {
 // A repeated start for one block keeps the id it has: the adapter is holding a
 // window for that id already, so a second event cannot rename the call.
 func TestAssemblerKeepsTheFirstIDOnARepeatedStart(t *testing.T) {
-	a := newStreamAssembler(counter(1), nil, nil)
+	a := newStreamAssembler(counter(1), callNameMinter("t"), nil)
 	first := a.toolStart(0, "tool:0", "", "t")
 	if again := a.toolStart(0, "tool:0", "late", "t"); again != first {
 		t.Errorf("id = %q on the repeated start, want the first one (%q)", again, first)
@@ -354,9 +365,6 @@ func TestAssemblerSkipsAMintedIDTheStepAlreadyUses(t *testing.T) {
 	ids := []string{"taken", "call_gen_1"}
 	next := 0
 	gen := func() string {
-		if next >= len(ids) {
-			return ""
-		}
 		id := ids[next]
 		next++
 		return id

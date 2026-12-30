@@ -2,7 +2,6 @@ package chat
 
 import (
 	"encoding/json"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -34,11 +33,17 @@ type streamAssembler struct {
 	//
 	// Only a caller exercising the assembler directly can ask for that: an Loop
 	// always supplies a numbering, its own counter when its config has none (see
-	// Loop.historyIDs), because for an Loop "number nothing" means "number
+	// Loop.nextHistoryID), because for an Loop "number nothing" means "number
 	// every block the same" and a consumer correlating by ID cannot tell.
 	nextID func() uint64
 	// nextCallID names a tool call the provider left without a usable id (see
-	// claimCallID), or is nil when the assembler mints from its own counter.
+	// claimCallID). It is required, and it is the only rule for minting one: the
+	// caller has to meet the standard an Loop's generator meets, a counter with a
+	// per-loop random prefix, which keeps a minted id from meeting one already in
+	// the conversation — an earlier step's, or one an earlier process wrote into a
+	// session file that was reopened (see Loop.nextCallID). Nothing here can tell
+	// a minted id from one already in use, so a generator answering with an empty
+	// or repeatable string hands back one this step cannot pair a result with.
 	nextCallID func() string
 	// now reads the clock a block's time is taken from: LoopConfig.Clock,
 	// or time.Now when the caller gave none (newStreamAssembler defaults it).
@@ -47,8 +52,6 @@ type streamAssembler struct {
 	// call claiming one is named something else instead of becoming a pair no
 	// result can be matched to.
 	callIDs map[string]bool
-	// localCallSeq is the minting fallback for a caller with no generator.
-	localCallSeq int
 	// touched records first-sight order; closed records the order blocks were
 	// declared finished. Both are needed: closed is the record's layout, while
 	// touched is the only order that means anything for a block the stream cut
@@ -203,31 +206,16 @@ func (a *streamAssembler) claimCallID(id string) string {
 		a.callIDs[id] = true
 		return id
 	}
-	// A minted id is fresh by construction — the loop's generator counts up,
-	// and so does the local fallback — so this loop is a collision check and
-	// not a search: it ends on the first id this step has not used.
+	// A minted id is fresh by construction — the generator counts up — so this
+	// loop is a collision check and not a search: it ends on the first id this
+	// step has not used.
 	for {
-		minted := a.mintCallID()
+		minted := a.nextCallID()
 		if !a.callIDs[minted] {
 			a.callIDs[minted] = true
 			return minted
 		}
 	}
-}
-
-// mintCallID names one call. The generator the loop passes is a counter with a
-// per-loop random prefix, which keeps a minted id from meeting one that is
-// already in the conversation — an earlier step's, or one an earlier process
-// wrote into a session file that was reopened. A caller with no generator gets
-// the local counter, which is enough to keep the step's own ids apart.
-func (a *streamAssembler) mintCallID() string {
-	if a.nextCallID != nil {
-		if id := a.nextCallID(); id != "" {
-			return id
-		}
-	}
-	a.localCallSeq++
-	return fmt.Sprintf("call_%d", a.localCallSeq)
 }
 
 // callID reports the id a tool call block is known by, or "" for a key that

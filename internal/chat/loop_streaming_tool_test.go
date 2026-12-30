@@ -8,6 +8,11 @@ import (
 	"testing"
 )
 
+// discardSink is the emitter's sink for a test that is not reading events. The
+// emitter requires one (see newToolEmitter), so a test that does not care says
+// so by passing this rather than by passing nothing.
+func discardSink(Event) error { return nil }
+
 // TestExecuteToolStreamingVariant verifies that a tool with an
 // ExecuteStreaming implementation is dispatched to it, that onDelta
 // preview snapshots are forwarded to ToolPreview, and that the
@@ -107,7 +112,7 @@ func TestExecuteToolErrorOnlyBecomesTheModelVisibleText(t *testing.T) {
 		},
 	}}})
 
-	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "failing_tool"}, newToolEmitter(nil), 3)
+	part := a.executeTool(context.Background(), &ToolInputPart{ID: "c1", Name: "failing_tool"}, newToolEmitter(discardSink), 3)
 	top, ok := part.(*ToolOutputPart)
 	if !ok {
 		t.Fatalf("got %T, want *ToolOutputPart", part)
@@ -177,7 +182,7 @@ func TestExecuteToolUnknownToolAnswersTheCall(t *testing.T) {
 	}
 
 	// And through the shared lifecycle, which is what decides history.
-	result, ran := a.runToolCall(context.Background(), call, 7, newToolEmitter(nil))
+	result, ran := a.runToolCall(context.Background(), call, 7, newToolEmitter(discardSink))
 	if !ran {
 		t.Error("runToolCall reported the call as never-executed; its result would be dropped from history")
 	}

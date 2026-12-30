@@ -365,16 +365,11 @@ type toolEmitter struct {
 	closed bool
 }
 
+// newToolEmitter returns the emitter for one step's tool calls. The sink is
+// required: the walk normalizes it at its two public entries (see noEvents), so
+// no path from a caller reaches an emitter without one, and a test that is not
+// reading events says so by passing a sink that discards.
 func newToolEmitter(emit func(Event) error) *toolEmitter {
-	// A caller can hand this no sink, and then both operations drop what they are
-	// given — the same behavior as a sink that discards everything. Production
-	// never reaches this: the walk normalizes its sink at its two entries (see
-	// noEvents), so the emitter is always built with one. The guard is for a
-	// caller constructing an emitter directly, and it belongs here rather than at
-	// each operation because there is one constructor and two operations.
-	if emit == nil {
-		emit = func(Event) error { return nil }
-	}
 	return &toolEmitter{emit: emit, claimed: make(map[string]bool)}
 }
 

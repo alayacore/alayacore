@@ -83,7 +83,7 @@ func TestNewToolOutputFitsOversizeImages(t *testing.T) {
 // send gate applies the note per request, where nothing is written down.
 func TestNewToolOutputLeavesUndecodableImageForTheSendGate(t *testing.T) {
 	webp := &ImagePart{URI: "data:image/webp;base64,AAAA"}
-	got := newToolOutput(newToolEmitter(nil), "call-1", []ContentPart{webp}, nil, 7, time.Now())
+	got := newToolOutput(newToolEmitter(discardSink), "call-1", []ContentPart{webp}, nil, 7, time.Now())
 
 	if got.Output[0] != ContentPart(webp) {
 		t.Fatalf("stored part = %#v, want the original *ImagePart untouched", got.Output[0])
