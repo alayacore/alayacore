@@ -116,17 +116,33 @@ func ParseSystemMsg(value string) (SystemMsgEnvelope, error) {
 	return env, nil
 }
 
-// WriteSystemMsg marshals msg as a TagSystemMsg frame.
-func WriteSystemMsg(w io.Writer, msg SystemMsg) error {
+// EncodeSystemMsg marshals msg into the frame it will travel as: the TagSystemMsg
+// tag and the envelope value.
+//
+// It is WriteSystemMsg's first half, split so a caller can hand the frame to
+// whoever owns the output rather than writing it here. The session does exactly
+// that — its frames go to a goroutine that owns Output — and keeping the encoding
+// in one place is what lets the two halves agree: the bytes on the wire are the
+// same whether a caller writes them or queues them.
+func EncodeSystemMsg(msg SystemMsg) (tag, value string, err error) {
 	data, err := json.Marshal(msg)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	env, err := json.Marshal(SystemMsgEnvelope{Type: msg.SystemMsgType(), Data: data})
 	if err != nil {
+		return "", "", err
+	}
+	return wire.TagSystemMsg, string(env), nil
+}
+
+// WriteSystemMsg marshals msg as a TagSystemMsg frame.
+func WriteSystemMsg(w io.Writer, msg SystemMsg) error {
+	tag, value, err := EncodeSystemMsg(msg)
+	if err != nil {
 		return err
 	}
-	return wire.WriteFrame(w, wire.TagSystemMsg, string(env))
+	return wire.WriteFrame(w, tag, value)
 }
 
 // ModelInfo is the wire format for a model in system messages (model-list).

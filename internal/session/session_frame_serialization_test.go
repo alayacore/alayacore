@@ -3,24 +3,29 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/alayacore/alayacore/internal/chat"
+	"github.com/alayacore/alayacore/internal/wire"
+	"github.com/alayacore/alayacore/internal/wiretest"
 )
 
 // An adapter is handed bytes and reads them as a sequence of frames. Two frames
 // interleaved are not two frames: they are one that cannot be parsed, and an
 // adapter has no way to tell where the damage starts.
 //
-// More than one goroutine writes to the session's output, and that is the design
-// rather than an accident of it — the walk reports blocks and step boundaries,
-// while each tool call reports its own result and its own previews from the
-// goroutine it ran on, without waiting for the walk (see docs/tool-execution.md
-// → "Two Producers, One Window, and the Lock That Chooses"). So the session
-// serializes, and an adapter needs no lock of its own.
+// More than one goroutine has a frame to send, and that is the design rather
+// than an accident of it — the walk reports blocks and step boundaries, while
+// each tool call reports its own result and its own previews from the goroutine
+// it ran on, without waiting for the walk (see docs/tool-execution.md → "Two
+// Producers, One Window, and the Lock That Chooses"). They do not write: they
+// queue, and one goroutine owns Output. This test drives the real run() loop,
+// because the queue is what the guarantee rests on — a session whose loop was
+// never started has no writer, and the frames it writes directly are that
+// constructor's alone.
 //
 // Every production adapter happens to take a lock inside Write, but three of
 // those locks are for the adapter's own decoder and window state. Frame
@@ -115,25 +120,53 @@ func TestTheSessionNeverWritesTwoFramesAtOnce(t *testing.T) {
 		}},
 	})
 
-	session := &Session{
+	ctx, cancel := context.WithCancel(context.Background())
+	r, w := io.Pipe()
+	t.Cleanup(func() {
+		_ = w.Close()
+		cancel()
+	})
+
+	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
-			Config:       Config{Output: out},
-		},
-		sharedState: sharedState{
-			histCounter:  200,
-			outputBroken: atomic.Bool{},
+			// A non-nil provider is what EnsureInitialized's fast path checks; the loop
+			// carries the real one, and the fast path means this is never consulted.
+			modelService: testModelService(loop, &overlapProvider{}, 0),
+			Config:       Config{Input: r, Output: out},
 		},
 		runState: runState{
-			taskEventCh: make(chan taskEvent, 64),
+			taskEventCh:  make(chan taskEvent, 64),
+			taskResultCh: make(chan []chat.ContentPart, 1),
+			cancelReqCh:  make(chan chan bool, 1),
 		},
+		sharedState: sharedState{
+			histCounter:   200,
+			sessionCtx:    ctx,
+			sessionCancel: cancel,
+			confirmChs:    make(map[string]chan bool),
+		},
+		runDoneCh: make(chan struct{}),
 	}
-	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	s.mcpService = newMCPService(nil)
+	s.Start()
+	waitForReady(t, s)
 
-	session.runTaskNormal(context.Background(), []chat.ContentPart{
-		&chat.TextPart{Text: "do it", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
-	})
-	<-session.taskResultCh
+	if err := wire.WriteFrame(w, wire.TagUserX, wiretest.UserText("1", "do it")); err != nil {
+		t.Fatalf("write UT: %v", err)
+	}
+	if err := wire.WriteFrame(w, wire.TagUserEnd, ""); err != nil {
+		t.Fatalf("write UE: %v", err)
+	}
+
+	// End the input and let the session run to the end. run() does not exit while
+	// a task is in flight, and Done() fires after the writer has drained, so
+	// everything this task wrote is in out by the time we look.
+	_ = w.Close()
+	select {
+	case <-s.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the session never finished; %d frames reached the output", out.frames)
+	}
 
 	if out.worst > 1 {
 		t.Errorf("%d writes were inside Output.Write at the same time: an adapter reading a sequence of frames was handed two at once", out.worst)

@@ -35,6 +35,10 @@ func newQuitTestSession(t *testing.T, withTask bool) (*Session, *syncOutput, *io
 
 	s := &Session{
 		sessionConfig: sessionConfig{
+			// run() writes the startup broadcast, which reads the model service.
+			// A session built by buildSession always has one; this test builds the
+			// struct by hand, so it has to say so.
+			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
 			Config: Config{
 				Input:  r,
 				Output: output,

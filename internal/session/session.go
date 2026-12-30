@@ -7,14 +7,19 @@ package session
 //   state, and the task goroutine communicates state changes via typed
 //   events on taskEventCh. All cross-goroutine communication is channel-based.
 //
-//   Three goroutines:
+//   Four goroutines:
 //     1. inputPump — reads frames from input, sends parsed messages
 //        to the main loop via s.inputMsgCh.  It has no knowledge of commands
 //        and never touches session state.
 //     2. run() — main loop that owns Contents, active task, and system
 //        info. Processes input messages, dispatches commands, manages
 //        cancellation.
-//     3. task goroutine — spawned by run() to execute each task. It
+//     3. writeLoop — owns Output and is the only goroutine that writes to
+//        it once the session has started. Frames reach it through
+//        s.frameCh; see enqueue. The mirror of inputPump: reading blocks
+//        on the stream, writing blocks on the terminal, and neither stage
+//        owns session state.
+//     4. task goroutine — spawned by run() to execute each task. It
 //        receives a copy of s.Contents, accumulates new content parts,
 //        publishes finalized parts to run() as they are produced
 //        (prompt parts, per-step deltas via stepFinishEvent.NewParts,
@@ -23,6 +28,7 @@ package session
 //
 //   Cross-goroutine communication:
 //     inputMsgCh (inputMsg channel)  — inputPump → run()
+//     frameCh    (outFrame)          — anyone → writeLoop (the frames)
 //     taskEventCh (taskEvent)        — task → run()
 //     taskCancel (func call)         — run() → task (cancellation via cancelRunningTask)
 //     taskResultCh                   — task → run (full ContentParts list)
@@ -186,27 +192,27 @@ type sharedState struct {
 	confirmChs map[string]chan bool
 	confirmMu  sync.Mutex
 
-	// outMu serializes every write the session makes to Output.
+	// frameCh carries frames to writeLoop, the goroutine that owns Output.
 	//
-	// More than one goroutine writes, and that is the design rather than an
-	// accident of it: the walk reports blocks and step boundaries, while each
-	// tool call reports its own result and its own previews from the goroutine
-	// it ran on, without waiting for the walk (docs/tool-execution.md → "Two
-	// Producers, One Window, and the Lock That Chooses"). Two of them can be
-	// inside a write at the same moment.
+	// It replaces a mutex, and the reason it can is that a frame is a value:
+	// tag and value are strings, which Go makes immutable, so a frame handed over
+	// cannot be changed by the goroutine that sent it. There is no ownership rule
+	// to remember here — nothing about a queued frame is mutable, which is what
+	// made the queue safe where a pointer would not have been.
 	//
-	// An adapter reads what it is handed as a sequence of frames, so two frames
-	// interleaved are not two frames — they are one that cannot be parsed, and
-	// the adapter cannot tell where the damage starts. Every production adapter
-	// happens to take a lock inside Write, but three of those locks are for the
-	// adapter's own decoder and window state: frame integrity was a side effect
-	// of them, never a promise. This is the promise, so an adapter needs no lock
-	// of its own and a new one cannot forget it.
-	//
-	// Held only across the encode-and-write, never across a decision: the
-	// output-broken check and the cancel that follows it are outside, so nothing
-	// here can deadlock against the task it is ending.
-	outMu sync.Mutex
+	// Nil until run() starts it, and that nil is the whole of the second path
+	// below: before run() there is one goroutine (whoever is constructing the
+	// session, writing the restored contents and the startup broadcast), so there
+	// is nothing to serialize against. Start() hands that goroutine to the runtime
+	// before run() creates the channel, which is the ordering that makes the two
+	// paths never overlap.
+	frameCh chan outFrame
+
+	// shutdownCh tells writeLoop to drain what is already queued and stop, and
+	// tells a sender that the writer is gone. run() closes it last — after the
+	// terminal frame is enqueued — so the frames the session decided to send still
+	// reach the wire.
+	shutdownCh chan struct{}
 
 	// steering holds prompts that arrived while a task was in flight, waiting
 	// for that task's next step boundary. It is shared state for the same
@@ -235,6 +241,30 @@ type sharedState struct {
 	// atomically so adapters can query it from any goroutine. Written
 	// only by the run() goroutine (and constructors); see syncState().
 	state atomic.Int32
+}
+
+// frameQueueDepth is how many frames may be waiting for the writer.
+//
+// It is a buffer, so it is a policy, and the policy is: deep enough that a
+// writer which is merely slow never makes a sender wait, shallow enough that a
+// writer which has stopped does not turn into unbounded memory. Streaming frames
+// arrive at the rate the model emits them, and a terminal drains far faster than
+// that, so in practice the queue never holds more than a handful — the depth is
+// for the case where it does.
+//
+// A sender that finds it full waits, and waits cancellably: that is the difference
+// from the mutex this replaced, which could not be interrupted by anything.
+const frameQueueDepth = 256
+
+// outFrame is one frame on its way to Output.
+//
+// Both fields are strings, so a frame is immutable once built: the goroutine
+// that queues it cannot change what the writer sends. That is what makes a
+// queue a sufficient replacement for a lock here — there is no state to
+// serialize, because nothing in the message can be written to.
+type outFrame struct {
+	tag   string
+	value string
 }
 
 // Session manages conversation state and task execution.
@@ -358,11 +388,9 @@ func LoadOrNew(cfg Config) (*Session, string, error) {
 	data, loadErr := loadSession(cfg.SessionFile)
 	switch {
 	case loadErr == nil:
-		s := buildSession(cfg, data)
-		if replayErr := s.replayContentsToAdapter(); replayErr != nil {
-			s.modelService.initError = replayErr
-		}
-		return s, cfg.SessionFile, nil
+		// The restored history is replayed by run(), not here: see buildSession
+		// for why a session that has not started writes nothing.
+		return buildSession(cfg, data), cfg.SessionFile, nil
 	case errors.Is(loadErr, os.ErrNotExist):
 		return buildSession(cfg, nil), cfg.SessionFile, nil
 	default:
@@ -472,7 +500,16 @@ func buildSession(cfg Config, data *sessionData) *Session {
 	// (LoadOrNew), so the initial lifecycle state is Starting.
 	s.state.Store(int32(StateStarting))
 
-	s.sendSystemInfo(systemInfoAll)
+	// The startup broadcast and the restored history are NOT written here.
+	//
+	// A session that has not started has nothing to say, and writing here put
+	// frames on the wire for a start that was still free to be refused:
+	// app.StartSession checks HasModels() after LoadOrNew returns, so a
+	// configuration with no usable model had already emitted its version frame
+	// and its entire transcript before the program exited with an error.
+	//
+	// Moving them into run() also means every frame the session writes is written
+	// after the writer exists, which is what lets the queue be the only path.
 	return s
 }
 

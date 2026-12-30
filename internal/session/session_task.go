@@ -393,7 +393,8 @@ func (s *Session) applyVideoDefaults(parts []chat.ContentPart) {
 
 // deltaWriter turns a delta into its frame. It writes through the session
 // rather than to a writer of its own, because the session's output lock is the
-// one that keeps two frames from interleaving — see sharedState.outMu. Delta
+// one that keeps two frames from interleaving — see sharedState.frameCh and
+// writeLoop, the single goroutine that owns Output. Delta
 // frames are ephemeral and are never persisted.
 type deltaWriter struct {
 	s *Session

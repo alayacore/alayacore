@@ -95,20 +95,20 @@ func TestRunTaskNormalFitsOversizeImagesBeforeStoring(t *testing.T) {
 	}
 }
 
-// outFrame is one frame a session wrote: its tag and JSON value.
-type outFrame struct{ tag, value string }
+// readFrame is one frame read back from a session's output: its tag and JSON value.
+type readFrame struct{ tag, value string }
 
-// outFrames returns the frames a session wrote to its output, in order.
-func outFrames(t *testing.T, raw []byte) []outFrame {
+// readFrames returns the frames a session wrote to its output, in order.
+func readFrames(t *testing.T, raw []byte) []readFrame {
 	t.Helper()
-	var frames []outFrame
+	var frames []readFrame
 	r := bytes.NewReader(raw)
 	for {
 		tag, value, err := wiretest.NextFrame(r)
 		if err != nil {
 			return frames
 		}
-		frames = append(frames, outFrame{tag: tag, value: value})
+		frames = append(frames, readFrame{tag: tag, value: value})
 	}
 }
 
@@ -159,7 +159,7 @@ func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
 	}
 
 	var hasMedia, hasUserText bool
-	for _, f := range outFrames(t, out.Bytes()) {
+	for _, f := range readFrames(t, out.Bytes()) {
 		if f.tag != wire.TagUserX {
 			continue
 		}

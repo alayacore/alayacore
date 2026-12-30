@@ -70,7 +70,7 @@ func TestSessionSurvivesConcurrentCallers(t *testing.T) {
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()
-	waitForState(t, s, StateReady)
+	waitForReady(t, s)
 
 	const prompters, pollers, rounds = 4, 4, 60
 

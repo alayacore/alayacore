@@ -32,13 +32,15 @@ state of the other three matters more than the one that is:
 |------|-------|----------------------------------|
 | provider → walk | **a channel** (`chat.Stream`) | — |
 | walk → session | a callback (`emitEvents`) | The sink's error is the only way a consumer can say "stop", so there are two ways to end a step and only one reaches every goroutine |
-| tool call → walk | a direct call into that sink | **Two goroutines write the session's output**, which is why the emitter carries a mutex and why the session locks its own frames — a lock is what a message would have made unnecessary |
+| tool call → walk | a direct call into that sink | Two goroutines can reach for one call, which is what the emitter's mutex is for. The session's half of it is no longer a lock: a frame is a value, so every producer queues it and one goroutine (`writeLoop`) owns `Output` — see [Concurrency Model](#concurrency-model) |
 | session → walk | callbacks (`Prepare`, `Confirmer`) | The walk can be re-entered from inside its own callback, which only works because `chat.Loop` holds no per-step state |
 
 The last three are where the remaining work is. They are not wrong — the code is
 correct as it stands — but each one is a place where a message would remove a
-rule someone has to remember. See `docs/tool-execution.md` for what the mutex
-between the walk and the calls is paying for today.
+rule someone has to remember. One of them has already been paid down: the session
+used to serialize its frames with a mutex, and it now queues them to a single
+writer instead. What is left of the mutex on that edge is the emitter's claim, and
+`docs/tool-execution.md` says what that one is still buying.
 
 This is not an instruction to use goroutines everywhere. Erlang's value here is
 not the concurrency; it is that **a process owns its state**, which is what makes
@@ -114,25 +116,65 @@ The session layer manages conversation state, task execution, and model interact
 
 #### Concurrency Model
 
-The session uses three goroutines for concurrent operation:
+The session uses four goroutines for concurrent operation:
 
 | Goroutine | Source | Role |
 |-----------|--------|------|
 | **Main loop** (`run()`) | `Session.Start()` | Owns all mutable state, processes commands |
 | **Input pump** (`inputPump()`) | launched by `run()` | Reads frames from the input stream, sends parsed messages to the main loop |
+| **Writer** (`writeLoop()`) | launched by `run()` | Owns `Output`; the only goroutine that writes a frame once the session has started |
 | **Task worker** (`runTaskNormal` / `runTaskContinue` / `runTaskSummarize`) | spawned by `run()` per task | Executes a single task (LLM streaming + tool calls), returns final messages via `taskResultCh` |
+
+The pump and the writer are mirrors: reading blocks on the stream, writing blocks
+on the terminal, and neither stage owns session state or makes a decision. That
+symmetry is what lets `run()` stay the only owner of everything else.
 
 **Cross-goroutine communication:**
 
 | Mechanism | From | To | Purpose |
 |-----------|------|----|---------|
 | `inputMsgCh` (buffered, cap 100) | inputPump | run() | Parsed user input messages |
+| `frameCh` (buffered, cap 256) | run(), task worker, tool calls | writeLoop | The frames. A frame is two strings, so it cannot be changed after it is queued |
 | `cancelReqCh` (buffered, cap 1) | any goroutine | run() | Request task cancellation; run() replies with whether a task was canceled |
 | `taskResultCh` (buffered, cap 1) | task worker | run() | Return final messages and signal task completion |
 | `taskEventCh` (buffered, cap 64) | task worker | run() | Step progress, token counts |
-| `outputBroken` (atomic.Bool) | both | — | Output stream failure flag (any goroutine can set) |
+| `outputBroken` (atomic.Bool) | both | — | Output stream failure flag (the writer sets it, every producer checks it) |
 | `confirmChs` (map + mutex) | both | — | Per-tool confirmation channel map (MCP-style) |
 | `steering` (slice + mutex) | both | — | Prompts that arrive while a task runs, waiting for that task's next step boundary |
+
+**Why a queue and not a lock.** Three goroutines have a frame to send — `run()`,
+the task worker reporting the walk, and each tool call reporting its own result
+and previews. An adapter reads what it is handed as a sequence of frames, so two
+frames interleaved are not two frames but one that cannot be parsed, and the
+adapter cannot tell where the damage starts. Serializing the writes with a mutex
+would have been correct, and it is what this used to do.
+
+A frame is a `tag` and a `value`, both strings, so it is immutable once built:
+handing one to another goroutine cannot let the sender change what gets written.
+That is the whole reason a queue works here where a pointer would have needed an
+ownership rule. One writer means there is nothing to serialize against, and a
+sender that finds the queue full waits *cancellably* — which a mutex wait never
+is.
+
+`TestTheSessionNeverWritesTwoFramesAtOnce` holds it: it drives a real `run()` with
+a tool whose previews overlap the stream, and fails if two writes are ever inside
+`Output.Write` at once.
+
+**The one path that is not queued.** `frameCh` does not exist until `run()`
+creates it, and a frame written before that goes straight to `Output`. That is not
+a fallback but the session's other half of its life: before `Start()` there is one
+goroutine — whoever is constructing the session, writing the restored contents and
+the startup broadcast — so there is nothing to queue against. `Start()` hands that
+goroutine to the runtime before `run()` creates the queue, which is the ordering
+that keeps the two paths from overlapping.
+
+What holds the rule is worth naming, because nothing enforces it: the only session
+methods reachable from outside the package are `Start`, `CancelTask` and `Done`, and
+the last two write no frame. An exported method that writes a frame *and* is called
+from another goroutine before `Start()` would put two writers on `Output` with no
+queue to serialize them, and nothing would say so. `app.Latch` exists to keep that
+from happening by accident — an adapter learns what it needs from the wire rather
+than by reaching into the session.
 
 **Lifecycle — the end of input:**
 
@@ -157,7 +199,7 @@ input ends (EOF or CE) ──▶ run() records it ──┐
 ```
 
 **State ownership:**
-- The input pump goroutine is a pure frame parser. It reads frames from the input stream, builds inputMsg values, and sends them to `run()` via `inputMsgCh`. It has zero knowledge of commands and never touches session state — commands arrive as CI frames (`TagCommandIn`) and are dispatched entirely in `run()`. All command dispatch, cancellation, and output writing happens in `run()`.
+- The input pump goroutine is a pure frame parser. It reads frames from the input stream, builds inputMsg values, and sends them to `run()` via `inputMsgCh`. It has zero knowledge of commands and never touches session state — commands arrive as CI frames (`TagCommandIn`) and are dispatched entirely in `run()`. All command dispatch and cancellation happens in `run()`; the bytes reach `Output` from `writeLoop`, which is the one goroutine that writes them.
 - Commands are a request/response control plane: CI `{command-id, name, args}` → CO `{command-id, result, is-error}`. Results never travel as SM `error`/`notice` — those are reserved for non-command events.
 - `sendSystemInfo` runs only in the `run()` goroutine; the task goroutine sends state mutations via `taskEventCh` which trigger broadcasts.
 

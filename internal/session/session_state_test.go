@@ -21,17 +21,21 @@ import (
 	"github.com/alayacore/alayacore/internal/mcp"
 )
 
-// waitForState polls s.State() until it reaches want or the deadline passes.
-func waitForState(t *testing.T, s *Session, want State) {
+// waitForReady polls s.State() until the session is ready or the deadline
+// passes. Ready is the only state a caller waits for: it is the one that says
+// prompts and commands will be accepted, which is what every test below needs
+// before it can send anything. The state is a parameter in the general case and
+// was one here until every caller turned out to want this one.
+func waitForReady(t *testing.T, s *Session) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if s.State() == want {
+		if s.State() == StateReady {
 			return
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatalf("state = %v, want %v", s.State(), want)
+	t.Fatalf("state = %v, want %v", s.State(), StateReady)
 }
 
 // countSessionFrames returns how many SM "session" frames carry state in
@@ -114,6 +118,8 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 
 	s := &Session{
 		sessionConfig: sessionConfig{
+			// run() writes the startup broadcast, which reads the model service.
+			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
 			Config: Config{
 				Input:  r,
 				Output: output,
@@ -134,7 +140,7 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 	s.mcpService = newMCPService(nil)
 
 	s.Start()
-	waitForState(t, s, StateReady)
+	waitForReady(t, s)
 	if s.State() != StateReady {
 		t.Error("State() = not ready after MCP-less Start(), want ready")
 	}
@@ -341,6 +347,8 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 
 	s := &Session{
 		sessionConfig: sessionConfig{
+			// run() writes the startup broadcast, which reads the model service.
+			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
 			Config: Config{
 				Input:  r,
 				Output: output,

@@ -206,7 +206,7 @@ func startStatusTestSession(t *testing.T, provider chat.Provider, cfg Config, co
 	s.Start()
 
 	// Commands and prompts are refused until the session is ready.
-	waitForState(t, s, StateReady)
+	waitForReady(t, s)
 	return output, w
 }
 
@@ -232,12 +232,26 @@ func waitParked(t *testing.T, provider *parkFirstProvider) {
 }
 
 // assertInProgress checks the last task-status frame written so far.
+//
+// It polls, because the frames are no longer written by the goroutine that
+// decided them: run() queues them and writeLoop puts them on the wire, so the
+// frame this is looking for can be a moment behind the provider being parked.
+// The provider is parked throughout, so nothing can move the answer while we
+// wait — polling here is not papering over a race, it is waiting for the write
+// the session has already committed to.
 func assertInProgress(t *testing.T, output *syncOutput, want bool) {
 	t.Helper()
-	frames := taskFrames(t, output.String())
-	if len(frames) == 0 || frames[len(frames)-1].inProgress != want {
-		t.Fatalf("expected in-progress:%v while in flight; task frames = %v; output:\n%s",
-			want, frames, output.String())
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		frames := taskFrames(t, output.String())
+		if len(frames) > 0 && frames[len(frames)-1].inProgress == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected in-progress:%v while in flight; task frames = %v; output:\n%s",
+				want, frames, output.String())
+		}
+		time.Sleep(2 * time.Millisecond)
 	}
 }
 

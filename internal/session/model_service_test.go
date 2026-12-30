@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/config"
@@ -64,8 +65,11 @@ context-limit: 1000000
 		t.Fatalf("failed to write config: %v", err)
 	}
 
-	output := &MockOutput{}
+	output := &syncOutput{}
+	r, w := io.Pipe()
+
 	s := buildSession(Config{
+		Input:           r,
 		Output:          output,
 		ModelConfigPath: configPath,
 	}, nil)
@@ -77,7 +81,21 @@ context-limit: 1000000
 		t.Errorf("contextLimit() = %d, want 1000000 (auto-summarize threshold source)", got)
 	}
 
-	joined := strings.Join(output.Messages, "")
+	// The startup broadcast is written by run(), not by the constructor: a
+	// session that has not started has nothing to say, and a start can still be
+	// refused after the session exists. So the frame is on the wire only once the
+	// session has run — and Done() firing means the writer has drained, which is
+	// what makes it safe to read the output here.
+	s.mcpService = newMCPService(nil)
+	s.Start()
+	_ = w.Close()
+	select {
+	case <-s.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("run() did not exit")
+	}
+
+	joined := output.String()
 	if !strings.Contains(joined, `"context-limit":1000000`) {
 		t.Errorf("startup model broadcast must carry context-limit 1000000, got:\n%s", joined)
 	}

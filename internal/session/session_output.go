@@ -75,42 +75,109 @@ func (s *Session) writeSystemMsg(msg protocol.SystemMsg) {
 	}
 }
 
-// wireFrame and wireSystemMsg are the only two places the session puts bytes on
-// the wire, and the only two that take outMu. Everything else writes through
-// one of the two helpers above or through one of these.
+// wireFrame and wireSystemMsg are the only two places the session puts a frame
+// on the wire, and the only two that touch the output queue. Everything else
+// writes through one of the two helpers above or through one of these.
 //
-// They report the writer's error and decide nothing: an authoritative frame
-// whose write failed means the output is gone and the session is canceled, while
-// a delta whose write failed ends the step and leaves the session standing (see
-// renderBlock). Which of those a caller is depends on what it is writing, so
-// the choice stays with the caller.
+// Neither writes. Both hand the frame to writeLoop, the goroutine that owns
+// Output, which is what replaced the mutex that used to serialize them: one
+// writer means there is nothing to serialize against. A frame is two strings, so
+// handing one over cannot let the sender change what is written — see outFrame.
 //
-// The output-broken check runs twice, once before the lock and once inside it:
-// another goroutine may have broken the output while this one waited, and
-// writing to a writer that has already failed is how a dead adapter turns into
-// a slow one.
+// They report whether the frame was handed over, and decide nothing beyond it.
+// A write that fails is found by the writer, not here: it marks the output broken
+// and cancels the session, which is the same outcome the caller used to reach by
+// returning the error. What a caller loses is knowing *which* frame failed, and
+// the one place that acted on that (renderBlock ending the step on a delta
+// failure) now ends it through the cancellation instead — see writeLoop.
+//
+// The output-broken check runs before the queue, not inside it: a frame for an
+// output that has already failed is not worth a trip, and writing to a writer
+// that has failed is how a dead adapter turns into a slow one.
 func (s *Session) wireFrame(tag string, value string) error {
 	if s.outputBroken.Load() || s.Output == nil {
 		return nil
 	}
-	s.outMu.Lock()
-	defer s.outMu.Unlock()
-	if s.outputBroken.Load() || s.Output == nil {
-		return nil
-	}
-	return wire.WriteFrame(s.Output, tag, value)
+	return s.enqueue(outFrame{tag: tag, value: value})
 }
 
 func (s *Session) wireSystemMsg(msg protocol.SystemMsg) error {
 	if s.outputBroken.Load() || s.Output == nil {
 		return nil
 	}
-	s.outMu.Lock()
-	defer s.outMu.Unlock()
-	if s.outputBroken.Load() || s.Output == nil {
-		return nil
+	tag, value, err := protocol.EncodeSystemMsg(msg)
+	if err != nil {
+		return err
 	}
-	return protocol.WriteSystemMsg(s.Output, msg)
+	return s.enqueue(outFrame{tag: tag, value: value})
+}
+
+// enqueue hands one frame to the writer.
+//
+// The nil queue is the session before it has started: whoever is constructing it
+// writes the restored contents and the startup broadcast, and there is no second
+// goroutine to collide with — Start() hands the constructing goroutine to the
+// runtime before run() creates the queue, so the two paths never overlap. It is
+// also the path a test that never started a session takes, which is most of them.
+//
+// Otherwise the frame goes to writeLoop. The send gives up when the writer is
+// gone rather than blocking forever: shutdownCh is closed as run()'s last act,
+// after the terminal frame is queued, so anything still trying to speak after
+// that has nothing to say to.
+func (s *Session) enqueue(f outFrame) error {
+	if s.frameCh == nil {
+		return wire.WriteFrame(s.Output, f.tag, f.value)
+	}
+	select {
+	case s.frameCh <- f:
+		return nil
+	case <-s.shutdownCh:
+		return errOutputClosed
+	}
+}
+
+// errOutputClosed reports that the writer is gone, so the frame did not go out.
+var errOutputClosed = errors.New("session output is closed")
+
+// writeLoop is the goroutine that owns Output, and the only one that writes to
+// it once the session has started.
+//
+// It owns nothing else and decides nothing: it takes a frame and writes it. When
+// the write fails it marks the output broken, which cancels the session — the
+// same reaction the callers used to take on the error they were handed, reached
+// from the one place that now knows a write failed.
+//
+// It is the mirror of inputPump, and the symmetry is the point: reading has its
+// own goroutine because it blocks on the stream, and writing has one because it
+// blocks on the terminal. Both are pure stages — neither owns session state, and
+// neither makes a decision — which is what lets run() stay the only owner of
+// everything else.
+func (s *Session) writeLoop() {
+	for {
+		select {
+		case f := <-s.frameCh:
+			s.writeOut(f)
+		case <-s.shutdownCh:
+			// Drain what is already queued before stopping, so the frames run()
+			// decided to send — the terminal state among them — still reach the
+			// wire. Stopping on the signal alone would drop the last thing the
+			// session said.
+			for {
+				select {
+				case f := <-s.frameCh:
+					s.writeOut(f)
+				default:
+					return
+				}
+			}
+		}
+	}
+}
+
+func (s *Session) writeOut(f outFrame) {
+	if err := wire.WriteFrame(s.Output, f.tag, f.value); err != nil {
+		s.markOutputBroken()
+	}
 }
 
 func (s *Session) writeError(msg string) {

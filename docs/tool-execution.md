@@ -201,9 +201,9 @@ has no claim to fall back on, so the mutex is the only thing that can order one
 against the close — checking the flag and sending outside the lock would leave
 exactly the race the rule exists to prevent, a call descheduled between the two
 landing its fragment after the settlement. It buys no new blocking: every frame
-is already serialized on the session's output lock, held across the write, so a
-sink that has stopped reading already stalls every writer, the settlement
-included. `TestACutStepLeavesNoPreviewAfterTheSettlement` runs the case.
+the session sends is already serialized on its way to the one goroutine that owns
+`Output`, so a sink that has stopped reading already stalls every producer, the
+settlement included. `TestACutStepLeavesNoPreviewAfterTheSettlement` runs the case.
 
 ## Confirmation
 

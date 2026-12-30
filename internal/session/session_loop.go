@@ -35,13 +35,27 @@ import (
 //   - Task completion signals (via taskResultCh)
 //   - MCP initialization events (via mcpService.Events())
 func (s *Session) run() {
+	// The writer's queue and its exit signal. Declared before the deferred
+	// teardown because that teardown waits on the signal.
+	s.frameCh = make(chan outFrame, frameQueueDepth)
+	s.shutdownCh = make(chan struct{})
+	writerDone := make(chan struct{})
+
 	// The session's last act, in this order: stop the housekeeping (task
 	// goroutines see sessionCtx done), publish the terminal state — which is
-	// written after every other frame, since nothing else can write once the
-	// state is stored — and only then wake the in-process waiters of Done().
+	// enqueued after every other frame, since the writer sends them in order —
+	// retire the writer, and only then wake the in-process waiters of Done().
+	//
+	// Waiting for the writer before closing runDoneCh is what keeps Done()
+	// meaning what it always meant: when it fires, every frame the session
+	// decided to send has gone out, the terminal state among them. Closing the
+	// queue and returning would leave the last frames sitting in the buffer for
+	// whoever was waiting on Done().
 	defer func() {
 		s.sessionCancel()
 		s.setState(StateClosed)
+		close(s.shutdownCh)
+		<-writerDone
 		close(s.runDoneCh)
 	}()
 
@@ -51,6 +65,28 @@ func (s *Session) run() {
 
 	s.inputMsgCh = make(chan inputMsg, 100)
 	go s.inputPump()
+
+	// The writer starts here rather than in the constructor because everything
+	// written before this point belongs to the constructing goroutine alone —
+	// see enqueue for the two paths and why they cannot overlap.
+	go func() {
+		defer close(writerDone)
+		s.writeLoop()
+	}()
+
+	// The startup broadcast, then the restored history — in that order, which is
+	// the order the constructor used to write them in. Both belong to run() rather
+	// than to buildSession: a session that has not started has nothing to say, and
+	// a start can still be refused after the session exists (app checks that
+	// there is a model to run).
+	s.sendSystemInfo(systemInfoAll)
+	if err := s.replayContentsToAdapter(); err != nil {
+		// Reported rather than stored: InitError is read before Start(), so a
+		// failure found here has no earlier reader. It is not reachable from a
+		// file this build loaded — the loader only produces part types
+		// contentPartJSON knows — so this is a guard, not a path.
+		s.writeError(err.Error())
+	}
 
 	// Capture the MCP events channel once. When the channel is closed
 	// (init complete), we set mcpEvents to nil to disable the select case.
