@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/chat"
@@ -85,8 +84,7 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
-			histCounter:  200,
-			outputBroken: atomic.Bool{},
+			histCounter: 200,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -138,8 +136,7 @@ func TestDoAutoSummarizePreservesContentsOnError(t *testing.T) {
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
-			histCounter:  300,
-			outputBroken: atomic.Bool{},
+			histCounter: 300,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -186,8 +183,7 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
-			histCounter:  400,
-			outputBroken: atomic.Bool{},
+			histCounter: 400,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -216,7 +212,6 @@ func TestDeltaWriterHandleToolOutputDelta(t *testing.T) {
 		sessionConfig: sessionConfig{
 			Config: Config{Output: &buf},
 		},
-		sharedState: sharedState{outputBroken: atomic.Bool{}},
 	}}
 
 	if err := dw.handleToolOutputDelta("call_1", " 99%", 42); err != nil {
@@ -398,7 +393,7 @@ func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true, Output: out},
 		},
-		sharedState: sharedState{histCounter: 500, outputBroken: atomic.Bool{}},
+		sharedState: sharedState{histCounter: 500},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	session.Contents = []chat.ContentPart{
@@ -504,7 +499,7 @@ func TestRunTaskResumesACutStream(t *testing.T) {
 			modelService: testModelService(loop, nil, 0),
 			Config:       Config{NoDelta: true, Output: out},
 		},
-		sharedState: sharedState{histCounter: 500, outputBroken: atomic.Bool{}},
+		sharedState: sharedState{histCounter: 500},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	session.Contents = []chat.ContentPart{

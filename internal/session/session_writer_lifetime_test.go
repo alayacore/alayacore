@@ -12,8 +12,10 @@ package session
 
 import (
 	"context"
+	"errors"
 	"io"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -88,5 +90,76 @@ func TestTheWriterDoesNotOutliveTheSession(t *testing.T) {
 		stacks := string(buf[:runtime.Stack(buf, true)])
 		t.Fatalf("%d goroutine(s) outlived %d sessions (before=%d after=%d)\n%s",
 			after-before, 20, before, after, stacks)
+	}
+}
+
+// failingOutput fails every write and counts the attempts, standing in for an
+// adapter that has gone away.
+type failingOutput struct {
+	mu      sync.Mutex
+	attempt int
+}
+
+func (f *failingOutput) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	f.attempt++
+	f.mu.Unlock()
+	return 0, errors.New("adapter gone")
+}
+
+func (f *failingOutput) attempts() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.attempt
+}
+
+// TestAWriterThatFailedStopsWriting pins what the writer knows privately.
+//
+// Once a frame could not be delivered the reader is not there, so every frame
+// after it is going to nobody. Draining the queue is still correct — a sender
+// blocked on a full queue would otherwise wait for a writer that stopped reading
+// — but writing to it is waste, and how much waste depends on the queue depth:
+// the old shape let all of them through.
+//
+// The count is the whole assertion. One attempt means the writer stopped at the
+// first failure; N means it kept trying every frame it was handed.
+func TestAWriterThatFailedStopsWriting(t *testing.T) {
+	const queued = 8
+
+	out := &failingOutput{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	s := &Session{
+		sessionConfig: sessionConfig{Config: Config{Output: out}},
+		sharedState:   sharedState{sessionCtx: ctx, sessionCancel: cancel},
+	}
+	s.outFrameCh = make(chan outFrame, queued)
+	s.shutdownCh = make(chan struct{})
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.writeLoop()
+	}()
+
+	frame := outFrame{tag: "UX", value: wiretest.UserText("", "x")}
+	for i := 0; i < queued; i++ {
+		s.outFrameCh <- frame
+	}
+	close(s.shutdownCh)
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the writer never drained")
+	}
+
+	if got := out.attempts(); got != 1 {
+		t.Errorf("write attempts = %d, want 1: the writer kept going after the first "+
+			"failure and spent %d more on a reader that is not there", got, got-1)
+	}
+	if ctx.Err() == nil {
+		t.Error("a failed write did not end the session")
 	}
 }

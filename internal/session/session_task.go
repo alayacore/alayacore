@@ -446,8 +446,14 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 // sharing an id apart, so answering the shown one must not release the other —
 // and overwriting its channel would park that goroutine forever.
 func (s *Session) Confirm(ctx context.Context, req chat.ToolConfirmRequest) (bool, error) {
-	if s.outputBroken.Load() {
-		return false, nil
+	// Ask nothing once this call's context is done: the session is ending, so
+	// nobody is left to answer, and the frame asking would go to a reader that
+	// is not there. The wait below already ends on the same context — checking
+	// here only saves registering a question that can never be answered.
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	default:
 	}
 
 	ch := make(chan bool, 1)
@@ -462,7 +468,7 @@ func (s *Session) Confirm(ctx context.Context, req chat.ToolConfirmRequest) (boo
 	}
 
 	if err := s.wireSystemMsg(protocol.ToolConfirmMsg{CallID: req.ID}); err != nil {
-		s.markOutputBroken()
+		s.abandonOutput()
 		// Nobody is waiting on this any more, so the registry does not need the
 		// entry either — and whether resolveToolConfirm got there first does not
 		// change the answer: this call is returning false either way.

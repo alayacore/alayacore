@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/protocol"
@@ -31,7 +30,6 @@ func TestCancelNoticeStatesWhatTheCountIs(t *testing.T) {
 			sessionConfig: sessionConfig{
 				Config: Config{Output: &buf},
 			},
-			sharedState: sharedState{outputBroken: atomic.Bool{}},
 		}
 
 		if err := s.handleUnfinishedToolCalls(tt.count); err != nil {

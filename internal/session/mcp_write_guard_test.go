@@ -22,8 +22,8 @@ func (b brokenOutput) Write([]byte) (int, error) { return 0, b.err }
 // would let a dead adapter during init produce no reaction at all: run() would
 // keep going and announce the session ready to a stream nobody was reading.
 //
-// The consequence is the session's own: the first failed frame marks the output
-// broken and cancels the context, which is what stops the run.
+// The consequence is the session's own: the first frame that cannot be delivered
+// ends the session, which is what stops the run.
 //
 // The event is a per-server "connecting" status on purpose: it is the one MCP
 // event whose only frame is the status itself, so nothing else in the handler can
@@ -48,9 +48,6 @@ func TestMCPFramesAreWrittenThroughTheSessionGuard(t *testing.T) {
 
 	s.handleMCPEvent(&mcp.InitEvent{Type: mcp.InitConnecting, Server: "fs"})
 
-	if !s.outputBroken.Load() {
-		t.Error("a failed MCP frame left the output marked healthy")
-	}
 	if ctx.Err() == nil {
 		t.Error("a failed MCP frame did not stop the session")
 	}

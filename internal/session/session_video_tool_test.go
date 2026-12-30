@@ -3,7 +3,6 @@ package session
 import (
 	"bytes"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,7 +27,6 @@ func TestToolResultVideoTakesSessionDefaultAtReadTime(t *testing.T) {
 			Config:       Config{Output: &out},
 			modelService: ms,
 		},
-		sharedState: sharedState{outputBroken: atomic.Bool{}},
 	}
 
 	video := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA"}
@@ -61,7 +59,6 @@ func TestToolResultVideoWithOwnSettingsIsNotOverwritten(t *testing.T) {
 			Config:       Config{Output: &out},
 			modelService: ms,
 		},
-		sharedState: sharedState{outputBroken: atomic.Bool{}},
 	}
 
 	video := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 8, Res: 0}

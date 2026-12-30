@@ -388,8 +388,8 @@ func newToolEmitter(emit func(Event) error) *toolEmitter {
 // the history the step owns. So the cost of the drop is exact — a consumer
 // cannot end a step by refusing a tool result — and the way to end one is the
 // task's context, which is the mechanism that reaches every goroutine at once.
-// The writer's own path already does the equivalent for a broken pipe, marking
-// the output broken and canceling the session from inside writeFrame.
+// The writer's own path already does the equivalent for a dead adapter: the first
+// frame it cannot deliver ends the session.
 func (e *toolEmitter) result(tr ToolResult) {
 	e.mu.Lock()
 	dup := e.claimed[tr.CallID]

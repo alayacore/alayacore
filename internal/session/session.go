@@ -53,7 +53,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/alayacore/alayacore/internal/chat"
@@ -263,8 +262,6 @@ type sharedState struct {
 	steeringSettled bool
 
 	// (the steering ask rides askCh; see below)
-
-	outputBroken atomic.Bool
 }
 
 // frameQueueDepth is how many frames may be waiting for the writer.

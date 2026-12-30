@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,7 +51,7 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 			Config: Config{Output: out, MaxSteps: 2},
 			clock:  clock,
 		},
-		sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
+		sharedState: sharedState{histCounter: 10},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 

@@ -13,7 +13,6 @@ import (
 	"image/png"
 	"io"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/chat"
@@ -65,8 +64,7 @@ func TestRunTaskNormalFitsOversizeImagesBeforeStoring(t *testing.T) {
 			Config:       Config{NoDelta: true, Output: io.Discard},
 		},
 		sharedState: sharedState{
-			histCounter:  200,
-			outputBroken: atomic.Bool{},
+			histCounter: 200,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -132,8 +130,7 @@ func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
 			Config:       Config{NoDelta: true, Output: &out},
 		},
 		sharedState: sharedState{
-			histCounter:  200,
-			outputBroken: atomic.Bool{},
+			histCounter: 200,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),

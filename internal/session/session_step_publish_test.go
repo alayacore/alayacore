@@ -23,7 +23,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,8 +64,7 @@ func TestStepPublishDeltas(t *testing.T) {
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
-			histCounter:  200,
-			outputBroken: atomic.Bool{},
+			histCounter: 200,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -142,8 +140,7 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
-			histCounter:  200,
-			outputBroken: atomic.Bool{},
+			histCounter: 200,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -218,7 +215,6 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 		},
 		sharedState: sharedState{
 			histCounter:   200,
-			outputBroken:  atomic.Bool{},
 			ContextTokens: 1000,
 		},
 		runState: runState{

@@ -53,25 +53,29 @@ const (
 // loop and prevents wasted API calls on a dead adapter.
 // ============================================================================
 
-// markOutputBroken sets the broken flag and cancels the session context.
-// Idempotent — only the first call has any effect.
-func (s *Session) markOutputBroken() {
-	if s.outputBroken.CompareAndSwap(false, true) {
-		s.sessionCancel()
-	}
-}
+// abandonOutput ends the session, because the session does not survive its
+// output.
+//
+// A frame that could not be delivered means the reader is not there. Everything
+// written after it goes to nobody, and the tokens that produced it are already
+// spent — so the first failure ends the session instead of being reported. There
+// is nowhere to report it to, and what has to stop is the work: canceling
+// returns run() and takes every task context derived from sessionCtx with it.
+//
+// Calling it more than once is fine; that is what context.CancelFunc is for.
+func (s *Session) abandonOutput() { s.sessionCancel() }
 
-// writeFrame writes a frame. On error, marks output as broken.
+// writeFrame writes a frame. On error, the session ends.
 func (s *Session) writeFrame(tag string, value string) {
 	if err := s.wireFrame(tag, value); err != nil {
-		s.markOutputBroken()
+		s.abandonOutput()
 	}
 }
 
-// writeSystemMsg writes a TagSystemMsg frame. On error, marks output as broken.
+// writeSystemMsg writes a TagSystemMsg frame. On error, the session ends.
 func (s *Session) writeSystemMsg(msg protocol.SystemMsg) {
 	if err := s.wireSystemMsg(msg); err != nil {
-		s.markOutputBroken()
+		s.abandonOutput()
 	}
 }
 
@@ -85,24 +89,26 @@ func (s *Session) writeSystemMsg(msg protocol.SystemMsg) {
 // handing one over cannot let the sender change what is written — see outFrame.
 //
 // They report whether the frame was handed over, and decide nothing beyond it.
-// A write that fails is found by the writer, not here: it marks the output broken
+// A write that fails is found by the writer, not here: the writer stops writing
 // and cancels the session, which is the same outcome the caller used to reach by
 // returning the error. What a caller loses is knowing *which* frame failed, and
 // the one place that acted on that (renderBlock ending the step on a delta
 // failure) now ends it through the cancellation instead — see writeLoop.
 //
-// The output-broken check runs before the queue, not inside it: a frame for an
-// output that has already failed is not worth a trip, and writing to a writer
-// that has failed is how a dead adapter turns into a slow one.
+// There is no check here for whether the output has already failed. Whether a
+// write will fail is the writer's knowledge alone, and a sender that guessed at
+// it would need to be told — which is how the last version of this grew an atomic
+// on the Session. Frames queued after the writer gives up are dropped by it, so
+// the trip costs a channel hand-off rather than a failed syscall.
 func (s *Session) wireFrame(tag string, value string) error {
-	if s.outputBroken.Load() || s.Output == nil {
+	if s.Output == nil {
 		return nil
 	}
 	return s.enqueue(outFrame{tag: tag, value: value})
 }
 
 func (s *Session) wireSystemMsg(msg protocol.SystemMsg) error {
-	if s.outputBroken.Load() || s.Output == nil {
+	if s.Output == nil {
 		return nil
 	}
 	tag, value, err := protocol.EncodeSystemMsg(msg)
@@ -143,20 +149,39 @@ var errOutputClosed = errors.New("session output is closed")
 // it once the session has started.
 //
 // It owns nothing else and decides nothing: it takes a frame and writes it. When
-// the write fails it marks the output broken, which cancels the session — the
-// same reaction the callers used to take on the error they were handed, reached
-// from the one place that now knows a write failed.
+// the write fails it stops writing and cancels the session — the same reaction
+// the callers used to take on the error they were handed, reached from the one
+// place that now knows a write failed.
 //
 // It is the mirror of inputPump, and the symmetry is the point: reading has its
 // own goroutine because it blocks on the stream, and writing has one because it
 // blocks on the terminal. Both are pure stages — neither owns session state, and
 // neither makes a decision — which is what lets run() stay the only owner of
 // everything else.
+//
+// `dead` is the one piece of state here, and it is a local for exactly that
+// reason: this goroutine is the only one that writes, so it is the only one with
+// any business knowing whether writing still means anything. Once a frame failed,
+// every frame after it is going to a reader that is not there, and draining the
+// queue is still right — a sender blocked on a full queue would otherwise wait
+// for a writer that has stopped reading.
 func (s *Session) writeLoop() {
+	dead := false
+
+	write := func(f outFrame) {
+		if dead {
+			return
+		}
+		if err := wire.WriteFrame(s.Output, f.tag, f.value); err != nil {
+			dead = true
+			s.abandonOutput()
+		}
+	}
+
 	for {
 		select {
 		case f := <-s.outFrameCh:
-			s.writeOut(f)
+			write(f)
 		case <-s.shutdownCh:
 			// Drain what is already queued before stopping, so the frames run()
 			// decided to send — the terminal state among them — still reach the
@@ -165,18 +190,12 @@ func (s *Session) writeLoop() {
 			for {
 				select {
 				case f := <-s.outFrameCh:
-					s.writeOut(f)
+					write(f)
 				default:
 					return
 				}
 			}
 		}
-	}
-}
-
-func (s *Session) writeOut(f outFrame) {
-	if err := wire.WriteFrame(s.Output, f.tag, f.value); err != nil {
-		s.markOutputBroken()
 	}
 }
 

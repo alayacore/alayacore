@@ -33,7 +33,6 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/chat"
@@ -87,7 +86,7 @@ func TestBlockFramesInBothModes(t *testing.T) {
 					modelService: testModelService(loop, nil, 0),
 					Config:       Config{Output: out, NoDelta: tc.noDelta, MaxSteps: 1},
 				},
-				sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
+				sharedState: sharedState{histCounter: 10},
 				runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 			}
 			serveAsk(t, s)
@@ -142,7 +141,7 @@ func TestBlockStartFramePrecedesTheFragments(t *testing.T) {
 		sessionConfig: sessionConfig{
 			Config: Config{Output: out, MaxSteps: 1},
 		},
-		sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
+		sharedState: sharedState{histCounter: 10},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	// The session's counter, not one of the loop's own: the frames an adapter

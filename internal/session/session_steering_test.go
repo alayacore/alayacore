@@ -26,7 +26,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -163,7 +162,6 @@ func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, t
 			sessionCtx:    sessionCtx,
 			sessionCancel: cancel,
 			histCounter:   200,
-			outputBroken:  atomic.Bool{},
 			// driveRun stands in for run(), so it has to stand in for everything
 			// run() does — including answering a task's ask for the queue.
 		},

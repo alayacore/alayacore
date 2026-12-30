@@ -3,7 +3,6 @@ package session
 import (
 	"bytes"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/chat"
@@ -85,7 +84,6 @@ func TestVideoResAloneIsEchoedAsSent(t *testing.T) {
 			Config:       Config{Output: &out},
 			modelService: ms,
 		},
-		sharedState: sharedState{outputBroken: atomic.Bool{}},
 	}
 
 	parts := s.spliceUserParts([]chat.ContentPart{&chat.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}})

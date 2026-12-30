@@ -8,7 +8,6 @@ package session
 import (
 	"bytes"
 	"encoding/json"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,8 +26,7 @@ func TestStepStatsBroadcast(t *testing.T) {
 			Config: Config{Output: &buf, MaxSteps: 10},
 		},
 		sharedState: sharedState{
-			histCounter:  1,
-			outputBroken: atomic.Bool{},
+			histCounter: 1,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -70,8 +68,7 @@ func TestStepStatsNoOutputClearsSpeed(t *testing.T) {
 			Config: Config{Output: &buf, MaxSteps: 10},
 		},
 		sharedState: sharedState{
-			histCounter:  1,
-			outputBroken: atomic.Bool{},
+			histCounter: 1,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -105,8 +102,7 @@ func TestTaskMsgSpeedFieldsAbsentWithoutSteps(t *testing.T) {
 			Config: Config{Output: &buf, MaxSteps: 10},
 		},
 		sharedState: sharedState{
-			histCounter:  1,
-			outputBroken: atomic.Bool{},
+			histCounter: 1,
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),

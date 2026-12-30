@@ -129,6 +129,14 @@ The pump and the writer are mirrors: reading blocks on the stream, writing block
 on the terminal, and neither stage owns session state or makes a decision. That
 symmetry is what lets `run()` stay the only owner of everything else.
 
+The writer does keep one piece of knowledge to itself: whether a write has failed
+yet. It is a local, because the writer is the only goroutine that writes and so
+the only one with anything to say about it. Once a frame could not be delivered
+it stops writing — the rest would go to a reader that is not there — while still
+draining the queue so no sender waits on it, and ends the session. Producers do
+not check it and cannot: what they get is a cancelled session, which is the same
+answer.
+
 **Cross-goroutine communication:**
 
 | Mechanism | From | To | Purpose |
@@ -136,7 +144,6 @@ symmetry is what lets `run()` stay the only owner of everything else.
 | `inputMsgCh` (buffered, cap 100) | inputPump | run() | Parsed user input messages |
 | `outFrameCh` (buffered, cap 256) | run(), task worker, tool calls | writeLoop | The frames. A frame is two strings, so it cannot be changed after it is queued |
 | `taskEventCh` (buffered, cap 64) | task worker | run() | Everything the task has to say: step progress, token counts, and the final messages last |
-| `outputBroken` (atomic.Bool) | both | — | Output stream failure flag (the writer sets it, every producer checks it) |
 | `askCh` (unbuffered) | task worker, tool calls, adapters | run() | The three things a goroutine other than run() asks run() for: the steering queue, a place in the confirmation registry, and cancellation of the task in flight. One channel because they are one kind of request. Allocated by the constructor, not by run(): the adapter's signal handler is a sender run() does not spawn |
 | `steering` (slice, `run()` only) | run() | — | Prompts that arrive while a task runs, waiting for that task's next step boundary |
 | `confirmChs` (map, `run()` only) | run() | — | Per-tool confirmation channels (MCP-style). A tool call registers and unregisters by asking |
