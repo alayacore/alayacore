@@ -52,7 +52,7 @@ func TestTheWriterDoesNotOutliveTheSession(t *testing.T) {
 			},
 			runState: runState{
 				taskEventCh:  make(chan taskEvent, 64),
-				taskResultCh: make(chan []chat.ContentPart, 1),
+				taskResultCh: make(chan taskResult, 1),
 				cancelReqCh:  make(chan chan bool, 1),
 			},
 			sharedState: sharedState{

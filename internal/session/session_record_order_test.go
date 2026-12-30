@@ -55,10 +55,12 @@ func TestSessionFileKeepsProtocolOrderForCutStep(t *testing.T) {
 		sharedState: sharedState{histCounter: 10},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
+
+	serveSteering(t, session)
 
 	session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -66,7 +68,7 @@ func TestSessionFileKeepsProtocolOrderForCutStep(t *testing.T) {
 
 	// handleTaskDone does this on the real path: adopt the worker's history, then
 	// write it. Doing it here keeps the assertion about the file, not the memory.
-	session.Contents = <-session.taskResultCh
+	session.Contents = (<-session.taskResultCh).contents
 	sessionPath := filepath.Join(t.TempDir(), "order.alaya")
 	if err := session.saveContentToFile(sessionPath, session.Contents); err != nil {
 		t.Fatalf("save: %v", err)

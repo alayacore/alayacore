@@ -127,7 +127,7 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 		},
 		runState: runState{
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -357,7 +357,7 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 		runState: runState{
 			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -372,7 +372,7 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 
 	// A task reports completion — the last thing the session writes before
 	// it is asked to leave — then the input ends and run() returns.
-	s.taskResultCh <- nil
+	s.taskResultCh <- taskResult{}
 	if err := w.Close(); err != nil {
 		t.Fatalf("close input: %v", err)
 	}

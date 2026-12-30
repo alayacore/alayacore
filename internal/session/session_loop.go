@@ -20,7 +20,6 @@ package session
 //   - session_io.go:          input pump, command dispatch
 
 import (
-	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
@@ -65,6 +64,12 @@ func (s *Session) run() {
 
 	s.inputMsgCh = make(chan inputMsg, 100)
 	go s.inputPump()
+
+	// The steering queue's request channel. Created here rather than only in the
+	// constructor because a session built by hand and started still needs it: the
+	// queue is run()'s, so the thing that asks for it is created by the thing that
+	// holds it.
+	s.steeringReqCh = make(chan steeringReq)
 
 	// The writer starts here rather than in the constructor because everything
 	// written before this point belongs to the constructing goroutine alone —
@@ -137,24 +142,20 @@ func (s *Session) run() {
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
 
-		case contents := <-s.taskResultCh:
-			s.handleTaskDone(contents)
+		case result := <-s.taskResultCh:
+			s.handleTaskDone(result)
+
+		case req := <-s.steeringReqCh:
+			// The task goroutine asking for the queue. Answering it here rather
+			// than letting it reach in is the whole of what replaced the mutex:
+			// one goroutine owns the slice, and the other one asks.
+			req.reply <- s.takeSteering()
 
 		case evt, ok := <-mcpEvents:
 			if !ok {
-				// Channel closed — disable this case permanently.
+				// A closed channel stays ready forever, so the case has to go.
 				mcpEvents = nil
-				if !s.mcpService.IsReady() {
-					// Not a cancellation: the stream ended without a terminal
-					// event, which is a bug or a crash. Saying "canceled" here
-					// would blame the user for it.
-					s.mcpService.MarkAborted()
-					s.writeError("MCP initialization aborted unexpectedly.")
-					s.writeSystemMsg(protocol.MCPMsg{Status: protocol.MCPStatusDone})
-				}
-				// MCP init has settled (done, canceled, or aborted) —
-				// advance the lifecycle state.
-				s.syncState()
+				s.mcpEventsClosed()
 				break
 			}
 			s.handleMCPEvent(&evt)
@@ -166,6 +167,21 @@ func (s *Session) run() {
 			return
 		}
 	}
+}
+
+// mcpEventsClosed handles the end of the MCP initialization event stream. The
+// caller disables the case: a closed channel stays ready forever.
+//
+// A stream that ends without a terminal event is a bug or a crash, not a
+// cancellation — saying "canceled" there would blame the user for it. Either
+// way the init has settled, so the lifecycle advances.
+func (s *Session) mcpEventsClosed() {
+	if !s.mcpService.IsReady() {
+		s.mcpService.MarkAborted()
+		s.writeError("MCP initialization aborted unexpectedly.")
+		s.writeSystemMsg(protocol.MCPMsg{Status: protocol.MCPStatusDone})
+	}
+	s.syncState()
 }
 
 // shouldExit reports whether run() can return: the session's context is done
@@ -237,8 +253,25 @@ func (s *Session) handleMCPEvent(evt *mcp.InitEvent) {
 }
 
 // handleTaskDone processes a task completion signal from the task goroutine.
-func (s *Session) handleTaskDone(contents []chat.ContentPart) {
+func (s *Session) handleTaskDone(result taskResult) {
 	s.flushPendingEvents()
+
+	// A task that did not land takes the steering it was holding with it, and then
+	// the user is told why.
+	//
+	// Both here, and in this order, because the order is the guarantee. The rule is
+	// that what the user types *after seeing the failure* is theirs and is not
+	// swept up — so the queue has to be settled before the error reaches them, not
+	// after. Reporting the failure from the task goroutine would put the user's
+	// eyes on it first and leave a window where a keystroke lands in a queue that
+	// has not been settled yet.
+	//
+	// It also precedes the completion broadcast below, so the notice saying the
+	// words were dropped arrives ahead of the frame saying the task is over.
+	if result.err != nil {
+		s.discardQueuedSteering()
+		s.writeTaskError(result.err)
+	}
 	if s.activeTask != nil {
 		// Preserve the command ID for the final task message — activeTask is
 		// cleared below, before the completion broadcast.
@@ -260,8 +293,8 @@ func (s *Session) handleTaskDone(contents []chat.ContentPart) {
 	// responded, so resolveToolConfirm never removed them).
 	s.cleanupConfirmChannels()
 
-	if len(contents) > 0 {
-		s.Contents = contents
+	if len(result.contents) > 0 {
+		s.Contents = result.contents
 	}
 
 	if s.SessionFile != "" {

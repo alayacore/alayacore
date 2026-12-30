@@ -72,12 +72,13 @@ func TestStepPublishDeltas(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
+	serveSteering(t, session)
 	go session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it"},
 	})
@@ -111,10 +112,10 @@ func TestStepPublishDeltas(t *testing.T) {
 					t.Fatalf("unexpected stepFinishEvent #%d", steps)
 				}
 			}
-		case contents := <-session.taskResultCh:
+		case result := <-session.taskResultCh:
 			// Drain pending events first, like run()'s flushPendingEvents:
 			// the final replacement must be applied last.
-			session.drainAndHandleDone(t, contents)
+			session.drainAndHandleDone(t, result)
 			for _, want := range []string{"hi", "hello", "do it", "Step 1.", "Step 2."} {
 				if !containsText(session.Contents, want) {
 					t.Fatalf("final Contents missing %q: %v", want, session.Contents)
@@ -147,7 +148,7 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
@@ -176,8 +177,8 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 				!containsText(session.Contents, "hi") || !containsText(session.Contents, "hello") {
 				t.Fatalf("Contents mutated during summarize: %v", session.Contents)
 			}
-		case contents := <-session.taskResultCh:
-			session.drainAndHandleDone(t, contents)
+		case result := <-session.taskResultCh:
+			session.drainAndHandleDone(t, result)
 			if len(session.Contents) != 2 {
 				t.Fatalf("final Contents = %v, want [summary request, summary]", session.Contents)
 			}
@@ -219,12 +220,13 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 			taskEventCh: make(chan taskEvent, 20),
 		},
 	}
-	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
 
+	serveSteering(t, session)
 	go session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it"},
 	})
@@ -276,8 +278,8 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 					t.Fatalf("user prompt missing after promptPartsEvent: %v", session.Contents)
 				}
 			}
-		case contents := <-session.taskResultCh:
-			session.drainAndHandleDone(t, contents)
+		case result := <-session.taskResultCh:
+			session.drainAndHandleDone(t, result)
 			for _, want := range []string{"Summarize the conversation so far.", "Summary", "do it", "Final answer."} {
 				if !containsText(session.Contents, want) {
 					t.Fatalf("final Contents missing %q: %v", want, session.Contents)
@@ -293,14 +295,14 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 // drainAndHandleDone applies any remaining task events (mirroring run()'s
 // flushPendingEvents) before the final replacement, so the taskResultCh
 // contents always win regardless of select scheduling.
-func (s *Session) drainAndHandleDone(t *testing.T, contents []chat.ContentPart) {
+func (s *Session) drainAndHandleDone(t *testing.T, result taskResult) {
 	t.Helper()
 	for {
 		select {
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
 		default:
-			s.handleTaskDone(contents)
+			s.handleTaskDone(result)
 			return
 		}
 	}
@@ -356,7 +358,7 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 		runState: runState{
 			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{

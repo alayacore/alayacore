@@ -164,15 +164,24 @@ func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, t
 			sessionCancel: cancel,
 			histCounter:   200,
 			outputBroken:  atomic.Bool{},
+			// driveRun stands in for run(), so it has to stand in for everything
+			// run() does — including answering a task's ask for the queue.
+			steeringReqCh: make(chan steeringReq),
 		},
 		runState: runState{
 			Contents:     contents,
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 	}
 	s.state.Store(int32(StateReady))
+	// The queue has one owner, and these tests drive the task from their own
+	// goroutine rather than through run(). Serving starts here rather than in
+	// driveRun because the task asks at its FIRST step boundary — before the tool
+	// it is about to call has started — and a test that waits for that tool before
+	// it begins driving would be waiting on an answer nobody is there to give.
+	serveSteering(t, s)
 	return s
 }
 
@@ -186,8 +195,8 @@ func driveRun(t *testing.T, s *Session) {
 		select {
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
-		case contents := <-s.taskResultCh:
-			s.handleTaskDone(contents)
+		case result := <-s.taskResultCh:
+			s.handleTaskDone(result)
 			if s.activeTask == nil {
 				return
 			}
@@ -249,9 +258,9 @@ func cancelNow(t *testing.T, s *Session, fate steeringOnCancel) {
 // queuedParts is how many parts the queue holds — a peek, for a test that must
 // assert the queue survived something. takeSteering would answer the same
 // question by draining it, which is the opposite of what such a test needs.
+//
+// No lock: the queue is run()'s alone now, and these tests play that goroutine.
 func queuedParts(s *Session) int {
-	s.steeringMu.Lock()
-	defer s.steeringMu.Unlock()
 	return len(s.steering)
 }
 
@@ -439,9 +448,9 @@ func TestSteeringPublishedBeforeItsStepFinishes(t *testing.T) {
 			}
 		}
 	}
-	contents := <-s.taskResultCh
+	result := <-s.taskResultCh
 	drain()
-	s.handleTaskDone(contents)
+	s.handleTaskDone(result)
 	drain()
 
 	first, last := -1, -1
@@ -879,7 +888,7 @@ func TestPostFailureSteeringSurvivesTheDrain(t *testing.T) {
 	s := steeringSession(t, output, provider, []chat.Tool{tool}, nil)
 
 	// The task starts through the real entry point: beginTask is what sets
-	// activeTask (and clears steeringDrained with it), and activeTask is what
+	// activeTask (and clears steeringSettled with it), and activeTask is what
 	// makes the two prompts below arrive as steering instead of each starting a
 	// task of its own.
 	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "do it"}})
@@ -890,14 +899,16 @@ func TestPostFailureSteeringSurvivesTheDrain(t *testing.T) {
 	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: steeringText}})
 	close(requestInFlight)
 
-	// Announced: the deferred discard has run and the queue is empty, so what
-	// the user types from here on is theirs to keep.
-	waitFor(t, func() bool { return strings.Contains(output.String(), "steering dropped") },
-		"the failed task's own steering to be dropped")
+	// The task fails. run() settles the queue and then reports it, in that order —
+	// which is the guarantee this test is about: what the user types *after seeing
+	// the failure* cannot be swept, because the sweep is already done.
+	driveRun(t, s)
 
-	// The user, seeing the failure, types what they actually want next — in the
-	// window before the task's result is handled, which is where a keyboard is
-	// fastest and where an over-eager drain would take it.
+	if !strings.Contains(output.String(), "steering dropped") {
+		t.Fatalf("the failed task's steering was never reported dropped: %q", output.String())
+	}
+
+	// The user, seeing the failure, types what they actually want next.
 	const postFailure = "and use Z"
 	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: postFailure}})
 
@@ -928,8 +939,14 @@ func TestPostFailureSteeringSurvivesTheDrain(t *testing.T) {
 	if !strings.Contains(got, `"reason":"failed"`) {
 		t.Errorf("the drop does not name the failure as its reason: %q", got)
 	}
-	if !strings.Contains(got, `"phase":"delivered"`) {
-		t.Errorf("the prompt typed after the failure was not reported delivered: %q", got)
+	if strings.Contains(got, `"phase":"delivered"`) {
+		t.Errorf("the prompt typed after the failure was reported as steering delivery: %q", got)
+	}
+	// It is not steering. The task that would have carried it is over, so the
+	// words are a fresh prompt and start a task of their own — which is what the
+	// third provider call below is.
+	if !strings.Contains(got, `"in-progress":true`) {
+		t.Errorf("the prompt typed after the failure did not start a task: %q", got)
 	}
 }
 
@@ -951,6 +968,7 @@ func TestSteeringDroppedWhenTaskStartSummarizeFails(t *testing.T) {
 	s.AutoSummarize, s.ContextTokens = 100, 10
 	setTestContextLimit(s, 10)
 
+	serveSteering(t, s)
 	go s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "do it"}})
 
 	// The auto-summarize is in flight; this is when the user types.
@@ -995,9 +1013,13 @@ func TestSteeringDroppedWhenSummarizeFails(t *testing.T) {
 	}
 
 	history := []chat.ContentPart{&chat.TextPart{Text: "history", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}}}
-	if _, _, err := s.processPrompt(context.Background(), history, summarizeCall); err == nil {
-		t.Fatal("processPrompt(summarizeCall) should have failed")
-	}
+	// A :summarize is a task, and the guarantee is a task's: what it did not land
+	// for, it takes the queue with it. Driving processPrompt directly would be
+	// testing the walk, which is no longer where that is decided — the task reports
+	// how it ended and run() acts on it.
+	s.Contents = history
+	go s.runTaskSummarize(context.Background())
+	driveRun(t, s)
 
 	if parts := s.takeSteering(); len(parts) != 0 {
 		t.Fatalf("a failed summarize left %d parts queued, want none", len(parts))
@@ -1109,7 +1131,7 @@ func TestSteeringEndToEndThroughInputPipe(t *testing.T) {
 		runState: runState{
 			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -1188,7 +1210,7 @@ func TestQuitDropsLeftoverSteeringWithNotice(t *testing.T) {
 
 	// The task ends; the queued words are leftover and the session is quitting.
 	s.activeTask = nil
-	s.handleTaskDone(nil)
+	s.handleTaskDone(taskResult{})
 
 	got := output.String()
 	if !strings.Contains(got, `"phase":"dropped"`) || !strings.Contains(got, `"reason":"quit"`) {
@@ -1222,7 +1244,7 @@ func TestCancelDropsQueuedSteering(t *testing.T) {
 
 	// And the task ending afterwards delivers nothing: no task starts by itself.
 	s.activeTask = nil
-	s.handleTaskDone(nil)
+	s.handleTaskDone(taskResult{})
 	if n := provider.callCount(); n != 0 {
 		t.Fatalf("provider was called %d times after a cancel, want 0 — canceled steering must not start a task", n)
 	}
@@ -1251,7 +1273,7 @@ func TestCancelKeepsQueuedSteeringWhenAsked(t *testing.T) {
 	}
 
 	// The canceled task unwinds: its deferred discard must leave the spared batch
-	// alone (that is what steeringDrained is for under keep-steering).
+	// alone (that is what steeringSettled is for under keep-steering).
 	s.discardQueuedSteering()
 	if n := queuedParts(s); n != 1 {
 		t.Fatalf("the deferred discard took the batch keep-steering spared: %d parts left", n)
@@ -1259,7 +1281,7 @@ func TestCancelKeepsQueuedSteeringWhenAsked(t *testing.T) {
 
 	// The task ends, and the spared batch runs as the next one.
 	s.activeTask = nil
-	s.handleTaskDone(nil)
+	s.handleTaskDone(taskResult{})
 	driveRun(t, s)
 
 	if n := provider.callCount(); n != 1 {
@@ -1295,7 +1317,7 @@ func TestCancelSettlesSteeringBeforeTheTaskUnwinds(t *testing.T) {
 			provider := &steeringProvider{steps: []steeringStep{{text: "never runs"}}}
 			s := steeringSession(t, output, provider, nil, nil)
 			// Canceling the context wakes the task goroutine; its deferred
-			// discard reads steeringDrained at that moment.
+			// discard reads steeringSettled at that moment.
 			s.activeTask = &taskHandle{cancel: func(_ error) { s.discardQueuedSteering() }}
 
 			if !s.queueSteering([]chat.ContentPart{&chat.TextPart{Text: steeringText}}) {
@@ -1339,7 +1361,7 @@ func TestCancelKeepSteeringWithNothingQueuedIsSilent(t *testing.T) {
 
 	cancelNow(t, s, keepQueuedSteering)
 	s.activeTask = nil
-	s.handleTaskDone(nil)
+	s.handleTaskDone(taskResult{})
 
 	if got := output.String(); strings.Contains(got, `"phase":`) {
 		t.Errorf("a keep with nothing queued reported steering: %q", got)
@@ -1365,7 +1387,7 @@ func TestCancelKeepSteeringStillDropsOnQuit(t *testing.T) {
 	cancelNow(t, s, keepQueuedSteering)
 	s.quitting = true
 	s.activeTask = nil
-	s.handleTaskDone(nil)
+	s.handleTaskDone(taskResult{})
 
 	got := output.String()
 	if !strings.Contains(got, `"phase":"dropped"`) || !strings.Contains(got, `"reason":"quit"`) {
@@ -1396,7 +1418,7 @@ func TestCancelKeepsSteeringArrivingAfterIt(t *testing.T) {
 
 	// The task ends; what is queued is post-cancel intent.
 	s.activeTask = nil
-	s.handleTaskDone(nil)
+	s.handleTaskDone(taskResult{})
 	driveRun(t, s)
 
 	if n := provider.callCount(); n != 1 {
@@ -1437,7 +1459,7 @@ func TestPostCancelSteeringSurvivesDeferredDiscard(t *testing.T) {
 
 	// The canceled task ends; the post-cancel prompt becomes the next task.
 	s.activeTask = nil
-	s.handleTaskDone(nil)
+	s.handleTaskDone(taskResult{})
 	driveRun(t, s)
 
 	if n := provider.callCount(); n != 1 {
@@ -1456,7 +1478,7 @@ func TestPostCancelSteeringSurvivesDeferredDiscard(t *testing.T) {
 // A cancel marks the queue drained for *its own* task only. The next task must
 // start clean: if it fails with words still queued, they are dropped like any
 // other failed task's, not carried forward on a flag the cancel left set. This
-// guards beginTask's per-task reset of steeringDrained — without it, a single
+// guards beginTask's per-task reset of steeringSettled — without it, a single
 // cancel would suppress every later failure's discard, and the queued words
 // would leak into an unintended next task.
 func TestSteeringDroppedOnFailureAfterACancel(t *testing.T) {

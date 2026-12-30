@@ -93,7 +93,7 @@ func TestCanceledTaskKeepsTheStepsItAlreadyRun(t *testing.T) {
 		runState: runState{
 			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{

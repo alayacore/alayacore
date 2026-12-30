@@ -91,22 +91,6 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 	// snapshot carries both (see modelRuntime).
 	rt := s.currentRuntime()
 
-	// turnFailed records that this call — the user's task — did not land. The
-	// deferred discard below reads it together with ctx: a task that failed and
-	// a task that was canceled are the same event as far as the user's steering
-	// is concerned.
-	var turnFailed bool
-	defer func() {
-		// A task that did not land — it failed, or it was canceled — takes the
-		// steering it never spliced with it, and says so. Only the queue: what a
-		// step had already spliced was numbered, echoed and sent, and belongs to
-		// the conversation whatever the step did next (see session_steering.go).
-		if !turnFailed && ctx.Err() == nil {
-			return
-		}
-		s.discardQueuedSteering()
-	}()
-
 	// contextTokens is this task's view of the context size, taken from the
 	// provider's authoritative usage after each step, and the number the
 	// mid-task check reads. Unlike s.ContextTokens (owned by run() and updated
@@ -251,7 +235,6 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 	}
 
 	if _, err := rt.loop.Run(ctx, history, ev.handle, prepare); err != nil {
-		turnFailed = true
 		// The parts appended to the step that failed were sent and echoed at the
 		// append, so they are already part of the adapter's conversation. Put
 		// them in the returned Contents too, on the history they were sent with;
@@ -285,7 +268,7 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 // summary, so it needs the trailing user message; a boundary that did not
 // compact ends on the tool results the model just asked for, and needs nothing.
 func (s *Session) stepUserParts(contents []chat.ContentPart) (parts []chat.ContentPart, steering bool) {
-	if p := s.takeSteering(); len(p) > 0 {
+	if p := s.askSteering(); len(p) > 0 {
 		return p, true
 	}
 	if len(contents) > 0 && contents[len(contents)-1].GetRole() == chat.RoleAssistant {
@@ -1050,8 +1033,11 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
 	contents := make([]chat.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 
+	// Why the work did not produce its answer, nil when it did. The task reports
+	// the fact; what follows from it is run()'s to decide — see taskResult.
+	var walkErr error
 	defer func() {
-		s.sendTaskResult(contents)
+		s.sendTaskResult(contents, walkErr)
 	}()
 
 	if s.shouldAutoSummarize() {
@@ -1059,9 +1045,8 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
 		if err != nil {
 			s.writeError(autoSummarizationFailed(err))
 			// The task never started, so nothing was spliced: whatever the user
-			// steered in while this ran is still queued, and goes with the task
-			// (session_steering.go).
-			s.discardQueuedSteering()
+			// steered in while this ran is still queued, and goes with the task.
+			walkErr = err
 			return
 		}
 		contents = compacted
@@ -1085,7 +1070,8 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
 
 	fullContents, _, err := s.processPrompt(ctx, contents, userPrompt)
 	if err != nil {
-		s.writeTaskError(err)
+		// run() reports it, after it has settled the queue — see handleTaskDone.
+		walkErr = err
 	}
 	if len(fullContents) > 0 {
 		contents = fullContents
@@ -1099,8 +1085,9 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 	contents := make([]chat.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 
+	var walkErr error
 	defer func() {
-		s.sendTaskResult(contents)
+		s.sendTaskResult(contents, walkErr)
 	}()
 
 	if len(contents) == 0 {
@@ -1117,7 +1104,7 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 		if err != nil {
 			s.writeError(autoSummarizationFailed(err))
 			// The task never started, so nothing was spliced — see runTaskNormal.
-			s.discardQueuedSteering()
+			walkErr = err
 			return
 		}
 		contents = compacted
@@ -1135,7 +1122,8 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 
 	fullContents, _, err := s.processPrompt(ctx, contents, userPrompt)
 	if err != nil {
-		s.writeTaskError(err)
+		// run() reports it, after it has settled the queue — see handleTaskDone.
+		walkErr = err
 	}
 	if len(fullContents) > 0 {
 		contents = fullContents
@@ -1148,8 +1136,9 @@ func (s *Session) runTaskSummarize(ctx context.Context) {
 	contents := make([]chat.ContentPart, len(s.Contents))
 	copy(contents, s.Contents)
 
+	var walkErr error
 	defer func() {
-		s.sendTaskResult(contents)
+		s.sendTaskResult(contents, walkErr)
 	}()
 
 	// Task-start: as in doAutoSummarize, s.ContextTokens is ours to read here.
@@ -1158,7 +1147,7 @@ func (s *Session) runTaskSummarize(ctx context.Context) {
 
 	contents, err := s.summarizeContents(ctx, contents)
 	if err != nil {
-		s.writeError(err.Error())
+		walkErr = err
 		return
 	}
 }

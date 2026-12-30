@@ -1,10 +1,5 @@
 package session
 
-import (
-	"github.com/alayacore/alayacore/internal/chat"
-	"github.com/alayacore/alayacore/internal/protocol"
-)
-
 // Steering: a prompt that arrives while a task is already running.
 //
 // One task runs at a time and there is no task queue, so such a prompt is
@@ -14,11 +9,61 @@ import (
 // userPrompt may take the words — is docs/architecture.md → "Steering — a prompt
 // that arrives mid-task", and it is stated once there rather than here as well.
 //
-// What this file adds is the queue itself, and one invariant worth naming at the
-// point it can be broken: takeSteering is called from two places that cannot
-// overlap — a step boundary on the task goroutine, and a task's end on run(),
-// which is reached through the task goroutine's own last message. So no batch is
-// ever taken twice, and nothing needs to claim one first.
+// What this file adds is the queue, and the rule that keeps it single-owner:
+// run() holds it, and the task goroutine asks for it on steeringReqCh. Every
+// function below is run()'s — a task that wants the queue sends a request rather
+// than reaching into a slice another goroutine is appending to. That is what
+// replaced the mutex this used to sit under.
+//
+// WHY run() AND NOT THE TASK
+//
+// The task goroutine is the obvious candidate — it is the one that takes the
+// words at a step boundary — and it is the wrong one. run() has to settle the
+// queue at moments when the task is busy inside the walk:
+//
+//   - a cancel settles it *before* the task's context is canceled, so the
+//     canceled task's own discard stays a no-op (cancelSteering)
+//   - a failure settles it before the error reaches the user, so what they type
+//     afterwards is theirs (handleTaskDone)
+//   - a prompt that arrives mid-task is admitted or refused on the spot
+//     (queueSteering)
+//
+// None of those can wait for the task to notice something. It is reading a
+// stream, not selecting on a channel, so a request sent to it would sit there
+// while run() waited for an answer that could not come — and run() would be
+// holding the cancel it was trying to send.
+//
+// WHAT THIS DOES NOT PROTECT AGAINST
+//
+// The mutex it replaced would have made a wrong caller safe: whoever took the
+// lock was correct, whatever goroutine they were. There is no lock now, and
+// nothing standing in for one. These are ordinary methods on Session — nothing
+// marks them run()'s, and the tests already call several of them directly from
+// the test goroutine, which is safe there only because those tests run one
+// goroutine.
+//
+// So calling takeSteering or queueSteering from a signal handler, or from any
+// goroutine that is not run(), is a data race on a slice another goroutine is
+// appending to. Nothing will say so: not the compiler, not a review of this
+// file, and not a test unless one happens to interleave and -race happens to
+// be watching.
+//
+// That is the trade this made, and it is worth naming before someone makes it
+// again by accident. The queue is single-owner by convention and by call graph,
+// not by construction. If you are adding a caller, the question to answer is
+// not "does this compile" but "am I run()".
+//
+// It is weaker than the equivalent guarantee around writeLoop, which is a real
+// goroutine that owns Output and has no other door in. Making the queue look
+// like that would mean moving it into run()'s own scope — four call sites that
+// live in four different functions today — or into another package, which these
+// four functions cannot leave without tangling with submitPrompt and cancelTask.
+// Neither buys what the cost is.
+
+import (
+	"github.com/alayacore/alayacore/internal/chat"
+	"github.com/alayacore/alayacore/internal/protocol"
+)
 
 // maxSteeringParts bounds the queue. A prompt arriving with a task in flight is
 // accepted only while there is room, so a client that sends without reading
@@ -28,11 +73,19 @@ import (
 // attachment-heavy prompt occupies more of it than a sentence.
 const maxSteeringParts = 16
 
+// steeringReq is how the task goroutine asks run() for the queue.
+//
+// It asks for one thing only: the batch. What happens to the queue when a task
+// ends is not a question — it is a fact about the task, and it travels on the
+// task's own result (taskResult.err), so run() learns both at once and
+// cannot act on them in the wrong order.
+type steeringReq struct {
+	reply chan []chat.ContentPart
+}
+
 // queueSteering appends parts to the steering queue, reporting whether they
 // fitted. Called from run() (submitPrompt) — never from a task goroutine.
 func (s *Session) queueSteering(parts []chat.ContentPart) bool {
-	s.steeringMu.Lock()
-	defer s.steeringMu.Unlock()
 	if len(s.steering)+len(parts) > maxSteeringParts {
 		return false
 	}
@@ -41,11 +94,12 @@ func (s *Session) queueSteering(parts []chat.ContentPart) bool {
 }
 
 // takeSteering removes and returns everything currently queued, preserving
-// order. Called at a step boundary (the task goroutine) and after a task ends
-// (run()); the two cannot overlap — see deliverLeftoverSteering.
+// order.
+//
+// run() calls it directly, from deliverLeftoverSteering, after a task ends. A
+// task asks for it through askSteering instead — the two are the same operation
+// on the same slice, and only one of them is on this goroutine.
 func (s *Session) takeSteering() []chat.ContentPart {
-	s.steeringMu.Lock()
-	defer s.steeringMu.Unlock()
 	if len(s.steering) == 0 {
 		return nil
 	}
@@ -54,17 +108,36 @@ func (s *Session) takeSteering() []chat.ContentPart {
 	return parts
 }
 
+// askSteering is how the task goroutine takes the queue: it asks run() for it and
+// waits for the answer.
+//
+// The reply channel is buffered, so run() is never blocked handing it over — a
+// step boundary cannot stall the loop that is also serving input and cancels.
+// The wait gives up once run() has exited, which is the same guard every other
+// cross-goroutine send here carries: nothing will answer after that, and a step
+// boundary parked on the question would hold the task for the life of the
+// process.
+func (s *Session) askSteering() []chat.ContentPart {
+	reply := make(chan []chat.ContentPart, 1)
+	select {
+	case s.steeringReqCh <- steeringReq{reply: reply}:
+		return <-reply
+	case <-s.runDoneCh:
+		return nil
+	}
+}
+
 // discardQueuedSteering drops whatever is still in the queue and says so. It is
 // the "not spliced" half of the policy above, and the reason a failed or
-// canceled task does not leave its steering to run on afterwards. Only the
-// queue: a part a step had already spliced was sent and echoed, so it is in the
+// canceled task does not leave its steering to run on afterwards. Only the queue:
+// a part a step had already spliced was sent and echoed, so it is in the
 // conversation, and nothing here can or should take it back.
 //
-// It is a no-op for a task a cancel already settled (steeringDrained). Those
+// It is a no-op for a task a cancel already settled (steeringSettled). Those
 // words are handled by cancelSteering the moment the cancel is processed; a
 // second drain here would sweep up whatever the user typed *after* the cancel,
-// while the canceled task was still unwinding — input that never belonged to
-// the task being discarded (see TestPostCancelSteeringSurvivesDeferredDiscard).
+// while the canceled task was still unwinding — input that never belonged to the
+// task being discarded (see TestPostCancelSteeringSurvivesDeferredDiscard).
 // Under keepQueuedSteering the no-op is load-bearing for the queue itself: the
 // batch a cancel spared is the batch this would otherwise drop.
 //
@@ -72,13 +145,11 @@ func (s *Session) takeSteering() []chat.ContentPart {
 // in neither the transcript nor the session file, so the user has to be told,
 // and retyping them is their call to make.
 func (s *Session) discardQueuedSteering() {
-	s.steeringMu.Lock()
 	dropped := false
-	if !s.steeringDrained && len(s.steering) > 0 {
+	if !s.steeringSettled && len(s.steering) > 0 {
 		s.steering = nil
 		dropped = true
 	}
-	s.steeringMu.Unlock()
 	if dropped {
 		s.writeSteering(protocol.SteeringDropped, protocol.SteeringDroppedFailed,
 			"steering dropped — the task ended before it could be delivered")
@@ -121,9 +192,7 @@ const (
 // "delivered", and two reports for one batch would break the one-terminal-phase
 // contract.
 func (s *Session) cancelSteering(fate steeringOnCancel) bool {
-	s.steeringMu.Lock()
-	defer s.steeringMu.Unlock()
-	s.steeringDrained = true
+	s.steeringSettled = true
 	if fate == keepQueuedSteering || len(s.steering) == 0 {
 		return false
 	}
@@ -137,17 +206,17 @@ func (s *Session) cancelSteering(fate steeringOnCancel) bool {
 // What is queued at that point is, by construction, input that arrived after the
 // task's last step boundary — and the task either landed (so it is the user's
 // next request, typed while the last answer was still streaming), failed (in
-// which case processPrompt already drained the queue), or was canceled (drained
-// by cancelTask, unless the cancel kept it: :cancel keep-steering, whose whole
+// which case it asked for the queue to be dropped), or was canceled (dropped by
+// cancelTask, unless the cancel kept it: :cancel keep-steering, whose whole
 // meaning is that this function gets the batch and promotes it). Either way what
 // is left here is intent the user stands behind, and it is delivered rather than
 // held: this is the case that makes "type the next thing while it is working"
 // work.
 //
 // Ordering: called from run()'s handleTaskDone, after Contents has been
-// committed and the idle state broadcast. The task goroutine's last touch of the
-// queue is its discard, which happens before it sends taskResultCh — and
-// taskResultCh is what gets us here — so no boundary can be racing this.
+// committed and the idle state broadcast. The task's last word about the queue —
+// its discard, if it failed — is answered before it sends taskResultCh, and
+// taskResultCh is what gets us here, so nothing is racing this.
 func (s *Session) deliverLeftoverSteering() {
 	parts := s.takeSteering()
 	if len(parts) == 0 {
@@ -164,8 +233,8 @@ func (s *Session) deliverLeftoverSteering() {
 		return
 	}
 	// The batch is delivered as the next prompt. Report it before submitPrompt
-	// spawns the task goroutine that echoes the words, so the report precedes
-	// the echo.
+	// spawns the task goroutine that echoes the words, so the report precedes the
+	// echo.
 	s.writeSteering(protocol.SteeringDelivered, "", "")
 	s.submitPrompt(parts)
 }

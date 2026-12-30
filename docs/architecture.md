@@ -140,7 +140,8 @@ symmetry is what lets `run()` stay the only owner of everything else.
 | `taskEventCh` (buffered, cap 64) | task worker | run() | Step progress, token counts |
 | `outputBroken` (atomic.Bool) | both | — | Output stream failure flag (the writer sets it, every producer checks it) |
 | `confirmChs` (map + mutex) | both | — | Per-tool confirmation channel map (MCP-style) |
-| `steering` (slice + mutex) | both | — | Prompts that arrive while a task runs, waiting for that task's next step boundary |
+| `steeringReqCh` | task worker | run() | The task asking for the steering queue |
+| `steering` (slice, `run()` only) | run() | — | Prompts that arrive while a task runs, waiting for that task's next step boundary. No lock: one goroutine touches it, and the other one asks |
 
 **Why a queue and not a lock.** Three goroutines have a frame to send — `run()`,
 the task worker reporting the walk, and each tool call reporting its own result

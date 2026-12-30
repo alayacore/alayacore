@@ -74,8 +74,8 @@ func TestSendEventDeliversWhileTheSessionLives(t *testing.T) {
 // What the contents lose by being dropped is nothing: run() is the only writer of
 // Contents and of the session file, and it is gone.
 func TestSendTaskResultGivesUpWhenTheSessionIsOver(t *testing.T) {
-	ch := make(chan []chat.ContentPart, 1)
-	ch <- nil // the buffer is full: an unguarded send parks here
+	ch := make(chan taskResult, 1)
+	ch <- taskResult{} // the buffer is full: an unguarded send parks here
 	done := make(chan struct{})
 	close(done) // run() has returned
 	s := &Session{
@@ -86,7 +86,7 @@ func TestSendTaskResultGivesUpWhenTheSessionIsOver(t *testing.T) {
 	sent := make(chan struct{})
 	go func() {
 		defer close(sent)
-		s.sendTaskResult([]chat.ContentPart{&chat.TextPart{Text: "the task's answer"}})
+		s.sendTaskResult([]chat.ContentPart{&chat.TextPart{Text: "the task's answer"}}, nil)
 	}()
 
 	select {
@@ -99,18 +99,18 @@ func TestSendTaskResultGivesUpWhenTheSessionIsOver(t *testing.T) {
 // And while the session lives the contents must arrive: they are what run()
 // commits to Contents and saves.
 func TestSendTaskResultDeliversWhileTheSessionLives(t *testing.T) {
-	ch := make(chan []chat.ContentPart, 1)
+	ch := make(chan taskResult, 1)
 	s := &Session{
 		runState:  runState{taskResultCh: ch},
 		runDoneCh: make(chan struct{}),
 	}
 
-	s.sendTaskResult([]chat.ContentPart{&chat.TextPart{Text: "the task's answer"}})
+	s.sendTaskResult([]chat.ContentPart{&chat.TextPart{Text: "the task's answer"}}, nil)
 
 	select {
 	case got := <-ch:
-		if len(got) != 1 {
-			t.Errorf("received %d parts, want 1", len(got))
+		if len(got.contents) != 1 {
+			t.Errorf("received %d parts, want 1", len(got.contents))
 		}
 	default:
 		t.Fatal("contents were not delivered")

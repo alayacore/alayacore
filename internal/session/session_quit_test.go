@@ -47,7 +47,7 @@ func newQuitTestSession(t *testing.T, withTask bool) (*Session, *syncOutput, *io
 		runState: runState{
 			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -141,7 +141,7 @@ func TestQuit_WaitsForRunningTask(t *testing.T) {
 	}
 
 	// The task finishes — run() sees nothing in flight and exits.
-	s.taskResultCh <- nil
+	s.taskResultCh <- taskResult{}
 	select {
 	case <-s.Done():
 	case <-time.After(2 * time.Second):

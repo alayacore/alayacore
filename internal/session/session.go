@@ -136,7 +136,7 @@ type runState struct {
 
 	inputMsgCh   chan inputMsg // inputPump → run: parsed frames
 	taskEventCh  chan taskEvent
-	taskResultCh chan []chat.ContentPart // task → run: the final contents, on completion
+	taskResultCh chan taskResult // task → run: the final contents, and whether the task landed
 
 	// cancelReqCh lets adapters request a task cancellation from any
 	// goroutine. The request carries a channel for the outcome (true if a
@@ -214,26 +214,40 @@ type sharedState struct {
 	// reach the wire.
 	shutdownCh chan struct{}
 
-	// steering holds prompts that arrived while a task was in flight, waiting
-	// for that task's next step boundary. It is shared state for the same
-	// reason confirmChs is: run() writes it (a prompt arrived) and drains it
-	// (a cancel, or a task ending), while the task goroutine takes from it at a
-	// boundary. Parts in here are deliberately unnumbered and unechoed — that
-	// happens at the splice, once they are out of the queue, and a part that is
-	// spliced never comes back here; see session_steering.go.
-	steering   []chat.ContentPart
-	steeringMu sync.Mutex
+	// steering holds prompts that arrived while a task was in flight, waiting for
+	// that task's next step boundary.
+	//
+	// It belongs to run() alone, and so does steeringSettled below: a task that
+	// wants the queue asks for it on steeringReqCh rather than reaching in, which
+	// is what lets both be plain fields. The queue used to be shared and locked,
+	// because run() wrote it (a prompt arrived) and the task drained it (a step
+	// boundary, a failure) — two goroutines, one slice.
+	//
+	// Parts in here are deliberately unnumbered and unechoed — that happens at the
+	// splice, once they are out of the queue, and a part that is spliced never
+	// comes back here; see session_steering.go.
+	steering []chat.ContentPart
 
-	// steeringDrained records that a cancel already settled this task's
-	// steering (cancelSteering), so processPrompt's deferred discard must not
-	// decide a second time. The two are not the same event: the words a user
-	// types *in the window between ":cancel" and the canceled task unwinding*
-	// land in this same session-wide queue, and they are a fresh intent, not the
-	// canceled task's. It is set for both fates — by :cancel keep-steering too,
-	// where the batch is kept and the deferred discard would otherwise be the
-	// thing that destroys it. Clearing the flag in beginTask makes it per-task.
-	// See session_steering.go.
-	steeringDrained bool
+	// steeringSettled records that a cancel already settled this task's steering
+	// (cancelSteering), so the deferred discard must not decide a second time. The
+	// two are not the same event: the words a user types *in the window between
+	// ":cancel" and the canceled task unwinding* land in this same session-wide
+	// queue, and they are a fresh intent, not the canceled task's.
+	//
+	// It is set for both fates — by :cancel keep-steering too, where the batch is
+	// kept and the deferred discard would otherwise be the thing that destroys it.
+	// Clearing it in beginTask makes it per-task.
+	//
+	// Only run() reads or writes it now. The discard that used to read it ran on
+	// the task goroutine, under the same mutex as the queue; it is a message here,
+	// so the flag needs no lock of its own.
+	steeringSettled bool
+
+	// steeringReqCh is how the task goroutine asks run() for the queue. A step
+	// boundary takes it (take), a task that did not land drops it (the zero value).
+	// run() answers on the request's own reply channel, so nothing is shared but
+	// the question.
+	steeringReqCh chan steeringReq
 
 	outputBroken atomic.Bool
 
@@ -433,7 +447,7 @@ func buildSession(cfg Config, data *sessionData) *Session {
 		runState: runState{
 			Contents:     contents,
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{

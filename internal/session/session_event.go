@@ -127,8 +127,39 @@ func (s *Session) sendEvent(ev taskEvent) {
 	}
 }
 
-// sendTaskResult hands the finished task's contents back to run(), which is the
-// one message that ends a task.
+// taskResult is what a task goroutine hands back when it is done.
+//
+// It carries one fact about the task itself — the error that ended it — and
+// nothing about what should follow from it. Whether that means the steering
+// queue is dropped or promoted is run()'s decision, made from the fact: a task
+// has no business knowing there is a steering queue, and a field named after
+// the consequence would be the task deciding something it cannot see the whole
+// board for.
+//
+// An error rather than a bool because the task has one. Every way a task fails
+// to produce its answer — a failed walk, a task-start summarization that could
+// not run, a cancellation — arrives as an error, so representing it as one costs
+// nothing and says more. It also gives the zero value the safe meaning: no error
+// is the task that finished, so a bare taskResult{} reads as "it landed" rather
+// than the destructive reading a false bool would carry.
+//
+// The fact rides on the result rather than being a message of its own because
+// run() acts on it at the same moment as the contents: it settles the queue and
+// then delivers whatever is left, as the next prompt. Two messages would let
+// those arrive in either order, and the wrong order hands a task that never
+// landed the words meant for a task that was never asked for. One message cannot
+// be reordered.
+type taskResult struct {
+	contents []chat.ContentPart
+
+	// err is why the task did not produce its answer, or nil when it did. The
+	// task reports it to the adapter itself; run() reads the same value only to
+	// decide what happens to the queue.
+	err error
+}
+
+// sendTaskResult hands the finished task back to run(), which is the one message
+// that ends a task.
 //
 // It carries the same guard as sendEvent, and for the same reason, even though
 // nothing observes it today: taskResultCh is buffered with room for one, and only
@@ -143,9 +174,9 @@ func (s *Session) sendEvent(ev taskEvent) {
 // The contents are lost either way once run() is gone: there is no one left to
 // write them to Contents or to the session file. Dropping them is not a second
 // outcome, it is the same outcome reached without holding a goroutine.
-func (s *Session) sendTaskResult(contents []chat.ContentPart) {
+func (s *Session) sendTaskResult(contents []chat.ContentPart, err error) {
 	select {
-	case s.taskResultCh <- contents:
+	case s.taskResultCh <- taskResult{contents: contents, err: err}:
 	case <-s.runDoneCh:
 	}
 }

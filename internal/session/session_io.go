@@ -428,10 +428,8 @@ func (s *Session) beginTask(commandID string) (context.Context, error) {
 	s.activeTask = &taskHandle{cancel: taskCancel, step: 0, commandID: commandID}
 	// This task owns the steering queue afresh: a cancel that drained the
 	// previous task's queue (cancelSteering) must not suppress this task's
-	// deferred discard. See steeringDrained.
-	s.steeringMu.Lock()
-	s.steeringDrained = false
-	s.steeringMu.Unlock()
+	// deferred discard. See steeringSettled.
+	s.steeringSettled = false
 	// Clear the previous task's final speed: a new task has produced no step,
 	// so neither the frame below nor any later one may carry the run that just
 	// ended. Doing it here — rather than at step 1 — is what makes a summarize
@@ -998,7 +996,7 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 			//
 			// The queue is settled *before* the task's context is canceled. The
 			// cancel wakes the task goroutine, whose deferred discard settles the
-			// queue when steeringDrained is not yet set — a kept batch would be
+			// queue when steeringSettled is not yet set — a kept batch would be
 			// dropped there and a dropped one reported "failed" instead of
 			// "canceled", and cancelSteering would arrive at an empty queue. The
 			// two are one event, and this order makes the cancel's decision the

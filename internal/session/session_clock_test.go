@@ -55,7 +55,7 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 		sharedState: sharedState{histCounter: 10, outputBroken: atomic.Bool{}},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	s.taskResultCh = make(chan []chat.ContentPart, 1)
+	s.taskResultCh = make(chan taskResult, 1)
 
 	// The session is built first so the loop can be handed the session's own
 	// counter and clock rather than a pair of its own. That is not tidiness: two
@@ -76,8 +76,10 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 		}},
 	})
 	s.modelService = testModelService(loop, nil, 0)
+	serveSteering(t, s)
+
 	s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
-	contents := <-s.taskResultCh
+	contents := (<-s.taskResultCh).contents
 
 	// Every frame that carries a block: one time per history id, and the
 	// deltas carry none.

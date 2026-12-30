@@ -93,11 +93,13 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 		},
 	}
 	// runTaskNormal sends results to taskResultCh — read it.
-	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
+	serveSteering(t, session)
+
 	session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it"},
 	})
@@ -105,7 +107,7 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 
 	assistantCount := 0
 	toolCallCount := 0
-	for _, p := range result {
+	for _, p := range result.contents {
 		if _, ok := p.(*chat.ToolInputPart); ok {
 			toolCallCount++
 		}
@@ -280,17 +282,19 @@ func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
 		sharedState: sharedState{histCounter: 100},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
-	session.taskResultCh = make(chan []chat.ContentPart, 1)
+	session.taskResultCh = make(chan taskResult, 1)
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
+
+	serveSteering(t, session)
 
 	session.runTaskNormal(context.Background(), []chat.ContentPart{
 		&chat.TextPart{Text: "do it", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	})
 
 	var got []string
-	for _, p := range <-session.taskResultCh {
+	for _, p := range (<-session.taskResultCh).contents {
 		switch v := p.(type) {
 		case *chat.ReasoningPart:
 			got = append(got, "reasoning:"+v.Text)

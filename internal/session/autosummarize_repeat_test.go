@@ -98,15 +98,18 @@ func (m *recordProvider) summarizeCalls() int {
 // does, returning after handleTaskDone.
 func runOneTask(t *testing.T, s *Session, parts []chat.ContentPart) {
 	t.Helper()
-	s.taskResultCh = make(chan []chat.ContentPart, 1)
+	// The task asks the queue at its first step boundary, and this helper is the
+	// session's whole run() for the duration — so it answers that too.
+	serveSteering(t, s)
+	s.taskResultCh = make(chan taskResult, 1)
 	go s.runTaskNormal(context.Background(), parts)
 	deadline := time.After(5 * time.Second)
 	for {
 		select {
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
-		case contents := <-s.taskResultCh:
-			s.drainAndHandleDone(t, contents)
+		case result := <-s.taskResultCh:
+			s.drainAndHandleDone(t, result)
 			return
 		case <-deadline:
 			t.Fatal("timed out waiting for task")
@@ -121,6 +124,7 @@ func newAutoSummarizeTestSession(provider chat.Provider, limit int64, tokens int
 			Config:       Config{NoDelta: true, AutoSummarize: 65},
 		},
 		sharedState: sharedState{
+			steeringReqCh: make(chan steeringReq),
 			ContextTokens: tokens,
 		},
 		runState: runState{
@@ -175,10 +179,11 @@ func TestAutoSummarizeEndToEnd_RealRunLoop(t *testing.T) {
 		runState: runState{
 			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
+			steeringReqCh: make(chan steeringReq),
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),

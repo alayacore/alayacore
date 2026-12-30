@@ -73,7 +73,7 @@ func newDeferredPromptSession(t *testing.T, output *syncOutput, provider chat.Pr
 		runState: runState{
 			Contents:     make([]chat.ContentPart, 0),
 			taskEventCh:  make(chan taskEvent, 64),
-			taskResultCh: make(chan []chat.ContentPart, 1),
+			taskResultCh: make(chan taskResult, 1),
 			cancelReqCh:  make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
@@ -95,6 +95,9 @@ func TestDeferredPromptStartsAfterReady(t *testing.T) {
 	output := &syncOutput{}
 	probe := &readyProbeProvider{output: output, started: make(chan struct{})}
 	s := newDeferredPromptSession(t, output, probe)
+	// The held prompt is started by syncState below, from this goroutine, with no
+	// run() to answer the task's ask for the queue.
+	serveSteering(t, s)
 
 	s.submitPrompt([]chat.ContentPart{&chat.TextPart{Text: "hello"}})
 
@@ -362,7 +365,7 @@ func TestInputEndFrame_EndsTheRun(t *testing.T) {
 	}
 
 	// The task finishes; there is nothing else to wait for.
-	s.taskResultCh <- nil
+	s.taskResultCh <- taskResult{}
 	select {
 	case <-s.Done():
 	case <-time.After(2 * time.Second):
