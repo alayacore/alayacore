@@ -115,6 +115,12 @@ func (frameErrorMsg) inputMsg() {}
 //
 // The reader is local to this goroutine, so it carries the bytes it has read
 // ahead of the frame it returned without any synchronization.
+//
+// Nothing inside the session ends this goroutine. It returns when the stream
+// ends, and the stream is closed by whoever holds the write end — so run() does
+// not wait for it, and an embedder that never closes its writer leaves this
+// parked on a read. See the teardown in run() for why that is not fixed by
+// waiting here.
 func (s *Session) inputPump() {
 	var staged []chat.ContentPart
 	frames := wire.NewReader(s.Input)
