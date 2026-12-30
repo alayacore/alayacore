@@ -597,63 +597,39 @@ func (l *Loop) streamEvents(ctx context.Context, stream Stream, emitEvents func(
 	// the count is calls with no result rather than calls that had not reported
 	// yet.
 	defer func() {
-		// A panic in the loop below is a bug, and a bug is not a reason to take
-		// the user's content with it: what they watched stream in is already in
-		// the assembler, so convert the panic into the step's error and let the
-		// salvage run. The caller then handles it as it handles any failed step —
-		// record saved, error reported, session still alive. Without this the
-		// named err stays nil, the salvage skips itself, and the unwinding
-		// reaches the task goroutine, which has no recover: the process dies
-		// holding nothing.
-		//
-		// The stack goes into the error because recovering is what hides it, and
-		// a swallowed panic nobody can diagnose is worse than a crash.
-		panicked := false
+		// The user's content is not the price of a bug in this loop: the panic
+		// becomes the step's error and the salvage below runs, which is what this
+		// function's doc argues for. The stack travels with it because recovering is
+		// what hides it.
 		if r := recover(); r != nil {
-			panicked = true
 			err = fmt.Errorf("loop: panic while streaming the step: %v\n%s", r, debug.Stack())
 		}
 
-		// The step's own context ends here. The provider's goroutine stops at its
-		// next send, which is not the same moment and is not promised to be soon —
-		// so what keeps this honest is not timing but ownership: everything the
-		// provider may still be writing is its own (its parse state, the channel,
-		// the body it opened), and none of it is the caller's. A caller reading its
-		// own state after Run returns is not reading state the provider may still
-		// be writing.
+		// The step's context ends here, and what makes that honest is not timing but
+		// ownership: the provider's goroutine stops at its next send, which is not
+		// promised to be soon, and everything it may still be writing — its parse
+		// state, the channel, the body it opened — is its own and none of it is the
+		// caller's.
 		cancelStream()
-		// A cancel is the user asking for this to stop, and the wait is what
-		// would keep asking after that. A tool call blocked in a file system
-		// call cannot be interrupted — Go has no way to cancel one — so waiting
-		// here means a cancel that does not cancel: the step never ends, and
-		// neither does the task.
+
+		// Not on a cancel: gotcha 4 at the top of this file says why.
 		if !stepCanceled(ctx) {
 			toolWg.Wait()
 		}
 
-		if err != nil || panicked {
-			// A cut step keeps what it streamed. A call whose result never arrived
-			// is settled with the sentence its cause calls for, and the reported
-			// IDs are ignored here on purpose: a step that was cut is expected to
-			// have calls it never answered, and settling them is what keeps the
-			// record agreeing with the window that was closed with the same
-			// sentence.
-			// The calls have been reporting their own answers; whatever is still
-			// in flight is taken here so the settlement below can tell an answered
-			// call from one that never will be.
+		if err != nil {
+			// Whatever is still in flight is taken here, so the settlement below can
+			// tell a call that answered from one that never will. The reported IDs
+			// are ignored on purpose: a cut step is expected to have calls it never
+			// answered.
 			results, _ = runner.finish(streamCtx)
 			if contributed, _ := attachToolResults(assembler.parts(), results, l.clock(), incompleteNote(ctx)); len(contributed) > 0 {
 				out.contents = contributed
 			}
 		}
 
-		// Through the emitter, so its claim holds: a call this step settles must
-		// not raise a second frame for one the tool already answered.
-		//
-		// The windows are closed before the settlement raises anything through
-		// them, so a call still running when the step ends cannot put a preview
-		// on the wire afterwards — the settlement is the last word about this
-		// step's windows. See toolEmitter.close.
+		// Closed before the settlement raises anything through them, and through the
+		// emitter so its claim holds — see toolEmitter.close.
 		emitter.close()
 		settleUnansweredToolCalls(ctx, emitter, assembler, results)
 		reportUnfinishedToolCalls(ctx, emitEvents, assembler, results)
