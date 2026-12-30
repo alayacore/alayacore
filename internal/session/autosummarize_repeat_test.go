@@ -127,6 +127,10 @@ func newAutoSummarizeTestSession(provider chat.Provider, limit int64, tokens int
 		},
 		sharedState: sharedState{
 			ContextTokens: tokens,
+			// A backup asks run() for the level, and the ask needs somewhere to
+			// give up if the session ends. Nothing here ends it, so this is the
+			// context that never does.
+			sessionCtx: context.Background(),
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),

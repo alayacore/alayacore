@@ -142,7 +142,7 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 		})
 	}
 
-	ms := newModelService(nil, nil, loopDeps{})
+	ms := newModelService(nil, nil, loopDeps{}, nil)
 	_, loop, err := ms.createProviderAndLoop(&models[0], tools, "", "", 0)
 	if err != nil {
 		t.Fatalf("createProviderAndLoop: %v", err)

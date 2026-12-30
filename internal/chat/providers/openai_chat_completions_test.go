@@ -871,7 +871,7 @@ func TestOpenAIChatCompletionsReasoningFieldAppliesToSendSide(t *testing.T) {
 			)
 
 			provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
-				ReasoningLevel: chat.NewReasoningLevel(config.ReasoningLevelNormal),
+				ReasoningLevel: func() int { return config.ReasoningLevelNormal },
 				APIKey:         "test-key",
 				BaseURL:        server.URL,
 				ReasoningField: tt.field,
@@ -926,7 +926,7 @@ func TestOpenAIChatCompletionsReasoningKeyCarriesOnlyReasoningTheRecordHas(t *te
 				"data: [DONE]\n\n",
 		)
 		provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
-			ReasoningLevel: chat.NewReasoningLevel(config.ReasoningLevelNormal),
+			ReasoningLevel: func() int { return config.ReasoningLevelNormal },
 			APIKey:         "test-key",
 			BaseURL:        server.URL,
 			ReasoningField: "reasoning",
@@ -1290,7 +1290,7 @@ func TestOpenAIChatCompletionsNoReasoningConfig(t *testing.T) {
 
 	for _, level := range []int{0, 1, 2} {
 		provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
-			ReasoningLevel: chat.NewReasoningLevel(level),
+			ReasoningLevel: func() int { return level },
 			APIKey:         "test-key",
 			BaseURL:        server.URL,
 		})
@@ -1325,7 +1325,7 @@ func TestOpenAIChatCompletionsReasoningConfigMerged(t *testing.T) {
 	)
 
 	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
-		ReasoningLevel: chat.NewReasoningLevel(1),
+		ReasoningLevel: func() int { return 1 },
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
 	})
@@ -1367,7 +1367,7 @@ func TestOpenAIChatCompletionsReasoningConfigXHigh(t *testing.T) {
 	)
 
 	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
-		ReasoningLevel: chat.NewReasoningLevel(2),
+		ReasoningLevel: func() int { return 2 },
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
 	})
@@ -1403,7 +1403,7 @@ func TestReasoningConfigPassesThroughUnknownFields(t *testing.T) {
 	)
 
 	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
-		ReasoningLevel: chat.NewReasoningLevel(1),
+		ReasoningLevel: func() int { return 1 },
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
 	})
@@ -1441,7 +1441,7 @@ func TestSetReasoningConfigsClearsPrior(t *testing.T) {
 	)
 
 	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
-		ReasoningLevel: chat.NewReasoningLevel(1),
+		ReasoningLevel: func() int { return 1 },
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
 	})
@@ -1480,7 +1480,7 @@ func TestSetReasoningConfigsDropsEmptyEntries(t *testing.T) {
 	)
 
 	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
-		ReasoningLevel: chat.NewReasoningLevel(1),
+		ReasoningLevel: func() int { return 1 },
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
 	})

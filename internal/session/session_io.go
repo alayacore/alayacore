@@ -509,6 +509,27 @@ func (s *Session) startTaskCommand(commandID string, run func(context.Context)) 
 	go run(ctx)
 }
 
+// currentReasoningLevel asks run() for the level a task is about to send with.
+//
+// For callers on the task goroutine. run() answers from the field it owns, so
+// this is a hand-off rather than a read: the level a request is built from is
+// the level in force when the question is asked, which is the promise
+// :reasoning-level-set makes.
+//
+// A session that has ended answers 0 rather than blocking. The caller is
+// building a request for a task that is being torn down, so the request will not
+// be sent, and a level that cannot be had is not worth waiting for one that
+// cannot be given.
+func (s *Session) currentReasoningLevel() int {
+	req := reasoningLevelReq{reply: make(chan int, 1)}
+	select {
+	case s.askCh <- req:
+		return <-req.reply
+	case <-s.sessionCtx.Done():
+		return 0
+	}
+}
+
 // submitPrompt takes a user prompt and starts it, steers with it, or holds it.
 //
 // Three outcomes, and the difference between them is the point:

@@ -365,5 +365,15 @@ func (s *Session) answerAsk(a ask) {
 		r.reply <- err == nil
 	case confirmReq:
 		s.handleConfirmReq(r)
+	case reasoningLevelReq:
+		// Answered from the field run() owns, which is the only reason this ask
+		// exists: the caller is the task goroutine and the level belongs here. A
+		// session with no model service has no level to give, and 0 is the level
+		// a provider answers for itself when it has nothing to ask.
+		if s.modelService != nil {
+			r.reply <- s.modelService.reasoningLevel
+			return
+		}
+		r.reply <- 0
 	}
 }

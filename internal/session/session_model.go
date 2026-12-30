@@ -87,7 +87,7 @@ func (s *Session) ensureLoopInitialized() error {
 
 // SetReasoningLevel sets the reasoning level.
 func (s *Session) SetReasoningLevel(level int) {
-	s.modelService.SetReasoningLevel(level)
+	s.modelService.reasoningLevel = level
 	s.sendSystemInfo(systemInfoReasoning)
 }
 

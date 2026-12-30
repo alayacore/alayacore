@@ -40,14 +40,16 @@ type BaseConfig struct {
 	MaxTokens  int // 0 means use provider default
 
 	// ReasoningLevel is where the level that selects the reasoning_* block comes
-	// from. A session passes its own, so the level that :reasoning-level-set
-	// changes and the level a request body is built from are one value, not two
-	// copies to keep in step — see chat.ReasoningLevel.
+	// from: the provider calls it once per request, and the session answers from
+	// the value run() owns. It is a function rather than a shared object because
+	// the level changes while a request may already be in flight — the promise is
+	// "from the next request on" — and a function asks each time instead of
+	// holding a copy that has to be kept in step.
 	//
 	// nil means this provider is on its own (a provider built outside a session,
-	// a test): setBaseConfig gives it a level of its own, so it reads level 0 —
-	// off — exactly as the zero value of the field this replaced did.
-	ReasoningLevel *chat.ReasoningLevel
+	// a test): setBaseConfig gives it one that answers 0 — off — which is what a
+	// plain field's zero value would have said.
+	ReasoningLevel func() int
 
 	// ReasoningConfigs is the user-supplied per-level provider wire-format
 	// JSON merged into the request body. Keyed by reasoning level (0=off,
@@ -80,12 +82,12 @@ type baseProvider struct {
 	reasoningField   string                  // response delta key carrying reasoning text; setBaseConfig applies the default when empty
 
 	// reasoningLevel (0=off, 1=normal, 2=max) selects which reasoning_* block
-	// mergeReasoningConfig merges. Never nil after setBaseConfig, and never a
-	// copy: the session owns the value and hands us a pointer, because
-	// :reasoning-level-set changes it while a request may be in flight. The map
-	// below needs no such care — it is written once, by the model switch that
-	// builds a whole new provider.
-	reasoningLevel *chat.ReasoningLevel
+	// mergeReasoningConfig merges. Never nil after setBaseConfig: it is called
+	// once per request rather than read once, because :reasoning-level-set can
+	// land while a request is in flight and the next one must see the new value.
+	// The map below needs no such care — it is written once, by the model switch
+	// that builds a whole new provider.
+	reasoningLevel func() int
 }
 
 // setBaseConfig applies the common config to a baseProvider.
@@ -113,9 +115,9 @@ func (b *baseProvider) setBaseConfig(cfg BaseConfig, defaultModel string) {
 	}
 	b.reasoningLevel = cfg.ReasoningLevel
 	if b.reasoningLevel == nil {
-		// No session to share with: this provider carries its own level, at the
-		// zero value (off) it would have had as a plain field.
-		b.reasoningLevel = chat.NewReasoningLevel(0)
+		// No session to ask: this provider answers its own level, off — the zero
+		// value it would have had as a plain field.
+		b.reasoningLevel = func() int { return 0 }
 	}
 	if len(cfg.ReasoningConfigs) > 0 {
 		b.reasoningConfigs = make(map[int]json.RawMessage, len(cfg.ReasoningConfigs))
@@ -142,7 +144,7 @@ func (b *baseProvider) setBaseConfig(cfg BaseConfig, defaultModel string) {
 // and yields no merge — keeping model.conf backward compatible: missing
 // reasoning_N fields never inject any wire fields.
 func (b *baseProvider) mergeReasoningConfig(body map[string]any) map[string]any {
-	raw, ok := b.reasoningConfigs[b.reasoningLevel.Get()]
+	raw, ok := b.reasoningConfigs[b.reasoningLevel()]
 	if !ok || len(raw) == 0 {
 		return body
 	}

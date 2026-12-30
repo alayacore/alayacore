@@ -1,27 +1,31 @@
 package providers
 
-// The reasoning level moves while a request is being built.
+// The reasoning level is asked for once per request, not held.
 //
 // :reasoning-level-set is an immediate command, so the session's run() goroutine
-// stores the new level while the task goroutine is inside StreamMessages building
-// the next body. The two sides share one chat.ReasoningLevel — the session holds
-// it, the provider reads through the pointer it was constructed with — so the
-// shape under test is literally that: a writer that only knows the level object,
-// a reader that only knows the provider.
+// can store a new level while the task goroutine is inside StreamMessages. The
+// provider does not hold the value — it calls a function each time it builds a
+// body, and the session answers from the field run() owns. So what these tests
+// pin is the provider's half: that the question is asked per request rather than
+// answered once at construction.
 //
-// Run with -race (make test does) for this to mean anything.
+// The other half — that the answer is race-free — is not this package's to
+// prove. The field is written and read by one goroutine, and the task goroutine
+// reaches it by asking; there is no shared value here to race over.
 
 import (
 	"encoding/json"
-	"sync"
 	"testing"
 
-	"github.com/alayacore/alayacore/internal/chat"
+	"github.com/alayacore/alayacore/internal/config"
 )
 
-func TestReasoningLevelIsReadableWhileItIsSet(t *testing.T) {
-	level := chat.NewReasoningLevel(0)
-	p, err := NewOpenAIChatCompletions(BaseConfig{APIKey: "test-key", ReasoningLevel: level})
+func TestReasoningLevelIsAskedPerRequest(t *testing.T) {
+	level := 1
+	p, err := NewOpenAIChatCompletions(BaseConfig{
+		APIKey:         "test-key",
+		ReasoningLevel: func() int { return level },
+	})
 	if err != nil {
 		t.Fatalf("NewOpenAIChatCompletions: %v", err)
 	}
@@ -33,52 +37,39 @@ func TestReasoningLevelIsReadableWhileItIsSet(t *testing.T) {
 		2: json.RawMessage(`{"lvl2":true}`),
 	})
 
-	const iterations = 2000
-	stop := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Add(2)
-
-	go func() { // the writer: run(), applying :r — touches only the level object
-		defer wg.Done()
-		defer close(stop)
-		for i := 0; i < iterations; i++ {
-			level.Set(i % 3)
-		}
-	}()
-
-	go func() { // the reader: the task goroutine, once per request
-		defer wg.Done()
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			body := p.mergeReasoningConfig(map[string]any{})
-			// Exactly one level's JSON, the one the read returned — never zero
-			// (an unreadable level would key a missing map entry) and never two.
-			found := 0
-			for _, key := range []string{"lvl0", "lvl1", "lvl2"} {
-				if _, ok := body[key]; ok {
-					found++
-				}
-			}
-			if found != 1 {
-				t.Errorf("one merge saw %d levels of %v: %v", found, []string{"lvl0", "lvl1", "lvl2"}, body)
-				return
+	merge := func() map[string]any {
+		body := p.mergeReasoningConfig(map[string]any{})
+		found := 0
+		for _, key := range []string{"lvl0", "lvl1", "lvl2"} {
+			if _, ok := body[key]; ok {
+				found++
 			}
 		}
-	}()
+		if found != 1 {
+			t.Fatalf("one merge saw %d levels of %v: %v", found,
+				[]string{"lvl0", "lvl1", "lvl2"}, body)
+		}
+		return body
+	}
 
-	wg.Wait()
+	if _, ok := merge()["lvl1"]; !ok {
+		t.Fatal("the first merge did not use the level the provider was built with")
+	}
+
+	// The level moves between the two merges, and nothing told the provider.
+	level = 2
+	if _, ok := merge()["lvl2"]; !ok {
+		t.Fatal("the second merge still used the old level — the question is " +
+			"answered once at construction instead of per request")
+	}
 }
 
-// TestSetReasoningLevelTakesEffectOnTheNextBody: the promise the command makes,
-// in the smallest form that can express it — a level stored between two merges is
-// what the second one sees. Nothing tells the provider about it.
 func TestSetReasoningLevelTakesEffectOnTheNextBody(t *testing.T) {
-	level := chat.NewReasoningLevel(1)
-	p, err := NewAnthropicMessages(BaseConfig{APIKey: "test-key", ReasoningLevel: level})
+	level := 1
+	p, err := NewAnthropicMessages(BaseConfig{
+		APIKey:         "test-key",
+		ReasoningLevel: func() int { return level },
+	})
 	if err != nil {
 		t.Fatalf("NewAnthropicMessages: %v", err)
 	}
@@ -92,17 +83,17 @@ func TestSetReasoningLevelTakesEffectOnTheNextBody(t *testing.T) {
 		t.Fatalf("level 1 merged thinking.type = %v, want enabled", got)
 	}
 
-	level.Set(2)
+	level = config.ReasoningLevelMax
 	second := p.mergeReasoningConfig(map[string]any{})
 	if got := second["thinking"].(map[string]any)["type"]; got != "max" {
-		t.Fatalf("level 2 merged thinking.type = %v, want max — the shared level did not reach the body", got)
+		t.Fatalf("level 2 merged thinking.type = %v, want max — the new level did not reach the body", got)
 	}
 }
 
-// TestProviderWithoutASharedLevelOwnsOne: a provider built outside a session (a
-// test, a one-off) must behave exactly as a plain int field would — level 0, no
-// fields merged — instead of panicking on a nil the caller never knew about.
-func TestProviderWithoutASharedLevelOwnsOne(t *testing.T) {
+// TestProviderWithoutALevelSourceAnswersOff: a provider built outside a session
+// (a test, a one-off) must behave exactly as a plain int field would — level 0,
+// no fields merged — instead of panicking on a nil the caller never knew about.
+func TestProviderWithoutALevelSourceAnswersOff(t *testing.T) {
 	p, err := NewAnthropicMessages(BaseConfig{APIKey: "test-key"})
 	if err != nil {
 		t.Fatalf("NewAnthropicMessages: %v", err)
@@ -110,8 +101,8 @@ func TestProviderWithoutASharedLevelOwnsOne(t *testing.T) {
 	p.SetReasoningConfigs(map[int]json.RawMessage{
 		0: json.RawMessage(`{"thinking":{"type":"disabled"}}`),
 	})
-	if got := p.reasoningLevel.Get(); got != 0 {
-		t.Fatalf("a provider with no shared level reads %d, want 0 (off)", got)
+	if got := p.reasoningLevel(); got != 0 {
+		t.Fatalf("a provider with no level source answers %d, want 0 (off)", got)
 	}
 	body := p.mergeReasoningConfig(map[string]any{})
 	if _, ok := body["thinking"]; !ok {

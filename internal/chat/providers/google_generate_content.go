@@ -258,7 +258,8 @@ func (p *GoogleGenerateContentProvider) StreamMessages(
 }
 
 // SetReasoningConfigs stores per-level provider wire-format JSON merged into the
-// request body at the level BaseConfig.ReasoningLevel currently holds.
+// request body at the level BaseConfig.ReasoningLevel answers when one is
+// built.
 func (p *GoogleGenerateContentProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
 	p.reasoningConfigs = nil
 	if len(configs) == 0 {

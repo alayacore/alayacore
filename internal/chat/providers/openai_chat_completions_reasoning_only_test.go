@@ -38,17 +38,17 @@ func captureRequest(t *testing.T, history []chat.ContentPart, reasoning bool) []
 	t.Cleanup(server.Close)
 
 	// The parameter is the session's level: a request with reasoning on and one
-	// with it off must serialize to the same assistant message. The level object
-	// is handed over at construction, exactly as the session does it.
-	level := chat.NewReasoningLevel(0)
+	// with it off must serialize to the same assistant message. The session
+	// answers with the level in force, which is what this stands in for.
+	level := 0
 	if reasoning {
-		level.Set(1)
+		level = 1
 	}
 	provider, err := providers.NewOpenAIChatCompletions(providers.BaseConfig{
 		APIKey:         "k",
 		BaseURL:        server.URL,
 		ReasoningField: "reasoning_content",
-		ReasoningLevel: level,
+		ReasoningLevel: func() int { return level },
 	})
 	if err != nil {
 		t.Fatal(err)

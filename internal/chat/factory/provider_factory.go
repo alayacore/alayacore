@@ -26,10 +26,10 @@ type ProviderConfig struct {
 	// level".
 	ReasoningConfigs map[int]json.RawMessage
 
-	// ReasoningLevel is the level object the provider reads for each request,
-	// passed through so the session and its provider share one value rather than
-	// holding two (see chat.ReasoningLevel).
-	ReasoningLevel *chat.ReasoningLevel
+	// ReasoningLevel is where the provider reads the level for each request — a
+	// function so the session answers with the value it owns rather than handing
+	// over something that has to be kept in step (see providers.BaseConfig).
+	ReasoningLevel func() int
 
 	// ReasoningField is the response-side delta key carrying reasoning text
 	// (model.conf `reasoning-field`). Empty means the provider default,

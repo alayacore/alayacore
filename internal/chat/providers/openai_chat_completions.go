@@ -333,8 +333,8 @@ func (p *OpenAIChatCompletionsProvider) StreamMessages(
 
 // SetReasoningConfigs stores per-level provider wire-format JSON that
 // is merged into the request body at the level BaseConfig.ReasoningLevel
-// currently holds. nil/empty entries are dropped so an unset level
-// produces no fields in the body.
+// answers when a body is built. nil/empty entries are dropped so an unset
+// level produces no fields in the body.
 func (p *OpenAIChatCompletionsProvider) SetReasoningConfigs(configs map[int]json.RawMessage) {
 	p.reasoningConfigs = nil
 	if len(configs) == 0 {

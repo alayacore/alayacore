@@ -424,5 +424,5 @@ func (s *Session) sendThemeListMsg() {
 }
 
 func (s *Session) sendReasoningMsg() {
-	s.writeSystemMsg(protocol.ReasoningLevelMsg{Level: s.modelService.ReasoningLevel()})
+	s.writeSystemMsg(protocol.ReasoningLevelMsg{Level: s.modelService.reasoningLevel})
 }

@@ -523,10 +523,10 @@ func TestGoogleGenerateContentVideoSettings(t *testing.T) {
 // maxOutputTokens and the thinking config share generationConfig, so the user's
 // reasoning_N merges into that object instead of replacing it.
 func TestGoogleGenerateContentGenerationConfigMergesWithReasoning(t *testing.T) {
-	level := chat.NewReasoningLevel(2)
+	level := 2
 	request, _ := googleGenerateContentRequest(t, providers.BaseConfig{
 		MaxTokens:      4096,
-		ReasoningLevel: level,
+		ReasoningLevel: func() int { return level },
 		ReasoningConfigs: map[int]json.RawMessage{
 			2: json.RawMessage(`{"generationConfig":{"thinkingConfig":{"thinkingLevel":"HIGH","includeThoughts":true}}}`),
 		},

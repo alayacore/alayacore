@@ -54,7 +54,7 @@ func (p *readyProbeProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 func newDeferredPromptSession(t *testing.T, output *syncOutput, provider chat.Provider) *Session {
 	t.Helper()
 
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
 	ms.publishRuntime(chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 5}))
 	ms.provider = provider
 

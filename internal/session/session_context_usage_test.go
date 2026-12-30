@@ -167,7 +167,7 @@ func TestACompactionIsNotRepeatedByStepsThatReportNoUsage(t *testing.T) {
 			Config: Config{NoDelta: true, AutoSummarize: 65, Output: output,
 				SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
 		},
-		sharedState: sharedState{ContextTokens: 10},
+		sharedState: sharedState{ContextTokens: 10, sessionCtx: context.Background()},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	session.Contents = []chat.ContentPart{

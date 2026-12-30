@@ -224,7 +224,7 @@ func anthropicRequestMessages(t *testing.T, history []chat.ContentPart) []wireMe
 		APIKey:         "k",
 		BaseURL:        server.URL,
 		Model:          "m",
-		ReasoningLevel: chat.NewReasoningLevel(1),
+		ReasoningLevel: func() int { return 1 },
 	})
 	if err != nil {
 		t.Fatalf("NewAnthropicMessages: %v", err)

@@ -787,7 +787,7 @@ func TestAnthropicMessagesNoReasoningConfig(t *testing.T) {
 
 	for _, level := range []int{0, 1, 2} {
 		provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
-			ReasoningLevel: chat.NewReasoningLevel(level),
+			ReasoningLevel: func() int { return level },
 			APIKey:         "test-key",
 			BaseURL:        server.URL,
 		})
@@ -825,7 +825,7 @@ func TestAnthropicMessagesReasoningConfigMerged(t *testing.T) {
 	)
 
 	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
-		ReasoningLevel: chat.NewReasoningLevel(1),
+		ReasoningLevel: func() int { return 1 },
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
 	})
@@ -872,7 +872,7 @@ func TestAnthropicMessagesReasoningConfigMax(t *testing.T) {
 	)
 
 	provider, err := providers.NewAnthropicMessages(providers.BaseConfig{
-		ReasoningLevel: chat.NewReasoningLevel(2),
+		ReasoningLevel: func() int { return 2 },
 		APIKey:         "test-key",
 		BaseURL:        server.URL,
 	})

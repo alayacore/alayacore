@@ -102,7 +102,7 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 	s := &Session{
 		sessionConfig: sessionConfig{
 			// run() writes the startup broadcast, which reads the model service.
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
+			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
 			Config: Config{
 				Input:  r,
 				Output: output,
@@ -273,7 +273,7 @@ func TestSessionState_ReadyBroadcastExactlyOnce(t *testing.T) {
 // beginTask gates on the lifecycle state, not on MCP internals.
 func TestBeginTask_GatedOnSessionState(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
 	ms.publishRuntime(&chat.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
@@ -326,7 +326,7 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 	s := &Session{
 		sessionConfig: sessionConfig{
 			// run() writes the startup broadcast, which reads the model service.
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
+			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
 			Config: Config{
 				Input:  r,
 				Output: output,

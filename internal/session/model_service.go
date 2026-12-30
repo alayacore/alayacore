@@ -39,8 +39,14 @@ type modelRuntime struct {
 }
 
 // modelService manages model configuration, provider/loop lifecycle, and
-// reasoning/video settings. All owned by the run() goroutine, except the two
-// atomically held settings a running task reads.
+// reasoning/video settings.
+//
+// run() owns all of it. What a running task reads leaves by one of three routes,
+// and which one a setting takes depends on who else reads it: the snapshot
+// (runtime — taken once per task, so a switch cannot land mid-task), an atomic
+// (videoDefault, contextLimit — swapped wholesale, no invariant to hold), or a
+// question (the reasoning level — run() answers, because the task must see the
+// value in force now rather than one taken earlier).
 type modelService struct {
 	manager    *modelManager
 	runtimeMgr *runtimeManager
@@ -70,18 +76,24 @@ type modelService struct {
 
 	// Settings read by a task while it runs.
 	//
-	// These two are written while a task may be running
-	// (:reasoning-level-set, :video-config-set): the task keeps going, and the change
-	// has to be visible to it from its next request on.
+	// Both change while a task may be running (:reasoning-level-set,
+	// :video-config-set): the task keeps going, and the change has to be visible
+	// to it from its next request on.
 	//
-	// reasoningLevel is shared, not copied: this is the one instance, and the
-	// provider reads through a pointer to it (chat.ReasoningLevel) instead of
-	// holding a second copy that every provider construction had to be told about.
-	// videoDefault has no second reader — nothing pushes it anywhere — so it is a
-	// plain swapped snapshot; the pair travels together because applyVideoDefault
-	// sets fps and res at once (see videoConfig).
-	reasoningLevel chat.ReasoningLevel
-	videoDefault   atomic.Pointer[videoConfig]
+	// They get there by different routes because they have different second
+	// readers. videoDefault has none — nothing pushes it anywhere — so it is a
+	// plain swapped snapshot, and the pair travels together because
+	// applyVideoDefault sets fps and res at once (see videoConfig). The level is
+	// read from the task goroutine, so it is not a field the task can see at all:
+	// it asks, and run() answers.
+	reasoningLevel int
+
+	// askReasoningLevel is how the providers this service builds reach that level.
+	// A function rather than a pointer to the field because the caller is the task
+	// goroutine and the field belongs to run().
+	askReasoningLevel func() int
+
+	videoDefault atomic.Pointer[videoConfig]
 
 	// Context limit derived from active model config. Atomic because two
 	// directions reach it: run() stores it while resolving and publishing, and
@@ -119,13 +131,19 @@ type loopDeps struct {
 
 // newModelService creates a modelService with the given managers and the
 // dependencies every loop it builds will carry.
-func newModelService(manager *modelManager, runtimeMgr *runtimeManager, deps loopDeps) *modelService {
+//
+// askReasoningLevel is how the providers it builds ask for the reasoning level: the
+// task goroutine reaches it through here, and only run() touches the field it
+// answers from. A nil leaves a provider unable to ask, which setBaseConfig
+// covers by answering 0 itself.
+func newModelService(manager *modelManager, runtimeMgr *runtimeManager, deps loopDeps, askReasoningLevel func() int) *modelService {
 	ms := &modelService{
-		manager:    manager,
-		runtimeMgr: runtimeMgr,
-		deps:       deps,
+		manager:           manager,
+		runtimeMgr:        runtimeMgr,
+		deps:              deps,
+		askReasoningLevel: askReasoningLevel,
 	}
-	ms.reasoningLevel.Set(config.DefaultReasoningLevel)
+	ms.reasoningLevel = config.DefaultReasoningLevel
 	return ms
 }
 
@@ -320,25 +338,6 @@ func (ms *modelService) Reset() {
 // Settings
 // ============================================================================
 
-// SetReasoningLevel sets the reasoning level.
-//
-// Callable from run() while a task runs (:reasoning-level-set can arrive mid-task). One
-// store reaches every reader: the provider, which builds the next request body
-// from this object, and the session's own consumers — the SM reasoning frame and
-// the session file's metadata, the latter written from the task goroutine. A
-// request already being built keeps the level it started with; the next one picks
-// this up.
-func (ms *modelService) SetReasoningLevel(level int) {
-	ms.reasoningLevel.Set(level)
-}
-
-// ReasoningLevel returns the current reasoning level.
-//
-// Safe from the task goroutine.
-func (ms *modelService) ReasoningLevel() int {
-	return ms.reasoningLevel.Get()
-}
-
 // videoConfig is one snapshot of the session's video default.
 //
 // A struct rather than two fields because fps and res are read together — by
@@ -413,9 +412,10 @@ func (ms *modelService) createProviderAndLoop(
 // createProviderFromConfig builds one provider for modelCfg.
 //
 // A method rather than a package function because the provider needs one piece of
-// session state at construction: the reasoning level object it will read on every
-// request. Handing over the address of ms.reasoningLevel is what makes the level
-// one value instead of a copy each side has to keep in step.
+// session state at construction: how to ask for the reasoning level it reads on
+// every request. What it gets is ms.askReasoningLevel, which reaches the field
+// run() answers from — not the field, which belongs to a goroutine the provider
+// is not on.
 func (ms *modelService) createProviderFromConfig(modelCfg *modelConfig) (chat.Provider, error) {
 	client, err := providers.NewHTTPClient(ms.proxyURL, ms.debugDir)
 	if err != nil {
@@ -429,7 +429,7 @@ func (ms *modelService) createProviderFromConfig(modelCfg *modelConfig) (chat.Pr
 		Model:            modelCfg.ModelID,
 		HTTPClient:       client,
 		MaxTokens:        modelCfg.MaxTokens,
-		ReasoningLevel:   &ms.reasoningLevel,
+		ReasoningLevel:   ms.askReasoningLevel,
 		ReasoningConfigs: modelCfg.ReasoningConfigs(),
 		ReasoningField:   modelCfg.ReasoningField,
 	})

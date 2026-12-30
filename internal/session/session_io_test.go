@@ -356,7 +356,7 @@ model-id: ""
 
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}),
+			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}, nil),
 			Config: Config{
 				Output: &MockOutput{},
 			},
@@ -399,7 +399,7 @@ model-id: "model-b"
 	output := &MockOutput{}
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}),
+			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}, nil),
 			Config: Config{
 				Input:  &nopInput{},
 				Output: output,
@@ -455,7 +455,7 @@ model-id: "claude-test"
 
 func TestStartTaskCommand_Success(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
 	ms.publishRuntime(&chat.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
@@ -500,7 +500,7 @@ func TestStartTaskCommand_Success(t *testing.T) {
 // tests in summarize_status_test.go.)
 func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 	output := &MockOutput{}
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
 	ms.publishRuntime(&chat.Loop{})
 	ms.provider = &mockProviderStepFail{}
 
@@ -585,7 +585,7 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 			setup: func(s *Session) {
 				s.state = StateReady
 				// No active model: ensureLoopInitialized cannot build a loop.
-				s.modelService = newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
+				s.modelService = newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
 			},
 			wantCode: "config-missing",
 		},
@@ -838,7 +838,7 @@ func runCI(t *testing.T, s *Session, name, args string) string {
 // field: a command must reach its own refusal, not a nil dereference.
 func newSettingsSession() *Session {
 	s := &Session{sessionConfig: sessionConfig{
-		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
+		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
 		Config:       Config{Input: &nopInput{}},
 	}}
 	s.mcpService = newMCPService(nil)
@@ -867,7 +867,7 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 		if strings.Contains(joined, `"code":"state-busy"`) {
 			t.Fatalf(":r was refused while a task runs: %s", joined)
 		}
-		if got := s.modelService.ReasoningLevel(); got != config.ReasoningLevelMax {
+		if got := s.modelService.reasoningLevel; got != config.ReasoningLevelMax {
 			t.Errorf("reasoning level = %d, want %d — the command takes effect at once", got, config.ReasoningLevelMax)
 		}
 		if !strings.Contains(joined, `"level":2`) {
@@ -973,7 +973,7 @@ model-id: "beta"
 	if err := os.WriteFile(modelPath, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	ms := newModelService(newModelManager(modelPath), newRuntimeManager(runtimePath), loopDeps{})
+	ms := newModelService(newModelManager(modelPath), newRuntimeManager(runtimePath), loopDeps{}, nil)
 	ms.ResolveActiveModel()
 	if got := ms.ActiveModelName(); got != "Alpha" {
 		t.Fatalf("active model = %q, want Alpha", got)

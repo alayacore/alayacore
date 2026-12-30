@@ -29,7 +29,7 @@ func newCancelTestSession(t *testing.T, withTask bool) (*Session, chan struct{},
 	s := &Session{
 		sessionConfig: sessionConfig{
 			// run() writes the startup broadcast, which reads the model service.
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}),
+			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
 			Config: Config{
 				Input:  r,
 				Output: output,

@@ -186,6 +186,7 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 		},
 		sharedState: sharedState{
 			ContextTokens: 10,
+			sessionCtx:    context.Background(),
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -252,7 +253,7 @@ func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
-		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
+		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	session.Contents = []chat.ContentPart{
@@ -286,7 +287,7 @@ func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
-		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
+		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
 		},
@@ -348,7 +349,7 @@ func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 			modelService: testModelService(loop, nil, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
-		sharedState: sharedState{ContextTokens: 70}, // over the 65% threshold
+		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
 	session.Contents = []chat.ContentPart{
@@ -409,6 +410,7 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 		},
 		sharedState: sharedState{
 			ContextTokens: 10, // below threshold: the task-start check stays quiet
+			sessionCtx:    context.Background(),
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),
@@ -481,6 +483,7 @@ func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 		},
 		sharedState: sharedState{
 			ContextTokens: 10,
+			sessionCtx:    context.Background(),
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 20),

@@ -78,9 +78,9 @@ const maxSteeringParts = 16
 // They share a channel because they are one kind of thing: run() holds the
 // state, someone else needs it, and the answer comes back on the request. An
 // interface rather than a struct of optionals because "exactly one is set" is
-// then the type's business instead of a comment's: the three kinds are
-// steeringReq, confirmReq and cancelReq, and answerAsk says which is which by
-// taking them.
+// then the type's business instead of a comment's: the kinds are steeringReq,
+// confirmReq, cancelReq and reasoningLevelReq, and answerAsk says which is which
+// by taking them.
 //
 // Values, not pointers, like taskEvent and inputMsg. The pointer bought nothing:
 // the reply is a channel, which is a reference already, so answerAsk sends on
@@ -118,6 +118,19 @@ type steeringReq struct {
 }
 
 func (steeringReq) ask() {}
+
+// reasoningLevelReq is the task goroutine asking run() for the reasoning level.
+//
+// It exists because the level is run()'s and the reader is not: a provider calls
+// this once per request while building a body, from the task goroutine, and
+// :reasoning-level-set can land in between. Asking is what makes the promise
+// "from the next request on" true without handing the field to a second
+// goroutine — the answer is the current value, not a copy that ages.
+type reasoningLevelReq struct {
+	reply chan int
+}
+
+func (reasoningLevelReq) ask() {}
 
 // queueSteering appends parts to the steering queue, reporting whether they
 // fitted. Called from run() (submitPrompt) — never from a task goroutine.

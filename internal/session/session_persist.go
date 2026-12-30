@@ -19,23 +19,26 @@ import (
 
 // saveContentToFile saves the current session's contents with its metadata.
 //
-// Reads ContextTokens, so it must be called from the run() goroutine, which
-// owns that field. The task goroutine must use saveContentToFileWithContext
-// instead, passing a count it owns — run() writes ContextTokens while the task
-// runs, so a task-goroutine read of it is a data race.
+// Reads two fields run() owns — ContextTokens and the reasoning level — so it
+// must be called from the run() goroutine. The task goroutine must use
+// saveContentToFileWithContext instead, passing values it owns or has asked for:
+// run() writes both while a task runs, so a task-goroutine read of either is a
+// data race.
 func (s *Session) saveContentToFile(path string, contents []chat.ContentPart) error {
-	return s.saveContentToFileWithContext(path, contents, s.ContextTokens)
+	level := 0
+	if s.modelService != nil {
+		level = s.modelService.reasoningLevel
+	}
+	return s.saveContentToFileWithContext(path, contents, s.ContextTokens, level)
 }
 
-// saveContentToFileWithContext is saveContentToFile with an explicit context
-// size, for callers that do not own — or must not read — s.ContextTokens.
-func (s *Session) saveContentToFileWithContext(path string, contents []chat.ContentPart, contextTokens int64) error {
-	reasoningLevel := 0
-	if s.modelService != nil {
-		// Atomic: this runs on the task goroutine when a mid-task summarize backs
-		// up, while run() may be applying a :reasoning-level-set the user sent.
-		reasoningLevel = s.modelService.ReasoningLevel()
-	}
+// saveContentToFileWithContext is saveContentToFile with the two run()-owned
+// values stated by the caller, for callers that do not own them.
+//
+// contextTokens comes from the caller's own accounting; reasoningLevel is either
+// run()'s field or a question asked of it. Either way this function reads
+// neither, which is what lets one writer serve every goroutine that saves.
+func (s *Session) saveContentToFileWithContext(path string, contents []chat.ContentPart, contextTokens int64, reasoningLevel int) error {
 	meta := sessionMeta{
 		CreatedAt:      s.CreatedAt,
 		UpdatedAt:      time.Now(),

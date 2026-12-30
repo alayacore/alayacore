@@ -898,6 +898,10 @@ func (s *Session) exceedsAutoSummarizeThreshold(limit, tokens int64) bool {
 // goroutine, which does not own that field (run() writes it concurrently). The
 // task-start callers pass their own snapshot.
 //
+// The reasoning level is asked for rather than read, for the same reason and by
+// the same route the providers use — every caller of this is on the task
+// goroutine, and run() owns the field.
+//
 // The timestamp carries sub-second precision because a single task can now
 // summarize more than once; a seconds-only timestamp would make the second backup
 // silently overwrite the first.
@@ -908,7 +912,7 @@ func (s *Session) summarizeBackup(contents []chat.ContentPart, contextTokens int
 	ext := filepath.Ext(s.SessionFile)
 	base := strings.TrimSuffix(s.SessionFile, ext)
 	backupPath := fmt.Sprintf("%s-%s%s", base, time.Now().Format("20060102150405.000000000"), ext)
-	if err := s.saveContentToFileWithContext(backupPath, contents, contextTokens); err != nil {
+	if err := s.saveContentToFileWithContext(backupPath, contents, contextTokens, s.currentReasoningLevel()); err != nil {
 		s.writeErrorf("Failed to create pre-summarize backup: %v", err)
 	} else {
 		s.writeNoticef("Pre-summarize backup saved to %s", backupPath)

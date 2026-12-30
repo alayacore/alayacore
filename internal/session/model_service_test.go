@@ -35,7 +35,7 @@ context-limit: 1000000
 		t.Fatalf("failed to write config: %v", err)
 	}
 
-	ms := newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{})
+	ms := newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}, nil)
 	ms.ResolveActiveModel()
 
 	if got := ms.contextLimit.Load(); got != 1000000 {
@@ -103,17 +103,17 @@ context-limit: 1000000
 
 // TestProviderBuiltByTheSessionReadsTheSessionLevel pins the seam that makes the
 // reasoning level one value instead of two: createProviderFromConfig hands the
-// provider &ms.reasoningLevel.
+// provider the way to ask for it, and the answer comes from ms.reasoningLevel.
 //
-// Drop that one line and nothing fails. The provider keeps a level of its own —
-// value 0, off — so :reasoning-level-set stops reaching the wire while the status
-// bar, the CO and the session file all keep reporting the level the user chose.
-// That is a silent setting, not a crash, which is exactly why it needs a test
-// rather than a comment.
+// Drop that one line and nothing fails. The provider answers 0 for itself — off —
+// so :reasoning-level-set stops reaching the wire while the status bar, the CO
+// and the session file all keep reporting the level the user chose. That is a
+// silent setting, not a crash, which is exactly why it needs a test rather than
+// a comment.
 //
 // The second half matters as much as the first: after the level changes, the SAME
-// provider must build the next body from the new level. A copy would keep sending
-// the old one for as long as that provider lived.
+// provider must build the next body from the new level. A value captured at
+// construction would keep sending the old one for as long as that provider lived.
 func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 	var lastBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -125,8 +125,11 @@ func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 	}))
 	defer server.Close()
 
-	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{})
-	ms.SetReasoningLevel(config.ReasoningLevelMax)
+	// The answer is the field, which is what run() holds and the ask returns.
+	var ms *modelService
+	ms = newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{},
+		func() int { return ms.reasoningLevel })
+	ms.reasoningLevel = config.ReasoningLevelMax
 
 	provider, err := ms.createProviderFromConfig(&modelConfig{
 		ProtocolType: "anthropic-messages",
@@ -160,11 +163,11 @@ func TestProviderBuiltByTheSessionReadsTheSessionLevel(t *testing.T) {
 	}
 
 	if got := effortNow(t); got != "max" {
-		t.Errorf("effort = %v, want \"max\" (level 2 is the session's level at construction)", got)
+		t.Errorf("effort = %v, want \"max\" (level 2 is what the session answers)", got)
 	}
 
-	ms.SetReasoningLevel(config.ReasoningLevelNormal)
+	ms.reasoningLevel = config.ReasoningLevelNormal
 	if got := effortNow(t); got != "high" {
-		t.Errorf("effort = %v, want \"high\" — the provider read a copy, not the shared level", got)
+		t.Errorf("effort = %v, want \"high\" — the provider captured the level instead of asking for it", got)
 	}
 }
