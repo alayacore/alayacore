@@ -74,14 +74,30 @@ import (
 const maxSteeringParts = 16
 
 // ask is a request from a goroutine other than run() for state run() owns.
-// Exactly one of the two is set.
 //
 // They share a channel because they are one kind of thing: run() holds the
-// state, someone else needs it, and the answer comes back on the request.
-type ask struct {
-	steering *steeringReq
-	confirm  *confirmReq
+// state, someone else needs it, and the answer comes back on the request. An
+// interface rather than a struct of optionals because "exactly one is set" is
+// then the type's business instead of a comment's: the three kinds are
+// *steeringReq, *confirmReq and *cancelReq, and answerAsk says which is which
+// by taking them.
+type ask interface {
+	ask()
 }
+
+// cancelReq is a request to stop the task in flight, from a goroutine that has
+// no other way in — the adapters' SIGINT handlers, which cannot go through the
+// input pipe because that pipe is what closed.
+//
+// It asks run() rather than canceling itself because run() owns activeTask:
+// reading it from here would be the shared state the rest of this design gave
+// up. reply carries whether a task was running and was stopped, which is the
+// caller's answer and not a fact about the session.
+type cancelReq struct {
+	reply chan bool
+}
+
+func (*cancelReq) ask() {}
 
 // steeringReq is the task goroutine asking run() for the queue.
 //
@@ -92,6 +108,8 @@ type ask struct {
 type steeringReq struct {
 	reply chan []chat.ContentPart
 }
+
+func (*steeringReq) ask() {}
 
 // queueSteering appends parts to the steering queue, reporting whether they
 // fitted. Called from run() (submitPrompt) — never from a task goroutine.
@@ -130,7 +148,7 @@ func (s *Session) takeSteering() []chat.ContentPart {
 func (s *Session) askSteering() []chat.ContentPart {
 	reply := make(chan []chat.ContentPart, 1)
 	select {
-	case s.askCh <- ask{steering: &steeringReq{reply: reply}}:
+	case s.askCh <- &steeringReq{reply: reply}:
 		return <-reply
 	case <-s.runDoneCh:
 		return nil
@@ -273,6 +291,8 @@ type confirmReq struct {
 	// only cancellation takes.
 	done chan struct{}
 }
+
+func (*confirmReq) ask() {}
 
 // handleConfirmReq answers one ask from a tool call.
 //

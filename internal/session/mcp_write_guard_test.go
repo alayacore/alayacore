@@ -39,6 +39,7 @@ func TestMCPFramesAreWrittenThroughTheSessionGuard(t *testing.T) {
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 	}
 	s.Output = brokenOutput{err: errors.New("adapter gone")}

@@ -38,12 +38,12 @@ func newCancelTestSession(t *testing.T, withTask bool) (*Session, chan struct{},
 		runState: runState{
 			Contents:    make([]chat.ContentPart, 0),
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 	}
@@ -108,6 +108,30 @@ func TestCancelTask_AfterInputEnded(t *testing.T) {
 	case <-canceled:
 	case <-time.After(time.Second):
 		t.Fatal("task cancel function was not invoked during drain")
+	}
+}
+
+// CancelTask is the one asker that run() does not spawn, and that is why askCh
+// is allocated by the constructor. A signal handler can call this the moment
+// Start() returns, while run() may not have executed a line yet, so the channel
+// has to exist before any goroutine does.
+//
+// The check is on the constructed session rather than on the race itself because
+// that is the deterministic half: Start() followed immediately by CancelTask is
+// legal and must not park, but a channel allocated inside run() would park only
+// sometimes, and a test should not bet on a window. What must never be true is
+// the field being nil after LoadOrNew returns.
+func TestCancelTaskHasAChannelBeforeStart(t *testing.T) {
+	s, _, err := LoadOrNew(Config{
+		Input:  &nopInput{},
+		Output: &nopOutput{},
+	})
+	if err != nil {
+		t.Fatalf("LoadOrNew: %v", err)
+	}
+	if s.askCh == nil {
+		t.Fatal("askCh is nil after LoadOrNew: CancelTask would block on a nil " +
+			"channel if a signal arrived before run() got to allocating it")
 	}
 }
 
@@ -191,12 +215,12 @@ func TestCancelTask_EndToEnd(t *testing.T) {
 		runState: runState{
 			Contents:    make([]chat.ContentPart, 0),
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 	}
@@ -324,12 +348,12 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 		runState: runState{
 			Contents:    make([]chat.ContentPart, 0),
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 	}
@@ -483,12 +507,12 @@ func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
 		runState: runState{
 			Contents:    make([]chat.ContentPart, 0),
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 	}
@@ -572,12 +596,12 @@ func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
 		runState: runState{
 			Contents:    make([]chat.ContentPart, 0),
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 	}

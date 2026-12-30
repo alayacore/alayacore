@@ -127,12 +127,12 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 		},
 		runState: runState{
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 	}
@@ -356,12 +356,12 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 		runState: runState{
 			Contents:    make([]chat.ContentPart, 0),
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 	}

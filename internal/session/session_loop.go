@@ -65,12 +65,6 @@ func (s *Session) run() {
 	s.inputMsgCh = make(chan inputMsg, 100)
 	go s.inputPump()
 
-	// The steering queue's request channel. Created here rather than only in the
-	// constructor because a session built by hand and started still needs it: the
-	// queue is run()'s, so the thing that asks for it is created by the thing that
-	// holds it.
-	s.askCh = make(chan ask)
-
 	// The writer starts here rather than in the constructor because everything
 	// written before this point belongs to the constructing goroutine alone —
 	// see enqueue for the two paths and why they cannot overlap.
@@ -134,10 +128,6 @@ func (s *Session) run() {
 				continue
 			}
 			s.handleInputMsg(msg)
-
-		case done := <-s.cancelReqCh:
-			_, err := s.cancelTask(dropQueuedSteering)
-			done <- err == nil
 
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
@@ -364,9 +354,13 @@ func (s *Session) handleTaskEvent(ev taskEvent) {
 // else asks. Which ask it is decides what gets answered, and that decision lives
 // here so the loop stays a list of sources rather than a list of behaviors.
 func (s *Session) answerAsk(a ask) {
-	if a.steering != nil {
-		a.steering.reply <- s.takeSteering()
-		return
+	switch r := a.(type) {
+	case *steeringReq:
+		r.reply <- s.takeSteering()
+	case *cancelReq:
+		_, err := s.cancelTask(dropQueuedSteering)
+		r.reply <- err == nil
+	case *confirmReq:
+		s.handleConfirmReq(*r)
 	}
-	s.handleConfirmReq(*a.confirm)
 }

@@ -446,7 +446,7 @@ func (s *Session) Confirm(ctx context.Context, req chat.ToolConfirmRequest) (boo
 	ch := make(chan bool, 1)
 	accepted := make(chan bool, 1)
 	select {
-	case s.askCh <- ask{confirm: &confirmReq{callID: req.ID, waiting: ch, reply: accepted}}:
+	case s.askCh <- &confirmReq{callID: req.ID, waiting: ch, reply: accepted}:
 		if !<-accepted {
 			return false, nil
 		}
@@ -481,7 +481,7 @@ func (s *Session) Confirm(ctx context.Context, req chat.ToolConfirmRequest) (boo
 func (s *Session) forgetConfirm(callID string) {
 	done := make(chan struct{})
 	select {
-	case s.askCh <- ask{confirm: &confirmReq{callID: callID, done: done}}:
+	case s.askCh <- &confirmReq{callID: callID, done: done}:
 		<-done
 	case <-s.runDoneCh:
 	}

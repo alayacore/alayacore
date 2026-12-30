@@ -73,12 +73,12 @@ func newDeferredPromptSession(t *testing.T, output *syncOutput, provider chat.Pr
 		runState: runState{
 			Contents:    make([]chat.ContentPart, 0),
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    sessionCtx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})

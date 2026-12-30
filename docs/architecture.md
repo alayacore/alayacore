@@ -135,10 +135,9 @@ symmetry is what lets `run()` stay the only owner of everything else.
 |-----------|------|----|---------|
 | `inputMsgCh` (buffered, cap 100) | inputPump | run() | Parsed user input messages |
 | `frameCh` (buffered, cap 256) | run(), task worker, tool calls | writeLoop | The frames. A frame is two strings, so it cannot be changed after it is queued |
-| `cancelReqCh` (buffered, cap 1) | any goroutine | run() | Request task cancellation; run() replies with whether a task was canceled |
 | `taskEventCh` (buffered, cap 64) | task worker | run() | Everything the task has to say: step progress, token counts, and the final messages last |
 | `outputBroken` (atomic.Bool) | both | — | Output stream failure flag (the writer sets it, every producer checks it) |
-| `askCh` | task worker, tool calls | run() | The two things a goroutine other than run() asks run() for: the steering queue, and a place in the confirmation registry. One channel because they are one kind of request |
+| `askCh` (unbuffered) | task worker, tool calls, adapters | run() | The three things a goroutine other than run() asks run() for: the steering queue, a place in the confirmation registry, and cancellation of the task in flight. One channel because they are one kind of request. Allocated by the constructor, not by run(): the adapter's signal handler is a sender run() does not spawn |
 | `steering` (slice, `run()` only) | run() | — | Prompts that arrive while a task runs, waiting for that task's next step boundary |
 | `confirmChs` (map, `run()` only) | run() | — | Per-tool confirmation channels (MCP-style). A tool call registers and unregisters by asking |
 

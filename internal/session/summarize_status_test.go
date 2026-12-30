@@ -191,12 +191,12 @@ func startStatusTestSession(t *testing.T, provider chat.Provider, cfg Config, co
 		runState: runState{
 			Contents:    contents,
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 			ContextTokens: contextTokens,
 		},
 		runDoneCh: make(chan struct{}),

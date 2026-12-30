@@ -351,12 +351,12 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 		runState: runState{
 			Contents:    make([]chat.ContentPart, 0),
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 	}

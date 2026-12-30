@@ -136,15 +136,8 @@ type runState struct {
 	taskEventCh chan taskEvent
 
 	// taskEventCh carries everything the task goroutine has to say, the result
-	// among it — see taskResultEvent for why the result rides along rather than having
-	// a channel of its own.
-
-	// cancelReqCh lets adapters request a task cancellation from any
-	// goroutine. The request carries a channel for the outcome (true if a
-	// task was running and was canceled); run() processes the request so
-	// activeTask stays single-threaded. Buffered so the sender never
-	// blocks when run() is between select iterations.
-	cancelReqCh chan chan bool
+	// among it — see taskResultEvent for why the result rides along rather than
+	// having a channel of its own.
 
 	// mcpService drives the entire MCP initialization lifecycle.
 	// The run() goroutine reads from its Events() channel and reacts:
@@ -198,11 +191,18 @@ type sharedState struct {
 	// which is what let the mutex go.
 	confirmChs map[string]chan bool
 
-	// askCh is how a goroutine other than run() reaches the state run() owns. Two
-	// things ask today — a task for the steering queue, a tool call for the
-	// confirmation registry — and they share one channel because they are one kind
-	// of thing: run() holds the state, someone else needs it, and the answer comes
-	// back on the request's own channel.
+	// askCh is how a goroutine other than run() reaches the state run() owns.
+	// Three things ask today — a task for the steering queue, a tool call for the
+	// confirmation registry, an adapter for cancellation of the task in flight —
+	// and they share one channel because they are one kind of thing: run() holds
+	// the state, someone else needs it, and the answer comes back on the request's
+	// own channel.
+	//
+	// It is allocated by the constructor rather than by run(). The first two askers
+	// are goroutines run() spawns, so run() is always past its own setup before
+	// they exist; the third is a signal handler that can fire as soon as Start()
+	// returns. A field written by one goroutine and read by another with no edge
+	// between them is a race however wide the window looks.
 	askCh chan ask
 
 	// frameCh carries frames to writeLoop, the goroutine that owns Output.
@@ -456,12 +456,19 @@ func buildSession(cfg Config, data *sessionData) *Session {
 		runState: runState{
 			Contents:    contents,
 			taskEventCh: make(chan taskEvent, 64),
-			cancelReqCh: make(chan chan bool, 1),
 		},
 		sharedState: sharedState{
 			sessionCtx:    ctx,
 			sessionCancel: cancel,
 			confirmChs:    make(map[string]chan bool),
+			// askCh is allocated here rather than in run() because one of its
+			// senders is not run()'s: CancelTask is called from an adapter's
+			// signal handler, which can arrive the moment Start() returns. Every
+			// other asker is a goroutine run() spawns itself, so run() is always
+			// past this point before they exist — a sender from outside is not.
+			// Allocating it before any goroutine starts is also what keeps the
+			// field from being written while CancelTask reads it.
+			askCh: make(chan ask),
 		},
 		runDoneCh: make(chan struct{}),
 		CreatedAt: createdAt,

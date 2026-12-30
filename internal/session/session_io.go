@@ -1012,10 +1012,10 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 }
 
 // CancelTask aborts the currently running task, if any. Safe to call from
-// any goroutine: the request is processed by the run() goroutine (which
-// owns activeTask) via cancelReqCh. Returns true if a task was running
-// and was canceled, false if there was nothing to cancel or the session
-// has already exited. Used by the plainio/terseio SIGINT handlers — the
+// any goroutine: the request is one run() answers, like the other two it
+// answers (see ask). Returns true if a task was running and was canceled,
+// false if there was nothing to cancel or the session has already exited.
+// Used by the plainio/terseio SIGINT handlers — the
 // frame input pipe cannot carry a CI frame after the adapter closed it at
 // EOF, so cancellation must not depend on the pipe.
 //
@@ -1025,7 +1025,7 @@ func (s *Session) cancelTask(fate steeringOnCancel) (any, error) {
 func (s *Session) CancelTask() bool {
 	done := make(chan bool, 1)
 	select {
-	case s.cancelReqCh <- done:
+	case s.askCh <- &cancelReq{reply: done}:
 	case <-s.sessionCtx.Done():
 		return false
 	}
