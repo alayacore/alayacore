@@ -6,6 +6,8 @@ package session
 import (
 	"testing"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // The channel is how a task reports its progress to run(), so a send must wait
@@ -59,5 +61,58 @@ func TestSendEventDeliversWhileTheSessionLives(t *testing.T) {
 		}
 	default:
 		t.Fatal("event was not delivered")
+	}
+}
+
+// The final contents take the same guard as a progress event, and the test has
+// to build the state that distinguishes them: taskResultCh is buffered with room
+// for one and only one task runs at a time, so in a live session the send always
+// has somewhere to go. Filling the buffer is what makes an unguarded send park —
+// and it is reachable, if rarely: run() exits when its output breaks, and a task
+// still in flight hands its contents back afterwards.
+//
+// What the contents lose by being dropped is nothing: run() is the only writer of
+// Contents and of the session file, and it is gone.
+func TestSendTaskResultGivesUpWhenTheSessionIsOver(t *testing.T) {
+	ch := make(chan []chat.ContentPart, 1)
+	ch <- nil // the buffer is full: an unguarded send parks here
+	done := make(chan struct{})
+	close(done) // run() has returned
+	s := &Session{
+		runState:  runState{taskResultCh: ch},
+		runDoneCh: done,
+	}
+
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		s.sendTaskResult([]chat.ContentPart{&chat.TextPart{Text: "the task's answer"}})
+	}()
+
+	select {
+	case <-sent:
+	case <-time.After(2 * time.Second):
+		t.Fatal("sendTaskResult blocked after the session ended")
+	}
+}
+
+// And while the session lives the contents must arrive: they are what run()
+// commits to Contents and saves.
+func TestSendTaskResultDeliversWhileTheSessionLives(t *testing.T) {
+	ch := make(chan []chat.ContentPart, 1)
+	s := &Session{
+		runState:  runState{taskResultCh: ch},
+		runDoneCh: make(chan struct{}),
+	}
+
+	s.sendTaskResult([]chat.ContentPart{&chat.TextPart{Text: "the task's answer"}})
+
+	select {
+	case got := <-ch:
+		if len(got) != 1 {
+			t.Errorf("received %d parts, want 1", len(got))
+		}
+	default:
+		t.Fatal("contents were not delivered")
 	}
 }

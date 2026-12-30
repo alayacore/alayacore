@@ -1050,7 +1050,7 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
 	copy(contents, s.Contents)
 
 	defer func() {
-		s.taskResultCh <- contents
+		s.sendTaskResult(contents)
 	}()
 
 	if s.shouldAutoSummarize() {
@@ -1099,7 +1099,7 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 	copy(contents, s.Contents)
 
 	defer func() {
-		s.taskResultCh <- contents
+		s.sendTaskResult(contents)
 	}()
 
 	if len(contents) == 0 {
@@ -1148,7 +1148,7 @@ func (s *Session) runTaskSummarize(ctx context.Context) {
 	copy(contents, s.Contents)
 
 	defer func() {
-		s.taskResultCh <- contents
+		s.sendTaskResult(contents)
 	}()
 
 	// Task-start: as in doAutoSummarize, s.ContextTokens is ours to read here.

@@ -153,6 +153,15 @@ type runState struct {
 type sharedState struct {
 	ContextTokens int64 // last-known context token count; updated by run() from task events
 
+	// histCounter numbers every part that enters the conversation, and it belongs
+	// to the task goroutine alone: the loop is handed it as its numbering
+	// (loopDeps.ids), finalizeUserPart takes from it at a splice, and the
+	// summarize builds its replacement parts from it — all three run on the task
+	// goroutine. run() reads the numbers off the parts it is given and never
+	// increments, and construction seeds it past a restored file. It is here
+	// rather than in runState because the task goroutine is not run(): the
+	// second clause of this struct's rule — one owner, held by design — is what
+	// makes a plain uint64 enough.
 	histCounter uint64
 
 	// sessionCtx lives as long as the Session does — same lifetime, which is the

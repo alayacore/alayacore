@@ -126,3 +126,26 @@ func (s *Session) sendEvent(ev taskEvent) {
 	case <-s.runDoneCh:
 	}
 }
+
+// sendTaskResult hands the finished task's contents back to run(), which is the
+// one message that ends a task.
+//
+// It carries the same guard as sendEvent, and for the same reason, even though
+// nothing observes it today: taskResultCh is buffered with room for one, and only
+// one task runs at a time, so the send always has a place to go and never parks.
+// That is three facts holding at once — the buffer's capacity, the single-task
+// gate in beginTask, and run() having drained the previous result before the next
+// task starts — and none of them is visible from here. A guard costs nothing on
+// the path that works and turns a latent park into a drop on the one where run()
+// has exited while a task was still in flight (its output broke, or the process is
+// going away), which is the same situation sendEvent already handles.
+//
+// The contents are lost either way once run() is gone: there is no one left to
+// write them to Contents or to the session file. Dropping them is not a second
+// outcome, it is the same outcome reached without holding a goroutine.
+func (s *Session) sendTaskResult(contents []chat.ContentPart) {
+	select {
+	case s.taskResultCh <- contents:
+	case <-s.runDoneCh:
+	}
+}
