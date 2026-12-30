@@ -458,10 +458,7 @@ func TestInputFieldCaretNeverClipsWideRune(t *testing.T) {
 }
 
 // TestInputFieldViewCursorPosition verifies that buildVisibleText returns the
-// correct visible portion of the line. This test caught a bug where
-// buildVisibleText was returning caretIdx=0 because the second loop
-// corrupted startIdx (caretIdx is gone now, but the visible-text logic
-// remains).
+// correct visible portion of the line.
 func TestInputFieldViewCursorPosition(t *testing.T) {
 	f := NewInputField().WithWidth(20)
 

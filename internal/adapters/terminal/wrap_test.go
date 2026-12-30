@@ -369,8 +369,7 @@ func TestIncrementalWrapVisual(t *testing.T) {
 
 // The incremental-vs-full equivalence property is covered exhaustively (tabs,
 // CRLF, CJK, long tokens, ...) by TestIncrementalMatchesFullRewrap in
-// softwrap_incremental_test.go; the line-array variant that used to live here
-// was removed with the wrapLines/appendDeltaToLines API it exercised.
+// softwrap_incremental_test.go.
 
 func TestWindowRenderCaching(t *testing.T) {
 	wb := NewWindowBuffer(80, DefaultStyles())

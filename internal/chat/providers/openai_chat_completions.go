@@ -105,12 +105,6 @@ import (
 // OpenAI Wire Format Types
 // ============================================================================
 
-// openAIRequest and openAIStreamOptions were removed when thinking
-// configuration moved out of typed fields into user-controlled
-// reasoning_N JSON in model.conf. The request body is now assembled
-// as map[string]any in StreamMessages, with reasoning-specific keys
-// merged in via baseProvider.mergeReasoningConfig.
-
 type openAIMessage struct {
 	Role             string           `json:"role"`
 	Content          any              `json:"content,omitempty"`

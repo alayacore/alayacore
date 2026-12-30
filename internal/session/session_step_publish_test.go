@@ -292,11 +292,6 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 	}
 }
 
-// drainAndHandleDone is gone: it existed to apply the events still queued on a
-// second channel before the result arrived, because select could pick the result
-// first and the final replacement would then lose to them. The result is the
-// task's last event on one channel now, so there is nothing it can lose to.
-
 // stepBlockingProvider yields step 1 (text + tool call), then blocks on
 // release before yielding step 2.
 type stepBlockingProvider struct {

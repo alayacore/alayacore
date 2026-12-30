@@ -68,12 +68,6 @@ const (
 	anthropicStateRedacted  = "redacted"
 )
 
-// anthropicRequest was removed when thinking configuration moved out
-// of typed fields into user-controlled reasoning_N JSON in model.conf.
-// The request body is now assembled as map[string]any in StreamMessages,
-// with reasoning-specific keys merged in via
-// baseProvider.mergeReasoningConfig.
-
 type anthropicSystemMessage struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
