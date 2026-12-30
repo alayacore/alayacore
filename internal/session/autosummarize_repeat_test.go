@@ -35,9 +35,12 @@ import (
 // carried the summarize prompt. Usage is reported as the real history size
 // (like a provider would), so the drop after a summarize is observable.
 //
-// omitUsageAfterSummarize models OpenAI-compatible providers (see
-// docs/context-tracking.md, GLM-5.1) that intermittently omit the `usage`
-// field: once a summarize request has been seen, usage is reported as zero.
+// silentAfter models the providers docs/context-tracking.md describes as
+// intermittently omitting the usage chunk: once a summarize request has been
+// seen, omitUsage is set and every later request reports no input tokens.
+// Only the input goes — OutputTokens is still reported, so the step's total
+// never reaches zero, and this cannot stand in for a step that reports nothing
+// at all. That one is usageGoesQuietProvider, which omits the usage entirely.
 type recordProvider struct {
 	mu             sync.Mutex
 	calls          [][]chat.ContentPart
