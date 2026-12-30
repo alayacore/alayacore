@@ -47,8 +47,7 @@ func (e cmdErr) Error() string { return e.Message }
 
 // commandHandlers is every command the registry dispatches, keyed by name. The
 // names come from the shared commands package — the same table an adapter
-// renders — so neither side can introduce a spelling of its own, and there is
-// one list here rather than one to derive another from.
+// renders — so neither side can introduce a spelling of its own.
 //
 // (:continue and :summarize are dispatched before the registry is consulted and
 // are deliberately absent — see handleInputMsg.)

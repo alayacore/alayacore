@@ -75,161 +75,21 @@ const (
 // transiently pollute Contents, and it must not compact again or take steering
 // into a history that will be discarded.
 func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart, kind promptKind) ([]chat.ContentPart, int64, error) {
-	var fullContents []chat.ContentPart
-	var outputTokens int64
-
-	// The facts a step boundary shares — what run() has been told about, the
-	// history the current step was sent on, and the batch appended at this
-	// boundary — live on one value, which is where their invariants are stated
-	// (see stepRecord).
-	rec := newStepRecord(history)
-
-	// The model this task runs on, taken once. The loop lives inside this
-	// one loop, so a switch published mid-task cannot change the model under a
-	// step: the task finishes on the model it started with, and the window its
-	// threshold checks compare against is that same model's — which is why the
-	// snapshot carries both (see modelRuntime).
-	rt := s.currentRuntime()
-
-	// contextTokens is this task's view of the context size, taken from the
-	// provider's authoritative usage after each step, and the number the
-	// mid-task check reads. Unlike s.ContextTokens (owned by run() and updated
-	// asynchronously from task events), it is written and read on the task
-	// goroutine only, so the check needs no synchronization.
-	//
-	// It measures the step that just finished, which is one tool result short
-	// of what the next step will send — the exact count is only known once
-	// that request returns. The --auto-summarize headroom is what absorbs the
-	// difference, the same approximation the task-start check has always used.
-	var contextTokens int64
-
-	onStepFinish := func(contents []chat.ContentPart, usage chat.Usage) {
-		fullContents = cleanIncompleteToolInputs(contents)
-
-		if n := usage.InputTokens + usage.OutputTokens + usage.CacheReadTokens + usage.CacheCreationTokens; n > 0 {
-			contextTokens = n
-		}
-		ev := stepFinishEvent{
-			InputTokens:         usage.InputTokens,
-			OutputTokens:        usage.OutputTokens,
-			CacheReadTokens:     usage.CacheReadTokens,
-			CacheCreationTokens: usage.CacheCreationTokens,
-		}
-		// The step's own output, and the baseline moved past it. Both happen for
-		// a summarizeCall too — its steps are not published, but the baseline is
-		// the same baseline, and leaving it behind is how a later suffix could
-		// describe parts nobody was told about.
-		newParts := rec.finished(fullContents)
-		if kind == userPrompt {
-			// NewParts is a view into the loop's accumulation; run() copies the
-			// pointers out immediately and never retains the view (see
-			// stepFinishEvent docs).
-			//
-			// Finish the parts HERE, in the task goroutine, before they are
-			// handed over: a video takes the session's current default, if the
-			// part carries none. Their times are already on them — each block's
-			// time was set where the block opened, the same value its frames
-			// carried — so nothing here reads a clock.
-			//
-			// After the handoff both goroutines hold these parts: run() echoes
-			// them and appends them to Contents, while this goroutine reads them
-			// back for the next step's request and for a mid-task session save. A
-			// write from either side after that point is a data race on the part
-			// (a summarize that saves the history while run() finishes it, for
-			// one). Finishing once, on the near side, is what keeps the part
-			// immutable to everyone else.
-			ev.NewParts = newParts
-			s.applyVideoDefaults(newParts)
-		}
-		s.sendEvent(ev)
-		outputTokens += usage.OutputTokens
+	// Everything the walk reports and everything the task has produced lives on
+	// one value (see taskEvents). This function is the shape of the call: which
+	// kind it is, what boundary it gets, and what comes back.
+	ev := &taskEvents{
+		s:    s,
+		dw:   &deltaWriter{s: s},
+		kind: kind,
+		// The model this task runs on, taken once. The loop lives inside this
+		// one loop, so a switch published mid-task cannot change the model under a
+		// step: the task finishes on the model it started with, and the window its
+		// threshold checks compare against is that same model's — which is why the
+		// snapshot carries both (see modelRuntime).
+		rt:  s.currentRuntime(),
+		rec: newStepRecord(history),
 	}
-
-	// onBeforeSend runs at the top of every step of a userPrompt, before its
-	// request is sent. If the context has grown past the --auto-summarize
-	// threshold mid-task, it summarizes the conversation and hands the compacted
-	// history back for the rest of the task; and it is where the user's steering
-	// is spliced in. Both are rewrites of the history the next request is built
-	// from, which is why the boundary is installed for a userPrompt alone: a
-	// summarizeCall never gets one, so it can neither re-trigger compaction nor
-	// swallow words meant for the user.
-	//
-	// A failed compaction ends the task rather than continuing on the
-	// uncompressed history: --auto-summarize is a constraint the user declared,
-	// and the request that would follow is the one it exists to prevent. The
-	// room that is left may carry the task to its end anyway — that is what this
-	// rule costs — but the constraint would otherwise be broken in silence, and
-	// where the provider enforces prompt + max_tokens it answers that request a
-	// step later with an error naming neither the summarize nor the threshold
-	// (docs/context-tracking.md).
-	//
-	// Nothing is retried here: the summarize request is an ordinary request, so
-	// sendWithRetry has already re-sent whatever could be re-sent (IsRetryable,
-	// streamBreakError) before its error arrives. A stream cut mid-answer is not
-	// resumed either — a resume needs a step boundary that can build the ending the
-	// next request has to end on, and a summarize walk has no prepare step to do it
-	// (Loop.resumable). And the one semantic retry a textless reply gets has already
-	// happened inside summarizeContents. What arrives is permanent or exhausted,
-	// and the next step's context would only be larger.
-	onBeforeSend := func(_ context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
-		// Compaction first, steering second — never the other way round. A
-		// compaction replaces the history wholesale, so a steering part
-		// appended before it would vanish from Contents while the adapter kept
-		// the ID it was shown.
-		if s.exceedsAutoSummarizeThreshold(rt.contextLimit, contextTokens) {
-			compacted, err := s.compactForContinuation(ctx, contents, contextTokens)
-			if err != nil {
-				return nil, &autoSummarizationError{err: err}
-			}
-			// The replacement is the published baseline now: the next step's
-			// delta is measured from its end, not from the old history's.
-			rec.replaced(compacted)
-			// The count describes the history that was just thrown away, so it
-			// no longer describes anything. Left standing it reads over the
-			// threshold again at the next boundary and compacts the summary —
-			// a provider that stops reporting usage is exactly the case where
-			// nothing would lower it. Zero means unknown, and unknown waits for
-			// a real number rather than compacting twice.
-			contextTokens = 0
-			contents = compacted
-		}
-
-		// Append the user parts this step must be sent with — the user's
-		// steering, or the synthetic "Continue" a compaction's replacement needs
-		// (the rule is stepUserParts'). They go last: after the tool results the
-		// model just asked for, and after a compaction replacement, so they are
-		// the freshest thing the model reads.
-		//
-		// The record takes the base here, after the compaction, so a boundary that
-		// both compacted and appended keeps the compacted form — a step that never
-		// finishes publishes nothing, and the failure path needs the base the
-		// parts were appended to.
-		rec.sentOn(contents)
-		if parts, steering := s.stepUserParts(contents); len(parts) > 0 {
-			if steering {
-				// The batch left the queue here. Report it delivered before the
-				// echo frames below, so a client tracking the queue sees it
-				// settle before the words appear as content.
-				s.writeSteering(protocol.SteeringDelivered, "", "")
-			}
-			// The whole of their admission: fit, role, number, echo, publish —
-			// at the moment they enter a request, and not at the step's finish
-			// (spliceUserParts covers why, and why the two must not be split).
-			parts = s.spliceUserParts(parts)
-			// Publish them to Contents in the same breath as that echo — the
-			// same event runTaskNormal publishes a fresh prompt's parts with —
-			// so a :save or :fork during this step sees what the transcript
-			// already shows (see stepRecord.spliced for the baseline that move
-			// makes).
-			s.sendEvent(promptPartsEvent{Parts: parts})
-			contents = rec.spliced(contents, parts)
-		}
-		return contents, nil
-	}
-
-	dw := &deltaWriter{s: s}
-
-	ev := &taskEvents{s: s, dw: dw, kind: kind, done: onStepFinish}
 
 	// A userPrompt gets a step boundary; a summarize does not. The boundary is
 	// what rewrites the history between steps (compact, splice in steering) and
@@ -238,23 +98,23 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 	// continuation on words nobody would ever read.
 	var prepare chat.Prepare
 	if kind == userPrompt {
-		prepare = onBeforeSend
+		prepare = ev.beforeSend
 	}
 
-	if _, err := rt.loop.Run(ctx, history, ev.handle, prepare); err != nil {
+	if _, err := ev.rt.loop.Run(ctx, history, ev.handle, prepare); err != nil {
 		// The parts appended to the step that failed were sent and echoed at the
 		// append, so they are already part of the adapter's conversation. Put
 		// them in the returned Contents too, on the history they were sent with;
 		// without this the adapter holds a window whose ID nothing resolves
 		// (stepRecord.salvaged covers which history that is and why it is
-		// neither fullContents nor the caller's).
-		if salvaged := rec.salvaged(); salvaged != nil {
-			fullContents = salvaged
+		// neither what the steps produced nor the caller's).
+		if salvaged := ev.rec.salvaged(); salvaged != nil {
+			ev.full = salvaged
 		}
-		return fullContents, outputTokens, err
+		return ev.full, ev.tokens, err
 	}
 
-	return fullContents, outputTokens, nil
+	return ev.full, ev.tokens, nil
 }
 
 // ============================================================================
@@ -294,7 +154,7 @@ func (s *Session) stepUserParts(contents []chat.ContentPart) (parts []chat.Conte
 //
 // Two things arrive through it: a batch of the user's steering, and the
 // synthetic "Continue" a compaction's replacement needs so the request does not
-// end on an assistant message (see onBeforeSend). They are the same kind of
+// end on an assistant message (see taskEvents.beforeSend). They are the same kind of
 // thing to everything downstream — a user part appended at a boundary — and
 // living in one place is what keeps them from diverging.
 //
@@ -371,7 +231,7 @@ func (s *Session) applyVideoDefault(part chat.ContentPart) {
 // shown live is what the record holds.
 //
 // It must run in the goroutine that OWNS the parts, before they are handed to
-// run() — that is onStepFinish, in the task goroutine. Writing after the
+// run() — that is taskEvents.stepFinished, in the task goroutine. Writing after the
 // handoff would race the other goroutine reading the part back, and every
 // reader below serialization must see a part that is already complete: a later
 // serialization reads only the part and never consults live state.
@@ -882,7 +742,7 @@ func (s *Session) shouldAutoSummarize() bool {
 // exceedsAutoSummarizeThreshold reports whether tokens is at or above the
 // configured --auto-summarize percentage of the context limit. It is the one
 // predicate behind both trigger points: the start of a task (shouldAutoSummarize)
-// and each step of a running one (onBeforeSend). 0 disables it.
+// and each step of a running one (taskEvents.beforeSend). 0 disables it.
 func (s *Session) exceedsAutoSummarizeThreshold(limit, tokens int64) bool {
 	return s.AutoSummarize > 0 && limit > 0 && tokens > 0 &&
 		tokens >= limit*int64(s.AutoSummarize)/100
@@ -926,7 +786,7 @@ func (s *Session) summarizeBackup(contents []chat.ContentPart, contextTokens int
 //
 // On success the conversation has been replaced by the summary. On failure it
 // returns the error and the caller ends the task rather than sending a request
-// the --auto-summarize threshold exists to prevent (see onBeforeSend for the
+// the --auto-summarize threshold exists to prevent (see taskEvents.beforeSend for the
 // same rule mid-task). The uncompressed history is returned unchanged and stays
 // the session's, so nothing is lost.
 func (s *Session) doAutoSummarize(ctx context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
@@ -990,7 +850,7 @@ func autoSummarizationFailed(err error) string {
 // because this runs on the task goroutine while run() is writing that field.
 //
 // On failure it returns the error, which ends the task: the caller must not
-// continue on the uncompressed history (see onBeforeSend for why).
+// continue on the uncompressed history (see taskEvents.beforeSend for why).
 func (s *Session) compactForContinuation(ctx context.Context, contents []chat.ContentPart, contextTokens int64) ([]chat.ContentPart, error) {
 	s.writeNotice("Context limit reached. Summarizing to continue...")
 	s.summarizeBackup(contents, contextTokens)
@@ -1177,12 +1037,19 @@ func (s *Session) runTaskSummarize(ctx context.Context) {
 	}
 }
 
-// taskEvents routes everything the loop reports for one task.
+// taskEvents routes everything the loop reports for one task, and owns what the
+// task has produced.
 //
 // It is a type rather than a closure inside processPrompt because what it needs
 // is a fixed set of things — the session, the delta writer, which kind of call
-// this is, and where a finished step's parts go — and naming that set is what
-// keeps processPrompt from growing a switch and a dozen captured locals.
+// this is, the runtime snapshot, and the state the two callbacks below share —
+// and naming that set is what keeps processPrompt from growing a switch and a
+// handful of captured locals.
+//
+// The state belongs here rather than in processPrompt's locals because
+// stepFinished writes it and beforeSend reads it — two callbacks over one value,
+// and stepRecord is the argument for keeping that in one place rather than
+// spreading it across the two.
 //
 // What it publishes follows from kind (see promptKind): a summarize's steps are
 // not announced, its speed is not shown, and only a userPrompt's parts reach
@@ -1192,7 +1059,160 @@ type taskEvents struct {
 	s    *Session
 	dw   *deltaWriter
 	kind promptKind
-	done func(contents []chat.ContentPart, usage chat.Usage)
+
+	// rt is the model this task runs on, and the window its auto-summarize
+	// threshold is measured against. Both come from one snapshot so a switch
+	// published mid-task cannot pair a new window with the old threshold.
+	rt *modelRuntime
+
+	// full is what the task has produced so far, which is what processPrompt
+	// returns; tokens is its output total.
+	full   []chat.ContentPart
+	tokens int64
+
+	// contextTokens is this task's view of the context size, taken from the
+	// provider's authoritative usage after each step, and the number the
+	// mid-task check reads. Unlike s.ContextTokens (owned by run() and updated
+	// asynchronously from task events), it is written and read on the task
+	// goroutine only, so the check needs no synchronization.
+	//
+	// It measures the step that just finished, which is one tool result short
+	// of what the next step will send — the exact count is only known once
+	// that request returns. The --auto-summarize headroom is what absorbs the
+	// difference, the same approximation the task-start check has always used.
+	contextTokens int64
+
+	// rec holds the facts a step boundary shares — what run() has been told
+	// about, the history the current step was sent on, and the batch appended
+	// at this boundary. It is where their invariants are stated (see
+	// stepRecord).
+	rec *stepRecord
+}
+
+// stepFinished is what one step's end contributes: the record so far, the
+// context count, and the published delta.
+func (t *taskEvents) stepFinished(contents []chat.ContentPart, usage chat.Usage) {
+	t.full = cleanIncompleteToolInputs(contents)
+
+	if n := usage.InputTokens + usage.OutputTokens + usage.CacheReadTokens + usage.CacheCreationTokens; n > 0 {
+		t.contextTokens = n
+	}
+	out := stepFinishEvent{
+		InputTokens:         usage.InputTokens,
+		OutputTokens:        usage.OutputTokens,
+		CacheReadTokens:     usage.CacheReadTokens,
+		CacheCreationTokens: usage.CacheCreationTokens,
+	}
+	// The step's own output, and the baseline moved past it. Both happen for
+	// a summarizeCall too — its steps are not published, but the baseline is
+	// the same baseline, and leaving it behind is how a later suffix could
+	// describe parts nobody was told about.
+	newParts := t.rec.finished(t.full)
+	if t.kind == userPrompt {
+		// NewParts is a view into the loop's accumulation; run() copies the
+		// pointers out immediately and never retains the view (see
+		// stepFinishEvent docs).
+		//
+		// Finish the parts HERE, in the task goroutine, before they are
+		// handed over: a video takes the session's current default, if the
+		// part carries none. Their times are already on them — each block's
+		// time was set where the block opened, the same value its frames
+		// carried — so nothing here reads a clock.
+		//
+		// After the handoff both goroutines hold these parts: run() echoes
+		// them and appends them to Contents, while this goroutine reads them
+		// back for the next step's request and for a mid-task session save. A
+		// write from either side after that point is a data race on the part
+		// (a summarize that saves the history while run() finishes it, for
+		// one). Finishing once, on the near side, is what keeps the part
+		// immutable to everyone else.
+		out.NewParts = newParts
+		t.s.applyVideoDefaults(newParts)
+	}
+	t.s.sendEvent(out)
+	t.tokens += usage.OutputTokens
+}
+
+// beforeSend runs at the top of every step of a userPrompt, before its request
+// is sent. If the context has grown past the --auto-summarize threshold
+// mid-task, it summarizes the conversation and hands the compacted history back
+// for the rest of the task; and it is where the user's steering is spliced in.
+// Both are rewrites of the history the next request is built from, which is why
+// the boundary is installed for a userPrompt alone: a summarizeCall never gets
+// one, so it can neither re-trigger compaction nor swallow words meant for the
+// user.
+//
+// A failed compaction ends the task rather than continuing on the uncompressed
+// history: --auto-summarize is a constraint the user declared, and the request
+// that would follow is the one it exists to prevent. The room that is left may
+// carry the task to its end anyway — that is what this rule costs — but the
+// constraint would otherwise be broken in silence, and where the provider
+// enforces prompt + max_tokens it answers that request a step later with an
+// error naming neither the summarize nor the threshold
+// (docs/context-tracking.md).
+//
+// Nothing is retried here: the summarize request is an ordinary request, so
+// sendWithRetry has already re-sent whatever could be re-sent (IsRetryable,
+// streamBreakError) before its error arrives. A stream cut mid-answer is not
+// resumed either — a resume needs a step boundary that can build the ending the
+// next request has to end on, and a summarize walk has no prepare step to do it
+// (Loop.resumable). And the one semantic retry a textless reply gets has already
+// happened inside summarizeContents. What arrives is permanent or exhausted,
+// and the next step's context would only be larger.
+func (t *taskEvents) beforeSend(ctx context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
+	// Compaction first, steering second — never the other way round. A
+	// compaction replaces the history wholesale, so a steering part
+	// appended before it would vanish from Contents while the adapter kept
+	// the ID it was shown.
+	if t.s.exceedsAutoSummarizeThreshold(t.rt.contextLimit, t.contextTokens) {
+		compacted, err := t.s.compactForContinuation(ctx, contents, t.contextTokens)
+		if err != nil {
+			return nil, &autoSummarizationError{err: err}
+		}
+		// The replacement is the published baseline now: the next step's
+		// delta is measured from its end, not from the old history's.
+		t.rec.replaced(compacted)
+		// The count describes the history that was just thrown away, so it
+		// no longer describes anything. Left standing it reads over the
+		// threshold again at the next boundary and compacts the summary —
+		// a provider that stops reporting usage is exactly the case where
+		// nothing would lower it. Zero means unknown, and unknown waits for
+		// a real number rather than compacting twice.
+		t.contextTokens = 0
+		contents = compacted
+	}
+
+	// Append the user parts this step must be sent with — the user's
+	// steering, or the synthetic "Continue" a compaction's replacement needs
+	// (the rule is stepUserParts'). They go last: after the tool results the
+	// model just asked for, and after a compaction replacement, so they are
+	// the freshest thing the model reads.
+	//
+	// The record takes the base here, after the compaction, so a boundary that
+	// both compacted and appended keeps the compacted form — a step that never
+	// finishes publishes nothing, and the failure path needs the base the
+	// parts were appended to.
+	t.rec.sentOn(contents)
+	if parts, steering := t.s.stepUserParts(contents); len(parts) > 0 {
+		if steering {
+			// The batch left the queue here. Report it delivered before the
+			// echo frames below, so a client tracking the queue sees it
+			// settle before the words appear as content.
+			t.s.writeSteering(protocol.SteeringDelivered, "", "")
+		}
+		// The whole of their admission: fit, role, number, echo, publish —
+		// at the moment they enter a request, and not at the step's finish
+		// (spliceUserParts covers why, and why the two must not be split).
+		parts = t.s.spliceUserParts(parts)
+		// Publish them to Contents in the same breath as that echo — the
+		// same event runTaskNormal publishes a fresh prompt's parts with —
+		// so a :save or :fork during this step sees what the transcript
+		// already shows (see stepRecord.spliced for the baseline that move
+		// makes).
+		t.s.sendEvent(promptPartsEvent{Parts: parts})
+		contents = t.rec.spliced(contents, parts)
+	}
+	return contents, nil
 }
 
 func (t *taskEvents) handle(ev chat.Event) error {
@@ -1212,7 +1232,7 @@ func (t *taskEvents) handle(ev chat.Event) error {
 				TimeToFirstToken: e.Stats.TimeToFirstToken,
 			})
 		}
-		t.done(e.Parts, e.Usage)
+		t.stepFinished(e.Parts, e.Usage)
 		return nil
 
 	case chat.Retrying:
