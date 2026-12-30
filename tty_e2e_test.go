@@ -185,8 +185,7 @@ func startProgramOn(tb *testing.T, binary string, controlling bool) *tty {
 	}
 	// Every case here measures a program at rest, and that is part of the check
 	// rather than a convenience. Without the wait, a paste arrives while the
-	// prompt is still loading — and against the pre-fbd3dbae binary that alone was
-	// enough to lose it, which is a fact about the old gate, not about the menu.
+	// prompt is still loading, and one that arrives then can be lost outright.
 	t.settled(tb, 800*time.Millisecond, 10*time.Second)
 	return t
 }
