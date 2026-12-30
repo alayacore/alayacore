@@ -559,7 +559,7 @@ func (p *GoogleGenerateContentProvider) parseStream(ctx context.Context, reader 
 
 // handleChunk reads one streaming chunk: its parts, its finish reason and its
 // usage.
-func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(chat.StreamEvent, error) bool, state *googleGenerateContentStreamState) bool {
+func (p *GoogleGenerateContentProvider) handleChunk(data string, yield pushFn, state *googleGenerateContentStreamState) bool {
 	var chunk googleGenerateContentChunk
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 		yield(nil, fmt.Errorf("google-generate-content: malformed chunk: %w", err))
@@ -592,7 +592,7 @@ func (p *GoogleGenerateContentProvider) handleChunk(data string, yield func(chat
 }
 
 // handlePart folds one streamed part into the record.
-func (p *GoogleGenerateContentProvider) handlePart(part googleGenerateContentChunkPart, yield func(chat.StreamEvent, error) bool, state *googleGenerateContentStreamState) bool {
+func (p *GoogleGenerateContentProvider) handlePart(part googleGenerateContentChunkPart, yield pushFn, state *googleGenerateContentStreamState) bool {
 	if fc := part.FunctionCall; fc != nil {
 		return p.handleFunctionCall(part, fc, yield, state)
 	}
@@ -634,7 +634,7 @@ func (p *GoogleGenerateContentProvider) handlePart(part googleGenerateContentChu
 // openBlock is the block a part of this kind belongs to, opening a new one when
 // the kind changes. That change is the only boundary this protocol gives: a
 // chunk's parts restart at index 0, so nothing else says where one block ended.
-func (s *googleGenerateContentStreamState) openBlock(kind string, yield func(chat.StreamEvent, error) bool) (*googleGenerateContentBlock, bool) {
+func (s *googleGenerateContentStreamState) openBlock(kind string, yield pushFn) (*googleGenerateContentBlock, bool) {
 	if s.cur != nil && s.cur.kind == kind {
 		return s.cur, true
 	}
@@ -651,7 +651,7 @@ func (s *googleGenerateContentStreamState) openBlock(kind string, yield func(cha
 }
 
 // emit delivers one delta of the block's kind.
-func (b *googleGenerateContentBlock) emit(delta string, yield func(chat.StreamEvent, error) bool) bool {
+func (b *googleGenerateContentBlock) emit(delta string, yield pushFn) bool {
 	if b.kind == googleGenerateContentKindReasoning {
 		return yield(chat.ReasoningDeltaEvent{Delta: delta, Key: b.key, Position: b.position}, nil)
 	}
@@ -665,7 +665,7 @@ func (p *GoogleGenerateContentProvider) handleFunctionCall(part googleGenerateCo
 	Name string          `json:"name"`
 	ID   string          `json:"id"`
 	Args json.RawMessage `json:"args"`
-}, yield func(chat.StreamEvent, error) bool, state *googleGenerateContentStreamState) bool {
+}, yield pushFn, state *googleGenerateContentStreamState) bool {
 	if !state.closeCurrent(yield) {
 		return false
 	}
@@ -694,7 +694,7 @@ func (p *GoogleGenerateContentProvider) handleFunctionCall(part googleGenerateCo
 }
 
 // closeCurrent ends the block being streamed, if one is open.
-func (s *googleGenerateContentStreamState) closeCurrent(yield func(chat.StreamEvent, error) bool) bool {
+func (s *googleGenerateContentStreamState) closeCurrent(yield pushFn) bool {
 	if s.cur == nil {
 		return true
 	}

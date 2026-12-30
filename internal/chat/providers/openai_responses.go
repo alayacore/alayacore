@@ -613,7 +613,7 @@ func (p *OpenAIResponsesProvider) parseStream(ctx context.Context, reader io.Rea
 // handleEvent dispatches one SSE event. The event's own type is read from the
 // payload, which every Responses event carries; the SSE "event:" line says the
 // same thing and is not required.
-func (p *OpenAIResponsesProvider) handleEvent(data string, yield func(chat.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleEvent(data string, yield pushFn, state *openAIResponsesStreamState) bool {
 	var env struct {
 		Type string `json:"type"`
 	}
@@ -646,7 +646,7 @@ func (p *OpenAIResponsesProvider) handleEvent(data string, yield func(chat.Strea
 	return true
 }
 
-func (p *OpenAIResponsesProvider) handleItemAdded(data string, yield func(chat.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleItemAdded(data string, yield pushFn, state *openAIResponsesStreamState) bool {
 	event, ok := unmarshalSSE[openAIResponsesSSEOutputItem](data, yield)
 	if !ok {
 		return false
@@ -691,7 +691,7 @@ func (p *OpenAIResponsesProvider) handleItemAdded(data string, yield func(chat.S
 	return true
 }
 
-func (p *OpenAIResponsesProvider) handleTextDelta(data string, yield func(chat.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleTextDelta(data string, yield pushFn, state *openAIResponsesStreamState) bool {
 	event, ok := unmarshalSSE[openAIResponsesSSEDelta](data, yield)
 	if !ok {
 		return false
@@ -708,7 +708,7 @@ func (p *OpenAIResponsesProvider) handleTextDelta(data string, yield func(chat.S
 // the one a request has to ask for; the raw text is what some endpoints send
 // instead. Whichever speaks first for an item owns it: the other is dropped for
 // that item rather than concatenated, because both describe the same thinking.
-func (p *OpenAIResponsesProvider) handleReasoningDelta(data string, yield func(chat.StreamEvent, error) bool, state *openAIResponsesStreamState, channel string) bool {
+func (p *OpenAIResponsesProvider) handleReasoningDelta(data string, yield pushFn, state *openAIResponsesStreamState, channel string) bool {
 	event, ok := unmarshalSSE[openAIResponsesSSEDelta](data, yield)
 	if !ok {
 		return false
@@ -727,7 +727,7 @@ func (p *OpenAIResponsesProvider) handleReasoningDelta(data string, yield func(c
 	return yield(chat.ReasoningDeltaEvent{Delta: event.Delta, Key: block.key, Position: block.position}, nil)
 }
 
-func (p *OpenAIResponsesProvider) handleToolArgsDelta(data string, yield func(chat.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleToolArgsDelta(data string, yield pushFn, state *openAIResponsesStreamState) bool {
 	event, ok := unmarshalSSE[openAIResponsesSSEDelta](data, yield)
 	if !ok {
 		return false
@@ -740,7 +740,7 @@ func (p *OpenAIResponsesProvider) handleToolArgsDelta(data string, yield func(ch
 	return yield(chat.ToolInputDeltaEvent{ID: block.callID, Delta: event.Delta, Key: block.key, Position: block.position}, nil)
 }
 
-func (p *OpenAIResponsesProvider) handleItemDone(data string, yield func(chat.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleItemDone(data string, yield pushFn, state *openAIResponsesStreamState) bool {
 	event, ok := unmarshalSSE[openAIResponsesSSEOutputItem](data, yield)
 	if !ok {
 		return false
@@ -775,7 +775,7 @@ func (p *OpenAIResponsesProvider) handleItemDone(data string, yield func(chat.St
 	return true
 }
 
-func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(chat.StreamEvent, error) bool, state *openAIResponsesStreamState) bool {
+func (p *OpenAIResponsesProvider) handleTerminal(data string, yield pushFn, state *openAIResponsesStreamState) bool {
 	event, ok := unmarshalSSE[openAIResponsesSSETerminal](data, yield)
 	if !ok {
 		return false
@@ -819,7 +819,7 @@ func (p *OpenAIResponsesProvider) handleTerminal(data string, yield func(chat.St
 	return yield(chat.StepCompleteEvent{Usage: state.usage, StopReason: state.stopReason}, nil)
 }
 
-func (p *OpenAIResponsesProvider) handleErrorEvent(data string, yield func(chat.StreamEvent, error) bool) bool {
+func (p *OpenAIResponsesProvider) handleErrorEvent(data string, yield pushFn) bool {
 	var event openAIResponsesSSEError
 	if err := json.Unmarshal([]byte(data), &event); err != nil {
 		yield(nil, fmt.Errorf("openai-responses: API error"))

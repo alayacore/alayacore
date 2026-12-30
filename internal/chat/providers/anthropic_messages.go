@@ -424,7 +424,7 @@ func (s *anthropicStreamState) hasStarted(index int) bool {
 // delivered without cutting ahead of an earlier index. A block whose predecessor
 // is still open waits; its content is already with chat.Loop, so nothing is
 // buffered here but the fact of closure.
-func (s *anthropicStreamState) queueCloseReturn(index int, c pendingClose, yield func(chat.StreamEvent, error) bool) bool {
+func (s *anthropicStreamState) queueCloseReturn(index int, c pendingClose, yield pushFn) bool {
 	if s.pendingCloses == nil {
 		s.pendingCloses = map[int]pendingClose{}
 		s.closureEmitted = map[int]bool{}
@@ -436,7 +436,7 @@ func (s *anthropicStreamState) queueCloseReturn(index int, c pendingClose, yield
 // deliverCloses emits queued closures in the order the server declared. With
 // flushAll set (at message_stop) it delivers everything still pending, ascending:
 // a server that never closes an early block must not strand the ones behind it.
-func (s *anthropicStreamState) deliverCloses(flushAll bool, yield func(chat.StreamEvent, error) bool) bool {
+func (s *anthropicStreamState) deliverCloses(flushAll bool, yield pushFn) bool {
 	order := append([]int(nil), s.started...)
 	sort.Ints(order)
 	for _, i := range order {
@@ -546,7 +546,7 @@ func anthropicBlockStateOf(part chat.ContentPart) (kind, value string, ok bool) 
 // ============================================================================
 
 // handleEvent handles a single SSE event. Returns false if iteration should stop.
-func (p *AnthropicMessagesProvider) handleEvent(eventType, data string, yield func(chat.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleEvent(eventType, data string, yield pushFn, state *anthropicStreamState) bool {
 	switch eventType {
 	case "message_start":
 		event, ok := unmarshalSSE[anthropicSSEMessageStart](data, yield)
@@ -607,7 +607,7 @@ func (p *AnthropicMessagesProvider) handleEvent(eventType, data string, yield fu
 }
 
 // handleContentBlockStart handles content_block_start events.
-func (p *AnthropicMessagesProvider) handleContentBlockStart(data string, yield func(chat.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleContentBlockStart(data string, yield pushFn, state *anthropicStreamState) bool {
 	event, ok := unmarshalSSE[anthropicSSEContentBlockStart](data, yield)
 	if !ok {
 		return false
@@ -650,7 +650,7 @@ func (p *AnthropicMessagesProvider) handleContentBlockStart(data string, yield f
 // interleave (e.g. thinking[0], text[1], thinking[2], tool_use[3]), so the
 // index is critical for the adapter to distinguish multiple blocks of the
 // same type within a single step.
-func (p *AnthropicMessagesProvider) handleContentDelta(index int, delta anthropicSSEDelta, yield func(chat.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleContentDelta(index int, delta anthropicSSEDelta, yield pushFn, state *anthropicStreamState) bool {
 	block, ok := state.blocks[index]
 	if !ok {
 		return true
@@ -693,7 +693,7 @@ func (p *AnthropicMessagesProvider) handleContentDelta(index int, delta anthropi
 }
 
 // handleContentBlockStop handles content_block_stop events
-func (p *AnthropicMessagesProvider) handleContentBlockStop(index int, yield func(chat.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleContentBlockStop(index int, yield pushFn, state *anthropicStreamState) bool {
 	blockType, id, existed := state.closeBlock(index)
 	if !existed {
 		// A stop for a block the server never opened declares the end of
@@ -706,7 +706,7 @@ func (p *AnthropicMessagesProvider) handleContentBlockStop(index int, yield func
 }
 
 // handleMessageDeltaEvent handles "message_delta" SSE events.
-func (p *AnthropicMessagesProvider) handleMessageDeltaEvent(data string, yield func(chat.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleMessageDeltaEvent(data string, yield pushFn, state *anthropicStreamState) bool {
 	event, ok := unmarshalSSE[anthropicSSEMessageDelta](data, yield)
 	if !ok {
 		return false
@@ -719,7 +719,7 @@ func (p *AnthropicMessagesProvider) handleMessageDeltaEvent(data string, yield f
 }
 
 // handleSSEError handles "error" SSE events.
-func (p *AnthropicMessagesProvider) handleSSEError(data string, yield func(chat.StreamEvent, error) bool) bool {
+func (p *AnthropicMessagesProvider) handleSSEError(data string, yield pushFn) bool {
 	event, ok := unmarshalSSE[anthropicSSEError](data, yield)
 	if !ok {
 		return false
@@ -733,7 +733,7 @@ func (p *AnthropicMessagesProvider) handleSSEError(data string, yield func(chat.
 }
 
 // handleStopReason validates the stop reason and updates state.
-func (p *AnthropicMessagesProvider) handleStopReason(stopReason string, yield func(chat.StreamEvent, error) bool, state *anthropicStreamState) bool {
+func (p *AnthropicMessagesProvider) handleStopReason(stopReason string, yield pushFn, state *anthropicStreamState) bool {
 	if stopReason == "" {
 		return true
 	}

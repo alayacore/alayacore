@@ -571,7 +571,7 @@ func openAIToolPos(rawIndex int) int {
 // ============================================================================
 
 // handleEvent handles a single SSE data event. Returns false if iteration should stop.
-func (p *OpenAIChatCompletionsProvider) handleEvent(data string, yield func(chat.StreamEvent, error) bool, state *openAIStreamState) bool {
+func (p *OpenAIChatCompletionsProvider) handleEvent(data string, yield pushFn, state *openAIStreamState) bool {
 	var streamResp struct {
 		Choices []struct {
 			Delta        openAIDelta `json:"delta"`
@@ -623,7 +623,7 @@ func (p *OpenAIChatCompletionsProvider) checkFinishReason(reason string) (bool, 
 }
 
 // handleDelta processes the delta content from a streaming chunk.
-func (p *OpenAIChatCompletionsProvider) handleDelta(delta openAIDelta, yield func(chat.StreamEvent, error) bool, state *openAIStreamState) bool {
+func (p *OpenAIChatCompletionsProvider) handleDelta(delta openAIDelta, yield pushFn, state *openAIStreamState) bool {
 	if reasoning := delta.reasoningText(p.reasoningField); reasoning != "" {
 		if !yield(chat.ReasoningDeltaEvent{Delta: reasoning, Key: openAIReasoningKey, Position: openAIReasoningPos}, nil) {
 			return false

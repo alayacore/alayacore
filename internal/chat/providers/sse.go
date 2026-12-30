@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/sse"
 )
 
@@ -45,7 +44,7 @@ func sseErr(err error) error {
 
 // unmarshalSSE is a generic helper that unmarshals SSE event data into a typed struct.
 // On error, it yields the error and returns the zero value with ok=false.
-func unmarshalSSE[T any](data string, yield func(chat.StreamEvent, error) bool) (T, bool) {
+func unmarshalSSE[T any](data string, yield pushFn) (T, bool) {
 	var event T
 	if err := json.Unmarshal([]byte(data), &event); err != nil {
 		var zero T
