@@ -401,40 +401,38 @@ func (s *Session) writeToolResult(e chat.ToolResult) error {
 // session. Whether a delta is sent at all is decided here, so --no-delta is one
 // condition in one place.
 func (s *Session) renderBlock(dw *deltaWriter, ev chat.Event) error {
-	{
-		switch e := ev.(type) {
-		case chat.BlockOpen:
-			switch e.Kind {
-			case chat.BlockText:
-				return s.writeContentFrame(protocol.TypeText, "", e.ID, e.At)
-			case chat.BlockReasoning:
-				return s.writeContentFrame(protocol.TypeReasoning, "", e.ID, e.At)
-			case chat.BlockToolInput:
-				return s.writeToolInputFrame(e.CallID, e.Name, nil, e.ID, e.At)
-			}
+	switch e := ev.(type) {
+	case chat.BlockOpen:
+		switch e.Kind {
+		case chat.BlockText:
+			return s.writeContentFrame(protocol.TypeText, "", e.ID, e.At)
+		case chat.BlockReasoning:
+			return s.writeContentFrame(protocol.TypeReasoning, "", e.ID, e.At)
+		case chat.BlockToolInput:
+			return s.writeToolInputFrame(e.CallID, e.Name, nil, e.ID, e.At)
+		}
 
-		case chat.BlockDelta:
-			if s.NoDelta {
-				return nil
-			}
-			switch e.Kind {
-			case chat.BlockText:
-				return dw.handleContentDelta(protocol.TypeText, e.Text, e.ID)
-			case chat.BlockReasoning:
-				return dw.handleContentDelta(protocol.TypeReasoning, e.Text, e.ID)
-			case chat.BlockToolInput:
-				return dw.handleToolInputDelta(e.CallID, e.Text, e.ID)
-			}
+	case chat.BlockDelta:
+		if s.NoDelta {
+			return nil
+		}
+		switch e.Kind {
+		case chat.BlockText:
+			return dw.handleContentDelta(protocol.TypeText, e.Text, e.ID)
+		case chat.BlockReasoning:
+			return dw.handleContentDelta(protocol.TypeReasoning, e.Text, e.ID)
+		case chat.BlockToolInput:
+			return dw.handleToolInputDelta(e.CallID, e.Text, e.ID)
+		}
 
-		case chat.BlockClose:
-			switch e.Kind {
-			case chat.BlockText:
-				return s.writeContentFrame(protocol.TypeText, s.closeText(e.Text), e.ID, e.At)
-			case chat.BlockReasoning:
-				return s.writeContentFrame(protocol.TypeReasoning, s.closeText(e.Text), e.ID, e.At)
-			case chat.BlockToolInput:
-				return s.writeToolInputFrame(e.CallID, "", e.Input, e.ID, e.At)
-			}
+	case chat.BlockClose:
+		switch e.Kind {
+		case chat.BlockText:
+			return s.writeContentFrame(protocol.TypeText, s.closeText(e.Text), e.ID, e.At)
+		case chat.BlockReasoning:
+			return s.writeContentFrame(protocol.TypeReasoning, s.closeText(e.Text), e.ID, e.At)
+		case chat.BlockToolInput:
+			return s.writeToolInputFrame(e.CallID, "", e.Input, e.ID, e.At)
 		}
 	}
 	return nil
