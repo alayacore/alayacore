@@ -97,9 +97,8 @@ func (s *Session) writeSystemMsg(msg protocol.SystemMsg) {
 //
 // There is no check here for whether the output has already failed. Whether a
 // write will fail is the writer's knowledge alone, and a sender that guessed at
-// it would need to be told — which is how the last version of this grew an atomic
-// on the Session. Frames queued after the writer gives up are dropped by it, so
-// the trip costs a channel hand-off rather than a failed syscall.
+// it would need to be told. Frames queued after the writer gives up are dropped
+// by it, so the trip costs a channel hand-off rather than a failed syscall.
 func (s *Session) wireFrame(tag string, value string) error {
 	if s.Output == nil {
 		return nil

@@ -117,10 +117,12 @@ func (frameErrorMsg) inputMsg() {}
 // ahead of the frame it returned without any synchronization.
 //
 // Nothing inside the session ends this goroutine. It returns when the stream
-// ends, and the stream is closed by whoever holds the write end — so run() does
-// not wait for it, and an embedder that never closes its writer leaves this
-// parked on a read. See the teardown in run() for why that is not fixed by
-// waiting here.
+// ends, and the stream is closed by whoever holds the write end: Config.Input is
+// an io.Reader, which has nothing to close. Every adapter releases its own once
+// it has seen the session's terminal frame, so the pump leaves with them; a
+// caller that drops the writer StartSession returns leaves this parked on a read
+// for the life of the process. That is why run() does not wait for it — waiting
+// would make the session's exit depend on a party it does not own.
 func (s *Session) inputPump() {
 	var staged []chat.ContentPart
 	frames := wire.NewReader(s.Input)

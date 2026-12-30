@@ -129,13 +129,10 @@ The pump and the writer are mirrors: reading blocks on the stream, writing block
 on the terminal, and neither stage owns session state or makes a decision. That
 symmetry is what lets `run()` stay the only owner of everything else.
 
-The writer does keep one piece of knowledge to itself: whether a write has failed
-yet. It is a local, because the writer is the only goroutine that writes and so
-the only one with anything to say about it. Once a frame could not be delivered
-it stops writing — the rest would go to a reader that is not there — while still
-draining the queue so no sender waits on it, and ends the session. Producers do
-not check it and cannot: what they get is a cancelled session, which is the same
-answer.
+The writer keeps one thing to itself — whether a write has failed — because it is
+the only goroutine that writes. Producers neither check it nor can; what they get
+is a cancelled session, and the policy behind that is `abandonOutput`'s: the
+session does not survive its output.
 
 **Cross-goroutine communication:**
 

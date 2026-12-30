@@ -51,13 +51,8 @@ func (s *Session) run() {
 	// queue and returning would leave the last frames sitting in the buffer for
 	// whoever was waiting on Done().
 	//
-	// The pump is not waited for, and that is the design rather than an omission.
-	// It returns when the stream ends, and ending the stream is not something
-	// run() can do: Config.Input is an io.Reader, which has nothing to close.
-	// What ends it is whoever holds the write end — every adapter releases its own
-	// once it has seen the terminal frame. Waiting here would hand the session's
-	// exit to a party it does not own: an embedder that ignores the writer
-	// StartSession returns would never see Done() fire.
+	// The pump is not waited for, deliberately: it ends with the stream, which is
+	// not run()'s to end. See inputPump.
 	defer func() {
 		s.sessionCancel()
 		s.setState(StateClosed)

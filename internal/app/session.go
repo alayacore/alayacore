@@ -28,12 +28,8 @@ import (
 // feed frames to the session. When input is non-nil, the returned
 // WriteCloser is nil — the caller manages the pipe writer itself.
 //
-// Closing it is not optional cleanup. The session reads its input in a
-// goroutine that returns only when the stream ends, and the session cannot end
-// the stream itself — it is handed an io.Reader. Every adapter here closes its
-// writer once the session's terminal frame arrives; a caller that drops the
-// WriteCloser leaves that goroutine parked on a read for the life of the
-// process. See session's inputPump for the other side of it.
+// Closing it is not optional cleanup: leave it open and the goroutine reading it
+// stays parked after the session ends. See session's inputPump.
 //
 // Returns nil, nil, and an error if the session cannot be used.
 func StartSession(cfg *Config, output io.Writer, input io.Reader) (*session.Session, io.WriteCloser, error) {

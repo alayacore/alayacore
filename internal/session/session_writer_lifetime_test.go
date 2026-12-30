@@ -118,8 +118,7 @@ func (f *failingOutput) attempts() int {
 // Once a frame could not be delivered the reader is not there, so every frame
 // after it is going to nobody. Draining the queue is still correct — a sender
 // blocked on a full queue would otherwise wait for a writer that stopped reading
-// — but writing to it is waste, and how much waste depends on the queue depth:
-// the old shape let all of them through.
+// — but writing to it is waste, and how much of it depends on the queue depth.
 //
 // The count is the whole assertion. One attempt means the writer stopped at the
 // first failure; N means it kept trying every frame it was handed.
