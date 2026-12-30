@@ -223,7 +223,7 @@ func (s *Session) handleInputFrame(tag, value string, staged []chat.ContentPart)
 // ============================================================================
 // Registered command handlers — handleFork, handleToolConfirm/Decline
 //
-// These are registered via lookupCommand and dispatched by handleInputMsg.
+// These are registered in commandHandlers and dispatched by handleInputMsg.
 // ============================================================================
 
 // handleFork saves all content from the start of the session up to (and
@@ -687,7 +687,7 @@ func (s *Session) dispatchCommand(msg commandMsg) {
 		return
 	}
 
-	cmdDef, ok := lookupCommand(name)
+	handler, ok := commandHandlers[name]
 	if !ok {
 		s.writeCmdResult(msg.commandID, nil, &cmdErr{Code: protocol.ErrCodeRequestUnknownCommand, Message: fmt.Sprintf("unknown command: %s", msg.name)})
 		return
@@ -701,14 +701,14 @@ func (s *Session) dispatchCommand(msg commandMsg) {
 		return
 	}
 
-	s.execCommand(msg.commandID, cmdDef, values)
+	s.execCommand(msg.commandID, handler, values)
 }
 
 // execCommand runs a registered command handler and writes its CO result.
 // The handler is synchronous (runs in the run() goroutine), so the command ID
 // is passed directly and never needs to be stored on the Session.
-func (s *Session) execCommand(commandID string, cmdDef command, values []string) {
-	result, err := cmdDef.Handler(s, values)
+func (s *Session) execCommand(commandID string, handler commandHandler, values []string) {
+	result, err := handler(s, values)
 	s.writeCmdResult(commandID, result, err)
 }
 

@@ -101,10 +101,10 @@ func dispatchedCommands(t *testing.T) map[string]bool {
 // asserted exactly, which is what makes a third one visible here.
 func TestCommandVocabularyMatchesTheRegistry(t *testing.T) {
 	inRegistry := map[string]bool{}
-	for _, c := range commandDefs {
-		inRegistry[c.Name] = true
-		if _, ok := commands.DefinitionOf(c.Name); !ok {
-			t.Errorf("the registry handles %q, which commands.Defs does not define", c.Name)
+	for name := range commandHandlers {
+		inRegistry[name] = true
+		if _, ok := commands.DefinitionOf(name); !ok {
+			t.Errorf("the registry handles %q, which commands.Defs does not define", name)
 		}
 	}
 
