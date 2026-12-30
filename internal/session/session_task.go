@@ -184,6 +184,13 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 			// The replacement is the published baseline now: the next step's
 			// delta is measured from its end, not from the old history's.
 			rec.replaced(compacted)
+			// The count describes the history that was just thrown away, so it
+			// no longer describes anything. Left standing it reads over the
+			// threshold again at the next boundary and compacts the summary —
+			// a provider that stops reporting usage is exactly the case where
+			// nothing would lower it. Zero means unknown, and unknown waits for
+			// a real number rather than compacting twice.
+			contextTokens = 0
 			contents = compacted
 		}
 

@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -75,5 +76,114 @@ func TestAStepWithNoUsageLeavesTheContextCountAlone(t *testing.T) {
 	if got := session.ContextTokens; got != 105 {
 		t.Fatalf("a step reporting no usage left ContextTokens = %d, want it to stay at 105; "+
 			"a silent provider must not read as an empty context", got)
+	}
+}
+
+// quietAfterFirstProvider reports usage once and then goes completely quiet —
+// every Usage field absent, the shape docs/context-tracking.md describes for
+// providers that omit the usage chunk. It keeps the task stepping with a tool
+// call, so the mid-task boundary runs again after the first compaction instead
+// of the task simply ending.
+type quietAfterFirstProvider struct {
+	mu      sync.Mutex
+	main    int
+	sumCall int
+}
+
+func (p *quietAfterFirstProvider) StreamMessages(_ context.Context, history []chat.ContentPart, _ []chat.ToolDefinition, _, _ string) (chat.Stream, error) {
+	isSummarize := false
+	for _, part := range history {
+		if tp, ok := part.(*chat.TextPart); ok && tp.Text == summarizePrompt {
+			isSummarize = true
+		}
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	var events []chat.StreamEvent
+	if isSummarize {
+		p.sumCall++
+		events = []chat.StreamEvent{
+			chat.TextDeltaEvent{Delta: "SUMMARY OF EARLIER WORK", Key: "block:0"},
+			chat.StepCompleteEvent{Usage: chat.Usage{InputTokens: 10, OutputTokens: 5}},
+		}
+	} else {
+		p.main++
+		// Only the first request carries numbers. Silence after that is the
+		// case under test: nothing will ever lower the count on its own.
+		usage := chat.Usage{}
+		if p.main == 1 {
+			usage = chat.Usage{InputTokens: 100, OutputTokens: 5}
+		}
+		if p.main <= 3 {
+			events = []chat.StreamEvent{
+				chat.TextDeltaEvent{Delta: "working", Key: "block:0"},
+				chat.ToolInputStartEvent{ID: "c1", Name: "t", Key: "block:1"},
+				chat.ToolInputDeltaEvent{ID: "c1", Delta: `{}`, Key: "block:1"},
+				chat.ToolInputCompleteEvent{ID: "c1", Key: "block:1"},
+				chat.StepCompleteEvent{Usage: usage, StopReason: "tool_use"},
+			}
+		} else {
+			events = []chat.StreamEvent{
+				chat.TextDeltaEvent{Delta: "done", Key: "block:0"},
+				chat.StepCompleteEvent{Usage: usage},
+			}
+		}
+	}
+	return chat.Events(events...), nil
+}
+
+func (p *quietAfterFirstProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
+
+func (p *quietAfterFirstProvider) summarizeCalls() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sumCall
+}
+
+// TestACompactionIsNotRepeatedByStepsThatReportNoUsage pins the other half of
+// the same rule. The count a silent step leaves behind describes the history
+// that compaction just replaced, so it must not carry into the next boundary:
+// read against the threshold it is still over, and the task would summarize the
+// summary, then summarize that. Silence is what makes it stick — a provider
+// still reporting numbers would drop below the threshold on its own.
+func TestACompactionIsNotRepeatedByStepsThatReportNoUsage(t *testing.T) {
+	provider := &quietAfterFirstProvider{}
+	output := &syncOutput{}
+	loop := chat.NewLoop(chat.LoopConfig{
+		Provider: provider,
+		Tools: []chat.Tool{{
+			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
+			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
+		}},
+		MaxSteps: 10,
+	})
+	session := &Session{
+		sessionConfig: sessionConfig{
+			modelService: testModelService(loop, provider, 100),
+			// 65% of 100, so the first step's 105 is over it and the task-start
+			// check stays quiet at the 10 below.
+			Config: Config{NoDelta: true, AutoSummarize: 65, Output: output,
+				SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
+		},
+		sharedState: sharedState{ContextTokens: 10},
+		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+	}
+	session.Contents = []chat.ContentPart{
+		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
+	}
+
+	runOneTask(t, session, []chat.ContentPart{&chat.TextPart{Text: "do it"}})
+
+	if got := provider.summarizeCalls(); got != 1 {
+		t.Fatalf("summarize calls = %d, want 1: the two steps after the compaction report no usage, "+
+			"and a count describing the replaced history must not fire the threshold again", got)
+	}
+	if !containsText(session.Contents, "SUMMARY OF EARLIER WORK") {
+		t.Fatalf("final contents missing the summary: %v", texts(session.Contents))
+	}
+	if !containsText(session.Contents, "done") {
+		t.Fatalf("final contents missing the answer after the compaction: %v", texts(session.Contents))
 	}
 }
