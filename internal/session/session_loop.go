@@ -327,9 +327,9 @@ func (s *Session) handleTaskEvent(ev taskEvent) {
 		s.sendSystemInfo(systemInfoTask)
 
 	case contentsEvent:
-		// The whole conversation, already a fresh copy (see contentsEvent). It
-		// precedes the step's contextTokensEvent, so the broadcast that follows
-		// reports against a conversation that already includes the step.
+		// The whole conversation (see contentsEvent). It precedes the step's
+		// contextTokensEvent, so the broadcast that follows reports against a
+		// conversation that already includes the step.
 		s.Contents = e.Contents
 	}
 }

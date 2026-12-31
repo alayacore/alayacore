@@ -130,5 +130,5 @@ func handshakeOffer(t *testing.T, newClient func(rootCAs *x509.CertPool) *http.C
 
 	mu.Lock()
 	defer mu.Unlock()
-	return slices.Clone(offered)
+	return offered
 }

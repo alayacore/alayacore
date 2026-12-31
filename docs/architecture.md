@@ -350,11 +350,12 @@ to maintain by hand at each of sixteen call sites.
 The fourth argument is `chat.Prepare`, which rewrites the history before each step
 and is what makes a cut step resumable — see below.
 
-Messages are appended incrementally on `StepDone` so they're preserved even if the
-user cancels. On a canceled or failed step, the results of tools that already
-executed are also folded into history (the salvage path), so side effects stay
-visible to the request that follows — a cut step's automatic continuation, or the
-user's own `:continue` — see [tool-execution.md](tool-execution.md).
+The whole conversation is republished on `StepDone`, so `run()` holds it without
+keeping an offset of its own, and it survives a cancel. On a canceled or failed
+step, the results of tools that already executed are also folded into history
+(the salvage path), so side effects stay visible to the request that follows — a
+cut step's automatic continuation, or the user's own `:continue` — see
+[tool-execution.md](tool-execution.md).
 
 ### Tools Layer (`internal/tools/`)
 

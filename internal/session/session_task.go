@@ -2,9 +2,6 @@ package session
 
 // Session task execution: processing prompts through the loop,
 // auto-summarization, and cleaning incomplete tool calls.
-//
-// The main event loop lives in session_loop.go.
-// I/O (input pump, command dispatch) lives in session_io.go.
 
 import (
 	"context"
@@ -12,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -44,16 +40,11 @@ const (
 
 // processPrompt walks the conversation through the loop, handling the events it
 // reports: what to draw, what to publish, and what a finished step contributes.
-//
-// Everything a kind is given follows from promptKind. A userPrompt publishes its
-// step progress and may rewrite the history it is about to send — that is where
-// a mid-task compaction and the user's steering are spliced in. A summarizeCall
-// gets neither: its internals must not transiently pollute Contents, and it must
-// not compact again or take steering into a history that will be discarded.
+// What a kind is given follows from promptKind.
 func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart, kind promptKind) ([]chat.ContentPart, int64, error) {
 	// Everything the walk reports and everything the task has produced lives on
 	// one value (see taskEvents). This function is the shape of the call: which
-	// kind it is, what boundary it gets, and what comes back.
+	// kind it is, and what comes back.
 	ev := &taskEvents{
 		s:    s,
 		dw:   &deltaWriter{s: s},
@@ -66,30 +57,35 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 		rt: s.currentRuntime(),
 	}
 
-	// A userPrompt gets a step boundary; a summarize does not. The boundary is
-	// what rewrites the history between steps (compact, splice in steering) and
-	// what lets a cut step be resumed — see chat.Prepare for why one implies the
-	// other, and for why a summarize that discarded its history would spend a
-	// continuation on words nobody would ever read.
+	err := ev.run(ctx, history)
+	return ev.full, ev.tokens, err
+}
+
+// run walks history through the loop and leaves what the task produced on the
+// receiver.
+//
+// A userPrompt gets a step boundary; a summarize does not. The boundary is what
+// rewrites the history between steps (compact, splice in steering) and what lets
+// a cut step be resumed — see chat.Prepare for why one implies the other, and
+// for why a summarize that discarded its history would spend a continuation on
+// words nobody would ever read.
+func (t *taskEvents) run(ctx context.Context, history []chat.ContentPart) error {
 	var prepare chat.Prepare
-	if kind == userPrompt {
-		prepare = ev.beforeSend
+	if t.kind == userPrompt {
+		prepare = t.beforeSend
 	}
-
-	if _, err := ev.rt.loop.Run(ctx, history, ev.handle, prepare); err != nil {
-		// The parts appended to the step that failed were sent and echoed at the
-		// append, so they are already part of the adapter's conversation. Put
-		// them in the returned Contents too, on the history they were sent with;
-		// without this the adapter holds a window whose ID nothing resolves
-		// (spliceForStep covers which history that is and why it is neither
-		// what the steps produced nor the caller's).
-		if ev.owedHistory != nil {
-			ev.full = ev.owedHistory
-		}
-		return ev.full, ev.tokens, err
+	_, err := t.rt.loop.Run(ctx, history, t.handle, prepare)
+	if err == nil {
+		return nil
 	}
-
-	return ev.full, ev.tokens, nil
+	// The parts appended to the step that failed were sent and echoed at the
+	// append, so they are already part of the adapter's conversation. Report them
+	// too, on the history they were sent with; without this the adapter holds a
+	// window whose ID nothing resolves.
+	if t.owedHistory != nil {
+		t.full = t.owedHistory
+	}
+	return err
 }
 
 // ============================================================================
@@ -711,7 +707,7 @@ func (s *Session) doAutoSummarize(ctx context.Context, contents []chat.ContentPa
 		return contents, err
 	}
 
-	s.sendEvent(contentsEvent{Contents: slices.Clone(result)})
+	s.sendEvent(contentsEvent{Contents: result})
 	return result, nil
 }
 
@@ -754,29 +750,18 @@ func (s *Session) compactForContinuation(ctx context.Context, contents []chat.Co
 	// on the assistant. The trailing user message that fixes that is the caller's
 	// to add — see stepUserParts, the one place that knows whether the user's own
 	// words are arriving to end the request instead.
-	s.sendEvent(contentsEvent{Contents: slices.Clone(result)})
+	s.sendEvent(contentsEvent{Contents: result})
 	return result, nil
 }
 
 // ============================================================================
 // Task goroutines — runTaskNormal, runTaskContinue, runTaskSummarize
 //
-// Started right after a successful beginTask: handleInputMsg for a prompt and
-// for :continue/:summarize, syncState for the prompt held for MCP readiness.
-// Each blocks on the LLM, so each runs in its own goroutine.
-//
 // A canceled task simply ends with whatever completed — the salvaged
 // [tool_use, tool_result] pairs, or the previous history if no step finished.
 // No "Canceled" marker is inserted: the tail shape (user / assistant / tool) is
 // already exactly what :continue expects, and a fake assistant utterance would
 // pollute the history and the UI.
-//
-// doAutoSummarize and compactForContinuation both run synchronously inside the
-// task that needs the space — one before a new prompt is processed, the other
-// between two of its steps — because each must free token space before the next
-// request is sent, and a task ends rather than send that request anyway.
-// runTaskSummarize is the exception: :summarize is an explicit command, not a
-// precondition for another operation, so it is a task of its own.
 // ============================================================================
 
 // runTaskNormal executes a normal prompt in its own goroutine.
@@ -805,7 +790,7 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
 
 	parts = s.finalizeUserParts(parts)
 	contents = append(contents, parts...)
-	s.sendEvent(contentsEvent{Contents: slices.Clone(contents)})
+	s.sendEvent(contentsEvent{Contents: contents})
 
 	fullContents, _, err := s.processPrompt(ctx, contents, userPrompt)
 	if err != nil {
@@ -854,7 +839,7 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 		// Assistant message — LLM was interrupted mid-response.
 		contents = append(contents, s.finalizeUserParts(
 			[]chat.ContentPart{&chat.TextPart{Text: "Continue"}})...)
-		s.sendEvent(contentsEvent{Contents: slices.Clone(contents)})
+		s.sendEvent(contentsEvent{Contents: contents})
 	}
 
 	fullContents, _, err := s.processPrompt(ctx, contents, userPrompt)
@@ -926,7 +911,8 @@ type taskEvents struct {
 	// owedHistory is the conversation to report if the step in flight never
 	// lands: the history its boundary spliced a batch onto, with that batch.
 	// Nil is the ordinary case — nothing spliced, or the step landed and the
-	// batch went out with it. Set by spliceForStep, cleared by stepFinished.
+	// batch went out with it. Set where the batch is spliced in, cleared by
+	// stepFinished.
 	owedHistory []chat.ContentPart
 }
 
@@ -949,34 +935,11 @@ func (t *taskEvents) stepFinished(contents []chat.ContentPart, usage chat.Usage)
 		// rewrite parts already published — a video snapshots the default it was
 		// ingested under (modelService.SetVideoConfig) — on objects the other
 		// goroutine may be reading.
-		t.s.sendEvent(contentsEvent{Contents: slices.Clone(t.full)})
+		t.s.sendEvent(contentsEvent{Contents: t.full})
 	}
 
 	t.s.sendEvent(contextTokensEvent{Tokens: contextTokens(usage)})
 	t.tokens += usage.OutputTokens
-}
-
-// spliceForStep appends a batch of user parts to the history a step is about to
-// be sent on, and returns the history to send plus the conversation to report if
-// that step never lands.
-//
-// The second exists because a boundary appends the user's steering and sends the
-// request carrying it. If the step then dies, the history the task reports back
-// is still the last LANDED step's — it predates the batch, and predates a
-// compaction at this same boundary. Handing that back drops words the user
-// watched leave the input box, along with the IDs the adapter was shown for them.
-//
-// The reported one is a copy: the one returned becomes the history the walk owns
-// and appends to, and a stored alias would make the reported conversation depend
-// on how the walk happens to grow its array.
-func spliceForStep(contents, parts []chat.ContentPart) (send, owed []chat.ContentPart) {
-	if len(parts) == 0 {
-		return contents, nil
-	}
-	next := make([]chat.ContentPart, len(contents), len(contents)+len(parts))
-	copy(next, contents)
-	next = append(next, parts...)
-	return next, slices.Clone(next)
 }
 
 // beforeSend runs at the top of every step of a userPrompt, before its request is
@@ -1027,14 +990,13 @@ func (t *taskEvents) beforeSend(ctx context.Context, contents []chat.ContentPart
 	// take back what the model was already sent.
 	parts = t.s.finalizeUserParts(parts)
 
-	// After the compaction above, so a boundary that both compacted and appended
-	// owes the batch onto the compacted form — the history it was really sent with.
-	contents, t.owedHistory = spliceForStep(contents, parts)
-
 	if len(parts) > 0 {
-		// After the splice, so what is published is the conversation the request
-		// carries.
-		t.s.sendEvent(contentsEvent{Contents: slices.Clone(contents)})
+		// Spliced: the words go out on this step's request, so this is the history
+		// to report if the step never lands — the last LANDED step's predates the
+		// batch, and so does a compaction at this same boundary.
+		contents = append(contents, parts...)
+		t.owedHistory = contents
+		t.s.sendEvent(contentsEvent{Contents: contents})
 	}
 	return contents, nil
 }

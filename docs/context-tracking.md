@@ -17,7 +17,7 @@ Provider API response
     → Provider emits StreamEvent{Usage: ...}
       → Loop.streamEvents merges partial usage into stepUsage
         → Loop reports StepDone{Parts: the whole conversation, Usage: stepUsage}
-          → session.sendEvent(contentsEvent{Contents: slices.Clone(t.full)})
+          → session.sendEvent(contentsEvent{Contents: t.full})
             → session.sendEvent(contextTokensEvent{Tokens: sum(usage)})
               → handleTaskEvent in run() goroutine
                 → Contents = the published conversation

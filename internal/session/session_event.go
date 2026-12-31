@@ -37,12 +37,18 @@ func (stepStartEvent) taskEvent() {}
 // result and a history holding an orphaned one loads fine and fails on the next
 // prompt. That is what makes a mid-task :save a file worth writing.
 //
-// Contents is a fresh copy, so run() never shares an array with the history the
-// task keeps appending to. The copy is shallow on purpose: every part is finalized
-// (history ID, role, repaired tool input) and MUST NOT be mutated after
-// publication. That immobility is what makes the shared part objects race-free,
-// and what lets the adapter, the stored session and the task's own history resolve
-// one ID to one object — a deep copy would hand each a different one.
+// The parts are shared with the task's own history on purpose, not copied: every
+// part is finalized (history ID, role, repaired tool input) before it is published
+// and MUST NOT be mutated afterwards. That immobility is what makes the shared
+// objects race-free, and what lets the adapter, the stored session and the task's
+// own history resolve one ID to one object — a deep copy would hand each a
+// different one.
+//
+// The array is shared too, and that is safe for two reasons rather than one: run()
+// is the only goroutine that writes s.Contents and the only one that reads it, and
+// nothing ever writes a part inside a published slice's length. The task grows its
+// own history by appending, which lands past that length or reallocates, so the
+// published view is never overwritten.
 type contentsEvent struct {
 	Contents []chat.ContentPart
 }
