@@ -103,11 +103,8 @@ func (m *Manager) discoverSkills() {
 
 		entries, err := os.ReadDir(skillDir)
 		if err != nil {
-			// Until now every failure here — a path that is a file, a directory
-			// nobody can open, a symlink left dangling — aborted discovery, then
-			// Setup, then the process. A container that cannot be read is now
-			// this container's own business: the reason is reported and the other
-			// containers still load.
+			// A container that cannot be read is this container's own business:
+			// the reason is reported and the other containers still load.
 			//
 			// A path that is simply not there is a notice instead of an error: a
 			// personal container is routinely passed before it has been created,

@@ -37,12 +37,8 @@ type modelConfig struct {
 	// accepts, drawn from protocol.PlaneKinds(protocol.PlaneUser). It narrows
 	// and never widens: what the protocol cannot encode stays degraded by the
 	// provider that owns that gate. The matrix and the value list are in
-	// docs/configuration.md.
-	//
-	// Absent (nil) means "not declared" — the protocol decides, which is what
-	// every model.conf written before this option had. An empty list is a
-	// declaration too, and means no media: text is never filtered, so [] and
-	// ["text"] describe the same model.
+	// docs/configuration.md, and what the list does to the parts:
+	// chat.FitInputModalities, which owns the nil/empty/["text"] semantics.
 	//
 	// No omitempty on the json tag, on purpose: an empty list would otherwise
 	// travel as an absent field, so a consumer reading the :model-list

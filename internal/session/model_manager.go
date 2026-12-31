@@ -179,15 +179,10 @@ func parseModelConfig(content string, file string) ([]modelConfig, []string) {
 	return result, msgs
 }
 
-// fatalParseKeys are the keys a parse failure rejects the whole block over.
-//
-// Everywhere else an unparsable value is reported and the field keeps its zero
-// value, leaving the model usable — docs/configuration.md tells the user so.
-// These are the keys whose zero is not "unset" but a mode: an unreadable
-// input-modalities widens the model back to everything the protocol carries, so
-// a restriction the user wrote disappears, and an unreadable reasoning_N leaves
-// that level silently without fields. Naming them here rather than making the
-// rule global keeps `max_tokens: abc` behaving exactly as it always has.
+// fatalParseKeys are the keys a parse failure rejects the whole block over,
+// because their zero value is not "unset" but a mode — loading it would silently
+// undo what the user wrote. Everywhere else an unparsable value costs that field
+// and leaves the model usable: docs/configuration.md → "Validation".
 var fatalParseKeys = map[string]bool{
 	"input-modalities": true,
 	"reasoning-0":      true,

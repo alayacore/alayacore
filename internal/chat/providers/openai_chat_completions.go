@@ -54,35 +54,15 @@ package providers
 //    because an unfetchable url fails the entire request — strictly worse than
 //    the missing media it would have stood for.
 //
-// 7. REASONING OUTPUT FIELD NAME IS NOT STANDARD: No candidate key is in the
-//    OpenAI schema — `ChatCompletionStreamResponseDelta` defines only
-//    content/role/tool_calls/function_call, so every server that ships
-//    reasoning invented one. DeepSeek named it `reasoning_content` (GLM,
-//    MiniMax, Qwen and most compatible endpoints copy that); vLLM renamed it to
-//    `reasoning` and stopped emitting the old name; OpenRouter serves
-//    `reasoning` with `reasoning_content` as a documented alias, plus a
-//    structured `reasoning_details` array.
-//
-//    Which name a deployment uses is a property of the serving stack, not of
-//    the model — the same deepseek weights answer differently on
-//    api.deepseek.com and on a self-hosted vLLM. model.conf therefore declares
-//    it per entry (`reasoning-field`) instead of the reader guessing: a guess
-//    has no sound tie-break when a server populates two names at once, and a
-//    hardcoded candidate list only grows by shipping a new binary.
-//
-//    Unset means providers.DefaultReasoningField (`reasoning_content`). A
-//    configured name is used and ONLY that one — reasoning is not then read
-//    from any other spelling, so a wrong value shows up as empty reasoning.
-//    A non-string value under that key (a `reasoning_details` array) is
-//    ignored for the same reason: extracting it needs type-aware parsing, not
-//    a different name.
-//
-//    The same key is used in BOTH directions: reasoning replayed in a
-//    tool-call chain (gotcha 3) goes out under `reasoning-field` too, because
-//    an endpoint speaks one vocabulary for one concept. Sending `reasoning` to
-//    a vLLM server is its canonical input path, and the default keeps
-//    `reasoning_content` for the DeepSeek family, which requires that spelling
-//    — so no second knob is needed.
+// 7. REASONING OUTPUT FIELD NAME IS NOT STANDARD: no candidate key is in the
+//    OpenAI schema, so every server that ships reasoning invented one, and which
+//    it uses is a property of the serving stack rather than of the model. The
+//    deployment therefore declares it per entry (`reasoning-field`), unset means
+//    providers.DefaultReasoningField, and a configured name is used and ONLY
+//    that one — a wrong value shows up as reasoning silently missing. The same
+//    key is read and written. Which name each stack serves, and how to diagnose
+//    a missing REASONING window: docs/configuration.md → "Reasoning response
+//    key".
 
 import (
 	"context"
