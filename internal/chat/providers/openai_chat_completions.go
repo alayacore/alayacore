@@ -44,9 +44,9 @@ package providers
 //
 //    Promotion inherits the block-shape asymmetry described in
 //    docs/providers.md → "Multimodal support comparison": an image or audio
-//    data URI is standard, but `video_url` is a non-standard extension —
-//    promoting video to a strict Chat Completions endpoint can turn a request
-//    that would otherwise succeed (media flattened to text) into a 400.
+//    data URI is standard, but `video_url` is a non-standard extension, so
+//    promoting it to a strict Chat Completions endpoint can fail a request
+//    that would otherwise have gone through.
 //
 //    Promotion is also URI-gated (openAIPromotableURI): only `data:` and
 //    `http(s)://` are forwarded. A media part carrying a bare path, a `file:`

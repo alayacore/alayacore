@@ -10,13 +10,12 @@ How AlayaCore handles large outputs from tools to stay within context budgets.
 | `shell` | Saves to file | `cmd-*.txt` |
 | MCP tools (`tools/call`, `{server}-read-resource`, `{server}-get-prompt`) | Text capped at 64KB with a truncation note; parts after it dropped; a blob above 16MB (`tools.MaxMediaBytes`) is described instead of attached | N/A (in-memory) |
 
-Output size is bounded in **memory** as well as in what the model sees. A tool
-stream is kept in RAM only up to the 64KB budget; beyond that it spills to a
-scratch file and the remainder streams to disk, so a command that prints
-gigabytes cannot grow the process — previously the cap decided what the model
-saw but not what alayacore allocated, and a non-terminating producer (with the
-default unlimited `--tool-timeout`) would run until the OOM killer ended the
-session.
+Output size is bounded in **memory** as well as in what the model sees: a tool
+stream is kept in RAM only up to the 64KB budget, and beyond that it spills to a
+scratch file, so a command that prints gigabytes cannot grow the process. Why the
+bound is on what the process allocates and not only on what the model is shown —
+with the measurements that decided it — is `capture` in
+`internal/tools/capture.go`.
 
 ## read
 

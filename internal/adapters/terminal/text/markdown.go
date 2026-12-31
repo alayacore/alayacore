@@ -2,10 +2,12 @@ package text
 
 // Markdown table rendering: transforms markdown table blocks into an aligned
 // unicode grid. Only tables are handled — all other markdown (bold, inline
-// code, …) passes through unchanged, matching the "streaming content carries
-// no styling" convention: the grid is emitted as PLAIN text (no SGR), so the
-// renderer's bodyStyled/styleBodyLines layer still owns all color, and the dim
-// Body color under overlays works on it unchanged.
+// code, …) passes through unchanged. The grid is emitted as PLAIN text (no SGR),
+// so the renderer's bodyStyled/styleBodyLines layer still owns all color.
+//
+// How a wide table is re-flowed, what it falls back to when a column cannot hold
+// its widest cluster, and what never happens to a cell:
+// docs/markdown-rendering.md.
 //
 // A table row must start with '|' (after trimming). GFM also accepts rows
 // without the leading and trailing pipe, and this renderer deliberately does
@@ -14,19 +16,8 @@ package text
 // parser without relaxing that test the same way would let table rows slip
 // through the incremental path and render half-reflowed.
 //
-// The transform is line-based and fence-aware: tables inside fenced code
-// blocks are never transformed.
-//
-// Fitting: a table wider than the terminal is re-flowed, never truncated.
-// Columns are allocated by marginal gain and cells that no longer fit are
-// HARD-WRAPPED with the same primitive as ordinary body text (WrapContent →
-// cellwidth.Hardwrap), so a row may occupy several terminal rows and a horizontal
-// rule separates each pair of records. The frame is kept however cramped the
-// columns get; only when a column cannot even hold its widest unbreakable
-// grapheme cluster does the layout fall back to a vertical record form
-// ("Field  value" per line), which needs no column budget at all. The one
-// invariant: no content character is ever dropped. (A space that happens to
-// sit exactly on a line break is the one exception — see wrapCell.)
+// The transform is line-based and fence-aware: tables inside fenced code blocks
+// are never transformed.
 
 import (
 	"strings"

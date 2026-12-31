@@ -134,29 +134,15 @@ func executeRead(ctx context.Context, args ReadInput) ([]chat.ContentPart, error
 	callCtx, releaseDeadline, limit := BoundCall(ctx)
 	defer releaseDeadline()
 
-	// Serialize against in-process file mutations for the whole read.
-	// edit's commit is a rename, so a reader could skip the lock and
-	// still see a whole file — the old one or the new one. write's
-	// in-place fallback is not like that: when the directory cannot hold a temp
-	// file, WriteBestEffort truncates the target and writes the new content into
-	// it, so a read overlapping that window returns a prefix of the new content
-	// that looks like a complete, merely shorter file — silently wrong, and
-	// nothing in the result says so. The lock is what keeps a reader out of that
-	// window; see fileMutationMu.
+	// Serialize against in-process file mutations for the whole read: write's
+	// in-place fallback truncates the target, and a read inside that window
+	// returns a prefix that looks like a complete, merely shorter file. Why the
+	// read side takes the read lock, and what that costs, is fileMutationMu and
+	// docs/tool-execution.md → "Writes Exclude All Access, and Order Nothing".
 	//
-	// The read lock, not the write lock: a read has to exclude a mutation, and
-	// nothing else. A model reading eight files in one step still reads them
-	// in parallel, which is why this is a RWMutex and why the cost of the
-	// exclusion stops at the writers.
-	//
-	// The price is that a read which blocks — a FIFO, a slow network mount —
-	// holds the read lock for as long as it blocks, and every in-process file
-	// mutation queues behind it (other reads do not). Accepted: such a read
-	// holds its step open too, on every way out of that step but a cancel —
-	// the runner waits for its tool goroutines, and a blocked read is one of
-	// them. A cancel ends the step without waiting, so the lock outlives the
-	// step and the mutation behind it waits on a read nobody is waiting for
-	// any more. See docs/tool-execution.md.
+	// A cancel is the case where the lock outlives the step: the step ends
+	// without waiting, so the mutation behind it waits on a read nobody is
+	// waiting for.
 	fileMutationMu.RLock()
 	defer fileMutationMu.RUnlock()
 

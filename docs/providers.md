@@ -157,7 +157,7 @@ Three consequences of promotion worth knowing:
   prefix from the point of an existing video. One caveat remains for adoption:
   `video_url` itself is a non-standard extension — so promoting
   video to a strict Chat Completions endpoint can turn a request that
-  previously succeeded (media flattened to text) into a 400.
+  would otherwise succeed (media flattened to text) into a 400.
 
 ### Key trade-off
 
