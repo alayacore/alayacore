@@ -160,7 +160,7 @@ See [providers.md](docs/providers.md) for provider-specific details.
 | [Markdown Rendering](docs/markdown-rendering.md) | How tables are laid out, re-flowed and framed in assistant windows |
 | [Dependencies](docs/dependencies.md) | Third-party dependencies and why each is needed |
 | [TUI Architecture](docs/tui-architecture.md) | Elm architecture and the TUI's internal design |
-| [Development Principles](docs/development-principles.md) | Project conventions — adapter/session isolation, testing and code style |
+| [Development Principles](docs/development-principles.md) | Project conventions — adapter/session isolation, testing, code style, and when a comment earns its place |
 | [Vocabulary](docs/vocabulary.md) | One name per concept — the terms the code and docs use, and the ones they must not |
 
 **Internal design docs**: [docs/internal/](docs/internal/)

@@ -227,7 +227,7 @@ this? if not, is this one line or a `docs/` page (see "One fact, one home")? and
 only then, does it explain something a reader could not recover from the code at
 all?
 
-Four shapes that never earn their place, because each is a restatement rather than
+Five shapes that never earn their place, because each is a restatement rather than
 a fact:
 
 - the next line in English — `// increment the counter` above `counter++`;
@@ -238,10 +238,26 @@ a fact:
 - an explanation of **absent** code. A paragraph beside a gap is read by nobody and
   re-read by no one; the test that pins the absence, or the `docs/` page that
   argues it, is where that fact has a home.
+- the argument against a design that does not exist. `// Named rather than a bare
+  bool because…`, `// It is a type rather than a closure because…`, `// which is
+  what the mutex used to give for free`. This is the hardest of the five to cut,
+  because each one reads as rigor and because it answers a question no reader has
+  asked yet — it is written against the author's own moment of hesitation, and the
+  next reader arrives without that hesitation. It is also the first to go stale:
+  the alternative it argues against is a strawman of one afternoon.
 
 The budget is the point: comment length is paid for by the reader of every future
 change, and the comments that survive are the ones carrying something the code
 could not.
+
+Counting is how you notice you are past it. Comments and code lines of a function
+you just wrote, side by side: when the comments are the longer half, that is a
+finding about the function, and the answer is not to trim harder. Either two things
+are fused that want naming separately, or an invariant the types do not carry is
+being carried in prose instead. The second is the one to say out loud rather than
+quietly accept — prose is the only documentation it has, which makes it the first
+thing the next change breaks, and the reason a file of type declarations can be
+mostly comment without being wrong.
 
 ### A claim is checked in the change, not in the release note
 
