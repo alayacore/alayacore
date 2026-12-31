@@ -80,7 +80,15 @@ report "$hits" 'a declaration using a word another file owns — say windowCurso
 # banned — an article before it, a possessive, the compounds, and the phrase
 # tails no verb would take. `pause_turn`/`end_turn` are Anthropic's field
 # names and do not match.
-turnnoun='\b(mid|multi|per|three|two)-turn\b|\b(assistant|user) turns?\b|\buserTurn\b|\bturn'"'"'s\b|\b(the|a|an|this|that|next|each|per|one|any|every|same|previous|new|own|first|last|whole|single|both|its) turns?\b|\bturns? (ended|never|boundary|is|was|starts|has|already|splices|spliced|takes|whose)\b'
+#
+# this and that are not in the article list, and the reason is a false positive
+# that cost real time: both double as pronouns, so "the recover that turns a bug
+# into the step's error" — where turns is a verb and that its subject — read as
+# the noun. Nothing in the tree says "that turn" or "this turn" as a noun, and
+# the tail branch below still catches them whenever a verb follows, which is the
+# shape a noun phrase takes. The remaining entries are determiners that cannot
+# head a verb phrase, so they stay.
+turnnoun='\b(mid|multi|per|three|two)-turn\b|\b(assistant|user) turns?\b|\buserTurn\b|\bturn'"'"'s\b|\b(the|a|an|next|each|per|one|any|every|same|previous|new|own|first|last|whole|single|both|its) turns?\b|\bturns? (ended|never|boundary|is|was|starts|has|already|splices|spliced|takes|whose)\b'
 hits=$(grep -rnE "$turnnoun" --include=*.go --include=*.md . 2>/dev/null)
 report "$hits" 'a run is a task — say the kind (userPrompt/summarizeCall) when it matters'
 

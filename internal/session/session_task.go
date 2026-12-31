@@ -1131,32 +1131,19 @@ func (t *taskEvents) stepFinished(contents []chat.ContentPart, usage chat.Usage)
 	t.tokens += usage.OutputTokens
 }
 
-// beforeSend runs at the top of every step of a userPrompt, before its request
-// is sent. If the context has grown past the --auto-summarize threshold
-// mid-task, it summarizes the conversation and hands the compacted history back
-// for the rest of the task; and it is where the user's steering is spliced in.
-// Both are rewrites of the history the next request is built from, which is why
-// the boundary is installed for a userPrompt alone: a summarizeCall never gets
-// one, so it can neither re-trigger compaction nor swallow words meant for the
-// user.
+// beforeSend runs at the top of every step of a userPrompt, before its request is
+// sent. It compacts the history when the context has grown past the
+// --auto-summarize threshold, and it is where the user's steering is spliced in:
+// both are rewrites of the history the next request is built from.
 //
-// A failed compaction ends the task rather than continuing on the uncompressed
-// history: --auto-summarize is a constraint the user declared, and the request
-// that would follow is the one it exists to prevent. The room that is left may
-// carry the task to its end anyway — that is what this rule costs — but the
-// constraint would otherwise be broken in silence, and where the provider
-// enforces prompt + max_tokens it answers that request a step later with an
-// error naming neither the summarize nor the threshold
-// (docs/context-tracking.md).
+// It adds no retries of its own. Whatever arrives here has already been re-sent
+// by sendWithRetry, cannot be resumed without a boundary this walk does not have
+// (Loop.resumable), and has already spent the one retry a textless reply gets
+// inside summarizeContents — so what is left is permanent or an exhausted budget.
 //
-// Nothing is retried here: the summarize request is an ordinary request, so
-// sendWithRetry has already re-sent whatever could be re-sent (IsRetryable,
-// streamBreakError) before its error arrives. A stream cut mid-answer is not
-// resumed either — a resume needs a step boundary that can build the ending the
-// next request has to end on, and a summarize walk has no prepare step to do it
-// (Loop.resumable). And the one semantic retry a textless reply gets has already
-// happened inside summarizeContents. What arrives is permanent or exhausted,
-// and the next step's context would only be larger.
+// Which steps get a boundary, the order of the two rewrites, and what happens
+// when the first fails are argued in docs/context-tracking.md →
+// "Mid-task compaction and tool results" and → "Limits".
 func (t *taskEvents) beforeSend(ctx context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
 	// Compaction first, steering second — never the other way round. A
 	// compaction replaces the history wholesale, so a steering part
