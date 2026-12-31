@@ -383,6 +383,13 @@ func (w *walk) stepOnce(ctx context.Context) (*RunResult, error) {
 	out, err := w.loop.Step(ctx, w.hist, w.emit, w.step)
 	w.hist = append(w.hist, out.Added...)
 
+	// Counted before the error check, because the tokens were spent whether or not
+	// the step landed: a resumed step cost what it cost, and a walk that forgot
+	// them would report a total lower than the bill. RunResult.Usage promises the
+	// tokens every step cost, and this is where that promise is kept.
+	w.total.InputTokens += out.Usage.InputTokens
+	w.total.OutputTokens += out.Usage.OutputTokens
+
 	if err != nil {
 		// A step that ended on an error may still have run tools whose side
 		// effects happened; Step reports them and they are in hist now, so the
@@ -400,9 +407,6 @@ func (w *walk) stepOnce(ctx context.Context) (*RunResult, error) {
 		return nil, err
 	}
 	w.resumes = 0
-
-	w.total.InputTokens += out.Usage.InputTokens
-	w.total.OutputTokens += out.Usage.OutputTokens
 
 	// The three ways a task ends, each with the reason a caller acts on.
 	switch {
@@ -612,7 +616,10 @@ func (l *Loop) streamEvents(ctx context.Context, stream Stream, emitEvents func(
 	}()
 
 	if err = r.consume(streamCtx, stream); err != nil {
-		return stepOutcome{}, err
+		// What the step spent travels with the error: the model consumed those
+		// tokens whether or not the reply landed, and a caller totalling a walk has
+		// to be told so.
+		return *r.out, err
 	}
 	return r.collect(streamCtx)
 }
