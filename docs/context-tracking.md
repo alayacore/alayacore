@@ -16,8 +16,8 @@ Provider API response
   → Provider extracts usage (InputTokens, OutputTokens, CacheReadTokens, CacheCreationTokens)
     → Provider emits StreamEvent{Usage: ...}
       → Loop.streamEvents merges partial usage into stepUsage
-        → Loop reports StepDone{Parts: allContents, Added: stepContents, Usage: stepUsage}
-          → session.sendEvent(contentsEvent{cloneParts(allContents)})   (the whole conversation)
+        → Loop reports StepDone{Parts: the whole conversation, Usage: stepUsage}
+          → session.sendEvent(contentsEvent{Contents: slices.Clone(t.full)})
             → session.sendEvent(contextTokensEvent{Tokens: sum(usage)})
               → handleTaskEvent in run() goroutine
                 → Contents = the published conversation
@@ -31,11 +31,14 @@ case contentsEvent:
 	s.Contents = e.Contents
 
 case contextTokensEvent:
-	newContext := e.InputTokens + e.OutputTokens + e.CacheReadTokens + e.CacheCreationTokens
-	if newContext > 0 {
-		s.ContextTokens = newContext
+	if e.Tokens > 0 {
+		s.ContextTokens = e.Tokens
 	}
 ```
+
+The sum happens once, where the step is finished: `contextTokens(usage)` adds the
+four buckets and the event carries the total, so `run()` overwrites with a number
+rather than recomputing one.
 
 Two events per finished step, in this order. `contentsEvent` carries the whole
 conversation — not the step's new parts — so `run()` stores what it is given and
