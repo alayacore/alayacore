@@ -23,14 +23,14 @@ session.
 Files larger than 64KB are truncated at a line boundary with metadata:
 
 ```
-[Lines 1-3375 of 10000 | 64.0KB of 760.6KB shown]
+[lines 1-3375 of 10000 | 64.0KB of 760.6KB shown]
 
 [file content...]
 ```
 
 - Agent can use `start`/`count` to read specific ranges. A range is
   paged, not exempt: it holds the same 64KB budget, and when the range is larger
-  the reply says which `start` continues (`[Lines 1-5957 | the read stopped
+  the reply says which `start` continues (`[lines 1-5957 | the read stopped
   at the 64KB text budget; pass start=5958 to continue]`). Naming a start
   line used to be the cheap way around the budget, which put an arbitrarily large
   file into the context in one reply
@@ -65,15 +65,15 @@ Use read to access specific sections.
 
 Or with error:
 ```
-Exit Code: 1
+EXIT CODE: 1
 Output (5000 lines, 194.2KB) saved to: /tmp/alayacore-1234567890/cmd-12345.txt
 Use read to access specific sections.
 ```
 
 Or with a stop this tool caused — a `--tool-timeout` expiry, or a cancellation:
 ```
-Exit Code: 130
-Command timed out. (30s)
+EXIT CODE: 130
+timed out (30s)
 Output (5000 lines, 194.2KB) saved to: /tmp/alayacore-1234567890/cmd-12345.txt
 Use read to access specific sections.
 ```
@@ -81,7 +81,7 @@ Use read to access specific sections.
 - Agent uses `read` with line ranges to access specific sections
 - Same behavior for canceled/timed out commands
 - The reason line is part of the output layout, so the saved file opens with the same header the result did — the model reads the same explanation whether it sees the message or reads the file back
-- The exit status alone cannot say *why* a command was stopped (a timeout looks like any signal kill: 128+signal on Unix, 1 on Windows), which is what the reason line is for; `Exit Code: 1` above is a command that failed on its own and gets no reason line. See [tool-execution.md](tool-execution.md#what-the-model-sees-when-a-tool-fails)
+- The exit status alone cannot say *why* a command was stopped (a timeout looks like any signal kill: 128+signal on Unix, 1 on Windows), which is what the reason line is for; `EXIT CODE: 1` above is a command that failed on its own and gets no reason line. See [tool-execution.md](tool-execution.md#what-the-model-sees-when-a-tool-fails)
 - A timeout also names the limit it hit — `(30s)` is `--tool-timeout` as configured, rendered by `FormatDuration` (`30s`, `5m`, `300ms`). That number is stated here, at the stop, and **not** in the tool description: the description is prompt prefix, so a value a startup flag sets would invalidate the provider's cached prefix every time the flag changed.
 - Exit code semantics differ by platform: on Windows, canceled/timed-out commands report exit code `1` (set by `TerminateJobObject`/`taskkill`); on Unix, a `SIGKILL`-terminated command reports `137` (128+9). See [architecture.md](architecture.md) for details.
 

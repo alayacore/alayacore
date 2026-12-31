@@ -90,7 +90,7 @@ func TestABlockWithNothingInItSaysSo(t *testing.T) {
 			t.Errorf("block %+v became %T, want a note", block, part)
 			continue
 		}
-		if !strings.Contains(text.Text, "carried no content") {
+		if !strings.Contains(text.Text, ": no content]") {
 			t.Errorf("note = %q, want it to say the block was empty", text.Text)
 		}
 	}

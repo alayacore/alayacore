@@ -188,7 +188,7 @@ func TestReadTooLarge(t *testing.T) {
 	}
 
 	text := extractFirstText(result)
-	if !strings.Contains(text, "[Lines 1-") {
+	if !strings.Contains(text, "[lines 1-") {
 		t.Errorf("expected truncation header, got %q", text[:100])
 	}
 	if !strings.Contains(text, "of ") {

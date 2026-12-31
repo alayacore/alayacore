@@ -408,7 +408,7 @@ always had, unchanged by being automatic.
 
 Dropping it from history does not leave it on screen, either: the step settles
 every tool window it opened and left without a result as it ends, so a call cut
-off mid-arguments turns ✗ with `tool call did not complete` instead of spinning
+off mid-arguments turns ✗ with `did not complete` instead of spinning
 until the task ends — the spinner stops turning before the resume is even
 announced, which is the same settlement a canceled confirmation or a panicking
 tool gets (`chat.settleUnansweredToolCalls`, and

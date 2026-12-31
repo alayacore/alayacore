@@ -126,6 +126,11 @@ outside its plane's set is malformed and the session rejects the frame — it ha
 part type to hold one. An adapter should degrade instead: skip a kind it cannot
 draw, or show a placeholder, so an unrecognized kind never breaks the stream.
 
+`UF.output` carries what the model reads, not a value to match on: the text is
+prose, an adapter renders it and never parses it, so the core can reword a
+result without a protocol change. What that text looks like, and why it is not
+frozen, is [vocabulary.md](../docs/vocabulary.md#a-stop-in-words).
+
 **History id and time.** Output content and function frames carry the history id
 as the JSON top-level `"id"`, and authoritative frames — every `AX`, `AF`, `UF`
 and the `UX` echo — also carry `"time"` (RFC3339, the block's time: when the
@@ -325,9 +330,10 @@ During session replay the tool call is a single AF frame with both `name` and `i
 A tool call (AF) without a matching UF is still in progress — while the step that
 announced it runs. A step that ends without a result for a call it opened sends
 that call's `UF` itself, with `is-error:true` and one short line of explanation
-naming the cause: the arguments were cut off mid-stream, the call was skipped, it
-failed, or a person stopped the task. Which sentence, and which layer may write
-it, is in `docs/tool-execution.md` § "Four Results, Side by Side". So an adapter never has to age a pending call
+naming the cause: the arguments were cut off mid-stream, the call never answered
+its confirmation prompt, its tool panicked, or a person stopped the task. Which
+sentence, and which layer may write it, is in `docs/tool-execution.md`
+§ "Results, Side by Side". So an adapter never has to age a pending call
 out on its own, and the only AF that stays unanswered is one whose session ended
 first — the settlement belongs to the step, not to the frame that happened to be
 missing. Each `.txt` sample below shows one frame in this lifecycle.

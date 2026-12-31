@@ -106,7 +106,7 @@ delta) and answered by the frame that closes it (`UF`). Every step therefore owe
 one answer per call it announced, and it pays that debt before it returns:
 `chat.settleUnansweredToolCalls` runs as `streamEvents` unwinds, and fires a
 display-only `UF` error frame naming the cause for every call the step leaves
-without a result ([tool-execution.md](../tool-execution.md#four-results-side-by-side)
+without a result ([tool-execution.md](../tool-execution.md#results-side-by-side)
 for which sentence, and which layer may write it). The part it returns is discarded, so the call never
 enters history — a call that never completed cannot be replayed.
 

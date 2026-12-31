@@ -30,12 +30,12 @@ func TestOpenAIChatCompletionsToolResultImageIsPromoted(t *testing.T) {
 	}
 
 	// The tool message stays a plain string and points forward, so the model
-	// does not read "[Image (image/png)]" as "pixels unavailable".
+	// does not read "[image (image/png)]" as "pixels unavailable".
 	toolContent, ok := msgs[2]["content"].(string)
 	if !ok {
 		t.Fatalf("tool content = %T, want string", msgs[2]["content"])
 	}
-	for _, want := range []string{"[Image (image/png)]", "attached to the next message"} {
+	for _, want := range []string{"[image (image/png)]", "attached to the next message"} {
 		if !strings.Contains(toolContent, want) {
 			t.Errorf("tool content missing %q: %s", want, toolContent)
 		}
@@ -205,8 +205,8 @@ func TestOpenAIChatCompletionsToolMediaNotPromoted(t *testing.T) {
 		part     chat.ContentPart
 		wantText string
 	}{
-		{"document", &chat.DocumentPart{URI: testPDFURI}, "[Document (application/pdf)]"},
-		{"remote audio url", &chat.AudioPart{URI: "https://example.com/a.mp3"}, "[Audio: https://example.com/a.mp3]"},
+		{"document", &chat.DocumentPart{URI: testPDFURI}, "[document (application/pdf)]"},
+		{"remote audio url", &chat.AudioPart{URI: "https://example.com/a.mp3"}, "[audio: https://example.com/a.mp3]"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -291,16 +291,16 @@ func TestOpenAIChatCompletionsToolTextIsSentVerbatim(t *testing.T) {
 // TestOpenAIChatCompletionsToolErrorMarker pins the failure marker exactly: inline, at the very
 // start, and the only addition to the text. A newline of its own, a different
 // word, or a return of the JSON envelope must all fail here — the tool's own
-// header lines ("Exit Code: 130") already open the text, so a separate marker
+// header lines ("EXIT CODE: 130") already open the text, so a separate marker
 // line would stack two headers with the reason second.
 func TestOpenAIChatCompletionsToolErrorMarker(t *testing.T) {
 	msgs := captureMessages(t, toolRound(&chat.ToolOutputPart{
 		ID:      "call-1",
 		IsError: true,
-		Output:  []chat.ContentPart{&chat.TextPart{Text: "Exit Code: 130\nCommand canceled."}},
+		Output:  []chat.ContentPart{&chat.TextPart{Text: "EXIT CODE: 130\ncanceled"}},
 	}))
 
-	if got, want := msgs[2]["content"].(string), "Error: Exit Code: 130\nCommand canceled."; got != want {
+	if got, want := msgs[2]["content"].(string), "Error: EXIT CODE: 130\ncanceled"; got != want {
 		t.Errorf("tool error content = %q, want %q", got, want)
 	}
 }

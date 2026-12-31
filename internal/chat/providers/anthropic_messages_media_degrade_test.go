@@ -125,7 +125,7 @@ func TestAnthropicMessagesPlaceholderTextMatchesDocs(t *testing.T) {
 	msgs := captureAnthropicMessages(t, contents)
 	got := contentBlocks(t, msgs[0])[0]["text"]
 
-	const documented = "[Unreadable audio (audio/wav): this API has no audio input block, " +
+	const documented = "[unreadable audio (audio/wav): this API has no audio input block, " +
 		"so the content was NOT delivered to you and you have not perceived it. " +
 		"Do not describe or quote it. To inspect it, transcribe it to text " +
 		"(e.g. an available CLI via shell).]"

@@ -427,7 +427,7 @@ func unsendableImageNote(uri string) string {
 	}
 
 	return fmt.Sprintf(
-		"[Unreadable %s: %s, so the content was NOT delivered to you and you have not perceived it. "+
+		"[unreadable %s: %s, so the content was NOT delivered to you and you have not perceived it. "+
 			"Do not describe or quote it. To inspect it, convert it to JPEG or PNG at %d px or less "+
 			"(e.g. with an image tool via shell), then read or attach it again.]",
 		desc, reason, maxImageEdge,

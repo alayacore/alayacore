@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // TestBoundCallReportsTheLimitThatIsInForce: the limit is ToolTimeout's only
@@ -87,7 +89,7 @@ func TestStoppedByNamesATimeoutAndACancellationApart(t *testing.T) {
 		if !errors.Is(err, ErrTimeout) {
 			t.Errorf("error = %v, want errors.Is(err, ErrTimeout)", err)
 		}
-		if got := FormatDuration(30 * time.Second); !contains(err.Error(), "(limit "+got+")") {
+		if got := FormatDuration(30 * time.Second); !contains(err.Error(), "("+got+")") {
 			t.Errorf("error %q does not name the limit (%s)", err, got)
 		}
 	})
@@ -116,6 +118,43 @@ func TestStoppedByNamesATimeoutAndACancellationApart(t *testing.T) {
 		}
 		if errors.Is(err, ErrTimeout) {
 			t.Errorf("error %q reports a timeout for a cancellation", err)
+		}
+	})
+
+	// The attestation is what separates these two, and it rides the context:
+	// the session cancels a task with chat.ErrCanceledByUser as its cause, and a
+	// cause reaches every context derived from the one it was attached to — the
+	// tool's own deadline context included. A teardown cancels the same way with
+	// no cause, and this must not name a person for it.
+	t.Run("a cancellation a person asked for names them", func(t *testing.T) {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		cancel(chat.ErrCanceledByUser)
+
+		err := stoppedBy(ctx, 30*time.Second)
+		if !errors.Is(err, ErrCanceled) {
+			t.Errorf("error = %v, want errors.Is(err, ErrCanceled)", err)
+		}
+		if !errors.Is(err, chat.ErrCanceledByUser) {
+			t.Errorf("error = %v, want errors.Is(err, chat.ErrCanceledByUser)", err)
+		}
+		if got, want := err.Error(), chat.ErrCanceledByUser.Error(); got != want {
+			t.Errorf("error = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("a cancellation with no attestation says nothing about who", func(t *testing.T) {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		cancel(errors.New("the adapter's output broke"))
+
+		err := stoppedBy(ctx, 30*time.Second)
+		if !errors.Is(err, ErrCanceled) {
+			t.Errorf("error = %v, want errors.Is(err, ErrCanceled)", err)
+		}
+		if errors.Is(err, chat.ErrCanceledByUser) {
+			t.Errorf("error %q names a person who never asked", err)
+		}
+		if got, want := err.Error(), ErrCanceled.Error(); got != want {
+			t.Errorf("error = %q, want %q", got, want)
 		}
 	})
 }

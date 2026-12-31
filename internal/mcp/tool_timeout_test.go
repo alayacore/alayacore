@@ -112,7 +112,7 @@ func TestMCPToolsHonorTheToolTimeout(t *testing.T) {
 				if !errors.Is(err, context.DeadlineExceeded) {
 					t.Errorf("error = %v, want it to still be a deadline", err)
 				}
-				if !strings.Contains(err.Error(), "(limit 300ms)") {
+				if !strings.Contains(err.Error(), "(300ms)") {
 					t.Errorf("error %q does not name the limit that fired", err)
 				}
 			case <-time.After(5 * time.Second):

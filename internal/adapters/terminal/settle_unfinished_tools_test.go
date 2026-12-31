@@ -220,7 +220,7 @@ func TestUnansweredToolSettlesFromItsFrame(t *testing.T) {
 	// The settlement the step writes on its way out: a UF frame carrying an error
 	// and no result behind it (the sentence is the core's; the adapter only draws
 	// it).
-	wb.HandleToolOutput("call_1", textRows("tool call did not complete"), true, 7)
+	wb.HandleToolOutput("call_1", textRows("did not complete"), true, 7)
 
 	rendered := stripANSI(wb.GetAll(-1, false))
 	if !containsToolLabel(rendered, "TOOL CALL ✗") {

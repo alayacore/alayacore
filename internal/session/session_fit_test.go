@@ -116,7 +116,7 @@ func readFrames(t *testing.T, raw []byte) []readFrame {
 // Attaching an image this client cannot decode (webp, heic) must leave the
 // session holding that image and must echo a media frame. If ingest substituted
 // the note instead, the user's own message would render as a wall of
-// "[Unreadable image…]" text rather than as the attachment they sent — the
+// "[unreadable image…]" text rather than as the attachment they sent — the
 // substitution belongs on the wire, per request, not in the record.
 func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{

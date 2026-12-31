@@ -264,7 +264,7 @@ for all in-flight tool goroutines to terminate before returning**:
   state consistent with the side effects that happened. A tool
   that never completed (still running when the stream died, or never
   confirmed) is recorded as such: its `tool_use` stays and is answered by a
-  `tool_result` naming the cause — `tool call did not complete`, or
+  `tool_result` naming the cause — `did not complete`, or
   `canceled by the user` when a person asked for the task to stop — the
   same sentence the window on screen is closed with. See `attachToolResults`.
 
@@ -316,10 +316,11 @@ question decides where a tool puts it: does the tool produce output of its own?
   error string becomes the result text (`newToolOutput` in
   `internal/chat/loop_execution.go`). `read`, `edit`, `write`
   and the MCP tools all take this path, so whatever they report
-  reaches the model as the error's own words — `canceled: context canceled`
-  for a stop `edit` or `write` classify with their sentinel, the raw `context
-  canceled` for `read`, `file not found: x` for `edit` — without any of them
-  writing that text a second time. The
+  reaches the model as the error's own words — `file not found: x` for `edit`,
+  `canceled` or `canceled by the user` for a stop, `timed out (30s)` for a
+  limit — without any of them writing that text a second time. Every tool
+  classifies a stop through the one classification (`tools.StoppedBy`), so the
+  sentence is the same however the call ended and whichever tool it ended in. The
   substitution is a fallback for that case, not a general error channel: it
   fires only when the result is empty, because nothing at that layer can tell
   which part of a non-empty result is output and which is the reason.
@@ -340,35 +341,53 @@ result is never empty once a command has printed, writes a sentence into its
 header. The limit is spelled the way `FormatDuration` renders
 `--tool-timeout` — `30s`, `5m`.
 
-### Four Results, Side by Side
+### Results, Side by Side
 
-The shapes above produce four different texts. Seeing them beats describing
-them, and two of the four correct a wrong conclusion a reader would otherwise
+The shapes above produce six different texts. Seeing them beats describing
+them, and three of the six correct a wrong conclusion a reader would otherwise
 draw:
 
 | What happened | The text the model gets | Written by |
 |---|---|---|
-| A command ran, and was stopped | `Exit Code: 130` + `Command canceled.` + the output it had printed | `shell`'s header |
-| A command ran, and hit the limit | `Exit Code: 130` + `Command timed out. (10m)` + the output it had printed | `shell`'s header |
+| The user declined the call at its confirmation prompt | `denied by the user` | the call's own lifecycle |
+| A command ran, and a person stopped the task | `EXIT CODE: 130` + `canceled by the user` + the output it had printed | `shell`'s header |
+| A command ran, and something else stopped it | `EXIT CODE: 130` + `canceled` + the output it had printed | `shell`'s header |
+| A command ran, and hit the limit | `EXIT CODE: 130` + `timed out (10m)` + the output it had printed | `shell`'s header |
 | A call never answered, and a person stopped the task | `canceled by the user` | the step's settlement |
-| A call never answered, and nothing attests a person | `tool call did not complete` | the step's settlement |
+| A call never answered, and nothing attests a person | `did not complete` | the step's settlement |
 
-**The exit status misleads on its own.** The first two rows carry the same
-`130`, and only the sentence separates them: read the number alone and a
-ten-minute limit looks like an interruption. That is the whole reason
-`commandHeader` exists — and the reason the two rows are not one row.
+The form all six follow — sentence-case, no terminal period, no subject, a label
+upper-case — and the rule that decides whether a row may name a person are
+[vocabulary.md](vocabulary.md#a-stop-in-words). What this table adds is which
+layer writes each.
 
-**The first two carry output; the last two carry none.** A call that ran has
-something to show. A call that never answered has nothing, so the settlement's
-sentence is not a lesser version of the header — it is the whole of what is
-left. Which is also why the settlement never tries to imitate one: it has no
-exit status to state and no output to quote.
+**The exit status misleads on its own.** The three rows a command appears in
+carry the same `130`, and only the sentence separates them: read the number
+alone and a ten-minute limit looks like an interruption. That is the whole
+reason `commandHeader` exists. The number stays anyway — it says how the process
+ended and the sentence says why this tool ended it, and dropping it because a
+reason now exists would make the header's shape vary with the cause, so a reader
+would infer the cause from the absence of a line.
 
-The last two rows differ on evidence, not on shape. Ending a context says a step
-was cut; it does not say by whom, and a person's cancel, a session teardown and
-a failed write to the adapter all end it the same way. Only the caller knows
-which happened, so only the caller can license the second row to name one — see
-`chat.userCanceled`, and the cause a canceller attaches for what the caller owes.
+**The rows that carry output carry output; the others carry nothing.** A call
+that ran has something to show. A call that never answered has nothing, so the
+settlement's sentence is not a lesser version of the header — it is the whole of
+what is left. Which is also why the settlement never tries to imitate one: it has
+no exit status to state and no output to quote.
+
+**Naming a person is evidence, not shape.** Ending a context says a step was
+cut; it does not say by whom, and a person's cancel, a session teardown and a
+failed write to the adapter all end it the same way. Only the caller knows which
+happened, so only the caller can license a sentence that names one — see
+`chat.userCanceled` for what the step reads, the cause a canceller attaches for
+what the caller owes, and `tools.StoppedBy` for what a tool reads off the
+context its call ran under.
+
+**A denial is a different fact from a cancellation.** A denied call never ran,
+so there is no side effect to explain; a canceled one may have been mid-flight,
+and the step cannot tell which of its calls were. Both sentences exist so that
+neither reads as a failure — a model answers a failing tool by running it again,
+which is the one thing neither a refusal nor a stop wants.
 
 ## What the Tool Timeout Does Not Do
 
@@ -402,13 +421,41 @@ whatever is running and reports how many calls it left behind (see
 [Error Handling](#error-handling)), so a stuck call costs a step, not the
 session.
 
+### What a stop does not say
+
+Three things the sentences above cannot carry, each for a reason rather than by
+oversight.
+
+**It does not say who asked.** SIGINT and SIGTERM both reach the session as one
+`CancelTask()` call, and both attach the cause that licenses `canceled by the
+user` — so a script's `kill`, a supervisor's restart and a person's Ctrl-C are
+reported alike. The attestation says a stop was requested, not by whom; telling
+a daemon from a person would take a second one, and nothing today draws that
+line. What each signal exits the process with is
+[rawio.md](rawio.md#exit-codes).
+
+**It does not say why the step ended.** When a provider's stream fails while a
+call is running, that call's context ends and the tool reports the stop —
+`canceled`. The reason is the provider's error, and it lives one layer up: it is
+reported to the user, never written into a result. A person's stop *is*
+distinguishable from it, because that one is attested; what is missing is the
+cause of an unattested one. Supplying it would mean the step rewriting a result
+the call already raised itself, and one frame per call is what keeps the window
+and the record saying one thing.
+
+**It does not interrupt a whole-file read.** `read` checks the context between
+the lines of a ranged read; the full-file path reads with `io.ReadAll` and
+checks nothing. A cancel during one is therefore caught by the step's
+settlement rather than by the tool, and the result carries whichever sentence
+the settlement chose.
+
 ## Where the Tool Timeout Is Stated
 
 Not in a tool description. The description is part of the prompt prefix the
 provider caches, so a value a startup flag sets (`--tool-timeout`) would be
 spelled into the head of every request, and any change to it would cost a full
 re-write of that prefix while buying the model a limit it cannot apply until it
-hits one. It is stated where it is actionable instead: `Command timed out. (30s)`
+hits one. It is stated where it is actionable instead: `timed out (30s)`
 in the result of the call it stopped. That result text is paid for only when a
 limit is actually reached.
 

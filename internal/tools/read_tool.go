@@ -259,11 +259,11 @@ func (r lineRange) cutHeader(start int) string {
 	last := start + len(r.lines) - 1
 	if r.cutMidLine {
 		return fmt.Sprintf(
-			"[Line %d is longer than the 64KB text budget, so only its beginning is shown | the rest of that line is reachable only with shell (e.g. cut -c); the lines after it start at start=%d]",
+			"[line %d is longer than the 64KB text budget, so only its beginning is shown | the rest of that line is reachable only with shell (e.g. cut -c); the lines after it start at start=%d]",
 			last, last+1)
 	}
 	return fmt.Sprintf(
-		"[Lines %d-%d | the read stopped at the 64KB text budget; pass start=%d to continue]",
+		"[lines %d-%d | the read stopped at the 64KB text budget; pass start=%d to continue]",
 		start, last, last+1)
 }
 
@@ -329,7 +329,7 @@ const MaxMediaBytes = 16 * 1024 * 1024 // 16MB
 func MediaOverLimitNote(what string, size int64, remedy string) string {
 	note := fmt.Sprintf(
 		"%s is %.1fMB — over the %dMB media limit. Media is embedded as base64 and cannot be truncated, "+
-			"so it was NOT delivered to you and you have not perceived it. Do not describe or quote it.",
+			"so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it.",
 		what, float64(size)/(1024*1024), MaxMediaBytes/(1024*1024))
 	if remedy == "" {
 		return note
@@ -503,7 +503,7 @@ func readLargeFileTruncated(file *os.File, totalSize int64) ([]chat.ContentPart,
 	shownLines := len(lines)
 	content := strings.Join(lines, "\n")
 	header := fmt.Sprintf(
-		"[Lines 1-%d of %d | %.1fKB of %.1fKB shown]\n",
+		"[lines 1-%d of %d | %.1fKB of %.1fKB shown]\n",
 		shownLines, totalLines,
 		float64(bytesRead)/1024, float64(totalSize)/1024,
 	)

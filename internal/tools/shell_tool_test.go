@@ -33,7 +33,7 @@ func TestShellNormalCompletion(t *testing.T) {
 // re-write of that prefix. The description is the shell's PromptFragment —
 // syntax plus the stable working-directory sentence — whatever the limit is;
 // the limit itself is stated in the result of a call it stops (see
-// timeoutSuffix).
+// FormatDuration).
 func TestShellDescriptionCarriesNoRuntimeConfig(t *testing.T) {
 	orig := ToolTimeout
 	defer func() { ToolTimeout = orig }()
@@ -155,7 +155,7 @@ func TestShellCancellation(t *testing.T) {
 		}
 		// The reason has to be in the result text, not only in the error: the
 		// error is what callers classify, the text is what the model reads.
-		if text := extractText(res.content); !strings.Contains(text, "Command canceled.") {
+		if text := extractText(res.content); !strings.Contains(text, "canceled") {
 			t.Errorf("the model is not told the command was canceled: %q", text)
 		}
 	case <-time.After(5 * time.Second):
@@ -214,20 +214,20 @@ func TestShellConfiguredTimeoutIsErrTimeout(t *testing.T) {
 	// command leaves an exit status of its own (130 here), so the header the
 	// model reads has to carry the reason — the status cannot.
 	text := extractText(content)
-	if !strings.Contains(text, "Command timed out.") {
+	if !strings.Contains(text, "timed out") {
 		t.Errorf("the model is not told the command timed out: %q", text)
 	}
 	// The limit itself is named here, in the result, and nowhere in the tool
 	// description: the description is prompt prefix, so it cannot carry a value
 	// that a startup flag sets. 300ms is the value configured above, rendered
 	// as configured rather than rounded.
-	if !strings.Contains(text, "Command timed out. (300ms)") {
+	if !strings.Contains(text, "timed out (300ms)") {
 		t.Errorf("the model is not told the limit that stopped the command: %q", text)
 	}
 	// The status is whatever the signal-killed process left behind (130 here,
 	// 137 if it had to be killed harder), so only its presence is pinned: the
 	// reason is added, not substituted.
-	if !strings.Contains(text, "Exit Code: ") {
+	if !strings.Contains(text, "EXIT CODE: ") {
 		t.Errorf("the exit status was dropped from the result: %q", text)
 	}
 }
@@ -249,10 +249,10 @@ func TestCallerDeadlineIsNotReportedAsTheConfiguredTimeout(t *testing.T) {
 		t.Fatalf("error = %v, want the stop still classified as a timeout", err)
 	}
 	text := extractText(content)
-	if !strings.Contains(text, "Command timed out.") {
+	if !strings.Contains(text, "timed out") {
 		t.Fatalf("the model is not told the command timed out: %q", text)
 	}
-	if strings.Contains(text, "Command timed out. (") {
+	if strings.Contains(text, "timed out (") {
 		t.Errorf("the result names a limit that did not stop the command: %q", text)
 	}
 }
@@ -341,7 +341,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stderr:   "not found",
 			exitCode: 1,
 			execErr:  fmt.Errorf("exit status 1"),
-			wantText: "Exit Code: 1\nSTDERR:\nnot found",
+			wantText: "EXIT CODE: 1\nSTDERR:\nnot found",
 			wantErr:  true,
 		},
 		{
@@ -350,7 +350,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stderr:   "",
 			exitCode: 42,
 			execErr:  fmt.Errorf("exit status 42"),
-			wantText: "Exit Code: 42\n",
+			wantText: "EXIT CODE: 42\n",
 			wantErr:  true,
 		},
 		{
@@ -359,7 +359,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stderr:   "",
 			exitCode: 1,
 			execErr:  fmt.Errorf("exit status 1"),
-			wantText: "Exit Code: 1\nSTDOUT:\nresult\n",
+			wantText: "EXIT CODE: 1\nSTDOUT:\nresult\n",
 			wantErr:  true,
 		},
 		{
@@ -367,8 +367,20 @@ func TestHandleCommandOutput(t *testing.T) {
 			stdout:   "",
 			stderr:   "",
 			exitCode: 130,
-			execErr:  fmt.Errorf("%w: %w", ErrCanceled, context.Canceled),
-			wantText: "Exit Code: 130\nCommand canceled.\n",
+			execErr:  &cancelError{cause: context.Canceled},
+			wantText: "EXIT CODE: 130\ncanceled\n",
+			wantErr:  true,
+		},
+		{
+			// A stop a person asked for says so. The two sentences differ on
+			// evidence, not on wording: only the caller knows whether someone
+			// ended the context, and this one is licensed to say it.
+			name:     "canceled by the user",
+			stdout:   "",
+			stderr:   "",
+			exitCode: 130,
+			execErr:  &cancelError{cause: context.Canceled, byUser: true},
+			wantText: "EXIT CODE: 130\ncanceled by the user\n",
 			wantErr:  true,
 		},
 		{
@@ -376,8 +388,8 @@ func TestHandleCommandOutput(t *testing.T) {
 			stdout:   "partial",
 			stderr:   "",
 			exitCode: 130,
-			execErr:  fmt.Errorf("%w: %w", ErrCanceled, context.Canceled),
-			wantText: "Exit Code: 130\nCommand canceled.\nSTDOUT:\npartial\n",
+			execErr:  &cancelError{cause: context.Canceled},
+			wantText: "EXIT CODE: 130\ncanceled\nSTDOUT:\npartial\n",
 			wantErr:  true,
 		},
 		{
@@ -386,7 +398,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stderr:   "",
 			exitCode: -1,
 			execErr:  &timeoutError{limit: 30 * time.Second},
-			wantText: "Command timed out. (30s)\n",
+			wantText: "timed out (30s)\n",
 			wantErr:  true,
 		},
 		{
@@ -395,7 +407,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stderr:   "",
 			exitCode: -1,
 			execErr:  &timeoutError{limit: 30 * time.Second},
-			wantText: "Command timed out. (30s)\nSTDOUT:\npartial\n",
+			wantText: "timed out (30s)\nSTDOUT:\npartial\n",
 			wantErr:  true,
 		},
 		{
@@ -408,7 +420,7 @@ func TestHandleCommandOutput(t *testing.T) {
 			stderr:   "",
 			exitCode: 1,
 			execErr:  &timeoutError{limit: 30 * time.Second},
-			wantText: "Exit Code: 1\nCommand timed out. (30s)\n",
+			wantText: "EXIT CODE: 1\ntimed out (30s)\n",
 			wantErr:  true,
 		},
 		{
@@ -470,19 +482,27 @@ func TestCommandHeader(t *testing.T) {
 			name:     "ordinary failure is the exit status alone",
 			exitCode: 1,
 			execErr:  fmt.Errorf("exit status 1"),
-			want:     "Exit Code: 1\n",
+			want:     "EXIT CODE: 1\n",
 		},
 		{
 			name:     "timeout names the timeout and its limit",
 			exitCode: 130,
 			execErr:  &timeoutError{limit: 30 * time.Second},
-			want:     "Exit Code: 130\nCommand timed out. (30s)\n",
+			want:     "EXIT CODE: 130\ntimed out (30s)\n",
 		},
 		{
 			name:     "cancellation names the cancellation",
 			exitCode: 130,
-			execErr:  fmt.Errorf("%w: %w", ErrCanceled, context.Canceled),
-			want:     "Exit Code: 130\nCommand canceled.\n",
+			execErr:  &cancelError{cause: context.Canceled},
+			want:     "EXIT CODE: 130\ncanceled\n",
+		},
+		{
+			// The attestation changes the sentence, not the shape: a person's
+			// stop is named as a person's, and a teardown is not named as one.
+			name:     "a cancellation a person asked for names them",
+			exitCode: 130,
+			execErr:  &cancelError{cause: context.Canceled, byUser: true},
+			want:     "EXIT CODE: 130\ncanceled by the user\n",
 		},
 		{
 			// A signal-killed process has no exit status of its own, but the
@@ -490,7 +510,7 @@ func TestCommandHeader(t *testing.T) {
 			name:     "timeout with no exit status still names the timeout",
 			exitCode: -1,
 			execErr:  &timeoutError{limit: 5 * time.Minute},
-			want:     "Command timed out. (5m)\n",
+			want:     "timed out (5m)\n",
 		},
 		{
 			// A stop at a deadline that is not this tool's — a caller bound the
@@ -499,7 +519,7 @@ func TestCommandHeader(t *testing.T) {
 			name:     "timeout with no limit of this tool's names no number",
 			exitCode: -1,
 			execErr:  &timeoutError{},
-			want:     "Command timed out.\n",
+			want:     "timed out\n",
 		},
 		{
 			name:     "an unclassified failure is left to the error text",
@@ -544,15 +564,15 @@ func TestFormatCommandOutput(t *testing.T) {
 			name:   "exit status header with stderr",
 			stdout: "",
 			stderr: "error\n",
-			header: "Exit Code: 1\n",
-			want:   "Exit Code: 1\nSTDERR:\nerror\n",
+			header: "EXIT CODE: 1\n",
+			want:   "EXIT CODE: 1\nSTDERR:\nerror\n",
 		},
 		{
 			name:   "exit status header with both streams",
 			stdout: "out\n",
 			stderr: "err\n",
-			header: "Exit Code: 1\n",
-			want:   "Exit Code: 1\nSTDOUT:\nout\n\nSTDERR:\nerr\n",
+			header: "EXIT CODE: 1\n",
+			want:   "EXIT CODE: 1\nSTDOUT:\nout\n\nSTDERR:\nerr\n",
 		},
 		{
 			name:   "no header, both streams",
@@ -586,8 +606,8 @@ func TestFormatCommandOutput(t *testing.T) {
 			name:   "reason header precedes the streams",
 			stdout: "partial\n",
 			stderr: "",
-			header: "Exit Code: 130\nCommand timed out.\n",
-			want:   "Exit Code: 130\nCommand timed out.\nSTDOUT:\npartial\n\n",
+			header: "EXIT CODE: 130\ntimed out\n",
+			want:   "EXIT CODE: 130\ntimed out\nSTDOUT:\npartial\n\n",
 		},
 	}
 
@@ -620,7 +640,7 @@ func TestLargeCommandOutputFileCarriesTheStopReason(t *testing.T) {
 	}
 
 	msg := extractText(content)
-	if !strings.Contains(msg, "Command timed out. (30s)") {
+	if !strings.Contains(msg, "timed out (30s)") {
 		t.Errorf("the message does not say why the command stopped and for how long it was allowed to run: %q", msg)
 	}
 
@@ -628,7 +648,7 @@ func TestLargeCommandOutputFileCarriesTheStopReason(t *testing.T) {
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
-	if !strings.HasPrefix(string(data), "Exit Code: 130\nCommand timed out. (30s)\n") {
+	if !strings.HasPrefix(string(data), "EXIT CODE: 130\ntimed out (30s)\n") {
 		t.Errorf("the saved file does not open with the header the message stated: %.80q", data)
 	}
 }

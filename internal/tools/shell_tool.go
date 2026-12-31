@@ -32,7 +32,7 @@ func NewShellTool() chat.Tool {
 		// stable working-directory sentence — and nothing a startup flag sets:
 		// it is prompt prefix, so anything that varies with a startup flag here
 		// would invalidate the provider's cache. The tool timeout is stated
-		// in the result of the call it stops — see timeoutSuffix.
+		// in the result of the call it stops — see FormatDuration.
 		shell.Detect().PromptFragment,
 	).
 		WithSchema(chat.MustGenerateSchema(ShellInput{})).
@@ -99,7 +99,7 @@ func runCommand(ctx context.Context, args ShellInput, dir string, stdout, stderr
 
 	// The deadline this command runs under, and the limit that is in force. The
 	// command context is the authority on why the child stopped, so the limit
-	// has to be known here rather than recovered later — see timeoutSuffix.
+	// has to be known here rather than recovered later — see timeoutError.
 	execCtx, releaseDeadline, limit := BoundCall(ctx)
 	defer releaseDeadline()
 
@@ -442,17 +442,19 @@ var (
 // child's own exit status when it left one, followed by the reason when this
 // tool is the one that ended it.
 //
-// The exit status alone cannot carry that second line. A stop this tool caused
-// reaches cmd.Wait as an ordinary signal kill — 128+signal on Unix, 1 on
-// Windows — indistinguishable from any other kill, so "Exit Code: 130" states a
-// number the model has no way to read as a timeout. Rendering the reason here,
-// beside the sentinels it comes from, keeps the explanation next to the
-// classification instead of leaving it to be reconstructed from a number.
+// Neither line substitutes for the other. The status says how the process ended,
+// and a stop this tool caused reaches cmd.Wait as an ordinary signal kill —
+// 128+signal on Unix, 1 on Windows — so "EXIT CODE: 130" is a number the model
+// has no way to read as a timeout, and the reason line is what says it. The
+// number stays anyway: dropping it because a reason now exists would make the
+// header's shape vary with the cause, and a reader would infer the cause from
+// the absence of a line.
 //
-// A timeout's line also carries the limit that fired — "Command timed out.
-// (30s)" — because the tool description no longer states it; why it is stated
-// here and not there is
-// docs/tool-execution.md#where-the-tool-timeout-is-stated.
+// The reason is the classification's own text, so the header, the file a large
+// output is saved to and the error a caller holding only the error would render
+// are one sentence about one stop. A timeout's line carries the limit that fired
+// because the tool description no longer states it; why it is stated here and not
+// there is docs/tool-execution.md#where-the-tool-timeout-is-stated.
 //
 // An empty header means the streams speak for themselves: a clean exit, or a
 // failure this tool did not classify — where the error text is what
@@ -460,29 +462,21 @@ var (
 // show.
 func commandHeader(exitCode int, execErr error) string {
 	var b strings.Builder
+	// exitCode > 0 and not "the status is knowable": ExitCodeFromError returns
+	// -1 for an error that is not an *exec.ExitError, and runCommand then falls
+	// back to the process state, which after a Wait is never nil. So the only
+	// way to reach a stop with no number is a command that exited 0, which has
+	// no stop to explain.
 	if exitCode > 0 {
-		fmt.Fprintf(&b, "Exit Code: %d\n", exitCode)
+		fmt.Fprintf(&b, "EXIT CODE: %d\n", exitCode)
 	}
+	// Only a classified stop gets a reason line, and the line is the
+	// classification's own text rather than a second spelling of it.
 	switch {
-	case errors.Is(execErr, ErrTimeout):
-		b.WriteString("Command timed out." + timeoutSuffix(execErr) + "\n")
-	case errors.Is(execErr, ErrCanceled):
-		b.WriteString("Command canceled.\n")
+	case errors.Is(execErr, ErrTimeout), errors.Is(execErr, ErrCanceled):
+		b.WriteString(execErr.Error() + "\n")
 	}
 	return b.String()
-}
-
-// timeoutSuffix states the limit that ended a command, appended to the reason:
-// " (30s)". It reads the limit off the stop rather than off the configuration,
-// so the number is the one that fired even when the caller bound the call to
-// something else. Empty when no limit of this tool's fired — a deadline the
-// caller installed is not this tool's to name.
-func timeoutSuffix(execErr error) string {
-	var te *timeoutError
-	if !errors.As(execErr, &te) || te.limit <= 0 {
-		return ""
-	}
-	return fmt.Sprintf(" (%s)", FormatDuration(te.limit))
 }
 
 func handleCommandOutput(stdout, stderr *capture, exitCode int, execErr error) ([]chat.ContentPart, error) {
@@ -532,7 +526,7 @@ func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr er
 	if err != nil {
 		// No file: fall back to the in-memory prefix rather than discarding a
 		// whole command's output because the temp directory is unusable.
-		note := fmt.Sprintf("\n\n[Output was %s and could not be saved to a file (%v); the text above is only its first %s.]",
+		note := fmt.Sprintf("\n\n[output was %s and could not be saved to a file (%v); the text above is only its first %s]",
 			describeSize(stdout.size()+stderr.size()), err, describeSize(int64(maxToolTextBytes)))
 		return inlineCommandOutput(formatCommandOutput(stdout, stderr, header)+note, execErr)
 	}
@@ -545,7 +539,7 @@ func handleLargeCommandOutput(stdout, stderr *capture, header string, execErr er
 		totalLines, describeSize(stdout.size()+stderr.size()), filePath,
 	)
 	if stdout.truncated() || stderr.truncated() {
-		msg += "\n[Warning: part of the output could not be written to disk and was dropped.]"
+		msg += "\n[warning: part of the output could not be written to disk and was dropped]"
 	}
 
 	if execErr != nil {

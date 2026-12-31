@@ -68,9 +68,13 @@ func oldReadLargeTruncated(file *os.File, totalSize int64) (string, int, error) 
 	if err := scanner.Err(); err != nil {
 		return "", 0, err
 	}
-	// The original header, byte for byte.
+	// The header the tool states today, spelled the way a bracketed note is
+	// spelled (docs/vocabulary.md#a-stop-in-words). This reference implementation
+	// exists to prove the line accounting did not change, so it carries the
+	// current spelling rather than a historical one: a differential test that
+	// pinned an obsolete header would fail on a change it is not about.
 	header := fmt.Sprintf(
-		"[Lines 1-%d of %d | %.1fKB of %.1fKB shown]\n",
+		"[lines 1-%d of %d | %.1fKB of %.1fKB shown]\n",
 		len(lines), totalLines,
 		float64(bytesRead)/1024, float64(totalSize)/1024,
 	)
@@ -201,7 +205,7 @@ func TestTruncatedReadMatchesOldScannerSemantics(t *testing.T) {
 			}
 			// The header format is part of the tool's contract with the model.
 			header := strings.SplitN(newText, "\n", 2)[0]
-			if !strings.HasPrefix(header, "[Lines 1-") || !strings.Contains(header, " of ") ||
+			if !strings.HasPrefix(header, "[lines 1-") || !strings.Contains(header, " of ") ||
 				!strings.Contains(header, "KB of ") {
 				t.Errorf("header format changed: %q", header)
 			}

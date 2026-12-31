@@ -26,11 +26,11 @@ func TestOpenAIChatCompletionsRegularMediaDropsUnfetchableURI(t *testing.T) {
 		part chat.ContentPart
 		want string // the text placeholder that must stand in
 	}{
-		{"empty image uri", &chat.ImagePart{URI: ""}, "[Image: no URI]"},
-		{"bare image path", &chat.ImagePart{URI: "/tmp/diagram.png"}, "[Image: /tmp/diagram.png]"},
-		{"file image uri", &chat.ImagePart{URI: "file:///tmp/diagram.png"}, "[Image: file:///tmp/diagram.png]"},
-		{"empty video uri", &chat.VideoPart{URI: ""}, "[Video: no URI]"},
-		{"bare video path", &chat.VideoPart{URI: "clip.mp4"}, "[Video: clip.mp4]"},
+		{"empty image uri", &chat.ImagePart{URI: ""}, "[image: no URI]"},
+		{"bare image path", &chat.ImagePart{URI: "/tmp/diagram.png"}, "[image: /tmp/diagram.png]"},
+		{"file image uri", &chat.ImagePart{URI: "file:///tmp/diagram.png"}, "[image: file:///tmp/diagram.png]"},
+		{"empty video uri", &chat.VideoPart{URI: ""}, "[video: no URI]"},
+		{"bare video path", &chat.VideoPart{URI: "clip.mp4"}, "[video: clip.mp4]"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

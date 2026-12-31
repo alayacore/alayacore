@@ -3,9 +3,10 @@ package tools
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
+
+	"github.com/alayacore/alayacore/internal/chat"
 )
 
 // ToolTimeout is the maximum duration one tool call may run before it is
@@ -63,16 +64,25 @@ func BoundCall(ctx context.Context) (context.Context, context.CancelFunc, time.D
 	return bounded, cancel, 0
 }
 
-// stoppedBy reports why a call's context ended, as the error its result should
+// StoppedBy reports why a call's context ended, as the error its result should
 // carry, or nil while the context is still live so a call site can use it as a
 // guard.
 //
-// The two are not interchangeable. A model told a call was canceled when a
-// limit ended it would conclude the user interrupted it, and act on that; the
-// limit is the fact it needs in order to decide whether to try something
-// smaller. Whose deadline it was changes only whether there is a number to
-// name, never whether this was a timeout.
-func stoppedBy(ctx context.Context, limit time.Duration) error {
+// A deadline and a cancellation are not interchangeable: a model told a call was
+// canceled when a limit ended it would conclude the user interrupted it, and the
+// limit is the fact it needs to decide whether to try something smaller. Whose
+// deadline it was changes only whether there is a number to name.
+//
+// A cancellation names a person only when the caller attested one. The
+// attestation rides the context as its cause, so it arrives here with the
+// cancellation it explains and reaches every context derived from it; a teardown
+// ends the same context with none, and this says `canceled` for that.
+// docs/vocabulary.md#a-stop-in-words is where the sentences and the evidence
+// rule behind them are.
+//
+// It is exported because the MCP executors classify a stop the same way the
+// built-ins do, and a second classification is a second spelling.
+func StoppedBy(ctx context.Context, limit time.Duration) error {
 	err := ctx.Err()
 	if err == nil {
 		return nil
@@ -80,8 +90,11 @@ func stoppedBy(ctx context.Context, limit time.Duration) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return &timeoutError{limit: limit}
 	}
-	return fmt.Errorf("%w: %w", ErrCanceled, err)
+	return &cancelError{cause: err, byUser: errors.Is(context.Cause(ctx), chat.ErrCanceledByUser)}
 }
+
+// stoppedBy is the package-internal spelling.
+func stoppedBy(ctx context.Context, limit time.Duration) error { return StoppedBy(ctx, limit) }
 
 // timeoutError is a stop at a deadline, carrying the limit that was in force.
 // The limit belongs to the stop rather than to the configuration: a caller may
@@ -89,15 +102,16 @@ func stoppedBy(ctx context.Context, limit time.Duration) error {
 // result states has to be the one that actually ended it. Zero means no limit
 // of this tool's fired, so there is no number to state.
 //
-// It is the one classification of a deadline, so that every tool reports a stop
-// the same way: shell renders the limit into its own header, and the tools
-// whose result is the error string get it from Error.
+// Its text is the whole reason and nothing more — `timed out (30s)` — because
+// shell's header renders this same error and two spellings of one stop are two
+// sentences that can drift apart. The deadline's own identity survives in
+// Unwrap, which is where a caller that branches on it looks.
 type timeoutError struct{ limit time.Duration }
 
 func (e *timeoutError) Error() string {
-	msg := ErrTimeout.Error() + ": " + context.DeadlineExceeded.Error()
+	msg := ErrTimeout.Error() // "timed out"
 	if e.limit > 0 {
-		msg += " (limit " + FormatDuration(e.limit) + ")"
+		msg += " (" + FormatDuration(e.limit) + ")"
 	}
 	return msg
 }
@@ -106,6 +120,35 @@ func (e *timeoutError) Error() string {
 // working for every caller that classifies the stop.
 func (e *timeoutError) Unwrap() []error {
 	return []error{ErrTimeout, context.DeadlineExceeded}
+}
+
+// cancelError is a stop that ended the call's context without a deadline.
+//
+// Its text is the reason and nothing else: `canceled by the user` when the
+// caller attested a person, `canceled` when it did not. The distinction is
+// evidence, not wording — a context that ended says a call stopped, and only
+// the caller knows whether someone asked for it.
+//
+// The context's own error stays in Unwrap, so a caller that branches on
+// context.Canceled keeps working; it is not part of the text, which would say
+// the same word twice.
+type cancelError struct {
+	cause  error
+	byUser bool
+}
+
+func (e *cancelError) Error() string {
+	if e.byUser {
+		return chat.ErrCanceledByUser.Error()
+	}
+	return ErrCanceled.Error()
+}
+
+func (e *cancelError) Unwrap() []error {
+	if e.byUser {
+		return []error{ErrCanceled, chat.ErrCanceledByUser, e.cause}
+	}
+	return []error{ErrCanceled, e.cause}
 }
 
 // FormatDuration renders a tool timeout for the result text that a limit

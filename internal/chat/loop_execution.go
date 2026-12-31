@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"runtime/debug"
 	"sync"
@@ -245,7 +244,10 @@ func (l *Loop) runToolCall(ctx context.Context, tc *ToolInputPart, historyID uin
 		return nil, false
 	}
 	if !allowed {
-		return newToolOutput(em, tc.ID, nil, errors.New("Tool execution denied by user"), historyID, l.clock()), true
+		// A refusal is a decision, not a failure: the call never ran. The
+		// sentence lives beside the other two in loop.go, because a sentence
+		// that exists in two places is one that drifts.
+		return newToolOutput(em, tc.ID, nil, errDeniedByUser, historyID, l.clock()), true
 	}
 	return l.executeTool(ctx, tc, em, historyID), true
 }
@@ -500,11 +502,7 @@ func newToolOutput(em *toolEmitter, id string, contents []ContentPart, err error
 		ID:      historyID,
 		Parts:   contents,
 		IsError: isError,
-		// The reason, when there is one. For a settlement this is the note the
-		// step chose — "canceled by the user" rather than "did not complete" —
-		// and the difference decides what the model does next.
-		Cause: err,
-		At:    at,
+		At:      at,
 	})
 	return &ToolOutputPart{
 		ID:      id,

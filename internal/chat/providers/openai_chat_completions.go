@@ -735,7 +735,7 @@ func openAIConvertContents(contents []chat.ContentPart, reasoningKey string) []o
 //     (read on an image, an MCP screenshot) cannot ride on its own
 //     result. It is promoted to a single follow-up `user` message, which does
 //     accept a content array. Without promotion the model sees a label like
-//     "[Image (image/png)]" and can never actually look at a file it chose to
+//     "[image (image/png)]" and can never actually look at a file it chose to
 //     read — so tool-driven multimodal reading is impossible on this protocol.
 //
 // Order matters: every tool_call of the preceding assistant message must be
@@ -814,7 +814,7 @@ func openAIConvertToolOutputs(contents []chat.ContentPart) []openAIMessage {
 		// option either — OpenAI rejects arguments it does not recognize.
 		//
 		// Inline rather than on its own line: the text already opens with the
-		// tool's own header lines ("Exit Code: 130", "Command canceled."), so a
+		// tool's own header lines ("EXIT CODE: 130", "canceled"), so a
 		// separate "Error:" line would stack two headers with the actual reason
 		// on the second. Inline costs 7 characters on a failed result and
 		// nothing on a successful one; the form it replaces wrapped every result
@@ -862,7 +862,7 @@ func openAIPromotableURI(part chat.ContentPart) bool {
 
 // openAIPromotedMediaLabel is the tool-message text for media delivered on the
 // following user message. Unlike openAIMediaSummary it must point forward: a
-// bare "[Image (image/png)]" reads as "the pixels are missing", and a model
+// bare "[image (image/png)]" reads as "the pixels are missing", and a model
 // that believes that re-reads the file or asks the user instead of looking at
 // the image already in context.
 func openAIPromotedMediaLabel(part chat.ContentPart) string {
@@ -870,7 +870,7 @@ func openAIPromotedMediaLabel(part chat.ContentPart) string {
 }
 
 // openAIMediaSummary returns a text label for a media ContentPart: a
-// structured "[Image (image/jpeg)]" form for a data URI, or the URI itself for a
+// structured "[image (image/jpeg)]" form for a data URI, or the URI itself for a
 // remote one. It never echoes an embedded payload.
 //
 // Two callers use it. openAIPromotedMediaLabel turns it into a forward pointer
@@ -880,31 +880,31 @@ func openAIMediaSummary(part chat.ContentPart) string {
 	switch v := part.(type) {
 	case *chat.ImagePart:
 		if mediaType, _, ok := chat.ParseDataURI(v.URI); ok {
-			return fmt.Sprintf("[Image (%s)]", mediaType)
+			return fmt.Sprintf("[image (%s)]", mediaType)
 		}
-		return openAIMediaSummaryURI("Image", v.URI)
+		return openAIMediaSummaryURI("image", v.URI)
 	case *chat.AudioPart:
 		if mediaType, _, ok := chat.ParseDataURI(v.URI); ok {
-			return fmt.Sprintf("[Audio (%s)]", mediaType)
+			return fmt.Sprintf("[audio (%s)]", mediaType)
 		}
-		return openAIMediaSummaryURI("Audio", v.URI)
+		return openAIMediaSummaryURI("audio", v.URI)
 	case *chat.VideoPart:
 		if mediaType, _, ok := chat.ParseDataURI(v.URI); ok {
-			return fmt.Sprintf("[Video (%s)]", mediaType)
+			return fmt.Sprintf("[video (%s)]", mediaType)
 		}
-		return openAIMediaSummaryURI("Video", v.URI)
+		return openAIMediaSummaryURI("video", v.URI)
 	case *chat.DocumentPart:
 		if mediaType, _, ok := chat.ParseDataURI(v.URI); ok {
-			return fmt.Sprintf("[Document (%s)]", mediaType)
+			return fmt.Sprintf("[document (%s)]", mediaType)
 		}
-		return openAIMediaSummaryURI("Document", v.URI)
+		return openAIMediaSummaryURI("document", v.URI)
 	default:
 		return ""
 	}
 }
 
 // openAIMediaSummaryURI renders the "<kind>: <uri>" half of a summary, naming an
-// empty URI rather than leaving a reader with a bare "[Image: ]".
+// empty URI rather than leaving a reader with a bare "[image: ]".
 func openAIMediaSummaryURI(kind, uri string) string {
 	if uri == "" {
 		return fmt.Sprintf("[%s: no URI]", kind)
@@ -1049,7 +1049,7 @@ func openAIMediaBlock(part chat.ContentPart) (map[string]any, bool) {
 // block: what the media is, why it cannot, and that nothing was perceived.
 //
 // The last clause is the substance, as it is for anthropicUnsupportedMediaBlock
-// and chat.FitInputModalities: a terse "[Document (application/pdf)]" reads to a
+// and chat.FitInputModalities: a terse "[document (application/pdf)]" reads to a
 // model as "a document came back", and it will describe content it never
 // received. The media type is named rather than the URI, for the reason above.
 func openAINotDeliveredNote(part chat.ContentPart, reason string) string {

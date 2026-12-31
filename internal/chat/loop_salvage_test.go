@@ -11,6 +11,23 @@ import (
 	"time"
 )
 
+// resultText is the sentence a ToolResult carries, as an error so a test can
+// match on it.
+//
+// Parts is the only carrier, so a test that wants to know what the call was
+// answered with reads what the session serializes into the frame.
+func resultText(tr ToolResult) error {
+	if !tr.IsError {
+		return nil
+	}
+	for _, p := range tr.Parts {
+		if tp, ok := p.(*TextPart); ok {
+			return errors.New(tp.Text)
+		}
+	}
+	return errToolCallIncomplete
+}
+
 // salvageProvider emits a scripted event sequence, one fresh stream per request.
 //
 // The script is a factory rather than a stream because a task makes as many
@@ -104,12 +121,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	sink := func(ev Event) error {
 		switch e := ev.(type) {
 		case ToolResult:
-			var err error
-			if e.Cause != nil {
-				err = e.Cause
-			} else if e.IsError {
-				err = errToolCallIncomplete
-			}
+			err := resultText(e)
 			outputMu.Lock()
 			defer outputMu.Unlock()
 			outputEvents = append(outputEvents, struct {
@@ -574,12 +586,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 		if !ok {
 			return nil
 		}
-		var err error
-		if tr.Cause != nil {
-			err = tr.Cause
-		} else if tr.IsError {
-			err = errToolCallIncomplete
-		}
+		err := resultText(tr)
 		mu.Lock()
 		defer mu.Unlock()
 		frames = append(frames, struct {

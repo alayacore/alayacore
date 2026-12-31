@@ -131,6 +131,85 @@ Three layer-local shortcuts are allowed because the file owns the word:
 Nothing else may use an unqualified `cursor` or `input`, and `window` never
 means the screen or an overlay.
 
+## A stop, in words
+
+A tool call can end without answering, and the sentence that says so is a name
+like any other: one fact, one spelling, wherever the fact is reported. The
+sentences themselves, and which layer writes each, are in
+[tool-execution.md](tool-execution.md#results-side-by-side). What this page
+owns is the rule that fixes their shape.
+
+### A sentence states, a label names, a bracket is lower-case
+
+| Kind | Shape | Example |
+|------|-------|---------|
+| **label** — a bare line naming a field | upper-case, then `: ` | `EXIT CODE: 130`, `STDOUT:`, `STDERR:` |
+| **sentence** — a line stating something | sentence-case, no terminal period, no subject | `canceled by the user`, `timed out (30s)` |
+| **bracketed line** — anything inside `[ ]` | **content lower-case**, whether it states something or names a field | `[file is empty — 0 lines]`, `[resource from db: report.md]`, `[image (image/png)]` |
+
+The bracket is what marks a line as AlayaCore's rather than the payload's, and
+it is what lets the same line sit beside content it did not write: a truncation
+marker appended to a line of a file, a note after a command's output, a label
+standing in for media that never arrived.
+
+Its content is lower-case **without exception**, so no line has to be judged for
+which kind it is. A name that is not ours keeps the spelling its owner gave it —
+a media type, a server's resource name — and the words AlayaCore writes around
+it are lower-case: `[image (image/png)]`, `[resource from db: report.md]`,
+`[image from db: no content]`.
+
+A sentence carries no subject because the frame already names what it is about:
+a tool window is labeled with the tool, and a result answers a `tool_use` the
+record already holds. A limit is stated as `(30s)`, rendered by
+`tools.FormatDuration` and appended to the sentence that names the stop — one
+spelling, because more than one layer reports the same limit.
+
+A label and a sentence do not interchange. `exit code: 130` is a label wearing
+a sentence's clothes, and `Command canceled.` is a sentence wearing a label's,
+period and all. Inside brackets the question does not arise: the bracket already
+says these are ours, and the lower case is the one thing every bracketed line
+agrees on.
+
+**What the brackets settle is the form, not the wording.** The notes that say
+media could not be delivered are lower-cased like every other bracket, but what
+they say is load-bearing and stays. A terse `[image unsupported]` reads to a
+model as a result that came back, and it describes what it thinks it saw, so the
+sentence states flatly that nothing arrived and what to do about it.
+`tools.MediaOverLimitNote` is where a tool and the providers meet — a file read
+and a server's payload hit the same limit for the same reason, so the sentence
+is one.
+
+### A sentence that names a person needs the person
+
+A canceled context says a call stopped. It does not say who stopped it, and a
+person's cancel, a session teardown and a failed write to the adapter end a
+context the same way — so `canceled by the user` is an **attestation**, and only
+the layer holding the evidence may write it.
+
+The attestation rides the cancellation as its cause (`context.WithCancelCause`),
+which is why it reaches every context derived from the one it was attached to:
+the session attaches it when a person cancels a task, and the tools read it back
+off the context their call ran under. A teardown attaches none, and those say
+`canceled`.
+
+Both directions are defects. Writing it without the attestation is a claim the
+evidence does not support. Writing `canceled` while holding one throws away the
+fact that decides what happens next: a model that reads a bare failure runs the
+call again, which is the one thing someone who asked for this to stop does not
+want.
+
+### This text is not frozen
+
+None of this is [Frozen vocabulary](#frozen-vocabulary). `UF.output` carries
+prose for the model; an adapter renders it and does not parse it. Changing a
+sentence is therefore a change to what the model is told and not a protocol
+change — no version bump, and a session file saved under an older spelling still
+loads.
+
+That freedom is also the risk, and it is why the rule is written down: text
+nothing matches on is text anyone can change, and a fact with several spellings
+is several facts to a reader trying to work out what happened.
+
 ## Frozen vocabulary
 
 Frame tags, command names, session-file keys and CLI flags are contracts:

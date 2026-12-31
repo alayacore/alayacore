@@ -994,22 +994,24 @@ func (r *stepRun) salvage(ctx context.Context, streamCtx context.Context, cancel
 	reportUnfinishedToolCalls(ctx, r.emit, r.as, r.results)
 }
 
-// errToolCallIncomplete is what the window of a call that never finished shows.
-// It states the only thing the step knows for certain: no result is coming.
-//
-// It is the whole of that sentence — the task edge settles its stragglers
-// without one, because a window there carries no record of what the missing
-// frame would have said.
-var errToolCallIncomplete = errors.New("tool call did not complete")
+// The three sentences a call can be left with, and the only three. Each states
+// one fact and nothing the layer writing it cannot defend;
+// docs/vocabulary.md#a-stop-in-words has the rule, the evidence behind it, and
+// which layer writes each.
+
+// errToolCallIncomplete answers a call that never finished when nothing attests
+// who ended the step. It states the only thing the step knows for certain: no
+// result is coming.
+var errToolCallIncomplete = errors.New("did not complete")
+
+// errDeniedByUser answers a call the user declined at its confirmation prompt.
+// The fact it names is what ran: nothing. A denied call never executed, and a
+// model has to be able to tell that from a call that failed on its own.
+var errDeniedByUser = errors.New("denied by the user")
 
 // ErrCanceledByUser is the cause a canceller attaches when a person asked for
-// the task to stop, and what a call a person stopped shows instead of the generic
-// sentence.
-//
-// Naming the cause matters because the cause decides what happens next: "did not
-// complete" reads as a tool failing on its own, and a model answers a failing
-// tool by running it again — which is the one thing someone who asked for this
-// to stop does not want.
+// the task to stop, and what a call a person stopped shows instead of the
+// generic sentence.
 //
 // It is attached only from what the caller attests (see userCanceled), never from
 // ctx cancellation, which does not say who ended it. And it says nothing about
@@ -1017,11 +1019,10 @@ var errToolCallIncomplete = errors.New("tool call did not complete")
 // another canceled at its confirmation prompt and never run, and the step cannot
 // tell them apart, so any claim either way is false for one of them.
 //
-// It is exported because the two ends of this are in different packages: whoever
-// cancels a task attaches the reason, and whoever settles a cut call reads it.
-// A sentinel per package would be two values that look alike and compare
-// unequal, and the session attaching one while the step looked for the other
-// would answer every cut call with the sentence that claims nothing.
+// It is exported because its ends are in different packages: whoever cancels a
+// task attaches it, and whoever reports a stopped call reads it — the step when
+// it settles a call it left behind, the tools when they name what ended their
+// context.
 var ErrCanceledByUser = errors.New("canceled by the user")
 
 // errCanceledByUser is the package-internal spelling.
@@ -1085,7 +1086,6 @@ func settleUnansweredToolCalls(ctx context.Context, em *toolEmitter, assembler *
 				CallID:  b.id,
 				ID:      b.histID,
 				IsError: true,
-				Cause:   note,
 				Parts:   []ContentPart{&TextPart{Text: note.Error()}},
 				At:      assembler.now(),
 			})

@@ -103,7 +103,7 @@ func TestCutStreamSettlesTheHalfStreamedToolCall(t *testing.T) {
 	if got.id != "call_1" {
 		t.Errorf("settled call = %q, want %q", got.id, "call_1")
 	}
-	if got.text != "tool call did not complete" {
+	if got.text != "did not complete" {
 		t.Errorf("settled output = %q, want the settlement sentence", got.text)
 	}
 	if !got.isErr {

@@ -460,15 +460,15 @@ func openAIResponsesNotDeliveredNote(part chat.ContentPart, reason string) strin
 func openAIResponsesMediaLabel(part chat.ContentPart) string {
 	switch v := part.(type) {
 	case *chat.ImagePart:
-		return "Image (" + openAIResponsesMediaType(v.URI) + ")"
+		return "image (" + openAIResponsesMediaType(v.URI) + ")"
 	case *chat.DocumentPart:
-		return "Document (" + openAIResponsesMediaType(v.URI) + ")"
+		return "document (" + openAIResponsesMediaType(v.URI) + ")"
 	case *chat.AudioPart:
-		return "Audio (" + openAIResponsesMediaType(v.URI) + ")"
+		return "audio (" + openAIResponsesMediaType(v.URI) + ")"
 	case *chat.VideoPart:
-		return "Video (" + openAIResponsesMediaType(v.URI) + ")"
+		return "video (" + openAIResponsesMediaType(v.URI) + ")"
 	}
-	return "Media"
+	return "media"
 }
 
 func openAIResponsesMediaType(uri string) string {

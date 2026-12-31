@@ -231,7 +231,7 @@ func buildDescription(serverName, description string, annotations *ToolAnnotatio
 
 // formatAnnotations returns a short bracketed hint string describing
 // the tool's behavior annotations, or empty string if none are set.
-// Examples: "[Read-only]" "[Destructive]" "[Idempotent]" "[Read-only, Idempotent]"
+// Examples: "[read-only]" "[destructive]" "[idempotent]" "[read-only, idempotent]"
 //
 // Spec defaults (when pointer is nil):
 //
@@ -247,16 +247,16 @@ func formatAnnotations(a *ToolAnnotations) string {
 	var hints []string
 
 	if a.ReadOnlyHint != nil && *a.ReadOnlyHint {
-		hints = append(hints, "Read-only")
+		hints = append(hints, "read-only")
 	}
 	if a.DestructiveHint == nil || *a.DestructiveHint {
-		hints = append(hints, "Destructive")
+		hints = append(hints, "destructive")
 	}
 	if a.IdempotentHint != nil && *a.IdempotentHint {
-		hints = append(hints, "Idempotent")
+		hints = append(hints, "idempotent")
 	}
 	if a.OpenWorldHint == nil || *a.OpenWorldHint {
-		hints = append(hints, "Open-world")
+		hints = append(hints, "open-world")
 	}
 
 	if len(hints) == 0 {
@@ -373,10 +373,14 @@ func sanitizeName(name string) string {
 // corpus is otherwise deciding how much context this session spends.
 const maxToolResultText = 64 * 1024
 
-// toolTimeoutNote returns err with the limit that fired appended, when the
-// deadline this client installed is what ended the call — and err unchanged
-// for any other failure, so a server's own refusal is left exactly as it
-// arrived.
+// toolTimeoutNote returns the stop's reason when the deadline this client
+// installed is what ended the call — and err unchanged for any other failure,
+// so a server's own refusal is left exactly as it arrived.
+//
+// The reason is the one classification every tool uses (tools.StoppedBy) rather
+// than an appendage to the transport's error: at a deadline the transport's
+// error is the deadline, and what a caller branches on — errors.Is against
+// context.DeadlineExceeded — survives in the chain either way.
 //
 // It is one sentence for all five MCP executors because the deadline and the
 // sentence reporting it are one fact. Spelling that out per executor is how
@@ -385,7 +389,7 @@ func toolTimeoutNote(callCtx context.Context, limit time.Duration, err error) er
 	if err == nil || limit <= 0 || !errors.Is(callCtx.Err(), context.DeadlineExceeded) {
 		return err
 	}
-	return fmt.Errorf("%w (limit %s)", err, tools.FormatDuration(limit))
+	return tools.StoppedBy(callCtx, limit)
 }
 
 // executeMCPTool calls a tool and bounds what it may contribute.
@@ -495,7 +499,7 @@ func convertMediaContent(content ToolContent, serverName string) chat.ContentPar
 		return &chat.TextPart{Text: content.Text}
 	default:
 		return &chat.TextPart{Text: fmt.Sprintf(
-			"[%s from %s carried no content.]", kind, serverName)}
+			"[%s from %s: no content]", kind, serverName)}
 	}
 }
 
@@ -503,7 +507,7 @@ func convertMediaContent(content ToolContent, serverName string) chat.ContentPar
 func convertResourceContent(content ToolContent, serverName string) chat.ContentPart {
 	if content.Resource == nil {
 		return &chat.TextPart{Text: fmt.Sprintf(
-			"[Resource from %s carried no content.]", serverName)}
+			"[resource from %s: no content]", serverName)}
 	}
 	return convertResourceContents(content.Resource, serverName)
 }
@@ -535,7 +539,7 @@ func convertResourceContents(rc *ResourceContents, serverName string) chat.Conte
 	case rc.Blob != "":
 		// Blob without MIME type.
 		return &chat.TextPart{
-			Text: fmt.Sprintf("[Resource from %s: %s (base64, %d bytes)]",
+			Text: fmt.Sprintf("[resource from %s: %s (base64, %d bytes)]",
 				serverName, rc.URI, len(rc.Blob)),
 		}
 
@@ -546,14 +550,14 @@ func convertResourceContents(rc *ResourceContents, serverName string) chat.Conte
 	case rc.URI != "":
 		// URI reference only.
 		return &chat.TextPart{
-			Text: fmt.Sprintf("[Resource from %s: %s]", serverName, rc.URI),
+			Text: fmt.Sprintf("[resource from %s: %s]", serverName, rc.URI),
 		}
 
 	default:
 		// A resource that carried no blob, no text and no URI has nothing to
 		// report but that it was empty.
 		return &chat.TextPart{Text: fmt.Sprintf(
-			"[Resource from %s carried no content.]", serverName)}
+			"[resource from %s: no content]", serverName)}
 	}
 }
 
@@ -562,15 +566,15 @@ func convertResourceContents(rc *ResourceContents, serverName string) chat.Conte
 func convertResourceLinkContent(content ToolContent, serverName string) chat.ContentPart {
 	if content.URI == "" {
 		return &chat.TextPart{Text: fmt.Sprintf(
-			"[Resource from %s carried no content.]", serverName)}
+			"[resource from %s: no content]", serverName)}
 	}
 	name := content.Name
 	if name == "" {
 		name = content.URI
 	}
-	label := fmt.Sprintf("[Resource from %s: %s]", serverName, name)
+	label := fmt.Sprintf("[resource from %s: %s]", serverName, name)
 	if content.MIMEType != "" {
-		label = fmt.Sprintf("[Resource from %s: %s (%s)]", serverName, name, content.MIMEType)
+		label = fmt.Sprintf("[resource from %s: %s (%s)]", serverName, name, content.MIMEType)
 	}
 	return &chat.TextPart{
 		Text: fmt.Sprintf("%s\nURI: %s", label, content.URI),
@@ -853,16 +857,16 @@ func executeGetPrompt(ctx context.Context, manager *Manager, serverName, name st
 
 	var parts []chat.ContentPart
 	if result.Description != "" {
-		parts = append(parts, &chat.TextPart{Text: fmt.Sprintf("[Prompt: %s]", result.Description)})
+		parts = append(parts, &chat.TextPart{Text: fmt.Sprintf("[prompt: %s]", result.Description)})
 	}
 	for _, msg := range result.Messages {
 		role := msg.Role
 		content := convertToolContent(msg.Content, serverName)
 		if content != nil {
 			if role == RoleAssistant {
-				parts = append(parts, &chat.TextPart{Text: "[Assistant]"}, content)
+				parts = append(parts, &chat.TextPart{Text: "[assistant]"}, content)
 			} else {
-				parts = append(parts, &chat.TextPart{Text: "[User]"}, content)
+				parts = append(parts, &chat.TextPart{Text: "[user]"}, content)
 			}
 		}
 	}

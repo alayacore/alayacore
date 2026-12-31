@@ -197,23 +197,16 @@ func (Unfinished) event() {}
 // its text is in Parts (a tool that fails with nothing else to say is read
 // through its error string); a tool that produced output of its own states why
 // it stopped inside that output. So the reason is never only in IsError.
+//
+// Parts is the only carrier a reason has: the session serializes Parts and
+// IsError into the frame (Session.writeToolResult), so a field beside them
+// would be a copy that can disagree with the one the adapter renders.
 type ToolResult struct {
 	CallID  string
 	ID      uint64
 	Parts   []ContentPart
 	IsError bool
-	// Cause is why there is no answer, when the step is what ended the call: a
-	// tool canceled at its confirmation prompt, a call a cut step left behind.
-	// It is nil for a call that ran and failed on its own — there the reason is
-	// the tool's own, and it is in Parts as text.
-	//
-	// It travels because the cause decides what happens next. "did not complete"
-	// reads as a tool failing by itself, and a model answers a failing tool by
-	// running it again — which is the one thing someone who asked for this to
-	// stop does not want. So a caller that shows this must be able to tell the
-	// two, and a boolean cannot.
-	Cause error
-	At    time.Time
+	At      time.Time
 }
 
 func (ToolResult) event() {}

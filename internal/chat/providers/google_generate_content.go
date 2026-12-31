@@ -476,7 +476,7 @@ func googleGenerateContentSetVideoSettings(part *googleGenerateContentPart, v *c
 }
 
 func googleGenerateContentNotDeliveredNote(part chat.ContentPart) string {
-	label := "Media"
+	label := "media"
 	if mediaType, _, ok := chat.ParseDataURI(mediaURIOf(part)); ok {
 		label = mediaType
 	}

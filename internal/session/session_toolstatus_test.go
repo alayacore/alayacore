@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/json"
-	"errors"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/chat"
@@ -48,12 +47,10 @@ func TestWriteToolResultFrame(t *testing.T) {
 	}
 
 	output.data = nil
-	failed := errors.New("something failed")
 	if err := session.writeToolResult(chat.ToolResult{
 		CallID:  "call2",
 		Parts:   []chat.ContentPart{&chat.TextPart{Text: "something failed"}},
 		IsError: true,
-		Cause:   failed,
 	}); err != nil {
 		t.Fatalf("writeToolResult: %v", err)
 	}

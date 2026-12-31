@@ -979,7 +979,7 @@ func anthropicUnretrievableMediaBlock(kind, uri string) *anthropicContentBlock {
 	return &anthropicContentBlock{
 		Type: anthropicBlockTypeText,
 		Text: fmt.Sprintf(
-			"[Unreadable %s at %s: this API can only retrieve a data: or http(s): URI, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it.]",
+			"[unreadable %s at %s: this API can only retrieve a data: or http(s): URI, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it.]",
 			kind, where),
 	}
 }
@@ -1024,7 +1024,7 @@ func anthropicUnsupportedMediaBlock(part chat.ContentPart) *anthropicContentBloc
 	return &anthropicContentBlock{
 		Type: anthropicBlockTypeText,
 		Text: fmt.Sprintf(
-			"[Unreadable %s: this API has no %s input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. %s]",
+			"[unreadable %s: this API has no %s input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. %s]",
 			desc, kind, remedy),
 	}
 }

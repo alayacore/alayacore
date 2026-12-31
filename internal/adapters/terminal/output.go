@@ -622,7 +622,7 @@ func (to *outputWriter) handleSystemTask(m protocol.TaskMsg) {
 		// frame that never arrived at all. A tool still running when the
 		// step went has already had its call answered, and the frame it
 		// would write afterwards is dropped: one frame per call
-		// (docs/tool-execution.md → "Four Results, Side by Side").
+		// (docs/tool-execution.md → "Results, Side by Side").
 		to.windowBuffer.SettleUnfinishedTools()
 	}
 }

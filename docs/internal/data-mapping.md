@@ -151,13 +151,13 @@ And on receive, the providers use the same pattern: accumulate content across st
 > - Success: `<plain text output>`, unwrapped and unescaped
 > - Error:   `Error: <error output>` — inline, at the very start of the content
 >
-> Inline rather than on a line of its own because the text already opens with the tool's own header lines (`Exit Code: 130`, `Command canceled.`), so a separate marker line would stack two headers with the reason second. It costs 7 characters on a failed result and nothing on a successful one; the JSON envelope it replaced (`{"status":…,"data":…}`) cost every result 29 characters plus an escape pass over every newline and quote, for the same one bit.
+> Inline rather than on a line of its own because the text already opens with the tool's own header lines (`EXIT CODE: 130`, `canceled`), so a separate marker line would stack two headers with the reason second. It costs 7 characters on a failed result and nothing on a successful one; the JSON envelope it replaced (`{"status":…,"data":…}`) cost every result 29 characters plus an escape pass over every newline and quote, for the same one bit.
 >
 > The trade is honest: this is a prefix convention, not a structural flag. A tool whose output happens to begin with `Error: ` reads as a failure — a much narrower ambiguity than the one the envelope was defending against, and one only failures pay for. The Anthropic provider keeps the native `is_error: true` flag and sends results as unwrapped plain text.
 >
 > The Responses API's `function_call_output` has no `is_error` field either and uses the same `Error: ` prefix. Its `output` can also be a content-item array (when the result carries media); the marker is then a text item — the first item when it is text, otherwise a leading `{type:"input_text", text:"Error: "}` — so a failed result with media still reads as failed.
 
-> **Note on media inside OpenAI tool results (promotion):** `role:"tool"` accepts only a string, so an `ImagePart`/`AudioPart`/`VideoPart` nested in a `ToolOutputPart` cannot be serialized on its own message. `openAIConvertToolOutputs()` therefore *promotes* it: all tool messages are emitted first, then a single `user` message carries the media as native content blocks (built by the same `openAIMediaBlock()` used for regular messages). The tool message itself keeps a text label that points forward — `"[Image (image/png)] — attached to the next message"` — so the model correlates the label with the attachment instead of concluding the media is unavailable.
+> **Note on media inside OpenAI tool results (promotion):** `role:"tool"` accepts only a string, so an `ImagePart`/`AudioPart`/`VideoPart` nested in a `ToolOutputPart` cannot be serialized on its own message. `openAIConvertToolOutputs()` therefore *promotes* it: all tool messages are emitted first, then a single `user` message carries the media as native content blocks (built by the same `openAIMediaBlock()` used for regular messages). The tool message itself keeps a text label that points forward — `"[image (image/png)] — attached to the next message"` — so the model correlates the label with the attachment instead of concluding the media is unavailable.
 >
 > Promotion covers image, video, and audio-as-data-URI. Document/PDF and audio-behind-a-remote URL have no Chat Completions block at all, so they remain flattened to a text note stating the content was not delivered, and spawn no promoted message. `openAIMediaBlock()` reports which case applies via its boolean return.
 
@@ -440,8 +440,8 @@ ToolInputPart{
     "content": [
         {"type": "text", "text": "Describe this multimedia"},
         {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "/9j/4AAQ..."}},
-        {"type": "text", "text": "[Unreadable audio (audio/wav): this API has no audio input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, transcribe it to text (e.g. an available CLI via shell).]"},
-        {"type": "text", "text": "[Unreadable video (video/mp4): this API has no video input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, extract a frame as an image (e.g. ffmpeg via shell).]"}
+        {"type": "text", "text": "[unreadable audio (audio/wav): this API has no audio input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, transcribe it to text (e.g. an available CLI via shell).]"},
+        {"type": "text", "text": "[unreadable video (video/mp4): this API has no video input block, so the content was NOT delivered to you and you have not perceived it. Do not describe or quote it. To inspect it, extract a frame as an image (e.g. ffmpeg via shell).]"}
     ]
 }
 ```

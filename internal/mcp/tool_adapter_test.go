@@ -315,7 +315,7 @@ func TestBuildDescription(t *testing.T) {
 		ReadOnlyHint:   &yes,
 		IdempotentHint: &yes,
 	})
-	want := `MCP tool from server "db": Query the database [Read-only, Destructive, Idempotent, Open-world]`
+	want := `MCP tool from server "db": Query the database [read-only, destructive, idempotent, open-world]`
 	if got != want {
 		t.Errorf("buildDescription(with annotations) = %q, want %q", got, want)
 	}
@@ -324,7 +324,7 @@ func TestBuildDescription(t *testing.T) {
 	got = buildDescription("git", "Delete branch", &ToolAnnotations{
 		DestructiveHint: &yes,
 	})
-	want = `MCP tool from server "git": Delete branch [Destructive, Open-world]`
+	want = `MCP tool from server "git": Delete branch [destructive, open-world]`
 	if got != want {
 		t.Errorf("buildDescription(destructive) = %q, want %q", got, want)
 	}
@@ -342,7 +342,7 @@ func TestBuildDescription(t *testing.T) {
 
 	// Empty annotations (all nil) → spec defaults apply (Destructive + Open-world).
 	got = buildDescription("db", "Query", &ToolAnnotations{})
-	want = `MCP tool from server "db": Query [Destructive, Open-world]`
+	want = `MCP tool from server "db": Query [destructive, open-world]`
 	if got != want {
 		t.Errorf("buildDescription(empty annotations) = %q, want %q", got, want)
 	}

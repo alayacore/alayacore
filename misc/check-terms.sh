@@ -289,6 +289,48 @@ hits=$(grep -rniE '\b(behaviour|colour|honour|favour|labour|neighbour|defence|of
 	--include=*.go --include=*.md --include=*.sh . 2>/dev/null | grep -v '^\./misc/check-terms.sh:')
 report "$hits" 'American spelling: behavior, honor, color, analyze, judgment'
 
+# ── 11. A stop is one sentence ─────────────────────────────────────────────
+# docs/vocabulary.md#a-stop-in-words fixes the shape a stopped call's result
+# takes: sentence-case, no terminal period, no subject, a limit rendered once
+# as "(30s)", and a sentence that names a person only where the caller attested
+# one. What is below is the set of spellings that rule retired — a header that
+# set a sentence in title case and ended it with a period, a limit spelled
+# "(limit 30s)" beside shell's "(30s)", a cancel that wrapped the context's own
+# words around its sentinel, a bracketed note that capitalized its first word.
+# Each is one fact stated a second way, and a second way is how a stop comes to
+# have several sentences for a reader to tell apart.
+#
+# It is a list of retired spellings, not a test of the rule, and the difference
+# matters: a *new* spelling of a stop is invisible here. "[Line 5 is longer…"
+# is not in the list because "[Line " also matches a Markdown link label, and a
+# pattern that fires on prose is a pattern that gets exempted. The page and
+# review are where a new one gets caught.
+retired_stops='"Exit Code: "|"Command canceled\."|"Command timed out\."|"tool call did not complete"|"Tool execution denied|"\(limit %s\)"|\[Lines 1-|\[Warning:'
+hits=$(grep -rnE "$retired_stops" --include=*.go --include=*.md --include=*.txt . 2>/dev/null | grep -v '^\./misc/')
+report "$hits" 'a stop is one sentence — docs/vocabulary.md#a-stop-in-words fixes its shape'
+
+# ── 12. A bracketed line is lower-case ─────────────────────────────────────
+# docs/vocabulary.md#a-stop-in-words fixes the shape: the bracket marks a line
+# as AlayaCore's rather than the payload's — which is what lets a truncation
+# marker sit at the end of a line of a file, or a note follow a command's
+# output — and its content is lower-case without exception, whether it states
+# something or names a field.
+#
+# The check is the shape of the violation rather than a list of the strings that
+# used to be here: a Go string literal opening with a quote, a bracket, a
+# capital and then a lower-case letter. "[DONE]" is not matched (no lower-case
+# after the capital) and neither is an escape sequence, so the pattern is exact
+# about what it looks for.
+#
+# Tests and examples are out of reach and deliberately so: they bracket their own
+# output — a stderr rendering of a command result, an example's "[Thinking]"
+# marker — and none of it reaches a model. Prose is out of reach too: a doc
+# quoting a retired spelling is invisible to a grep for a Go literal, which is
+# why the retired list above exists.
+bracket_case='"\[[A-Z][a-z]'
+hits=$(grep -rnE "$bracket_case" --include=*.go . 2>/dev/null | grep -v '_test\.go:' | grep -v '^\./misc/')
+report "$hits" 'a bracketed line is lower-case — docs/vocabulary.md#a-stop-in-words'
+
 if [ "$fails" -gt 0 ]; then
 	printf '\n%d term violation(s). docs/vocabulary.md says what each name is.\n' "$fails" >&2
 	exit 1

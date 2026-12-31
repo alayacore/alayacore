@@ -444,7 +444,7 @@ func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 	for _, item := range settled.Output {
 		text += item.Text
 	}
-	if !strings.Contains(text, "tool call did not complete") {
+	if !strings.Contains(text, "did not complete") {
 		t.Errorf("settlement text = %q, want it to say the call did not complete", text)
 	}
 	// The half-streamed call cannot be replayed, so it is not in the history the

@@ -55,7 +55,7 @@ func TestFitInputModalitiesEmptyDeclarationDegradesEverything(t *testing.T) {
 	if got, ok := out[0].(*TextPart); !ok || got != text {
 		t.Errorf("text part must pass through unchanged, got %T", out[0])
 	}
-	for i, want := range []string{"Image (image/png)", "Video (video/mp4)", "Audio (audio/wav)", "Document at https://example.com/report.pdf"} {
+	for i, want := range []string{"image (image/png)", "video (video/mp4)", "audio (audio/wav)", "document at https://example.com/report.pdf"} {
 		note, ok := out[i+1].(*TextPart)
 		if !ok {
 			t.Fatalf("part %d: expected a text note, got %T", i+1, out[i+1])

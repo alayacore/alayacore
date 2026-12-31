@@ -22,8 +22,6 @@ package chat
 // is worse than either: the server rejects the whole request, and since the part
 // is persisted history, every later request in the session fails the same way.
 
-import "strings"
-
 // FitInputModalities replaces every media part the model does not declare with a
 // text note, at the top level and nested inside a tool result.
 //
@@ -134,7 +132,7 @@ func mediaPart(p ContentPart) (kind, uri string, meta ContentPartMeta, ok bool) 
 // type and never echoed: the base64 is the largest thing in the conversation and
 // no model can use it.
 func undeclaredMediaNote(kind, uri string) string {
-	desc := strings.ToUpper(kind[:1]) + kind[1:]
+	desc := kind
 	if uri != "" {
 		if mediaType, _, ok := ParseDataURI(uri); ok {
 			desc += " (" + mediaType + ")"
