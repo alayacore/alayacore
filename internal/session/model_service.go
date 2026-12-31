@@ -7,6 +7,8 @@ package session
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"sync/atomic"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/alayacore/alayacore/internal/chat/factory"
 	"github.com/alayacore/alayacore/internal/chat/providers"
 	"github.com/alayacore/alayacore/internal/config"
+	"github.com/alayacore/alayacore/internal/debug"
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
@@ -73,9 +76,13 @@ type modelService struct {
 
 	videoDefault atomic.Pointer[videoConfig]
 
-	// Configuration passed through from Session for loop creation
+	// What the run's HTTP client is built from. Both are fixed at construction:
+	// a proxy is a setting of the program and a debug log is a setting of the run.
 	debugDir string
 	proxyURL string
+
+	// client is that client, built once — see httpClient.
+	client *http.Client
 }
 
 // loopDeps is what every loop a model service builds is configured with.
@@ -362,6 +369,43 @@ func (ms *modelService) VideoConfig() videoConfig {
 }
 
 // ============================================================================
+// The run's HTTP client
+// ============================================================================
+
+// httpClient is this run's API client, built once and shared by every provider.
+//
+// Both of its inputs are session-level — the proxy and the debug log — so there
+// is nothing here for a model switch to rebuild. Building one per provider would
+// open a second debug log file for the same run, which is how a switch came to
+// split the log in two and leave the first file's descriptor open.
+//
+// Called from run()'s goroutine only (SwitchModel, and the lazy build inside
+// beginTask), which is why caching it needs no synchronization.
+func (ms *modelService) httpClient() (*http.Client, error) {
+	if ms.client != nil {
+		return ms.client, nil
+	}
+
+	// A log the user asked for but cannot be opened is reported, not silently
+	// downgraded to stderr (see debug.NewDebugWriter).
+	var logWriter io.Writer
+	if ms.debugDir != "" {
+		dw, err := debug.NewDebugWriter(ms.debugDir, "alayacore-debug-api")
+		if err != nil {
+			return nil, err
+		}
+		logWriter = dw
+	}
+
+	client, err := providers.NewHTTPClient(ms.proxyURL, logWriter)
+	if err != nil {
+		return nil, err
+	}
+	ms.client = client
+	return client, nil
+}
+
+// ============================================================================
 // Package-level helper
 // ============================================================================
 
@@ -369,7 +413,7 @@ func (ms *modelService) VideoConfig() videoConfig {
 // one piece of session state at construction: how to ask for the reasoning level
 // (askReasoningLevel).
 func (ms *modelService) createProviderFromConfig(modelCfg *modelConfig) (chat.Provider, error) {
-	client, err := providers.NewHTTPClient(ms.proxyURL, ms.debugDir)
+	client, err := ms.httpClient()
 	if err != nil {
 		return nil, fmt.Errorf("provider: failed to create HTTP client: %w", err)
 	}

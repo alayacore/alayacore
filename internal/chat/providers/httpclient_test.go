@@ -14,7 +14,7 @@ import (
 )
 
 func TestNewHTTPClient(t *testing.T) {
-	client, err := NewHTTPClient("", t.TempDir())
+	client, err := NewHTTPClient("", io.Discard)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -29,9 +29,7 @@ func TestNewHTTPClient(t *testing.T) {
 	}
 
 	if transport.Writer == nil {
-		t.Error("expected non-nil Writer")
-	} else {
-		t.Cleanup(func() { transport.Writer.(io.Closer).Close() })
+		t.Error("expected the writer handed in to be carried through to the transport")
 	}
 
 	if transport.Transport == nil {
@@ -40,7 +38,7 @@ func TestNewHTTPClient(t *testing.T) {
 }
 
 func TestNewHTTPClientWithProxyAndDebug(t *testing.T) {
-	client, err := NewHTTPClient("http://127.0.0.1:7890", t.TempDir())
+	client, err := NewHTTPClient("http://127.0.0.1:7890", io.Discard)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 		return
@@ -57,8 +55,6 @@ func TestNewHTTPClientWithProxyAndDebug(t *testing.T) {
 
 	if transport.Writer == nil {
 		t.Error("expected non-nil Writer on debug transport")
-	} else {
-		t.Cleanup(func() { transport.Writer.(io.Closer).Close() })
 	}
 
 	innerTransport, ok := transport.Transport.(*http.Transport)
@@ -70,8 +66,20 @@ func TestNewHTTPClientWithProxyAndDebug(t *testing.T) {
 	}
 }
 
+// TestNewHTTPClientWithoutDebugLog: no writer means no debug transport, so a run
+// without --debug-log pays for neither the wrapper nor a file.
+func TestNewHTTPClientWithoutDebugLog(t *testing.T) {
+	client, err := NewHTTPClient("", nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, ok := client.Transport.(*DebugTransport); ok {
+		t.Error("a nil writer still produced a DebugTransport")
+	}
+}
+
 func TestNewHTTPClientWithProxyAndDebug_InvalidProxy(t *testing.T) {
-	_, err := NewHTTPClient("://invalid", "")
+	_, err := NewHTTPClient("://invalid", nil)
 	if err == nil {
 		t.Fatal("expected error for invalid proxy URL, got nil")
 	}
@@ -120,7 +128,7 @@ func TestDebugTransport_RoundTrip_WithBody(t *testing.T) {
 	}
 
 	body := strings.NewReader(`{"key":"value"}`)
-	req, err := http.NewRequestWithContext(context.Background(), "POST", "http://example.com/api", body)
+	req, err := http.NewRequestWithContext(context.Background(), "POST", "http://example.com/api?v=2", body)
 	if err != nil {
 		t.Fatalf("failed to create request: %v", err)
 	}
@@ -139,6 +147,11 @@ func TestDebugTransport_RoundTrip_WithBody(t *testing.T) {
 	log := logBuf.String()
 	if !strings.Contains(log, ">>> Request") {
 		t.Error("expected request log header")
+	}
+	// The whole URL: a path on its own does not say which endpoint was called,
+	// and the host is the part a base-url mistake gets wrong.
+	if !strings.Contains(log, "POST http://example.com/api?v=2") {
+		t.Errorf("expected the request line to carry the whole URL, query included: %s", log)
 	}
 	if !strings.Contains(log, `"key"`) {
 		t.Error("expected body content in log")
@@ -244,12 +257,14 @@ func TestNewDebugWriter_NotNil(t *testing.T) {
 // return is checked here, because a bespoke client added back on any of these
 // paths is exactly how the rule would be lost again.
 func TestNewHTTPClientPinsHTTP1(t *testing.T) {
-	debugDir := t.TempDir()
-	cases := map[string]struct{ proxy, debug string }{
+	cases := map[string]struct {
+		proxy string
+		debug io.Writer
+	}{
 		"plain":        {},
-		"debug":        {debug: debugDir},
+		"debug":        {debug: io.Discard},
 		"proxy":        {proxy: "http://127.0.0.1:7890"},
-		"proxy, debug": {proxy: "http://127.0.0.1:7890", debug: debugDir},
+		"proxy, debug": {proxy: "http://127.0.0.1:7890", debug: io.Discard},
 	}
 
 	for name, tc := range cases {
@@ -261,7 +276,6 @@ func TestNewHTTPClientPinsHTTP1(t *testing.T) {
 
 			rt := client.Transport
 			if dt, ok := rt.(*DebugTransport); ok {
-				t.Cleanup(func() { _ = dt.Writer.(io.Closer).Close() })
 				rt = dt.Transport
 			}
 			ht, ok := rt.(*http.Transport)

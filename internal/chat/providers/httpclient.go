@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/debug"
 	"github.com/alayacore/alayacore/internal/httpx"
 )
 
@@ -134,11 +133,12 @@ func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		requestBody, _ = io.ReadAll(req.Body) // debug logging, best effort
 		req.Body = io.NopCloser(bytes.NewReader(requestBody))
 
+		fmt.Fprintf(w, ">>> Request\n")
+		fmt.Fprintf(w, "%s %s\n", req.Method, req.URL)
+
 		var formattedBody any
 		if err := json.Unmarshal(requestBody, &formattedBody); err == nil {
 			formattedBody, _ = json.MarshalIndent(formattedBody, "", "  ") // debug logging
-			fmt.Fprintf(w, ">>> Request\n")
-			fmt.Fprintf(w, "%s %s %s\n", req.Method, req.URL.Path, req.URL.RawQuery)
 			fmt.Fprintf(w, "Headers:\n")
 			for k, v := range req.Header {
 				if k == "Authorization" {
@@ -150,8 +150,6 @@ func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			fmt.Fprintf(w, "Body:\n")
 			fmt.Fprintf(w, "%s\n", formattedBody)
 		} else {
-			fmt.Fprintf(w, ">>> Request\n")
-			fmt.Fprintf(w, "%s %s\n", req.Method, req.URL)
 			fmt.Fprintf(w, "Body:\n")
 			fmt.Fprintf(w, "%s\n", string(requestBody))
 		}
@@ -212,14 +210,17 @@ func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 // NewHTTPClient creates an HTTP client with optional proxy and debug logging.
 //
 //   - proxyURL: "" = no proxy; otherwise HTTP/HTTPS/SOCKS5 proxy URL.
-//   - debugDir: "" = no debug logging; "." = write debug logs to CWD; any other
-//     writable path (e.g. t.TempDir() in tests).
+//   - debug: where to log requests and responses, nil for no logging.
+//
+// The log arrives as a writer rather than as a directory to open: it belongs to
+// the run, not to any one client, so a constructor that opened it would open one
+// per client it built. Opening one is debug.NewDebugWriter's job, once.
 //
 // The client always carries this program's transport (internal/httpx): HTTP/1.1
 // only, with Go's own dial and handshake deadlines. It never returns nil — a
 // caller that fell back to http.DefaultClient would reach the network on a
 // protocol nothing else in the program expects.
-func NewHTTPClient(proxyURL, debugDir string) (*http.Client, error) {
+func NewHTTPClient(proxyURL string, debug io.Writer) (*http.Client, error) {
 	transport := http.RoundTripper(httpx.NewTransport())
 
 	if proxyURL != "" {
@@ -230,17 +231,8 @@ func NewHTTPClient(proxyURL, debugDir string) (*http.Client, error) {
 		transport = client.Transport
 	}
 
-	if debugDir != "" {
-		// A debug log the user asked for but cannot be opened is reported,
-		// not silently downgraded to stderr (see debug.NewDebugWriter).
-		dw, err := debug.NewDebugWriter(debugDir, "alayacore-debug-api")
-		if err != nil {
-			return nil, err
-		}
-		transport = &DebugTransport{
-			Transport: transport,
-			Writer:    dw,
-		}
+	if debug != nil {
+		transport = &DebugTransport{Transport: transport, Writer: debug}
 	}
 
 	return &http.Client{Transport: transport}, nil

@@ -1,12 +1,13 @@
 package session
 
 // A model switch writes the state a step asks for and touches no machinery. The
-// loop the steps walk belongs to the session, and a step already streaming keeps
-// the provider it was handed — so switching while a task runs cannot reach it.
-// These pin both halves, because the second is what makes the first safe to do
-// mid-task.
+// loop the steps walk belongs to the session, the debug log belongs to the run,
+// and a step already streaming keeps the provider it was handed — so switching
+// while a task runs cannot reach it. These pin that, because it is what makes a
+// switch safe to accept mid-task.
 
 import (
+	"os"
 	"testing"
 
 	"github.com/alayacore/alayacore/internal/chat"
@@ -54,6 +55,33 @@ func TestSwitchModelWritesStateAndKeepsTheLoop(t *testing.T) {
 	}
 	if ms.runtime.contextLimit != 2000 || ms.runtime.modelName != "Model B" {
 		t.Errorf("the second switch did not land: %+v", ms.runtime)
+	}
+}
+
+// TestModelSwitchKeepsOneDebugLog: the log is the run's, not any one model's, so
+// switching twice writes one file. A switch that built its own client would open
+// a second — and leave the first one's descriptor open for the life of the
+// process, since nothing closes it.
+func TestModelSwitchKeepsOneDebugLog(t *testing.T) {
+	dir := t.TempDir()
+	ms := &modelService{debugDir: dir}
+
+	for i, name := range []string{"Model A", "Model B"} {
+		if err := ms.SwitchModel(buildableModel(name, 1000*(i+1))); err != nil {
+			t.Fatalf("SwitchModel: %v", err)
+		}
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 {
+		names := make([]string, len(entries))
+		for i, e := range entries {
+			names[i] = e.Name()
+		}
+		t.Errorf("two switches wrote %d debug logs, want 1: %v", len(entries), names)
 	}
 }
 
