@@ -49,7 +49,7 @@ func TestACutStepLeavesNoPreviewAfterTheSettlement(t *testing.T) {
 	}
 
 	loop := NewLoop(LoopConfig{
-		Provider: &callThenHangProvider{}, // emits call_1 → "stuck", then hangs
+		// emits call_1 → "stuck", then hangs
 		Tools:    []Tool{tool},
 		MaxSteps: 3,
 	})
@@ -57,7 +57,7 @@ func TestACutStepLeavesNoPreviewAfterTheSettlement(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := loop.Run(ctx, []ContentPart{
+		_, err := loop.Run(ctx, Model{Provider: &callThenHangProvider{}}, []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 		}, func(ev Event) error {
 			switch e := ev.(type) {

@@ -342,6 +342,12 @@ func (s *Session) answerAsk(a ask) {
 	switch r := a.(type) {
 	case steeringReq:
 		r.reply <- s.takeSteering()
+	case runtimeReq:
+		if s.modelService != nil {
+			r.reply <- s.modelService.runtime
+			return
+		}
+		r.reply <- modelRuntime{}
 	case cancelReq:
 		_, err := s.cancelTask(dropQueuedSteering)
 		r.reply <- err == nil

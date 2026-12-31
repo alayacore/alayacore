@@ -72,6 +72,18 @@ type steeringReq struct {
 
 func (steeringReq) ask() {}
 
+// runtimeReq is the task goroutine asking run() for the model a step runs on.
+//
+// The answer carries the loop, the model, the context window and the name: a
+// step needs the window to decide whether to compact, and a window from a
+// different model than the provider would decide it on a number that no longer
+// describes the request.
+type runtimeReq struct {
+	reply chan modelRuntime
+}
+
+func (runtimeReq) ask() {}
+
 // reasoningLevelReq is the task goroutine asking run() for the reasoning level.
 //
 // It exists because the level is run()'s and the reader is not: a provider calls
@@ -126,6 +138,25 @@ func (s *Session) askSteering() []chat.ContentPart {
 		return <-reply
 	case <-s.runDoneCh:
 		return nil
+	}
+}
+
+// askRuntime is how the task goroutine reaches the model a step runs on: it asks
+// run() for the state in force and waits for the answer.
+//
+// run() rather than a field read, for the same reason as the queue and the
+// reasoning level: the model is the user's configuration, it is written by run()
+// alone, and a task that read it directly would be reading state another
+// goroutine owns. Asking per step is what lets a switch land on the next step.
+// The reply is buffered so run() is never blocked handing it over, and the wait
+// gives up once run() has exited.
+func (s *Session) askRuntime() modelRuntime {
+	reply := make(chan modelRuntime, 1)
+	select {
+	case s.askCh <- runtimeReq{reply: reply}:
+		return <-reply
+	case <-s.runDoneCh:
+		return modelRuntime{}
 	}
 }
 

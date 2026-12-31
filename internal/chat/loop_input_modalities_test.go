@@ -46,9 +46,9 @@ func TestLoopSendsOnlyDeclaredModalities(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := &modalityRecordingProvider{}
-			loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1, InputModalities: tt.declared})
+			loop := NewLoop(LoopConfig{MaxSteps: 1})
 
-			if _, err := loop.Run(context.Background(), []ContentPart{&TextPart{Text: "hi"}, image()}, nil, nil); err != nil {
+			if _, err := loop.Run(context.Background(), Model{Provider: provider, InputModalities: tt.declared}, []ContentPart{&TextPart{Text: "hi"}, image()}, nil, nil); err != nil {
 				t.Fatalf("Run() error = %v", err)
 			}
 

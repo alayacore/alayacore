@@ -24,15 +24,23 @@ import (
 
 // costSession is a session that knows one model's window and records what it
 // says.
+//
+// The window belongs to a resolved model rather than to a published one, because
+// that is the state this report runs in: MCP settling is what triggers it, and
+// that is before Ready — so before beginTask has switched to any model.
 func costSession(limit int64) (*Session, *MockOutput) {
 	out := &MockOutput{}
+	model := buildableModel("Model A", int(limit))
+	model.ID = 1
 	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: &modelService{},
-			Config:       Config{Output: out},
+			modelService: &modelService{manager: &modelManager{
+				models:   []modelConfig{*model},
+				activeID: model.ID,
+			}},
+			Config: Config{Output: out},
 		},
 	}
-	s.modelService.contextLimit.Store(limit)
 	return s, out
 }
 

@@ -735,7 +735,7 @@ func (s *Session) handleModelSet(values []string) (any, error) {
 	// session exactly as it was. Doing it the other way round leaves a broken
 	// model active on a failure — and saved for the next start, where it fails
 	// the first prompt.
-	if err := s.modelService.SwitchModel(model, s.BaseTools, s.SystemPrompt, s.ExtraSystemPrompt, s.MaxSteps); err != nil {
+	if err := s.modelService.SwitchModel(model); err != nil {
 		return nil, &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: "Failed to switch model: " + err.Error()}
 	}
 

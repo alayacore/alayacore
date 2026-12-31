@@ -28,12 +28,12 @@ func TestStreamNumbersBlocksAtDeltasNotAtBoundaries(t *testing.T) {
 
 	ids := map[string]uint64{}
 	next := uint64(100)
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1,
+	loop := NewLoop(LoopConfig{MaxSteps: 1,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
 	// Closes only: exactly what --no-delta shows. Deltas arrive on the same
 	// stream and are ignored here, which is the consumer's call.
-	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		if c, ok := ev.(BlockClose); ok {
 			switch c.Kind {
 			case BlockReasoning:
@@ -72,10 +72,10 @@ func TestStreamIgnoresBoundaryForBlockNeverStreamed(t *testing.T) {
 	next := uint64(1)
 	var published []ContentPart
 	frames := 0
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1,
+	loop := NewLoop(LoopConfig{MaxSteps: 1,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		switch e := ev.(type) {
 		case BlockClose:
 			frames++
@@ -122,8 +122,8 @@ func TestRunNumbersEveryBlockWhenConfigSuppliesNoIDs(t *testing.T) {
 	}}
 
 	var published []ContentPart
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1})
-	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	loop := NewLoop(LoopConfig{MaxSteps: 1})
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		d, ok := ev.(StepDone)
 		if !ok {
 			return nil

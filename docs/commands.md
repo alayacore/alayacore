@@ -117,7 +117,7 @@ whole string for the detail.
 Everything in this table is dispatched from the session's main loop and answered
 before the next input is read, so any of it can be used at any time — including
 while a task is running. The model switch is the one worth saying out loud: it
-takes effect on the next prompt, and the session reports that in a `notice` (see
+takes effect on the next step, and the session reports that in a `notice` (see
 below).
 
 `:continue` and `:summarize` are not here. They need an LLM call, so they start a
@@ -154,13 +154,14 @@ what stops a task from starting, so there is nothing to serialize them against �
 and what they answer when nothing is pending (`state-not-in-progress`) is more
 informative than "busy".
 
-A model switch is a different case from both: it replaces the loop the task is
-executing inside. It is accepted mid-task because a task takes one snapshot of
-its model when it starts — the loop and the context window that belongs to it —
-and runs to its end on that snapshot, so the switch cannot reach the step in
-flight. It takes effect on the next prompt, and the session says so with a
-`notice` frame at the moment it happens, because the alternative is an answer
-arriving from a model the user believes they already left. That is why the
+A model switch is a different case from both: it replaces the model, not the
+machinery a task runs on. It is accepted mid-task because a switch only writes
+state — the loop, the tools and the prompt are the session's and a model has no
+part in them — and the step in flight was already handed the provider it is
+streaming from, so nothing reaches it. The next step asks for the state and gets
+the new model, so the switch takes effect on the next step. The session says so
+with a `notice` frame at the moment it happens, because the alternative is an
+answer arriving from a model the user believes they already left. That is why the
 vocabulary has no "wait for the task to finish" refusal: the only command that
 ever needed one now explains itself instead.
 

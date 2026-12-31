@@ -32,13 +32,13 @@ func TestStepPanicEndsTheStepNotTheProcess(t *testing.T) {
 		finished []ContentPart
 	)
 	loop := NewLoop(LoopConfig{
-		Provider: &mockProviderWithTextAndTools{responses: []mockResponse{
-			{text: streamedBeforeThePanic},
-		}},
+
 		MaxSteps: 3,
 	})
 
-	_, err := loop.Run(context.Background(), userText(), func(ev Event) error {
+	_, err := loop.Run(context.Background(), Model{Provider: &mockProviderWithTextAndTools{responses: []mockResponse{
+		{text: streamedBeforeThePanic},
+	}}}, userText(), func(ev Event) error {
 		switch e := ev.(type) {
 		case BlockDelta:
 			streamed = append(streamed, e.Text)

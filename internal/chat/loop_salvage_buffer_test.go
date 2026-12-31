@@ -42,8 +42,8 @@ func TestProviderIsNotAskedAgainOnceTheStepStopsReading(t *testing.T) {
 		})
 	}}
 
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 2})
-	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	loop := NewLoop(LoopConfig{MaxSteps: 2})
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		if c, ok := ev.(BlockClose); ok && c.Kind == BlockReasoning {
 			sawComplete = c.Text
 		}

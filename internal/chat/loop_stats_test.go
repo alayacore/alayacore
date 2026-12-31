@@ -56,7 +56,7 @@ func (m *timedProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 // TokensPerSec is the END-TO-END throughput: 100 tokens over the whole
 // round trip (Duration ≈ 300ms) → ≈ 333 tok/s. No reliability gates.
 func TestLoopStepStats(t *testing.T) {
-	a := NewLoop(LoopConfig{Provider: &timedProvider{}, MaxSteps: 5})
+	a := NewLoop(LoopConfig{MaxSteps: 5})
 
 	var gotStats []StepStats
 	steps := 0
@@ -70,7 +70,7 @@ func TestLoopStepStats(t *testing.T) {
 		return nil
 	}
 
-	if _, err := a.Run(context.Background(), nil, events, nil); err != nil {
+	if _, err := a.Run(context.Background(), Model{Provider: &timedProvider{}}, nil, events, nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -87,7 +87,7 @@ func TestLoopStepStats(t *testing.T) {
 // when the provider reports no output tokens.
 func TestLoopStepStatsToolOnlyStep(t *testing.T) {
 	a := NewLoop(LoopConfig{
-		Provider: &toolOnlyTimedProvider{},
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) { return nil, nil },
@@ -105,7 +105,7 @@ func TestLoopStepStatsToolOnlyStep(t *testing.T) {
 		got = append(got, d.Stats)
 		return nil
 	}
-	if _, err := a.Run(context.Background(), nil, sink, nil); err != nil {
+	if _, err := a.Run(context.Background(), Model{Provider: &toolOnlyTimedProvider{}}, nil, sink, nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	if len(got) != 2 {
@@ -139,7 +139,7 @@ func TestLoopStepStatsToolOnlyStep(t *testing.T) {
 // gates, no blank display.
 func TestLoopStepStatsAlwaysShows(t *testing.T) {
 	a := NewLoop(LoopConfig{
-		Provider: &variedProvider{},
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) { return nil, nil },
@@ -154,7 +154,7 @@ func TestLoopStepStatsAlwaysShows(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := a.Run(context.Background(), nil, sink, nil); err != nil {
+	if _, err := a.Run(context.Background(), Model{Provider: &variedProvider{}}, nil, sink, nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	if len(got) != 3 {

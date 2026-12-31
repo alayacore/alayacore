@@ -70,23 +70,35 @@ type Tool struct {
 	ExecuteStreaming func(ctx context.Context, input json.RawMessage, onDelta func(text string)) ([]ContentPart, error)
 }
 
-// LoopConfig configures the loop
+// Model is what one step runs on: the provider that answers it, and the media
+// the model behind that provider accepts.
+//
+// It is an argument rather than configuration because it is the one thing a
+// caller changes while the loop lives. A caller switching models does not need a
+// new loop, a new walk or a new task — the next step is the same algorithm with
+// a different argument. Anything the loop held about the model would have to be
+// replaced as a unit to stay coherent, and pairing a provider with the modalities
+// that go with it is the caller's business, not this package's.
+//
+// InputModalities is model.conf `input-modalities`, applied once per request
+// before the provider serializes anything — see FitInputModalities. nil means
+// "not declared", which leaves the protocol's own matrix in charge; an empty
+// non-nil slice declares a model that takes no media at all.
+type Model struct {
+	Provider        Provider
+	InputModalities []string
+}
+
+// LoopConfig configures the loop.
+//
+// What it holds is what does not vary with the model: the tools, the prompts,
+// the step budget, and the dependencies every step shares. The model arrives per
+// step as a Model.
 type LoopConfig struct {
-	Provider          Provider
 	Tools             []Tool
 	SystemPrompt      string // Default system prompt (base)
 	ExtraSystemPrompt string // User-provided extra system prompt via --system flag
 	MaxSteps          int
-
-	// InputModalities is the active model's declared input modalities
-	// (model.conf `input-modalities`), applied once per request before the
-	// provider serializes anything — see FitInputModalities.
-	//
-	// nil means "not declared", which leaves the protocol's own matrix in
-	// charge; that is what every model.conf without the key means, and it is
-	// also the zero value LoopConfig literals get. An empty non-nil slice
-	// declares a model that takes no media at all.
-	InputModalities []string
 
 	// Confirmer asks about the tool calls that need asking before they run.
 	// Nil means nothing is gated.
@@ -220,8 +232,19 @@ type RunResult struct {
 	Usage    Usage
 }
 
-// Prepare rewrites the history before the next step's request goes out, and
-// returns the history to send.
+// StepBoundary is what the caller hands the walk at the top of a step: the
+// history to send the request on, and the model that step runs on.
+//
+// The two travel together because they are one decision — what the next request
+// is — and the caller owns both halves of it.
+type StepBoundary struct {
+	History []ContentPart
+	Model   Model
+}
+
+// Prepare rewrites the history before the next step's request goes out, and says
+// which model that step runs on. It is handed the model that would run otherwise,
+// so a boundary that only rewrites the history says so by returning it unchanged.
 //
 // It runs as the first act of each iteration of the walk, in the walk's own
 // goroutine, and the walk waits for it. That is what lets it do real work —
@@ -236,7 +259,7 @@ type RunResult struct {
 // request, a request has to end on something the model will answer, and building
 // that ending is what a boundary is for. Without one there is nowhere to put the
 // continuation, so the failure is the walk's to report.
-type Prepare func(ctx context.Context, hist []ContentPart) ([]ContentPart, error)
+type Prepare func(ctx context.Context, hist []ContentPart, model Model) (StepBoundary, error)
 
 // Step is what one round trip contributed to the conversation.
 type Step struct {
@@ -258,12 +281,14 @@ type Step struct {
 	AskedForTools bool
 }
 
-// Step runs one round trip: the request and its retries, the stream, the tools
-// it announced, and the salvage of whatever they produced if it ends early.
+// Step runs one round trip on model: the request and its retries, the stream,
+// the tools it announced, and the salvage of whatever they produced if it ends
+// early. The model is an argument because it is the one thing a caller replaces
+// while the loop lives — see Model.
 //
 // Run is a loop over it, and that is the only loop. A caller that wants one round
 // trip calls this; a caller that wants a task calls Run.
-func (l *Loop) Step(ctx context.Context, hist []ContentPart, emitEvents func(Event) error, index int) (Step, error) {
+func (l *Loop) Step(ctx context.Context, model Model, hist []ContentPart, emitEvents func(Event) error, index int) (Step, error) {
 	// Applied here and in Run, and nowhere else, so the interior never has to
 	// ask whether there is a sink. See noEvents.
 	emitEvents = noEvents(emitEvents)
@@ -276,7 +301,7 @@ func (l *Loop) Step(ctx context.Context, hist []ContentPart, emitEvents func(Eve
 	// re-sends both as a unit — see its docs for what "delivered nothing" means
 	// and why that is the only thing it retries. A step is announced once, above,
 	// however many attempts it takes.
-	attempt, err := l.sendWithRetry(ctx, hist, emitEvents)
+	attempt, err := l.sendWithRetry(ctx, model, hist, emitEvents)
 	out.Added = attempt.contents
 	out.Usage = attempt.usage
 
@@ -325,6 +350,10 @@ type walk struct {
 	emit    func(Event) error
 	prepare Prepare
 
+	// model is what the next step runs on. A boundary replaces it, so a caller
+	// switching models lands on the step after it without a new walk.
+	model Model
+
 	// step numbers the steps this walk has taken, from 1. A resumed step is a
 	// step: the continuation consumes a number, which is what keeps a walk that
 	// keeps resuming from also walking forever.
@@ -357,14 +386,15 @@ func (w *walk) stepOnce(ctx context.Context) (*RunResult, error) {
 	w.step++
 
 	if w.prepare != nil {
-		next, err := w.prepare(ctx, w.hist)
+		b, err := w.prepare(ctx, w.hist, w.model)
 		if err != nil {
 			return nil, err
 		}
-		w.hist = next
+		w.hist = b.History
+		w.model = b.Model
 	}
 
-	out, err := w.loop.Step(ctx, w.hist, w.emit, w.step)
+	out, err := w.loop.Step(ctx, w.model, w.hist, w.emit, w.step)
 	w.hist = append(w.hist, out.Added...)
 
 	// Counted before the error check, because the tokens were spent whether or not
@@ -415,14 +445,19 @@ func (w *walk) stepOnce(ctx context.Context) (*RunResult, error) {
 // OpenAI the overlap is between the tools, not between a tool and the stream. See
 // docs/providers.md → "Complete-event order".
 //
+// model is what the first step runs on. A boundary replaces it for the steps
+// after, so this is the floor rather than a commitment: a walk with a boundary
+// asks the caller again at every step, and one without keeps it throughout.
+//
 // prepare is nil for a walk with no step boundary, which is the whole difference
 // between a task and a summarize: see Prepare for what a boundary is for and why
 // a walk without one cannot resume.
-func (l *Loop) Run(ctx context.Context, contents []ContentPart, emitEvents func(Event) error, prepare Prepare) (*RunResult, error) {
+func (l *Loop) Run(ctx context.Context, model Model, contents []ContentPart, emitEvents func(Event) error, prepare Prepare) (*RunResult, error) {
 	w := &walk{
 		loop:    l,
 		emit:    noEvents(emitEvents),
 		prepare: prepare,
+		model:   model,
 		hist:    make([]ContentPart, len(contents)),
 	}
 	copy(w.hist, contents)
@@ -459,12 +494,12 @@ type stepOutcome struct {
 //
 // attemptStart is this attempt's own clock, and it is what feeds the stats, so a
 // retry wait is charged to neither TTFT nor tok/s.
-func (l *Loop) sendOnce(ctx context.Context, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
+func (l *Loop) sendOnce(ctx context.Context, model Model, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
 	attemptStart := time.Now()
 	attemptCtx, cancelAttempt := context.WithCancel(ctx)
 	defer cancelAttempt()
 
-	events, err := l.config.Provider.StreamMessages(
+	events, err := model.Provider.StreamMessages(
 		attemptCtx, contents, l.toolDefinitions(), l.config.SystemPrompt, l.config.ExtraSystemPrompt)
 	if err != nil {
 		// The prefix every log and doc has used for a request that never produced
@@ -516,7 +551,7 @@ func (l *Loop) stopReason(ctx context.Context, err error, attempt int) error {
 // Each retry is announced through the Retrying event *before* the wait, so the
 // adapter can show what is happening; the wait itself is interruptible, so
 // :cancel is honored during a backoff.
-func (l *Loop) sendWithRetry(ctx context.Context, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
+func (l *Loop) sendWithRetry(ctx context.Context, model Model, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
 	// The model's own declaration is applied once per request, here rather than
 	// in each provider: it is a fact about the model, not about the wire, and
 	// every provider would otherwise need the same walk. It only narrows — the
@@ -524,10 +559,10 @@ func (l *Loop) sendWithRetry(ctx context.Context, contents []ContentPart, emitEv
 	//
 	// Once per step rather than once per attempt: every attempt sends the same
 	// fitted contents, so fitting is not paid again for each re-send.
-	contents = FitInputModalities(contents, l.config.InputModalities)
+	contents = FitInputModalities(contents, model.InputModalities)
 
 	for attempt := 1; ; attempt++ {
-		out, err := l.sendOnce(ctx, contents, emitEvents)
+		out, err := l.sendOnce(ctx, model, contents, emitEvents)
 		if err == nil {
 			return out, nil
 		}

@@ -122,7 +122,7 @@ func runOneTask(t *testing.T, s *Session, parts []chat.ContentPart) {
 func newAutoSummarizeTestSession(provider chat.Provider, limit int64, tokens int64) *Session {
 	return &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10}), provider, limit),
+			modelService: testModelService(chat.NewLoop(chat.LoopConfig{MaxSteps: 10}), provider, limit),
 			Config:       Config{NoDelta: true, AutoSummarize: 65},
 		},
 		sharedState: sharedState{
@@ -168,7 +168,7 @@ func TestAutoSummarizeEndToEnd_RealRunLoop(t *testing.T) {
 	defer w.Close()
 
 	provider := &recordProvider{}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 
 	s := &Session{
 		sessionConfig: sessionConfig{

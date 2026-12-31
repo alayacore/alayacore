@@ -172,7 +172,7 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 	provider := &compactFailProvider{}
 	output := &syncOutput{}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
@@ -181,7 +181,7 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 100), // 65% = 65
+			modelService: testModelService(loop, provider, 100), // 65% = 65
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: output, SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
 		},
 		sharedState: sharedState{
@@ -247,10 +247,10 @@ func TestAutoSummarizationErrorValueIsLowercase(t *testing.T) {
 // ends the task with the prompt never sent and the history untouched.
 func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 	provider := &compactFailProvider{}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 100),
+			modelService: testModelService(loop, provider, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
 		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
@@ -281,10 +281,10 @@ func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 // the task-start summarize first, and its failure has to end the task there too.
 func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 	provider := &compactFailProvider{}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 100),
+			modelService: testModelService(loop, provider, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
 		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
@@ -296,6 +296,7 @@ func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "partial", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
+	serveAsk(t, session)
 
 	go session.runTaskContinue(context.Background())
 	deadline := time.After(5 * time.Second)
@@ -343,10 +344,10 @@ func texts(parts []chat.ContentPart) []string {
 // send its first request uncompressed.
 func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 	provider := &midTaskProvider{}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 100),
+			modelService: testModelService(loop, provider, 100),
 			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
 		},
 		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
@@ -390,7 +391,7 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 	provider := &midTaskProvider{}
 	output := &syncOutput{}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
@@ -399,7 +400,7 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 100),
+			modelService: testModelService(loop, provider, 100),
 			// SessionFile set so the pre-summarize backup actually runs: it is
 			// the path that reads the context size from the task goroutine, and
 			// this test is where a race on that read would surface (-race).
@@ -467,7 +468,7 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 	provider := &midTaskProvider{}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
@@ -478,7 +479,7 @@ func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 		sessionConfig: sessionConfig{
 			// 65% of 10000 = 6500, far above the mock's ~105 tokens: the task
 			// runs to its end without a compaction.
-			modelService: testModelService(loop, nil, 10000),
+			modelService: testModelService(loop, provider, 10000),
 			Config:       Config{NoDelta: true, AutoSummarize: 65},
 		},
 		sharedState: sharedState{

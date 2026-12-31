@@ -55,12 +55,12 @@ func fitTestDims(t *testing.T, uri string) (int, int) {
 // every send instead of once.
 func TestRunTaskNormalFitsOversizeImagesBeforeStoring(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}},
+
 		MaxSteps: 10,
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}}, 0),
 			Config:       Config{NoDelta: true, Output: io.Discard},
 		},
 		sharedState: sharedState{
@@ -120,13 +120,13 @@ func readFrames(t *testing.T, raw []byte) []readFrame {
 // substitution belongs on the wire, per request, not in the record.
 func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}},
+
 		MaxSteps: 10,
 	})
 	var out bytes.Buffer
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}}, 0),
 			Config:       Config{NoDelta: true, Output: &out},
 		},
 		sharedState: sharedState{

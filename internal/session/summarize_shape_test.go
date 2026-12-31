@@ -104,10 +104,13 @@ func (p *scriptedSummarizer) lastHistory() []chat.ContentPart {
 }
 
 // summarizeShapeSession builds the smallest session a summarize needs: a loop
-// over provider, and the event channel sendEvent writes to.
-func summarizeShapeSession(provider chat.Provider) *Session {
+// over provider, the event channel sendEvent writes to, and run()'s stand-in for
+// the asks a task makes — the model in force among them, which a summarize reads
+// from the task goroutine.
+func summarizeShapeSession(t *testing.T, provider chat.Provider) *Session {
+	t.Helper()
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
@@ -116,14 +119,16 @@ func summarizeShapeSession(provider chat.Provider) *Session {
 		}},
 		MaxSteps: 5,
 	})
-	return &Session{
+	s := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{histCounter: 100},
 		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
 	}
+	serveAsk(t, s)
+	return s
 }
 
 func summarizeInput() []chat.ContentPart {
@@ -141,7 +146,7 @@ func TestSummarizeRetriesWhenTheModelWritesNoText(t *testing.T) {
 		{reasoning: "The user wants a summary. Now write it."},
 		{text: "SUMMARY"},
 	}}
-	session := summarizeShapeSession(provider)
+	session := summarizeShapeSession(t, provider)
 
 	result, err := session.doAutoSummarize(context.Background(), summarizeInput())
 	if err != nil {
@@ -191,7 +196,7 @@ func TestSummarizeAcceptsTextBeforeReasoning(t *testing.T) {
 	provider := &scriptedSummarizer{steps: []summaryStep{
 		{text: "SUMMARY", reasoning: "Wrapping up.", textFirst: true},
 	}}
-	session := summarizeShapeSession(provider)
+	session := summarizeShapeSession(t, provider)
 
 	result, err := session.doAutoSummarize(context.Background(), summarizeInput())
 	if err != nil {
@@ -216,7 +221,7 @@ func TestSummarizeDoesNotAcceptWhitespaceText(t *testing.T) {
 		{text: "  \n\t", reasoning: "Formatting only."},
 		{text: "SUMMARY"},
 	}}
-	session := summarizeShapeSession(provider)
+	session := summarizeShapeSession(t, provider)
 
 	result, err := session.doAutoSummarize(context.Background(), summarizeInput())
 	if err != nil {
@@ -240,7 +245,7 @@ func TestSummarizeIgnoresTextFromAnEarlierStep(t *testing.T) {
 		{reasoning: "Round 22 done. Now write it."},
 		{text: "SUMMARY"},
 	}}
-	session := summarizeShapeSession(provider)
+	session := summarizeShapeSession(t, provider)
 
 	result, err := session.doAutoSummarize(context.Background(), summarizeInput())
 	if err != nil {
@@ -264,7 +269,7 @@ func TestSummarizeGivesUpAfterOneRetry(t *testing.T) {
 	provider := &scriptedSummarizer{steps: []summaryStep{
 		{reasoning: "Still thinking."},
 	}}
-	session := summarizeShapeSession(provider)
+	session := summarizeShapeSession(t, provider)
 
 	result, err := session.doAutoSummarize(context.Background(), summarizeInput())
 	if err == nil {

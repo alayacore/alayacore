@@ -328,7 +328,7 @@ func TestLoopToolLoopRealAPI(t *testing.T) {
 
 	// Create loop
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider:     provider,
+
 		Tools:        []chat.Tool{echoTool},
 		SystemPrompt: "You are a helpful assistant. When asked to use a tool, use it exactly as requested.",
 		MaxSteps:     5,
@@ -342,7 +342,7 @@ func TestLoopToolLoopRealAPI(t *testing.T) {
 	var textReceived strings.Builder
 	var toolCalls []string
 
-	result, err := loop.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
+	result, err := loop.Run(ctx, chat.Model{Provider: provider}, messages, collectContent(&textReceived, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Loop stream failed: %v", err)
 	}
@@ -417,7 +417,7 @@ func TestLoopMultiToolLoopRealAPI(t *testing.T) {
 	}
 
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider:     provider,
+
 		Tools:        []chat.Tool{counterTool},
 		SystemPrompt: "You are a helpful assistant. When asked to increment, call the increment_counter tool exactly as many times as requested.",
 		MaxSteps:     10,
@@ -431,7 +431,7 @@ func TestLoopMultiToolLoopRealAPI(t *testing.T) {
 	var textReceived strings.Builder
 	var toolCalls []string
 
-	result, err := loop.Run(ctx, messages, collectContent(&textReceived, &toolCalls), nil)
+	result, err := loop.Run(ctx, chat.Model{Provider: provider}, messages, collectContent(&textReceived, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Loop stream failed: %v", err)
 	}
@@ -502,7 +502,7 @@ func TestLoopSequentialQueriesWithTools(t *testing.T) {
 
 	// Create loop
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider:     provider,
+
 		Tools:        []chat.Tool{echoTool},
 		SystemPrompt: "You are a helpful assistant.",
 		MaxSteps:     10,
@@ -515,7 +515,7 @@ func TestLoopSequentialQueriesWithTools(t *testing.T) {
 	allContents := testMsg(chat.RoleUser, &chat.TextPart{Text: "Use the echo tool to say 'first query'"})
 
 	var toolCalls []string
-	result, err := loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	result, err := loop.Run(ctx, chat.Model{Provider: provider}, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -534,7 +534,7 @@ func TestLoopSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "Now use the echo tool to say 'second query'"})...)
 
 	toolCalls = nil
-	result, err = loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	result, err = loop.Run(ctx, chat.Model{Provider: provider}, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -547,7 +547,7 @@ func TestLoopSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "What is 2+2? Just answer with the number."})...)
 
 	var textReceived strings.Builder
-	_, err = loop.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
+	_, err = loop.Run(ctx, chat.Model{Provider: provider}, allContents, collectContent(&textReceived, nil), nil)
 	if err != nil {
 		t.Fatalf("Third query failed: %v", err)
 	}
@@ -602,7 +602,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 
 	// Create loop
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider:     provider,
+
 		Tools:        []chat.Tool{echoTool},
 		SystemPrompt: "You are a helpful assistant.",
 		MaxSteps:     10,
@@ -615,7 +615,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents := testMsg(chat.RoleUser, &chat.TextPart{Text: "Use the echo tool to say 'first query'"})
 
 	var toolCalls []string
-	result, err := loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	result, err := loop.Run(ctx, chat.Model{Provider: provider}, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -634,7 +634,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "Now use the echo tool to say 'second query'"})...)
 
 	toolCalls = nil
-	result, err = loop.Run(ctx, allContents, collectContent(nil, &toolCalls), nil)
+	result, err = loop.Run(ctx, chat.Model{Provider: provider}, allContents, collectContent(nil, &toolCalls), nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -647,7 +647,7 @@ func TestOpenAIChatCompletionsCompatSequentialQueriesWithTools(t *testing.T) {
 	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "What is 2+2? Just answer with the number."})...)
 
 	var textReceived strings.Builder
-	_, err = loop.Run(ctx, allContents, collectContent(&textReceived, nil), nil)
+	_, err = loop.Run(ctx, chat.Model{Provider: provider}, allContents, collectContent(&textReceived, nil), nil)
 	if err != nil {
 		t.Fatalf("Third query failed: %v", err)
 	}

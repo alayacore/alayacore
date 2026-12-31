@@ -56,12 +56,12 @@ func TestEndingTheStepEndsTheProvider(t *testing.T) {
 		started: make(chan struct{}),
 		stopped: make(chan struct{}),
 	}
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
 	sentinel := errors.New("the consumer is done")
 	done := make(chan error, 1)
 	go func() {
-		_, err := loop.Run(context.Background(), nil, func(ev Event) error {
+		_, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 			// Only once the reply is actually arriving. Failing on the step's own
 			// announcement would end the step before the provider was ever asked,
 			// and this test would then be about nothing.

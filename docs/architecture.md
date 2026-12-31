@@ -141,7 +141,7 @@ session does not survive its output.
 | `inputMsgCh` (buffered, cap 100) | inputPump | run() | Parsed user input messages |
 | `outFrameCh` (buffered, cap 256) | run(), task worker, tool calls | writeLoop | The frames. A frame is two strings, so it cannot be changed after it is queued |
 | `taskEventCh` (buffered, cap 64) | task worker | run() | Everything the task has to say: step progress, token counts, and the final messages last |
-| `askCh` (unbuffered) | task worker, tool calls, adapters | run() | What a goroutine other than run() asks run() for: the steering queue, a place in the confirmation registry, cancellation of the task in flight, and the reasoning level. One channel because they are one kind of request. Allocated by the constructor, not by run(): the adapter's signal handler is a sender run() does not spawn |
+| `askCh` (unbuffered) | task worker, tool calls, adapters | run() | What a goroutine other than run() asks run() for: the steering queue, the model in force, a place in the confirmation registry, cancellation of the task in flight, and the reasoning level. One channel because they are one kind of request. Allocated by the constructor, not by run(): the adapter's signal handler is a sender run() does not spawn |
 | `steering` (slice, `run()` only) | run() | — | Prompts that arrive while a task runs, waiting for that task's next step boundary |
 | `confirmChs` (map, `run()` only) | run() | — | Per-tool confirmation channels (MCP-style). A tool call registers and unregisters by asking |
 

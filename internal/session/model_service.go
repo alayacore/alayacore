@@ -1,14 +1,9 @@
 package session
 
-// Model service: model management, provider/loop creation, reasoning level.
+// Model service: model management, the session's loop, reasoning and video.
 //
-// Owns modelManager, runtimeManager, and the loop/provider pair. The run() goroutine owns the service; the task
-// goroutine reaches the model through the published runtime snapshot, which is
-// the one piece of state a switch and a running step share — see the field's
-// comment in the struct.
-//
-// The two settings a running task must see change (:reasoning-level-set,
-// :video-config-set) are held atomically too — see the fields below.
+// Owns modelManager, runtimeManager, and the model in force. The run() goroutine
+// owns all of it; a running task reaches it by asking — see modelService.
 
 import (
 	"fmt"
@@ -22,31 +17,35 @@ import (
 	"github.com/alayacore/alayacore/internal/protocol"
 )
 
-// modelRuntime is one model's live runtime as a task sees it: the loop that
-// runs the steps, the context window they are measured against, and the model's
-// name.
+// modelRuntime is what a task needs to run a step: the loop that walks it, the
+// model the request goes to, the window the request is measured against, and
+// the model's name.
 type modelRuntime struct {
-	loop         *chat.Loop
+	// loop is here because a walk needs one to be started. It is the session's
+	// rather than the model's — see SwitchModel.
+	loop *chat.Loop
+
+	// model is what a step runs on: the provider and the modalities it accepts.
+	model chat.Model
+
 	contextLimit int64
 
-	// modelName is the display name of the model this runtime belongs to. A
-	// mid-task summarize writes a backup of the conversation
-	// (saveContentToFileWithContext) and the file's active-model is this name;
-	// it rides the snapshot so the task goroutine never reads modelManager,
-	// which run() is allowed to rewrite while a task runs (:model-set,
-	// :model-load). Reading the manager there instead would be a data race.
+	// modelName is the display name of the model in force, and a mid-task
+	// summarize writes it into the backup's session file
+	// (saveContentToFileWithContext). It is asked for along with the rest,
+	// because the manager it would otherwise be read from is run()'s, and run()
+	// rewrites it while a task runs (:model-set, :model-load).
 	modelName string
 }
 
-// modelService manages model configuration, provider/loop lifecycle, and
+// modelService manages model configuration, the session's loop, and the
 // reasoning/video settings.
 //
-// run() owns all of it. What a running task reads leaves by one of three routes,
-// and which one a setting takes depends on who else reads it: the snapshot
-// (runtime — taken once per task, so a switch cannot land mid-task), an atomic
-// (videoDefault, contextLimit — swapped wholesale, no invariant to hold), or a
-// question (the reasoning level — run() answers, because the task must see the
-// value in force now rather than one taken earlier).
+// run() owns all of it. A setting a running task must see leaves by one of two
+// routes, and which one it takes depends on who else reads it: a question, when
+// the reader is the task goroutine (the model in force, the reasoning level), or
+// an atomic when nothing else reads it and so there is no one to ask
+// (videoDefault). Everything else on this service is run()'s alone.
 type modelService struct {
 	manager    *modelManager
 	runtimeMgr *runtimeManager
@@ -56,36 +55,16 @@ type modelService struct {
 	overrideModel    string // --model CLI flag override
 	initError        error  // set if --model refers to a non-existent model
 
-	// Provider — written and read by run() only. The task goroutine never
-	// touches it; it reaches the model through the published runtime below.
-	provider chat.Provider
-
-	// runtime is what a task reads, and it is one snapshot rather than two
-	// fields because a step belongs to one model: the loop it runs on and the
-	// context limit its auto-summarize threshold is measured against have to be
-	// the same model's. Two independent atomics would let a switch land between
-	// the loads and pair a new, smaller window with the old threshold — which
-	// does not merely mis-report, it withholds a summarize the new model needs.
-	//
-	// Written by run() (and by the lazy first build, which runs before a task
-	// exists), read once per task by processPrompt.
-	runtime atomic.Pointer[modelRuntime]
+	// runtime is reached by a task through Session.askRuntime, never by reading
+	// the field.
+	runtime modelRuntime
 
 	// What every loop this service builds is configured with. See loopDeps.
 	deps loopDeps
 
-	// Settings read by a task while it runs.
-	//
-	// Both change while a task may be running (:reasoning-level-set,
-	// :video-config-set): the task keeps going, and the change has to be visible
-	// to it from its next request on.
-	//
-	// They get there by different routes because they have different second
-	// readers. videoDefault has none — nothing pushes it anywhere — so it is a
-	// plain swapped snapshot, and the pair travels together because
-	// applyVideoDefault sets fps and res at once (see videoConfig). The level is
-	// read from the task goroutine, so it is not a field the task can see at all:
-	// it asks, and run() answers.
+	// reasoningLevel changes while a task may be running
+	// (:reasoning-level-set): the task keeps going and sees the new level from
+	// its next request on.
 	reasoningLevel int
 
 	// askReasoningLevel is how the providers this service builds reach that
@@ -93,14 +72,6 @@ type modelService struct {
 	askReasoningLevel func() int
 
 	videoDefault atomic.Pointer[videoConfig]
-
-	// Context limit derived from active model config. Atomic because two
-	// directions reach it: run() stores it while resolving and publishing, and
-	// Session.contextLimit() reads it as the fallback for a session whose runtime
-	// is not published yet — a function the task goroutine also calls, and from
-	// which it cannot tell that the fallback is unreachable once a task is
-	// running. The number a task actually measures against is the snapshot's.
-	contextLimit atomic.Int64
 
 	// Configuration passed through from Session for loop creation
 	debugDir string
@@ -143,7 +114,7 @@ func newModelService(manager *modelManager, runtimeMgr *runtimeManager, deps loo
 }
 
 // ============================================================================
-// Accessors (safe from task goroutine — written before task starts)
+// Accessors (run()'s goroutine)
 // ============================================================================
 
 // ActiveModelName returns the active model's display name, or "".
@@ -171,6 +142,15 @@ func (ms *modelService) ActiveModelID() int {
 		return 0
 	}
 	return ms.manager.getActiveID()
+}
+
+// ActiveModelContextLimit returns the active model's context window, 0 when no
+// model is configured.
+func (ms *modelService) ActiveModelContextLimit() int64 {
+	if model := ms.ActiveModel(); model != nil {
+		return int64(model.ContextLimit)
+	}
+	return 0
 }
 
 // HasModels returns true if at least one model is configured.
@@ -214,18 +194,15 @@ func (ms *modelService) GetModels() []modelConfig {
 
 // ResolveActiveModel applies the standard priority chain:
 // runtime.conf → session file frontmatter → --model CLI flag.
-// It also syncs the derived context limit from the resolved model so
-// the startup model broadcast (sendSystemInfo(systemInfoAll)) carries
-// the correct limit before SwitchModel runs — loop creation is lazy
-// (first task), so SwitchModel alone would leave the limit at 0 for the
-// entire startup broadcast and break the status bar's "tokens/limit".
+//
+// It publishes nothing: the resolved model's own context limit is what the
+// startup model broadcast (sendSystemInfo(systemInfoAll)) reports, read from the
+// manager rather than copied into a field of its own, so the status bar carries
+// a real "tokens/limit" before any loop exists.
 func (ms *modelService) ResolveActiveModel() {
 	ms.setActiveFromRuntimeConfig()
 	ms.setActiveFromSessionMeta()
 	ms.setActiveFromCliFlag()
-	if model := ms.ActiveModel(); model != nil {
-		ms.contextLimit.Store(int64(model.ContextLimit))
-	}
 }
 
 func (ms *modelService) setActiveFromRuntimeConfig() {
@@ -261,53 +238,65 @@ func (ms *modelService) setActiveFromCliFlag() {
 // Model Switching
 // ============================================================================
 
-// SwitchModel creates a new provider and loop for the given model config.
-func (ms *modelService) SwitchModel(modelConfig *modelConfig, baseTools []chat.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
-	provider, loop, err := ms.createProviderAndLoop(modelConfig, baseTools, systemPrompt, extraSystemPrompt, maxSteps)
+// SwitchModel makes modelConfig the model in force. It writes state and nothing
+// else.
+//
+// It does not rebuild the loop, and it cannot reach a step in flight: that step
+// was handed the provider it is streaming from, so replacing the state leaves it
+// serving on the one it holds. The next step asks for the state and gets this
+// one, which is what lets a caller switching models land on the next step rather
+// than waiting for the next task.
+//
+// The loop is the session's machinery — tools, system prompt, step budget — and
+// a model has no part in any of it, so ensureLoop owns it and nothing here
+// touches it.
+func (ms *modelService) SwitchModel(modelConfig *modelConfig) error {
+	provider, err := ms.createProviderFromConfig(modelConfig)
 	if err != nil {
 		return err
 	}
-	ms.provider = provider
-	ms.contextLimit.Store(int64(modelConfig.ContextLimit))
-	if ms.provider != nil {
-		ms.provider.SetReasoningConfigs(modelConfig.ReasoningConfigs())
+	provider.SetReasoningConfigs(modelConfig.ReasoningConfigs())
+	// nil stays nil: "not declared" must reach the step as the zero value
+	// FitInputModalities treats as "the protocol decides", and an empty
+	// declaration ("no media") must not be confused with it.
+	ms.runtime.model = chat.Model{
+		Provider:        provider,
+		InputModalities: modelConfig.InputModalities,
 	}
-	ms.publishRuntimeFor(loop, modelConfig.Name)
+	ms.runtime.contextLimit = int64(modelConfig.ContextLimit)
+	ms.runtime.modelName = modelConfig.Name
 	return nil
 }
 
-// publishRuntime swaps in a loop together with the context limit in force for
-// it, naming the active model. The limit lives on the service — run() stores it
-// while resolving the active model, before any loop exists — so this is where
-// the two are married into the one value a task reads.
-func (ms *modelService) publishRuntime(loop *chat.Loop) {
-	ms.publishRuntimeFor(loop, ms.ActiveModelName())
-}
-
-// publishRuntimeFor is publishRuntime with the model's name stated by the
-// caller: SwitchModel knows which model it just built, and must not depend on
-// the manager already naming it as active.
-func (ms *modelService) publishRuntimeFor(loop *chat.Loop, modelName string) {
-	ms.runtime.Store(&modelRuntime{
-		loop:         loop,
-		contextLimit: ms.contextLimit.Load(),
-		modelName:    modelName,
+// ensureLoop builds the session's loop, once. Every later call is the fast path.
+//
+// It is separate from SwitchModel because what configures a loop is the session,
+// not the model: MCP settling adds tools, and that is the one event that has to
+// rebuild it (Reset).
+func (ms *modelService) ensureLoop(baseTools []chat.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) {
+	if ms.runtime.loop != nil {
+		return
+	}
+	ms.runtime.loop = chat.NewLoop(chat.LoopConfig{
+		Tools:             baseTools,
+		SystemPrompt:      systemPrompt,
+		ExtraSystemPrompt: extraSystemPrompt,
+		MaxSteps:          maxSteps,
+		Confirmer:         ms.deps.confirmer,
+		IDs:               ms.deps.ids,
+		Clock:             ms.deps.clock,
 	})
 }
 
-// currentRuntime is the snapshot a task works from, or nil before the first
-// loop is built.
-func (ms *modelService) currentRuntime() *modelRuntime { return ms.runtime.Load() }
-
-// EnsureInitialized checks if loop/provider are ready; if not, creates them
-// from the active model. Safe to call multiple times — fast path when ready.
+// EnsureInitialized builds the loop and the model if either is missing; the two
+// are built independently, because only one of them has to be.
 //
 // Each failure carries the code a client acts on: nothing configured, nothing
 // initialized, or the model subsystem refusing to build. Returning them bare
 // would put the command plane's internal-unclassified fallback on the wire, which tells
 // a caller nothing about whether to fix its config or its provider.
 func (ms *modelService) EnsureInitialized(baseTools []chat.Tool, systemPrompt, extraSystemPrompt string, maxSteps int) error {
-	if rt := ms.currentRuntime(); rt != nil && rt.loop != nil && ms.provider != nil {
+	if ms.runtime.loop != nil && ms.runtime.model.Provider != nil {
 		return nil
 	}
 	if ms.manager == nil {
@@ -317,16 +306,19 @@ func (ms *modelService) EnsureInitialized(baseTools []chat.Tool, systemPrompt, e
 	if activeModel == nil {
 		return &cmdErr{Code: protocol.ErrCodeConfigMissing, Message: "no model configured; please add a model to model.conf"}
 	}
-	if err := ms.SwitchModel(activeModel, baseTools, systemPrompt, extraSystemPrompt, maxSteps); err != nil {
-		return &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: err.Error()}
+	ms.ensureLoop(baseTools, systemPrompt, extraSystemPrompt, maxSteps)
+	if ms.runtime.model.Provider == nil {
+		if err := ms.SwitchModel(activeModel); err != nil {
+			return &cmdErr{Code: protocol.ErrCodeConfigModelFailed, Message: err.Error()}
+		}
 	}
 	return nil
 }
 
-// Reset clears the loop and provider (e.g. after MCP init updates tools/prompt).
+// Reset drops the loop so the next EnsureInitialized rebuilds it around the
+// tools MCP just added. The model stays: tools are not the model's.
 func (ms *modelService) Reset() {
-	ms.publishRuntime(nil)
-	ms.provider = nil
+	ms.runtime.loop = nil
 }
 
 // ============================================================================
@@ -367,37 +359,6 @@ func (ms *modelService) VideoConfig() videoConfig {
 		return *d
 	}
 	return videoConfig{}
-}
-
-// ============================================================================
-// Provider/Loop Creation
-// ============================================================================
-
-func (ms *modelService) createProviderAndLoop(
-	modelConfig *modelConfig,
-	baseTools []chat.Tool,
-	systemPrompt, extraSystemPrompt string,
-	maxSteps int,
-) (chat.Provider, *chat.Loop, error) {
-	provider, err := ms.createProviderFromConfig(modelConfig)
-	if err != nil {
-		return nil, nil, err
-	}
-	loop := chat.NewLoop(chat.LoopConfig{
-		Provider:          provider,
-		Tools:             baseTools,
-		SystemPrompt:      systemPrompt,
-		ExtraSystemPrompt: extraSystemPrompt,
-		MaxSteps:          maxSteps,
-		// nil stays nil: "not declared" must reach the loop as the zero value
-		// it already treats as "the protocol decides", and an empty declaration
-		// ("no media") must not be confused with it.
-		InputModalities: modelConfig.InputModalities,
-		Confirmer:       ms.deps.confirmer,
-		IDs:             ms.deps.ids,
-		Clock:           ms.deps.clock,
-	})
-	return provider, loop, nil
 }
 
 // ============================================================================

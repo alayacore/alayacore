@@ -71,7 +71,7 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 		},
 	}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
@@ -80,7 +80,7 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -127,12 +127,12 @@ func TestDoAutoSummarizePreservesContentsOnError(t *testing.T) {
 		},
 	}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 1,
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -145,6 +145,7 @@ func TestDoAutoSummarizePreservesContentsOnError(t *testing.T) {
 	contents := []chat.ContentPart{
 		&chat.TextPart{Text: "existing content", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
+	serveAsk(t, session)
 	result, err := session.doAutoSummarize(context.Background(), contents)
 	if err == nil {
 		t.Fatal("doAutoSummarize returned nil error on a failed summarization")
@@ -170,7 +171,7 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 		},
 	}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
@@ -179,7 +180,7 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -192,6 +193,7 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 	contents := []chat.ContentPart{
 		&chat.TextPart{Text: "original", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}
+	serveAsk(t, session)
 	result, err := session.doAutoSummarize(context.Background(), contents)
 	if err == nil {
 		t.Fatal("doAutoSummarize returned nil error when the summary produced no text")
@@ -266,10 +268,10 @@ func (panicProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 // result, which is what handleTaskDone assigns to Contents and writes to the
 // session file.
 func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
-	loop := chat.NewLoop(chat.LoopConfig{Provider: panicProvider{}, MaxSteps: 3})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 3})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, panicProvider{}, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{histCounter: 100},
@@ -386,11 +388,11 @@ func (p *partialToolCutProvider) SetReasoningConfigs(_ map[int]json.RawMessage) 
 // that notice is a finished window, not a spinner that may still be running.
 func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 	provider := &partialToolCutProvider{}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	out := &syncOutput{}
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config:       Config{NoDelta: true, Output: out},
 		},
 		sharedState: sharedState{histCounter: 500},
@@ -492,11 +494,11 @@ func smTexts(t *testing.T, out, msgType string) []string {
 // well-formed request rather than prefill.
 func TestRunTaskResumesACutStream(t *testing.T) {
 	provider := &cutStreamProvider{}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	out := &syncOutput{}
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, provider, 0),
 			Config:       Config{NoDelta: true, Output: out},
 		},
 		sharedState: sharedState{histCounter: 500},

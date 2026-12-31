@@ -143,8 +143,8 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 	}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
-		Tools:    []Tool{fastTool(fastExecuted)},
+
+		Tools: []Tool{fastTool(fastExecuted)},
 		// c2 is gated, so the ask has to exist for the step to be waiting on it
 		// when the cancel lands.
 		Confirmer: testConfirmer{
@@ -163,7 +163,7 @@ func TestStreamSalvagesExecutedToolsOnCancel(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := loop.Run(ctx, nil, sink, nil)
+		_, err := loop.Run(ctx, Model{Provider: provider}, nil, sink, nil)
 		done <- err
 	}()
 
@@ -324,13 +324,13 @@ func TestStreamRenamesARepeatedCallIDSoBothPairsSalvage(t *testing.T) {
 	}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
-		Tools:    []Tool{mkTool("tool_a"), mkTool("tool_b")},
+
+		Tools: []Tool{mkTool("tool_a"), mkTool("tool_b")},
 	})
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := loop.Run(context.Background(), nil, sink, nil)
+		_, err := loop.Run(context.Background(), Model{Provider: provider}, nil, sink, nil)
 		done <- err
 	}()
 
@@ -443,12 +443,12 @@ func TestStreamKeepsAStepThatCompletedBeforeTheStreamFailed(t *testing.T) {
 	}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools:    []Tool{fastTool(fastExecuted)},
 		MaxSteps: 3,
 	})
 
-	if _, err := loop.Run(context.Background(), nil, sink, nil); err != nil {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, sink, nil); err != nil {
 		t.Fatalf("Run() error = %v, want none: the step had already completed", err)
 	}
 	if finishCalled != 2 {
@@ -516,11 +516,11 @@ func TestStreamSalvagesExecutedToolsOnStreamError(t *testing.T) {
 	}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
-		Tools:    []Tool{fastTool(fastExecuted)},
+
+		Tools: []Tool{fastTool(fastExecuted)},
 	})
 
-	_, err := loop.Run(context.Background(), nil, sink, nil)
+	_, err := loop.Run(context.Background(), Model{Provider: provider}, nil, sink, nil)
 	if !errors.Is(err, providerErr) {
 		t.Fatalf("Run() error = %v, want provider stream failure", err)
 	}
@@ -565,7 +565,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 	}}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "slow_tool"},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -602,7 +602,7 @@ func TestStreamGivesACallOneFrame(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := loop.Run(ctx, nil, sink, nil)
+		_, err := loop.Run(ctx, Model{Provider: provider}, nil, sink, nil)
 		done <- err
 	}()
 
@@ -706,7 +706,7 @@ func (racyProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 func TestOneFramePerCallIsSafeUnderConcurrentReporters(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		loop := NewLoop(LoopConfig{
-			Provider: racyProvider{},
+
 			Tools: []Tool{{
 				Definition: ToolDefinition{Name: "racy"},
 				Execute: func(ctx context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -720,7 +720,7 @@ func TestOneFramePerCallIsSafeUnderConcurrentReporters(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			_, _ = loop.Run(ctx, nil, cbs, nil)
+			_, _ = loop.Run(ctx, Model{Provider: racyProvider{}}, nil, cbs, nil)
 		}()
 		cancel()
 		<-done

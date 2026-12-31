@@ -17,11 +17,11 @@ import (
 // When the history does not end on the assistant's, there is nothing to answer
 // and the continuation is the same request: adding a marker would be a word the
 // user did not type.
-func continueAfterAssistant(_ context.Context, hist []ContentPart) ([]ContentPart, error) {
+func continueAfterAssistant(_ context.Context, hist []ContentPart, model Model) (StepBoundary, error) {
 	if len(hist) > 0 && hist[len(hist)-1].GetRole() == RoleAssistant {
-		return append(hist, &TextPart{Text: "Continue"}), nil
+		return StepBoundary{History: append(hist, &TextPart{Text: "Continue"}), Model: model}, nil
 	}
-	return hist, nil
+	return StepBoundary{History: hist, Model: model}, nil
 }
 
 // runResuming walks with a boundary, so a cut step is resumed the way a real
@@ -31,8 +31,8 @@ func continueAfterAssistant(_ context.Context, hist []ContentPart) ([]ContentPar
 // live in exactly one place — Loop.Run — and a test that drives them goes
 // through it rather than through a second implementation that can drift from the
 // first while every test still passes.
-func runResuming(ctx context.Context, a *Loop, contents []ContentPart, events func(Event) error) (*RunResult, error) {
-	return a.Run(ctx, contents, events, continueAfterAssistant)
+func runResuming(ctx context.Context, a *Loop, model Model, contents []ContentPart, events func(Event) error) (*RunResult, error) {
+	return a.Run(ctx, model, contents, events, continueAfterAssistant)
 }
 
 // eventsThenErr is a stream over a fixed sequence that ends in err rather than

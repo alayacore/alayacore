@@ -274,8 +274,7 @@ func TestSessionState_ReadyBroadcastExactlyOnce(t *testing.T) {
 func TestBeginTask_GatedOnSessionState(t *testing.T) {
 	output := &MockOutput{}
 	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
-	ms.publishRuntime(&chat.Loop{})
-	ms.provider = &mockProviderStepFail{}
+	ms.runtime = modelRuntime{loop: &chat.Loop{}, model: chat.Model{Provider: &mockProviderStepFail{}}}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -71,7 +71,7 @@ func TestLoopSystemPromptSeparation(t *testing.T) {
 			mock := &mockProvider{}
 
 			loop := NewLoop(LoopConfig{
-				Provider:          mock,
+
 				Tools:             []Tool{},
 				SystemPrompt:      tt.systemPrompt,
 				ExtraSystemPrompt: tt.extraSystemPrompt,
@@ -79,7 +79,7 @@ func TestLoopSystemPromptSeparation(t *testing.T) {
 			})
 
 			// Stream with empty contents to trigger provider call
-			_, err := loop.Run(context.Background(), []ContentPart{}, nil, nil)
+			_, err := loop.Run(context.Background(), Model{Provider: mock}, []ContentPart{}, nil, nil)
 			if err != nil {
 				t.Fatalf("Run() error = %v", err)
 			}

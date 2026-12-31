@@ -25,7 +25,7 @@ func TestLoopMaxStepsExceeded(t *testing.T) {
 	provider := &mockProviderAlwaysToolCalls{}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools: []Tool{
 			{
 				Definition: ToolDefinition{Name: "repeat", Description: "Repeat", Schema: []byte(`{"type":"object"}`)},
@@ -37,7 +37,7 @@ func TestLoopMaxStepsExceeded(t *testing.T) {
 		MaxSteps: 3,
 	})
 
-	result, err := loop.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), Model{Provider: provider}, []ContentPart{
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -68,7 +68,7 @@ func TestLoopCompletesWithinMaxSteps(t *testing.T) {
 	}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools: []Tool{
 			{
 				Definition: ToolDefinition{Name: "ping", Description: "Ping", Schema: []byte(`{"type":"object"}`)},
@@ -80,7 +80,7 @@ func TestLoopCompletesWithinMaxSteps(t *testing.T) {
 		MaxSteps: 3,
 	})
 
-	result, err := loop.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), Model{Provider: provider}, []ContentPart{
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -111,11 +111,11 @@ func TestLoopTruncatedMaxTokens(t *testing.T) {
 	provider := &mockProviderTruncated{stopReason: "max_tokens"}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 5,
 	})
 
-	result, err := loop.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), Model{Provider: provider}, []ContentPart{
 		&TextPart{Text: "Write a novel", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -132,11 +132,11 @@ func TestLoopTruncatedLength(t *testing.T) {
 	provider := &mockProviderTruncated{stopReason: "length"}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 5,
 	})
 
-	result, err := loop.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), Model{Provider: provider}, []ContentPart{
 		&TextPart{Text: "Write a novel", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -153,11 +153,11 @@ func TestLoopNoTruncationOnEndTurn(t *testing.T) {
 	provider := &mockProviderTruncated{stopReason: "end_turn"}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 5,
 	})
 
-	result, err := loop.Run(context.Background(), []ContentPart{
+	result, err := loop.Run(context.Background(), Model{Provider: provider}, []ContentPart{
 		&TextPart{Text: "Hello", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 
@@ -179,7 +179,7 @@ func TestLoopNoTruncationOnEndTurn(t *testing.T) {
 func TestLoopNonPositiveMaxStepsMeansNoLimit(t *testing.T) {
 	for _, maxSteps := range []int{0, -1, -100, math.MinInt} {
 		loop := NewLoop(LoopConfig{
-			Provider: &mockProviderAlwaysToolCalls{},
+
 			MaxSteps: maxSteps,
 		})
 
@@ -195,7 +195,7 @@ func TestLoopNonPositiveMaxStepsMeansNoLimit(t *testing.T) {
 func TestLoopPositiveMaxStepsIsHonored(t *testing.T) {
 	provider := &mockProviderAlwaysToolCalls{}
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "repeat", Schema: json.RawMessage(`{"type":"object"}`)},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -205,7 +205,7 @@ func TestLoopPositiveMaxStepsIsHonored(t *testing.T) {
 		MaxSteps: 2,
 	})
 
-	_, err := loop.Run(context.Background(), []ContentPart{
+	_, err := loop.Run(context.Background(), Model{Provider: provider}, []ContentPart{
 		&TextPart{Text: "Hello", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 

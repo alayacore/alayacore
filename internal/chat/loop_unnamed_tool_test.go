@@ -25,7 +25,7 @@ func TestToolCallWithoutNameFailsTheStep(t *testing.T) {
 	var ran int32
 	var finished []ContentPart
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -36,7 +36,7 @@ func TestToolCallWithoutNameFailsTheStep(t *testing.T) {
 		MaxSteps: 1,
 	})
 
-	_, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	_, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		if d, ok := ev.(StepDone); ok {
 			finished = append([]ContentPart(nil), d.Parts...)
 		}

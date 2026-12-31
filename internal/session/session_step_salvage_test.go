@@ -30,7 +30,7 @@ func TestSplicedBatchIsForgottenWhenItsStepLands(t *testing.T) {
 			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, Tools: []chat.Tool{tool}, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Tools: []chat.Tool{tool}, MaxSteps: 10})
 	// 100 tokens against a window of 100: step 1's reported usage (105) is over
 	// the 65% threshold, so the boundary after it compacts — and that summarize
 	// answers with nothing, which fails after the one retry.

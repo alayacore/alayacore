@@ -182,7 +182,7 @@ func startStatusTestSession(t *testing.T, provider chat.Provider, cfg Config, co
 	cfg.Input = r
 	cfg.Output = output
 
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: cfg.MaxSteps})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: cfg.MaxSteps})
 	s := &Session{
 		sessionConfig: sessionConfig{
 			modelService: testModelService(loop, provider, contextLimit),

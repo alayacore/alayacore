@@ -456,8 +456,7 @@ model-id: "claude-test"
 func TestStartTaskCommand_Success(t *testing.T) {
 	output := &MockOutput{}
 	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
-	ms.publishRuntime(&chat.Loop{})
-	ms.provider = &mockProviderStepFail{}
+	ms.runtime = modelRuntime{loop: &chat.Loop{}, model: chat.Model{Provider: &mockProviderStepFail{}}}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -501,8 +500,7 @@ func TestStartTaskCommand_Success(t *testing.T) {
 func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 	output := &MockOutput{}
 	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
-	ms.publishRuntime(&chat.Loop{})
-	ms.provider = &mockProviderStepFail{}
+	ms.runtime = modelRuntime{loop: &chat.Loop{}, model: chat.Model{Provider: &mockProviderStepFail{}}}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()

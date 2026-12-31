@@ -143,12 +143,12 @@ func runTurn(t *testing.T, confText string) (firstBody map[string]any, tracer *t
 	}
 
 	ms := newModelService(nil, nil, loopDeps{}, nil)
-	_, loop, err := ms.createProviderAndLoop(&models[0], tools, "", "", 0)
-	if err != nil {
-		t.Fatalf("createProviderAndLoop: %v", err)
+	ms.ensureLoop(tools, "", "", 0)
+	if err := ms.SwitchModel(&models[0]); err != nil {
+		t.Fatalf("SwitchModel: %v", err)
 	}
 
-	if _, err := loop.Run(context.Background(), []chat.ContentPart{
+	if _, err := ms.runtime.loop.Run(context.Background(), ms.runtime.model, []chat.ContentPart{
 		&chat.TextPart{Text: "go", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 	}, nil, nil); err != nil {
 		t.Fatalf("Run: %v", err)

@@ -43,7 +43,7 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 	tool := &blockingTool{canceled: make(chan struct{})}
 
 	loop := NewLoop(LoopConfig{
-		Provider: &errorMidStreamProvider{},
+
 		Tools: []Tool{
 			{
 				Definition: ToolDefinition{Name: "block", Description: "Blocks until canceled"},
@@ -56,7 +56,7 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := loop.Run(context.Background(), []ContentPart{
+		_, err := loop.Run(context.Background(), Model{Provider: &errorMidStreamProvider{}}, []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 		}, nil, nil)
 		if err == nil {
@@ -86,7 +86,7 @@ func TestStreamErrorCancelsInFlightTool(t *testing.T) {
 func TestStreamErrorUnblocksPendingConfirm(t *testing.T) {
 	confirmRequests := make(chan struct{}, 1)
 	loop := NewLoop(LoopConfig{
-		Provider: &errorMidStreamProvider{},
+
 		Tools: []Tool{
 			{
 				Definition: ToolDefinition{Name: "block", Description: "Block"},
@@ -112,7 +112,7 @@ func TestStreamErrorUnblocksPendingConfirm(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, err := loop.Run(context.Background(), []ContentPart{
+		_, err := loop.Run(context.Background(), Model{Provider: &errorMidStreamProvider{}}, []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 		}, func(Event) error { return nil }, nil)
 		if err == nil {

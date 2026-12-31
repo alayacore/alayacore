@@ -37,10 +37,10 @@ func TestFailedStepKeepsReasoningAndText(t *testing.T) {
 	// arrival order, never reused.
 	next := uint64(1)
 	var published []ContentPart
-	loop := NewLoop(LoopConfig{Provider: provider, Tools: []Tool{noop}, MaxSteps: 3,
+	loop := NewLoop(LoopConfig{Tools: []Tool{noop}, MaxSteps: 3,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		d, ok := ev.(StepDone)
 		if !ok {
 			return nil
@@ -111,10 +111,10 @@ func TestCanceledStepKeepsPartialBlocks(t *testing.T) {
 
 	next := uint64(1)
 	var published []ContentPart
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 2,
+	loop := NewLoop(LoopConfig{MaxSteps: 2,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		if d, ok := ev.(StepDone); ok {
 			published = append([]ContentPart{}, d.Parts...)
 		}
@@ -143,10 +143,10 @@ func TestFailedStepWithNoContentAddsNothing(t *testing.T) {
 	}}
 	next := uint64(1)
 	published := -1
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 2,
+	loop := NewLoop(LoopConfig{MaxSteps: 2,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		d, ok := ev.(StepDone)
 		if !ok {
 			return nil
@@ -184,10 +184,10 @@ func TestStreamSalvagesContentOnPanic(t *testing.T) {
 
 	next := uint64(1)
 	var published []ContentPart
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 2,
+	loop := NewLoop(LoopConfig{MaxSteps: 2,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	_, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	_, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		d, ok := ev.(StepDone)
 		if !ok {
 			return nil

@@ -41,8 +41,8 @@ func streamOpenAI(t *testing.T, body func(io.Writer)) ([]chat.ContentPart, error
 		t.Fatal(err)
 	}
 	var published []chat.ContentPart
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 1})
-	_, streamErr := loop.Run(context.Background(),
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 1})
+	_, streamErr := loop.Run(context.Background(), chat.Model{Provider: provider},
 		testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}),
 		func(ev chat.Event) error {
 			d, ok := ev.(chat.StepDone)

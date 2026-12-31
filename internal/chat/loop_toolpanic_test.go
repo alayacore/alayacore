@@ -50,12 +50,12 @@ func TestToolPanicEndsTheStepNotTheProcess(t *testing.T) {
 		settled  []string
 	)
 	loop := NewLoop(LoopConfig{
-		Provider: panickingProvider(),
+
 		Tools:    boomTool(),
 		MaxSteps: 3,
 	})
 
-	_, err := loop.Run(context.Background(), userText(), func(ev Event) error {
+	_, err := loop.Run(context.Background(), Model{Provider: panickingProvider()}, userText(), func(ev Event) error {
 		switch e := ev.(type) {
 		case StepDone:
 			finished = e.Parts

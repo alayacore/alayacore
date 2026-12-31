@@ -29,15 +29,15 @@ func TestADeniedCallIsAnsweredWithTheRefusal(t *testing.T) {
 		},
 	}
 	loop := NewLoop(LoopConfig{
-		Provider: callsThenText("gated"),
-		Tools:    []Tool{tool},
+
+		Tools: []Tool{tool},
 		Confirmer: testConfirmer{
 			needs: func(string) bool { return true },
 			ask:   func(context.Context, ToolConfirmRequest) (bool, error) { return false, nil },
 		},
 	})
 
-	res, err := runStream(t, loop)
+	res, err := runStream(t, loop, Model{Provider: callsThenText("gated")})
 	if err != nil {
 		t.Fatalf("Run() error = %v, want the step to complete on a refusal", err)
 	}

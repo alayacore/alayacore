@@ -37,7 +37,7 @@ func TestStepDonePartsIsTheWholeConversation(t *testing.T) {
 		{text: "done"},
 	}}
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -54,7 +54,7 @@ func TestStepDonePartsIsTheWholeConversation(t *testing.T) {
 	history[0] = question
 
 	var reported [][]ContentPart
-	if _, err := loop.Run(context.Background(), history, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, history, func(ev Event) error {
 		if d, ok := ev.(StepDone); ok {
 			reported = append(reported, d.Parts)
 		}
@@ -150,7 +150,7 @@ func partTextsFor(parts []ContentPart) []string {
 // that drives Step directly, which is what this exercises.
 func TestStepDoesNotWriteIntoTheCallersHistory(t *testing.T) {
 	provider := &mockProviderWithTextAndTools{responses: []mockResponse{{text: "done"}}}
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 5})
+	loop := NewLoop(LoopConfig{MaxSteps: 5})
 
 	// Spare capacity filled with sentinels. A step that appended into the slice it
 	// was handed would overwrite them, and the caller would get its buffer back
@@ -161,7 +161,7 @@ func TestStepDoesNotWriteIntoTheCallersHistory(t *testing.T) {
 		backing[i] = &TextPart{Text: fmt.Sprintf("sentinel-%d", i)}
 	}
 
-	if _, err := loop.Step(context.Background(), backing[:1], nil, 1); err != nil {
+	if _, err := loop.Step(context.Background(), Model{Provider: provider}, backing[:1], nil, 1); err != nil {
 		t.Fatalf("Step failed: %v", err)
 	}
 

@@ -152,7 +152,7 @@ func TestACompactionIsNotRepeatedByStepsThatReportNoUsage(t *testing.T) {
 	provider := &quietAfterFirstProvider{}
 	output := &syncOutput{}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },

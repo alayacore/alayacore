@@ -55,8 +55,10 @@ func newDeferredPromptSession(t *testing.T, output *syncOutput, provider chat.Pr
 	t.Helper()
 
 	ms := newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil)
-	ms.publishRuntime(chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 5}))
-	ms.provider = provider
+	ms.runtime = modelRuntime{
+		loop:  chat.NewLoop(chat.LoopConfig{MaxSteps: 5}),
+		model: chat.Model{Provider: provider},
+	}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

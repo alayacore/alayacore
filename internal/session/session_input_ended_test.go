@@ -74,7 +74,7 @@ func TestCanceledTaskKeepsTheStepsItAlreadyRun(t *testing.T) {
 	r, w := io.Pipe()
 	t.Cleanup(func() { _ = w.Close() })
 
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 5, Tools: []chat.Tool{{
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 5, Tools: []chat.Tool{{
 		Definition: chat.ToolDefinition{Name: "noop"},
 		Execute: func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) {
 			return []chat.ContentPart{&chat.TextPart{Text: "tool result"}}, nil

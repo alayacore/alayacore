@@ -145,7 +145,7 @@ func (p *steeringProvider) callCount() int {
 func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, tools []chat.Tool, contents []chat.ContentPart) *Session {
 	t.Helper()
 
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, Tools: tools, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Tools: tools, MaxSteps: 10})
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
@@ -1140,7 +1140,7 @@ func TestSteeringEndToEndThroughInputPipe(t *testing.T) {
 			return []chat.ContentPart{&chat.TextPart{Text: "the tool result"}}, nil
 		},
 	}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, Tools: []chat.Tool{tool}, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{Tools: []chat.Tool{tool}, MaxSteps: 10})
 
 	s := &Session{
 		sessionConfig: sessionConfig{

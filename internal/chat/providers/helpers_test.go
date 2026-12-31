@@ -443,8 +443,8 @@ func recordOfStepWithTools(t *testing.T, provider chat.Provider, tools ...chat.T
 	t.Helper()
 	var published []chat.ContentPart
 	var failure error
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, Tools: tools, MaxSteps: 1})
-	if _, err := loop.Run(context.Background(),
+	loop := chat.NewLoop(chat.LoopConfig{Tools: tools, MaxSteps: 1})
+	if _, err := loop.Run(context.Background(), chat.Model{Provider: provider},
 		testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}),
 		func(ev chat.Event) error {
 			d, ok := ev.(chat.StepDone)
@@ -490,8 +490,8 @@ func stepEventOf(t *testing.T, provider chat.Provider) *chat.StepCompleteEvent {
 func stepUsage(t *testing.T, provider chat.Provider) chat.Usage {
 	t.Helper()
 	var usage chat.Usage
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 1})
-	_, err := loop.Run(context.Background(), testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}), func(ev chat.Event) error {
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 1})
+	_, err := loop.Run(context.Background(), chat.Model{Provider: provider}, testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}), func(ev chat.Event) error {
 		d, ok := ev.(chat.StepDone)
 		if !ok {
 			return nil

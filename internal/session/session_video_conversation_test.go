@@ -32,7 +32,7 @@ func TestToolResultVideoReachesTheConversationWithItsSettings(t *testing.T) {
 			return []chat.ContentPart{&chat.VideoPart{URI: "data:video/mp4;base64,AAAA"}}, nil
 		},
 	}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, Tools: []chat.Tool{tool}, MaxSteps: 5})
+	loop := chat.NewLoop(chat.LoopConfig{Tools: []chat.Tool{tool}, MaxSteps: 5})
 	ms := testModelService(loop, provider, 1000)
 	ms.SetVideoConfig(5, 1)
 
@@ -87,7 +87,7 @@ func TestToolResultVideoReachesTheConversationWithItsSettings(t *testing.T) {
 // only check that what it finished is what the conversation ends up holding.
 func TestSubmittedVideoReachesTheConversationWithItsSettings(t *testing.T) {
 	provider := &mockProviderStepFail{responses: []stepResponse{{text: "noted"}}}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 5})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 5})
 	ms := testModelService(loop, provider, 1000)
 	ms.SetVideoConfig(7, 0)
 

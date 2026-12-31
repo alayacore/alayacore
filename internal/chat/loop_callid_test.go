@@ -98,12 +98,12 @@ func TestStreamMintsACallIDTheProviderOmitted(t *testing.T) {
 	rec := &callIDRecorder{}
 	var finished []ContentPart
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools:    []Tool{echoTool(&ran)},
 		MaxSteps: 3,
 	})
 
-	if _, err := loop.Run(context.Background(), nil, rec.sink(func(contents []ContentPart) {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, rec.sink(func(contents []ContentPart) {
 		finished = append([]ContentPart(nil), contents...)
 	}), nil); err != nil {
 		t.Fatalf("Run() error = %v, want none", err)
@@ -166,11 +166,11 @@ func TestMintedCallIDsDifferAcrossSteps(t *testing.T) {
 	var ran int32
 	rec := &callIDRecorder{}
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools:    []Tool{echoTool(&ran)},
 		MaxSteps: 4,
 	})
-	if _, err := loop.Run(context.Background(), nil, rec.sink(nil), nil); err != nil {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, rec.sink(nil), nil); err != nil {
 		t.Fatalf("Run() error = %v, want none", err)
 	}
 

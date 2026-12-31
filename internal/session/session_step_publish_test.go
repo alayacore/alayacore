@@ -51,7 +51,7 @@ func TestStepPublishDeltas(t *testing.T) {
 		},
 	}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },
@@ -60,7 +60,7 @@ func TestStepPublishDeltas(t *testing.T) {
 	})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 1000),
+			modelService: testModelService(loop, provider, 1000),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -137,10 +137,10 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 			{text: "Summary of the conversation."},
 		},
 	}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 1000),
+			modelService: testModelService(loop, provider, 1000),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{
@@ -154,6 +154,7 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
 		&chat.TextPart{Text: "hello", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleAssistant}},
 	}
+	serveAsk(t, session)
 
 	go session.runTaskSummarize(context.Background())
 
@@ -206,10 +207,10 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 			{text: "Final answer."},                // the actual prompt
 		},
 	}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 1000),
+			modelService: testModelService(loop, provider, 1000),
 			Config:       Config{NoDelta: true, AutoSummarize: 100},
 		},
 		sharedState: sharedState{
@@ -319,7 +320,7 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 
 	provider := &stepBlockingProvider{release: make(chan struct{})}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "t", Description: "test", Schema: []byte(`{"type":"object"}`)},
 			Execute:    func(_ context.Context, _ json.RawMessage) ([]chat.ContentPart, error) { return nil, nil },

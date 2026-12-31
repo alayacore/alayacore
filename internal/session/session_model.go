@@ -17,7 +17,7 @@ import (
 
 // SwitchModel switches the session to use a new model.
 func (s *Session) SwitchModel(modelConfig *modelConfig) error {
-	if err := s.modelService.SwitchModel(modelConfig, s.BaseTools, s.SystemPrompt, s.ExtraSystemPrompt, s.MaxSteps); err != nil {
+	if err := s.modelService.SwitchModel(modelConfig); err != nil {
 		return err
 	}
 	s.announceModelSwitch(modelConfig)
@@ -25,19 +25,19 @@ func (s *Session) SwitchModel(modelConfig *modelConfig) error {
 }
 
 // announceModelSwitch broadcasts the model that was just made the active one,
-// and tells a running task's user that the task itself keeps the model it
-// started on. Split from SwitchModel so :model-set can build the provider
-// before it rewrites the active-model state and persist — a failed build must
-// leave both untouched — and announce only after both have landed.
+// and tells a running task's user where the switch lands. Split from SwitchModel
+// so :model-set can build the provider before it rewrites the active-model state
+// and persist — a failed build must leave both untouched — and announce only
+// after both have landed.
 func (s *Session) announceModelSwitch(modelConfig *modelConfig) {
 	s.sendSystemInfo(systemInfoModel)
-	// A task in flight is running on the loop that was just replaced, and it
-	// will keep running on it: processPrompt captured its snapshot when the task
-	// started, so the loop cannot change model under itself. Say so where
-	// it happens — the alternative is a user watching an answer arrive from a
-	// model they believe they already left.
+	// The step in flight keeps the provider it was handed — a switch writes state,
+	// it does not reach into a request that is streaming — and the next step asks
+	// for the state, so the switch lands there. Say so where it happens: the
+	// alternative is a user watching an answer arrive from a model they believe
+	// they already left.
 	if s.activeTask != nil {
-		s.writeNoticef("model switched to %q; the task in flight finishes on the previous model, and the next prompt uses this one", modelConfig.Name)
+		s.writeNoticef("model switched to %q; the step in flight finishes on the previous model, and the next step uses this one", modelConfig.Name)
 	}
 }
 
@@ -51,12 +51,10 @@ func (s *Session) activeModelName() string {
 	if s.modelService == nil {
 		return ""
 	}
-	// The published runtime names the model its loop and window belong to: a
-	// task goroutine reaches this (a mid-task summarize backup) while run() may
-	// be rewriting the manager, so the snapshot is the copy it reads. Only a
-	// session with no runtime yet — before the first task — falls back to the
-	// manager, and that read is run()'s.
-	if rt := s.modelService.currentRuntime(); rt != nil {
+	// The model in force names itself, and a session that has not switched yet
+	// falls back to the manager — a read that is run()'s, like this whole function.
+	// A task reaches the name by asking instead (see askRuntime).
+	if rt := s.modelService.runtime; rt.modelName != "" {
 		return rt.modelName
 	}
 	return s.modelService.ActiveModelName()
@@ -72,13 +70,7 @@ func (s *Session) GetRuntimeLoadErrors() []string {
 }
 
 func (s *Session) ensureLoopInitialized() error {
-	if err := s.modelService.EnsureInitialized(s.BaseTools, s.SystemPrompt, s.ExtraSystemPrompt, s.MaxSteps); err != nil {
-		return err
-	}
-	// The lazy build publishes its snapshot with the limit it was built from
-	// (EnsureInitialized -> SwitchModel -> publishRuntime), so there is nothing
-	// to sync here: the task reads that one value.
-	return nil
+	return s.modelService.EnsureInitialized(s.BaseTools, s.SystemPrompt, s.ExtraSystemPrompt, s.MaxSteps)
 }
 
 // ============================================================================
@@ -92,29 +84,17 @@ func (s *Session) SetReasoningLevel(level int) {
 }
 
 // ============================================================================
-// Accessors (for task goroutine)
+// Accessors (run()'s goroutine)
 // ============================================================================
 
-// Loop returns the current chat loop. Called from the task goroutine.
-func (s *Session) Loop() *chat.Loop {
-	if rt := s.modelService.currentRuntime(); rt != nil {
-		return rt.loop
-	}
-	return nil
-}
+// Loop returns the session's loop, or nil before the first one is built.
+func (s *Session) Loop() *chat.Loop { return s.modelService.runtime.loop }
 
-// currentRuntime is the single snapshot a task works from: the loop it runs on
-// and the context limit that loop's window sets. Taking it once, at the top of
-// a task, is what keeps a switch from landing in the middle of one.
-func (s *Session) currentRuntime() *modelRuntime { return s.modelService.currentRuntime() }
-
-// contextLimit is the window the request being built is measured against. The
-// published snapshot answers for an initialized session; before the first loop
-// exists, the resolved model's number does (that is the value the status bar
-// shows from startup).
+// contextLimit is the window the request being built is measured against: the
+// published model's, or the resolved model's own number before one is published.
 func (s *Session) contextLimit() int64 {
-	if rt := s.currentRuntime(); rt != nil {
+	if rt := s.modelService.runtime; rt.model.Provider != nil {
 		return rt.contextLimit
 	}
-	return s.modelService.contextLimit.Load()
+	return s.modelService.ActiveModelContextLimit()
 }

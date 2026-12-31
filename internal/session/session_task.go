@@ -49,12 +49,6 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 		s:    s,
 		dw:   &deltaWriter{s: s},
 		kind: kind,
-		// The model this task runs on, taken once. The loop lives inside this
-		// one loop, so a switch published mid-task cannot change the model under a
-		// step: the task finishes on the model it started with, and the window its
-		// threshold checks compare against is that same model's — which is why the
-		// snapshot carries both (see modelRuntime).
-		rt: s.currentRuntime(),
 	}
 
 	err := ev.run(ctx, history)
@@ -74,7 +68,11 @@ func (t *taskEvents) run(ctx context.Context, history []chat.ContentPart) error 
 	if t.kind == userPrompt {
 		prepare = t.beforeSend
 	}
-	_, err := t.rt.loop.Run(ctx, history, t.handle, prepare)
+	rt := t.s.askRuntime()
+	if rt.loop == nil {
+		return nil
+	}
+	_, err := rt.loop.Run(ctx, rt.model, history, t.handle, prepare)
 	if err == nil {
 		return nil
 	}
@@ -643,8 +641,13 @@ func summaryText(parts []chat.ContentPart) (string, bool) {
 
 // shouldAutoSummarize returns true when auto-summarization is enabled and
 // the current context tokens exceed s.AutoSummarize of the configured limit.
+//
+// The window is asked for rather than read: it belongs to the model in force,
+// which run() replaces while a task runs. s.ContextTokens is the exception —
+// run() writes that one only in answer to this task's own events, so at the
+// task's start it is settled.
 func (s *Session) shouldAutoSummarize() bool {
-	return s.exceedsAutoSummarizeThreshold(s.contextLimit(), s.ContextTokens)
+	return s.exceedsAutoSummarizeThreshold(s.askRuntime().contextLimit, s.ContextTokens)
 }
 
 // exceedsAutoSummarizeThreshold reports whether tokens is at or above the
@@ -663,7 +666,8 @@ func (s *Session) exceedsAutoSummarizeThreshold(limit, tokens int64) bool {
 //
 // contextTokens and the reasoning level arrive as arguments rather than being
 // read off the session: every caller is on the task goroutine, and run() owns
-// both fields while a task runs.
+// both fields while a task runs. The model's name is asked for, for the same
+// reason — it is part of the model in force, which a switch replaces.
 //
 // The timestamp carries sub-second precision because a single task can summarize
 // more than once; seconds-only would make the second backup overwrite the first.
@@ -674,7 +678,8 @@ func (s *Session) summarizeBackup(contents []chat.ContentPart, contextTokens int
 	ext := filepath.Ext(s.SessionFile)
 	base := strings.TrimSuffix(s.SessionFile, ext)
 	backupPath := fmt.Sprintf("%s-%s%s", base, time.Now().Format("20060102150405.000000000"), ext)
-	if err := s.saveContentToFileWithContext(backupPath, contents, contextTokens, s.currentReasoningLevel()); err != nil {
+	name := s.askRuntime().modelName
+	if err := s.saveContentToFileWithContext(backupPath, contents, contextTokens, s.currentReasoningLevel(), name); err != nil {
 		s.writeErrorf("Failed to create pre-summarize backup: %v", err)
 	} else {
 		s.writeNoticef("Pre-summarize backup saved to %s", backupPath)
@@ -691,7 +696,7 @@ func (s *Session) summarizeBackup(contents []chat.ContentPart, contextTokens int
 // is lost — and the caller ends the task rather than send the request whose size
 // this threshold exists to prevent.
 func (s *Session) doAutoSummarize(ctx context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
-	limit := s.contextLimit()
+	limit := s.askRuntime().contextLimit
 	usage := float64(s.ContextTokens) * 100 / float64(limit)
 	s.writeNoticef("Context usage at %d/%d tokens (%.0f%%). Auto-summarizing...",
 		s.ContextTokens, limit, usage)
@@ -886,11 +891,6 @@ type taskEvents struct {
 	dw   *deltaWriter
 	kind promptKind
 
-	// rt is the model this task runs on, and the window its auto-summarize
-	// threshold is measured against. Both come from one snapshot so a switch
-	// published mid-task cannot pair a new window with the old threshold.
-	rt *modelRuntime
-
 	// full is what the task has produced so far, which is what processPrompt
 	// returns; tokens is its output total.
 	full   []chat.ContentPart
@@ -955,15 +955,28 @@ func (t *taskEvents) stepFinished(contents []chat.ContentPart, usage chat.Usage)
 // Which steps get a boundary, the order of the two rewrites, and what happens
 // when the first fails are argued in docs/context-tracking.md →
 // "Mid-task compaction and tool results" and → "Limits".
-func (t *taskEvents) beforeSend(ctx context.Context, contents []chat.ContentPart) ([]chat.ContentPart, error) {
+func (t *taskEvents) beforeSend(ctx context.Context, contents []chat.ContentPart, model chat.Model) (chat.StepBoundary, error) {
+	// The model is asked for here rather than held from the task's start: a
+	// caller switching models lands on this step. The window comes from the same
+	// answer, because a new provider measured against the old window would decide
+	// whether to compact on a number that no longer describes the request.
+	//
+	// An answer of nothing is run() having exited, and the step then keeps the
+	// model it was handed: sending to no provider at all is not a step that ends
+	// quietly, it is a panic.
+	asked := t.s.askRuntime()
+	if asked.model.Provider != nil {
+		model = asked.model
+	}
+
 	// Compaction first, steering second — never the other way round. A
 	// compaction replaces the history wholesale, so a steering part
 	// appended before it would vanish from Contents while the adapter kept
 	// the ID it was shown.
-	if t.s.exceedsAutoSummarizeThreshold(t.rt.contextLimit, t.contextTokens) {
+	if t.s.exceedsAutoSummarizeThreshold(asked.contextLimit, t.contextTokens) {
 		compacted, err := t.s.compactForContinuation(ctx, contents, t.contextTokens)
 		if err != nil {
-			return nil, &autoSummarizationError{err: err}
+			return chat.StepBoundary{}, &autoSummarizationError{err: err}
 		}
 		// The count described the history just thrown away. Left standing it reads
 		// over the threshold again and compacts the summary — and a provider that
@@ -998,7 +1011,7 @@ func (t *taskEvents) beforeSend(ctx context.Context, contents []chat.ContentPart
 		t.owedHistory = contents
 		t.s.sendEvent(contentsEvent{Contents: contents})
 	}
-	return contents, nil
+	return chat.StepBoundary{History: contents, Model: model}, nil
 }
 
 func (t *taskEvents) handle(ev chat.Event) error {

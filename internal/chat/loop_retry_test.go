@@ -162,9 +162,9 @@ func TestLoopRetriesTransientThenSucceeds(t *testing.T) {
 		&APIError{StatusCode: 429},
 		&APIError{StatusCode: 503},
 	}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	result, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want nil", err)
 	}
@@ -192,9 +192,9 @@ func TestLoopRetriesExhausted(t *testing.T) {
 	fastRetries(t)
 	always := &APIError{StatusCode: 429}
 	p := &retryScriptProvider{failures: []error{always, always, always, always, always, always}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	_, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil)
 
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != 429 {
@@ -211,9 +211,9 @@ func TestLoopRetriesExhausted(t *testing.T) {
 func TestLoopDoesNotRetryPermanentError(t *testing.T) {
 	fastRetries(t)
 	p := &retryScriptProvider{failures: []error{&APIError{StatusCode: 401}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	_, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil)
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -236,9 +236,9 @@ func TestLoopDoesNotRetryPermanentError(t *testing.T) {
 func TestLoopReportsARequestThatNeverStreamed(t *testing.T) {
 	fastRetries(t)
 	p := &retryScriptProvider{failures: []error{&APIError{StatusCode: 401}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	_, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil)
 	if err == nil {
 		t.Fatal("Run error = nil, want the failure reported")
 	}
@@ -261,9 +261,9 @@ func TestLoopReportsARequestThatNeverStreamed(t *testing.T) {
 func TestLoopRetriesUnregisteredServerError(t *testing.T) {
 	fastRetries(t)
 	p := &retryScriptProvider{failures: []error{&APIError{StatusCode: 550}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	if _, err := loop.Run(context.Background(), userText(), p.onRetry, nil); err != nil {
+	if _, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil); err != nil {
 		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
 	if p.calls != 2 {
@@ -317,9 +317,9 @@ func testLoopRetriesConnectionFailure(t *testing.T, shape error) {
 	fastRetries(t)
 	failure := fmt.Errorf("failed to send request: %w", shape)
 	p := &retryScriptProvider{failures: []error{failure}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	result, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want nil", err)
 	}
@@ -347,9 +347,9 @@ func TestLoopCanceledConnectionFailureIsNotRetried(t *testing.T) {
 
 	eof := &url.Error{Op: "Post", URL: "http://x/v1", Err: io.EOF}
 	p := &retryScriptProvider{failures: []error{eof, eof}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(ctx, userText(), p.onRetry, nil)
+	_, err := loop.Run(ctx, Model{Provider: p}, userText(), p.onRetry, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
 	}
@@ -375,9 +375,9 @@ func TestLoopCallerDeadlineIsNotRetried(t *testing.T) {
 		Err: &net.OpError{Op: "dial", Net: "tcp", Err: timeoutErr{}},
 	})
 	p := &retryScriptProvider{failures: []error{dialTimeout, dialTimeout}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(ctx, userText(), p.onRetry, nil)
+	_, err := loop.Run(ctx, Model{Provider: p}, userText(), p.onRetry, nil)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
 	}
@@ -404,9 +404,9 @@ func TestLoopCancelOnLastAttemptReportsCancellation(t *testing.T) {
 		cancelOnCall: maxRetries + 1,
 		cancel:       cancel,
 	}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(ctx, userText(), p.onRetry, nil)
+	_, err := loop.Run(ctx, Model{Provider: p}, userText(), p.onRetry, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
 	}
@@ -426,9 +426,9 @@ func TestLoopRetryCanceledDuringBackoff(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &retryScriptProvider{failures: []error{&APIError{StatusCode: 429}, &APIError{StatusCode: 429}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(ctx, userText(), func(ev Event) error {
+	_, err := loop.Run(ctx, Model{Provider: p}, userText(), func(ev Event) error {
 		if _, ok := ev.(Retrying); !ok {
 			return nil
 		}
@@ -454,9 +454,9 @@ func TestLoopRetryCanceledDuringBackoff(t *testing.T) {
 func TestLoopRetriesStreamThatRecordedNothing(t *testing.T) {
 	fastRetries(t)
 	p := &streamScriptProvider{script: []streamScript{{err: errBareStreamFailure}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := loop.Run(context.Background(), userText(), eventsOf(p.onRetry, p.onStepStart), nil)
+	result, err := loop.Run(context.Background(), Model{Provider: p}, userText(), eventsOf(p.onRetry, p.onStepStart), nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
@@ -492,9 +492,9 @@ func TestLoopRetriesStreamWithBoundariesForUnopenedBlocks(t *testing.T) {
 		},
 		err: errBareStreamFailure,
 	}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	result, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the retry to recover", err)
 	}
@@ -514,9 +514,9 @@ func TestLoopRetriesStreamWithBoundariesForUnopenedBlocks(t *testing.T) {
 func TestLoopResumesEmptyStep(t *testing.T) {
 	fastRetries(t)
 	p := &streamScriptProvider{script: []streamScript{{events: []StreamEvent{StepCompleteEvent{}}}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := runResuming(context.Background(), loop, userText(), eventsOf(p.onRetry, p.onStepStart))
+	result, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to recover", err)
 	}
@@ -544,9 +544,9 @@ func TestLoopEmptyStepBudgetEndsTheTask(t *testing.T) {
 	empty := streamScript{events: []StreamEvent{StepCompleteEvent{}}}
 	p := &streamScriptProvider{script: []streamScript{empty, empty, empty, empty, empty}}
 	// A continuation is a step, so the step bound caps resumes too.
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 5})
+	loop := NewLoop(LoopConfig{MaxSteps: 5})
 
-	_, err := runResuming(context.Background(), loop, userText(), p.onRetry)
+	_, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), p.onRetry)
 	if !errors.Is(err, ErrNoAnswer) {
 		t.Fatalf("Run error = %v, want ErrNoAnswer", err)
 	}
@@ -570,9 +570,9 @@ func TestLoopResumesStepThatOnlyReasoned(t *testing.T) {
 		StepCompleteEvent{},
 	}}
 	p := &streamScriptProvider{script: []streamScript{thought}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := runResuming(context.Background(), loop, userText(), eventsOf(p.onRetry, p.onStepStart))
+	result, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
@@ -612,9 +612,9 @@ func TestTruncatedStepWithNothingInItReportsTheLimit(t *testing.T) {
 	p := &streamScriptProvider{script: []streamScript{{events: []StreamEvent{
 		StepCompleteEvent{StopReason: "length"},
 	}}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(context.Background(), userText(), nil, nil)
+	_, err := loop.Run(context.Background(), Model{Provider: p}, userText(), nil, nil)
 	if !errors.Is(err, ErrResponseTruncated) {
 		t.Fatalf("Run error = %v, want ErrResponseTruncated", err)
 	}
@@ -636,9 +636,9 @@ func TestLoopResumesStreamThatDiedAfterContent(t *testing.T) {
 		events: []StreamEvent{TextDeltaEvent{Delta: "partial", Key: "text"}},
 		err:    died,
 	}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := runResuming(context.Background(), loop, userText(), eventsOf(p.onRetry, p.onStepStart))
+	result, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), eventsOf(p.onRetry, p.onStepStart))
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
@@ -705,7 +705,7 @@ func TestLoopResumesStreamThatDiedAfterContent(t *testing.T) {
 // is the part the loop owns — which failures are worth continuing at all, and
 // that the budget bounds them.
 func TestResumableNamesTheFailuresWorthContinuing(t *testing.T) {
-	loop := NewLoop(LoopConfig{Provider: &streamScriptProvider{}, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
 	if !loop.resumable(1, 0, &streamCutError{err: errors.New("cut")}) {
 		t.Error("a stream cut after it delivered content is resumable")
@@ -740,10 +740,10 @@ func TestLoopResumeLeavesAnUnfinishedToolCallOut(t *testing.T) {
 		},
 		err: died,
 	}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
 	starts := 0
-	result, err := runResuming(context.Background(), loop, userText(), eventsOf(p.onRetry, func(ev Event) error {
+	result, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), eventsOf(p.onRetry, func(ev Event) error {
 		if o, ok := ev.(BlockOpen); ok && o.Kind == BlockToolInput {
 			starts++
 		}
@@ -784,9 +784,9 @@ func TestLoopResumeStopsWhenTheBudgetIsSpent(t *testing.T) {
 	}
 	p := &streamScriptProvider{script: script}
 	// Steps are not the bound here; the resume budget is.
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 10})
+	loop := NewLoop(LoopConfig{MaxSteps: 10})
 
-	_, err := runResuming(context.Background(), loop, userText(), p.onRetry)
+	_, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), p.onRetry)
 	if err == nil {
 		t.Fatal("Run error = nil, want the stream failure surfaced")
 	}
@@ -812,9 +812,9 @@ func TestLoopResumeCannotOutrunTheStepBudget(t *testing.T) {
 		err:    died,
 	}
 	p := &streamScriptProvider{script: []streamScript{cut, cut, cut}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 2})
+	loop := NewLoop(LoopConfig{MaxSteps: 2})
 
-	_, err := runResuming(context.Background(), loop, userText(), p.onRetry)
+	_, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), p.onRetry)
 	if err == nil || !strings.Contains(err.Error(), died.Error()) {
 		t.Fatalf("error = %v, want the provider's own wording, not a step maximum", err)
 	}
@@ -842,9 +842,9 @@ func TestLoopResumeCanceledDuringBackoff(t *testing.T) {
 		err:    errors.New("stream vanished mid-answer"),
 	}
 	p := &streamScriptProvider{script: []streamScript{cut, cut}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := runResuming(ctx, loop, userText(), func(ev Event) error {
+	_, err := runResuming(ctx, loop, Model{Provider: p}, userText(), func(ev Event) error {
 		if _, ok := ev.(Retrying); ok {
 			cancel()
 		}
@@ -865,9 +865,9 @@ func TestLoopDoesNotResumeAfterACallbackFailure(t *testing.T) {
 	fastRetries(t)
 	broken := errors.New("adapter write failed")
 	p := &streamScriptProvider{}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(context.Background(), userText(), eventsOf(p.onRetry, func(ev Event) error {
+	_, err := loop.Run(context.Background(), Model{Provider: p}, userText(), eventsOf(p.onRetry, func(ev Event) error {
 		if _, ok := ev.(BlockDelta); ok {
 			return broken
 		}
@@ -921,12 +921,12 @@ func TestLoopResumeSendsWhatTheCallerAllows(t *testing.T) {
 		})
 	}}
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools:    []Tool{fastTool(executed)},
 		MaxSteps: 3,
 	})
 
-	if _, err := runResuming(context.Background(), loop, userText(), nil); err != nil {
+	if _, err := runResuming(context.Background(), loop, Model{Provider: provider}, userText(), nil); err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
 	if calls != 2 {
@@ -956,9 +956,9 @@ func TestLoopDoesNotResumeAStepThatCompleted(t *testing.T) {
 		},
 		err: epilogue,
 	}}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	result, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the completed step to land", err)
 	}
@@ -987,9 +987,9 @@ func TestLoopRetriesStreamBreakUntilTheBudgetIsSpent(t *testing.T) {
 		script[i] = streamScript{err: died}
 	}
 	p := &streamScriptProvider{script: script}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	_, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	_, err := loop.Run(context.Background(), Model{Provider: p}, userText(), p.onRetry, nil)
 	if err == nil {
 		t.Fatal("Run error = nil, want the stream failure surfaced")
 	}

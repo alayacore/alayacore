@@ -67,7 +67,6 @@ func TestFullIntegration(t *testing.T) {
 
 	// 3. Create loop
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider:     provider,
 		Tools:        []chat.Tool{echoTool},
 		SystemPrompt: "You are a helpful assistant.",
 		MaxSteps:     5,
@@ -77,7 +76,7 @@ func TestFullIntegration(t *testing.T) {
 	contents := []chat.ContentPart{&chat.TextPart{Text: "Hello!"}}
 
 	// 5. Stream, with one handler for everything the loop reports
-	result, err := loop.Run(context.Background(), contents, func(ev chat.Event) error {
+	result, err := loop.Run(context.Background(), chat.Model{Provider: provider}, contents, func(ev chat.Event) error {
 		switch e := ev.(type) {
 		case chat.BlockDelta:
 			switch e.Kind {
@@ -198,7 +197,6 @@ func TestLoopMultiTurnWithTools(t *testing.T) {
 	}
 
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider:     provider,
 		Tools:        []chat.Tool{echoTool},
 		SystemPrompt: "You are helpful.",
 		MaxSteps:     5,
@@ -207,7 +205,7 @@ func TestLoopMultiTurnWithTools(t *testing.T) {
 	// First query - will trigger tool call
 	allContents := testMsg(chat.RoleUser, &chat.TextPart{Text: "Use echo"})
 
-	result, err := loop.Run(context.Background(), allContents, nil, nil)
+	result, err := loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -242,7 +240,7 @@ func TestLoopMultiTurnWithTools(t *testing.T) {
 	// The second query must build from that history: a tool result that does not
 	// follow its call is a request the API rejects, so this is the query that
 	// proves the pair survived the round trip.
-	_, err = loop.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -302,7 +300,6 @@ func TestLoopMultiTurnSequentialTools(t *testing.T) {
 	}
 
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
 		Tools:    []chat.Tool{echoTool},
 		MaxSteps: 5,
 	})
@@ -310,7 +307,7 @@ func TestLoopMultiTurnSequentialTools(t *testing.T) {
 	// First query
 	allContents := testMsg(chat.RoleUser, &chat.TextPart{Text: "Query 1"})
 
-	result, err := loop.Run(context.Background(), allContents, nil, nil)
+	result, err := loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 1 failed: %v", err)
 	}
@@ -319,7 +316,7 @@ func TestLoopMultiTurnSequentialTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "Query 2"})...)
 
-	_, err = loop.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 2 failed: %v", err)
 	}
@@ -328,7 +325,7 @@ func TestLoopMultiTurnSequentialTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "Query 3"})...)
 
-	_, err = loop.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 3 failed: %v", err)
 	}
@@ -414,7 +411,6 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 	}
 
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider:     provider,
 		Tools:        []chat.Tool{echoTool},
 		SystemPrompt: "You are helpful.",
 		MaxSteps:     5,
@@ -423,7 +419,7 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 	// First query - will trigger tool call
 	allContents := testMsg(chat.RoleUser, &chat.TextPart{Text: "Use echo"})
 
-	result, err := loop.Run(context.Background(), allContents, nil, nil)
+	result, err := loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("First query failed: %v", err)
 	}
@@ -457,7 +453,7 @@ func TestOpenAIChatCompletionsMultiTurnWithTools(t *testing.T) {
 
 	// The second query must build from that history without an ordering error:
 	// this is the query that proves the pair survived the round trip.
-	_, err = loop.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Second query failed: %v", err)
 	}
@@ -510,7 +506,6 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	}
 
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
 		Tools:    []chat.Tool{echoTool},
 		MaxSteps: 5,
 	})
@@ -518,7 +513,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	// First query
 	allContents := testMsg(chat.RoleUser, &chat.TextPart{Text: "Query 1"})
 
-	result, err := loop.Run(context.Background(), allContents, nil, nil)
+	result, err := loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 1 failed: %v", err)
 	}
@@ -527,7 +522,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "Query 2"})...)
 
-	result, err = loop.Run(context.Background(), allContents, nil, nil)
+	result, err = loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 2 failed: %v", err)
 	}
@@ -536,7 +531,7 @@ func TestOpenAIChatCompletionsSequentialQueriesWithTools(t *testing.T) {
 	allContents = result.Contents
 	allContents = append(allContents, testMsg(chat.RoleUser, &chat.TextPart{Text: "Query 3"})...)
 
-	_, err = loop.Run(context.Background(), allContents, nil, nil)
+	_, err = loop.Run(context.Background(), chat.Model{Provider: provider}, allContents, nil, nil)
 	if err != nil {
 		t.Fatalf("Query 3 failed: %v", err)
 	}

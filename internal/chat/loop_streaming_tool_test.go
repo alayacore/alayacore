@@ -206,7 +206,7 @@ func TestToolPreviewReachesTheCallerThroughAWholeStep(t *testing.T) {
 		{text: "done"},
 	}}
 	a := NewLoop(LoopConfig{
-		Provider: prov,
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "stream_tool", Schema: json.RawMessage(`{"type":"object"}`)},
 			ExecuteStreaming: func(_ context.Context, _ json.RawMessage, onDelta func(string)) ([]ContentPart, error) {
@@ -215,7 +215,7 @@ func TestToolPreviewReachesTheCallerThroughAWholeStep(t *testing.T) {
 			},
 		}},
 	})
-	if _, err := a.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := a.Run(context.Background(), Model{Provider: prov}, nil, func(ev Event) error {
 		if p, ok := ev.(ToolPreview); ok {
 			previews = append(previews, p.Text)
 		}

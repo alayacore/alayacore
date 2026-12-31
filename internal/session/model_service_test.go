@@ -16,12 +16,12 @@ import (
 	"github.com/alayacore/alayacore/internal/config"
 )
 
-// TestResolveActiveModelSyncsContextLimit guards against the status bar
-// showing context usage without the total limit (e.g. "400.0K" instead of
-// "400.0K/1M 40.0%"): contextLimit must be populated from the resolved
-// model during ResolveActiveModel, because loop creation (SwitchModel) is
-// lazy (first task) and the startup model broadcast happens before it.
-func TestResolveActiveModelSyncsContextLimit(t *testing.T) {
+// TestResolveActiveModelLeavesTheResolvedModelAnsweringForItsWindow guards
+// against the status bar showing context usage without the total limit (e.g.
+// "400.0K" instead of "400.0K/1M 40.0%"): the window the status bar reports
+// comes from the resolved model itself, because loop creation is lazy (first
+// task) and the startup model broadcast happens before it.
+func TestResolveActiveModelLeavesTheResolvedModelAnsweringForItsWindow(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "model.conf")
 	config := `name: "Big Model"
@@ -38,8 +38,8 @@ context-limit: 1000000
 	ms := newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}, nil)
 	ms.ResolveActiveModel()
 
-	if got := ms.contextLimit.Load(); got != 1000000 {
-		t.Errorf("contextLimit = %d, want 1000000 (must be synced from resolved model before SwitchModel)", got)
+	if got := ms.ActiveModelContextLimit(); got != 1000000 {
+		t.Errorf("ActiveModelContextLimit() = %d, want 1000000 (the resolved model's own window)", got)
 	}
 	if model := ms.ActiveModel(); model == nil {
 		t.Fatal("expected a resolved active model")
@@ -74,9 +74,6 @@ context-limit: 1000000
 		ModelConfigPath: configPath,
 	}, nil)
 
-	if got := s.modelService.contextLimit.Load(); got != 1000000 {
-		t.Errorf("modelService.contextLimit = %d, want 1000000", got)
-	}
 	if got := s.contextLimit(); got != 1000000 {
 		t.Errorf("contextLimit() = %d, want 1000000 (auto-summarize threshold source)", got)
 	}

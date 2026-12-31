@@ -106,7 +106,7 @@ func (overlapProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 func TestTheSessionNeverWritesTwoFramesAtOnce(t *testing.T) {
 	out := &frameIntegrityOutput{}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: &overlapProvider{},
+
 		MaxSteps: 4,
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "chatty", Schema: json.RawMessage(`{"type":"object"}`)},

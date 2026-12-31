@@ -27,9 +27,9 @@ func callsThenText(names ...string) *mockProviderWithTextAndTools {
 	}}
 }
 
-func runStream(t *testing.T, a *Loop) (*RunResult, error) {
+func runStream(t *testing.T, a *Loop, model Model) (*RunResult, error) {
 	t.Helper()
-	return a.Run(context.Background(), []ContentPart{
+	return a.Run(context.Background(), model, []ContentPart{
 		&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, nil, nil)
 }
@@ -71,10 +71,10 @@ func TestToolCallsOverlap(t *testing.T) {
 	}
 
 	loop := NewLoop(LoopConfig{
-		Provider: callsThenText("a", "b", "c"),
-		Tools:    tools,
+
+		Tools: tools,
 	})
-	res, err := runStream(t, loop)
+	res, err := runStream(t, loop, Model{Provider: callsThenText("a", "b", "c")})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}

@@ -27,7 +27,7 @@ func TestLoopPreservesTextWithToolCalls(t *testing.T) {
 
 	// Create loop
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools: []Tool{
 			{
 				Definition: ToolDefinition{Name: "get_weather", Description: "Get weather", Schema: []byte(`{"type":"object"}`)},
@@ -41,7 +41,7 @@ func TestLoopPreservesTextWithToolCalls(t *testing.T) {
 
 	// The parts each step published, in order.
 	var allStepContents [][]ContentPart
-	_, err := loop.Run(context.Background(), []ContentPart{
+	_, err := loop.Run(context.Background(), Model{Provider: provider}, []ContentPart{
 		&TextPart{Text: "What's the weather?", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 	}, func(ev Event) error {
 		d, ok := ev.(StepDone)

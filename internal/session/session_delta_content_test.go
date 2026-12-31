@@ -80,10 +80,10 @@ func TestBlockFramesInBothModes(t *testing.T) {
 			}
 
 			out := &syncOutput{}
-			loop := chat.NewLoop(chat.LoopConfig{Provider: textAndReasoningProvider{}, MaxSteps: 1})
+			loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 1})
 			s := &Session{
 				sessionConfig: sessionConfig{
-					modelService: testModelService(loop, nil, 0),
+					modelService: testModelService(loop, textAndReasoningProvider{}, 0),
 					Config:       Config{Output: out, NoDelta: tc.noDelta, MaxSteps: 1},
 				},
 				sharedState: sharedState{histCounter: 10},
@@ -147,11 +147,11 @@ func TestBlockStartFramePrecedesTheFragments(t *testing.T) {
 	// The session's counter, not one of the loop's own: the frames an adapter
 	// reads and the parts a record stores have to number a block the same way.
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: textAndReasoningProvider{},
+
 		MaxSteps: 1,
 		IDs:      s.histIncAndGet,
 	})
-	s.modelService = testModelService(loop, nil, 0)
+	s.modelService = testModelService(loop, textAndReasoningProvider{}, 0)
 	serveAsk(t, s)
 
 	s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})

@@ -550,9 +550,9 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 		t.Errorf("an idle switch warned about a task in flight: %s", joined())
 	}
 
-	// Test 2: it works while a task is running, and says that this task keeps the
-	// model it started on. That notify is the whole point of allowing it: the
-	// answer arriving is from the old model, and nothing else would say so.
+	// Test 2: it works while a task is running, and says where the switch lands.
+	// That notify is the whole point of allowing it: the step arriving is from the
+	// old model, and nothing else would say so.
 	output.Messages = nil
 	session.activeTask = &taskHandle{}
 	session.handleInputMsg(commandMsg{name: "model-set", args: "1", commandID: "t2"})
@@ -561,9 +561,9 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 		t.Errorf("model-set must be accepted while a task runs, but was refused: %s", joined())
 	}
 	if !strings.Contains(joined(), "model switched to") {
-		t.Errorf("a switch mid-task must say the task keeps the previous model: %s", joined())
+		t.Errorf("a switch mid-task must say which model is now in force: %s", joined())
 	}
-	if !strings.Contains(joined(), "the task in flight finishes on the previous model") {
+	if !strings.Contains(joined(), "the step in flight finishes on the previous model") {
 		t.Errorf("the notify does not say what happens next: %s", joined())
 	}
 

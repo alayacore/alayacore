@@ -58,9 +58,9 @@ func runOpenAIStep(t *testing.T, body func(io.Writer)) (record []string, ranTool
 
 	var nextID uint64
 	loop := chat.NewLoop(chat.LoopConfig{
-		IDs:      func() uint64 { nextID++; return nextID },
-		Provider: provider, Tools: []chat.Tool{noop}, MaxSteps: 1})
-	_, streamErr := loop.Run(context.Background(),
+		IDs:   func() uint64 { nextID++; return nextID },
+		Tools: []chat.Tool{noop}, MaxSteps: 1})
+	_, streamErr := loop.Run(context.Background(), chat.Model{Provider: provider},
 		testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}),
 		func(ev chat.Event) error {
 			d, ok := ev.(chat.StepDone)

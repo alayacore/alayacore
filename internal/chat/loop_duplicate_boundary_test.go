@@ -28,7 +28,7 @@ func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
 	}}
 
 	loop := NewLoop(LoopConfig{
-		Provider: provider,
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "t", Schema: json.RawMessage(`{"type":"object"}`)},
 			Execute: func(_ context.Context, _ json.RawMessage) ([]ContentPart, error) {
@@ -39,7 +39,7 @@ func TestDuplicateToolBoundaryRunsToolOnce(t *testing.T) {
 		MaxSteps: 1,
 	})
 
-	_, _ = loop.Run(context.Background(), nil, nil, nil)
+	_, _ = loop.Run(context.Background(), Model{Provider: provider}, nil, nil, nil)
 	if got := atomic.LoadInt32(&runs); got != 1 {
 		t.Errorf("tool executed %d times, want 1: a repeated boundary must not run it again", got)
 	}

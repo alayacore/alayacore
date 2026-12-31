@@ -38,11 +38,11 @@ func TestOpenAIChatCompletionsHistoryIDsMonotonicWithContentPositions(t *testing
 	}
 
 	next := uint64(100)
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 2,
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 2,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
 
-	res, err := loop.Run(context.Background(),
+	res, err := loop.Run(context.Background(), chat.Model{Provider: provider},
 		testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}),
 		nil, nil)
 	if err != nil {
@@ -96,10 +96,10 @@ func TestOpenAIChatCompletionsNonContiguousToolIndicesAllGetIDs(t *testing.T) {
 
 	next := uint64(100)
 	var got []chat.ContentPart
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 2,
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 2,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	_, err = loop.Run(context.Background(),
+	_, err = loop.Run(context.Background(), chat.Model{Provider: provider},
 		testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}),
 		func(ev chat.Event) error {
 			if d, ok := ev.(chat.StepDone); ok {

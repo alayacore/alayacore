@@ -59,12 +59,12 @@ func Example_usage() {
 		Build()
 
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: &scriptedProvider{},
-		Tools:    []chat.Tool{tool},
+		Tools: []chat.Tool{tool},
 	})
 
 	result, err := loop.Run(
 		context.Background(),
+		chat.Model{Provider: &scriptedProvider{}},
 		[]chat.ContentPart{&chat.TextPart{
 			Text:            "echo hi",
 			ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser},

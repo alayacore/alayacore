@@ -36,9 +36,9 @@ func TestWalkTotalsTheTokensAResumedStepSpent(t *testing.T) {
 			StepCompleteEvent{Usage: Usage{InputTokens: 10, OutputTokens: 20}},
 		}},
 	}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
-	result, err := runResuming(context.Background(), loop, userText(), nil)
+	result, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), nil)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}
@@ -71,10 +71,10 @@ func TestAFailedStepReportsTheUsageItSpent(t *testing.T) {
 			StepCompleteEvent{Usage: Usage{InputTokens: 10, OutputTokens: 20}},
 		}},
 	}}
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+	loop := NewLoop(LoopConfig{MaxSteps: 3})
 
 	var reported []Usage
-	if _, err := runResuming(context.Background(), loop, userText(), func(ev Event) error {
+	if _, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), func(ev Event) error {
 		if s, ok := ev.(StepDone); ok {
 			reported = append(reported, s.Usage)
 		}

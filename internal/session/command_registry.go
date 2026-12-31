@@ -11,11 +11,11 @@ import (
 
 // Every command here runs synchronously in the run() goroutine. There is no
 // second policy: the one thing a command could not do mid-task — replace the
-// model — is safe, because the replacement is published as a snapshot and a
-// task holds the one it started with (see modelRuntime and session_model.go).
-// A user switching models while an answer streams is not a race the dispatcher
-// has to refuse; it is a switch that lands on the next prompt, and the session
-// says so in a notice.
+// model — is safe, because a switch writes state that only run() reads and a
+// task reaches by asking (see modelService). A user switching models while an
+// answer streams is not a race the dispatcher has to refuse; the step in flight
+// keeps the provider it was handed, the switch lands on the next step, and the
+// session says so in a notice.
 //
 // commandHandler is a function that handles a command.
 //

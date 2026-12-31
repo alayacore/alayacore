@@ -338,7 +338,7 @@ func (s *Session) sendModelMsg() {
 	s.writeSystemMsg(protocol.ModelMsg{
 		ActiveModelID:   ms.ActiveModelID(),
 		ActiveModelName: ms.ActiveModelName(),
-		ContextLimit:    ms.contextLimit.Load(),
+		ContextLimit:    ms.ActiveModelContextLimit(),
 	})
 }
 

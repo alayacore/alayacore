@@ -199,7 +199,7 @@ func TestCancelTask_EndToEnd(t *testing.T) {
 
 	provider := &blockingProvider{started: make(chan struct{})}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 10,
 	})
 
@@ -323,7 +323,7 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 		toolExecuted: make(chan struct{}),
 	}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 10,
 		Tools: []chat.Tool{
 			{
@@ -486,7 +486,7 @@ func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
 	release := make(chan struct{})
 	provider := &toolThenBlockProvider{started: make(chan struct{})}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 10,
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "exec"},
@@ -575,7 +575,7 @@ func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
 	release := make(chan struct{})
 	provider := &toolThenBlockProvider{started: make(chan struct{})}
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 10,
 		Tools: []chat.Tool{{
 			Definition: chat.ToolDefinition{Name: "exec"},

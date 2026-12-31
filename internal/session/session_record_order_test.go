@@ -46,10 +46,10 @@ func (invertedArrivalProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 // ended — see chat/loop_retry_test.go for that behavior; this test is about the
 // order of what a step recorded, so a second step would only repeat the answer.)
 func TestSessionFileKeepsProtocolOrderForCutStep(t *testing.T) {
-	loop := chat.NewLoop(chat.LoopConfig{Provider: invertedArrivalProvider{}, MaxSteps: 1})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 1})
 	session := &Session{
 		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, nil, 0),
+			modelService: testModelService(loop, invertedArrivalProvider{}, 0),
 			Config:       Config{NoDelta: true},
 		},
 		sharedState: sharedState{histCounter: 10},

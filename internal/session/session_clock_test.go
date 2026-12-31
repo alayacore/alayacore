@@ -62,7 +62,7 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 	// what the session has, which is the whole reason the numbering is one
 	// sequence.
 	loop := chat.NewLoop(chat.LoopConfig{
-		Provider: provider,
+
 		MaxSteps: 2,
 		IDs:      s.histIncAndGet,
 		Clock:    clock,
@@ -73,7 +73,7 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 			},
 		}},
 	})
-	s.modelService = testModelService(loop, nil, 0)
+	s.modelService = testModelService(loop, provider, 0)
 	serveAsk(t, s)
 
 	s.runTaskNormal(context.Background(), []chat.ContentPart{&chat.TextPart{Text: "hi"}})
@@ -158,7 +158,7 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 // their own times like any other block — the opening AX and the closing AX of
 // a summary agree — even though a summarize publishes no step status.
 func TestSummarizeFramesShareOneBlockTime(t *testing.T) {
-	s := summarizeShapeSession(textAndReasoningProvider{})
+	s := summarizeShapeSession(t, textAndReasoningProvider{})
 	out := &syncOutput{}
 	s.Output = out
 	s.NoDelta = false

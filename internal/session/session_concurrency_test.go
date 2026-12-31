@@ -44,7 +44,7 @@ func TestSessionSurvivesConcurrentCallers(t *testing.T) {
 	r, w := io.Pipe()
 
 	provider := stressProvider{}
-	loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 10})
+	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 
 	s := &Session{
 		sessionConfig: sessionConfig{

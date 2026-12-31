@@ -606,8 +606,8 @@ func TestGoogleGenerateContentInventedCallIDsAreUniqueAcrossSteps(t *testing.T) 
 
 	runStep := func() string {
 		var started, completed string
-		loop := chat.NewLoop(chat.LoopConfig{Provider: provider, MaxSteps: 1})
-		_, err := loop.Run(context.Background(), testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}), func(ev chat.Event) error {
+		loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 1})
+		_, err := loop.Run(context.Background(), chat.Model{Provider: provider}, testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}), func(ev chat.Event) error {
 			switch e := ev.(type) {
 			case chat.BlockOpen:
 				if e.Kind == chat.BlockToolInput {

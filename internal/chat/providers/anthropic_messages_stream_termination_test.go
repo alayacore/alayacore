@@ -44,8 +44,8 @@ func streamAnthropic(t *testing.T, body func(io.Writer)) ([]chat.ContentPart, er
 	var nextID uint64
 	loop := chat.NewLoop(chat.LoopConfig{
 		IDs:      func() uint64 { nextID++; return nextID },
-		Provider: provider, MaxSteps: 1})
-	_, streamErr := loop.Run(context.Background(),
+		MaxSteps: 1})
+	_, streamErr := loop.Run(context.Background(), chat.Model{Provider: provider},
 		testMsg(chat.RoleUser, &chat.TextPart{Text: "hi"}),
 		func(ev chat.Event) error {
 			d, ok := ev.(chat.StepDone)

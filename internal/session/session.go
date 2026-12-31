@@ -156,11 +156,12 @@ type sharedState struct {
 	confirmChs map[string]chan bool
 
 	// askCh is how a goroutine other than run() reaches the state run() owns.
-	// Things that ask today — a task for the steering queue, a tool call for the
-	// confirmation registry, an adapter for cancellation of the task in flight,
-	// and a provider for the reasoning level — share one channel because they are
-	// one kind of thing: run() holds the state, someone else needs it, and the
-	// answer comes back on the request's own channel.
+	// Things that ask today — a task for the steering queue or for the model in
+	// force, a tool call for the confirmation registry, an adapter for
+	// cancellation of the task in flight, and a provider for the reasoning level —
+	// share one channel because they are one kind of thing: run() holds the
+	// state, someone else needs it, and the answer comes back on the request's own
+	// channel.
 	//
 	// It is allocated by the constructor rather than by run(). The first two askers
 	// are goroutines run() spawns, so run() is always past its own setup before
@@ -168,7 +169,7 @@ type sharedState struct {
 	// returns. A field written by one goroutine and read by another with no edge
 	// between them is a race however wide the window looks.
 	//
-	// The fourth asker, a provider asking for the reasoning level, is inside a
+	// The last asker, a provider asking for the reasoning level, is inside a
 	// task and so is covered by the first: run() has long since finished its setup.
 	askCh chan ask
 

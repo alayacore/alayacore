@@ -82,11 +82,11 @@ func TestCutStreamSettlesTheHalfStreamedToolCall(t *testing.T) {
 	// under the same number it was opened with.
 	var nextID uint64
 	var openedWith uint64
-	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3,
+	loop := NewLoop(LoopConfig{MaxSteps: 3,
 		IDs: func() uint64 { nextID++; return nextID },
 	})
 	rec := &settleRecorder{}
-	result, err := runResuming(context.Background(), loop, userText(), func(ev Event) error {
+	result, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), func(ev Event) error {
 		if o, ok := ev.(BlockOpen); ok && o.Kind == BlockToolInput {
 			openedWith = o.ID
 		}
@@ -132,7 +132,7 @@ func TestAnsweredToolCallIsNotSettled(t *testing.T) {
 		err: errors.New("stream vanished after the call completed"),
 	}}}
 	loop := NewLoop(LoopConfig{
-		Provider: p,
+
 		MaxSteps: 3,
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "write"},
@@ -143,7 +143,7 @@ func TestAnsweredToolCallIsNotSettled(t *testing.T) {
 	})
 	rec := &settleRecorder{}
 
-	result, err := runResuming(context.Background(), loop, userText(), rec.onToolOutput)
+	result, err := runResuming(context.Background(), loop, Model{Provider: p}, userText(), rec.onToolOutput)
 	if err != nil {
 		t.Fatalf("Run error = %v, want the continuation to finish the task", err)
 	}

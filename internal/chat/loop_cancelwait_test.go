@@ -58,7 +58,7 @@ func (callThenHangProvider) StreamMessages(ctx context.Context, _ []ContentPart,
 func TestCancelDoesNotWaitForACallThatCannotBeInterrupted(t *testing.T) {
 	tool := &uninterruptibleTool{entered: make(chan struct{})}
 	loop := NewLoop(LoopConfig{
-		Provider: &callThenHangProvider{},
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "stuck", Schema: json.RawMessage(`{"type":"object"}`)},
 			Execute:    tool.Execute,
@@ -70,7 +70,7 @@ func TestCancelDoesNotWaitForACallThatCannotBeInterrupted(t *testing.T) {
 	var reported int
 	done := make(chan error, 1)
 	go func() {
-		_, err := loop.Run(ctx, []ContentPart{
+		_, err := loop.Run(ctx, Model{Provider: &callThenHangProvider{}}, []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 		}, func(ev Event) error {
 			if u, ok := ev.(Unfinished); ok {
@@ -103,7 +103,7 @@ func TestCancelDoesNotWaitForACallThatCannotBeInterrupted(t *testing.T) {
 func TestProviderErrorStillWaitsForItsCalls(t *testing.T) {
 	tool := &blockingTool{canceled: make(chan struct{})}
 	loop := NewLoop(LoopConfig{
-		Provider: &errorMidStreamProvider{},
+
 		Tools: []Tool{{
 			Definition: ToolDefinition{Name: "block", Schema: json.RawMessage(`{"type":"object"}`)},
 			Execute:    tool.Execute,
@@ -115,7 +115,7 @@ func TestProviderErrorStillWaitsForItsCalls(t *testing.T) {
 	var reported int
 	go func() {
 		defer close(done)
-		_, _ = loop.Run(context.Background(), []ContentPart{
+		_, _ = loop.Run(context.Background(), Model{Provider: &errorMidStreamProvider{}}, []ContentPart{
 			&TextPart{Text: "go", ContentPartMeta: ContentPartMeta{Role: RoleUser}},
 		}, func(ev Event) error {
 			if u, ok := ev.(Unfinished); ok {

@@ -46,7 +46,7 @@ func TestBlockTimesAreTheBlocksOwn(t *testing.T) {
 	next := uint64(0)
 	p := &blockTimeProvider{}
 	loop := NewLoop(LoopConfig{
-		Provider: p,
+
 		MaxSteps: 2,
 		IDs:      func() uint64 { n := next; next++; return n },
 		Clock:    clock,
@@ -57,7 +57,7 @@ func TestBlockTimesAreTheBlocksOwn(t *testing.T) {
 			},
 		}},
 	})
-	result, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	result, err := loop.Run(context.Background(), Model{Provider: p}, nil, func(ev Event) error {
 		switch e := ev.(type) {
 		case BlockOpen:
 			switch e.Kind {

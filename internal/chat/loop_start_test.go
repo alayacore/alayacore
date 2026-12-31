@@ -28,10 +28,10 @@ func TestStreamOpensContentBlocksBeforeTheirFirstFragment(t *testing.T) {
 
 	var events []string
 	next := uint64(10)
-	loop := NewLoop(LoopConfig{Provider: provider, MaxSteps: 1,
+	loop := NewLoop(LoopConfig{MaxSteps: 1,
 		IDs: func() uint64 { n := next; next++; return n },
 	})
-	if _, err := loop.Run(context.Background(), nil, func(ev Event) error {
+	if _, err := loop.Run(context.Background(), Model{Provider: provider}, nil, func(ev Event) error {
 		switch e := ev.(type) {
 		case BlockOpen:
 			events = append(events, fmt.Sprintf("%s-start:%d", e.Kind, e.ID))
