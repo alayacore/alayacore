@@ -215,9 +215,9 @@ func executeRead(ctx context.Context, args ReadInput) ([]chat.ContentPart, error
 		return nil, err
 	}
 
-	// An empty range used to come back as "" — indistinguishable from an
-	// empty file, which invites a model to "restore" content by overwriting a
-	// file it merely mis-indexed. Say which it was.
+	// An empty range reports itself rather than returning "": an empty string
+	// is indistinguishable from an empty file, which invites a model to
+	// "restore" content by overwriting a file it merely mis-indexed.
 	if msg, ok := rangeDiagnostic(rng.lines, start, rng.scanned); ok {
 		return []chat.ContentPart{&chat.TextPart{Text: msg}}, nil
 	}
@@ -485,10 +485,9 @@ func readLargeFileTruncated(file *os.File, totalSize int64) ([]chat.ContentPart,
 		lineBytes := int64(len(line)) + 1 // +1 for newline
 		if bytesRead+lineBytes > maxToolTextBytes {
 			if len(lines) == 0 {
-				// The first line alone overflows the whole budget. It used to
-				// be emitted in full (a 700KB line against a documented 64KB
-				// limit) because the "always keep one line" rule bypassed the
-				// cap; cut it to the budget instead.
+				// The one-line floor still holds when the first line alone
+				// overflows the budget, but the floor does not exempt it from
+				// the cap.
 				shown := cutToBudget(line, maxToolTextBytes-bytesRead)
 				lines = append(lines, shown)
 				bytesRead += int64(len(shown))

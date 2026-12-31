@@ -37,19 +37,11 @@ const maxSteeringParts = 16
 // ask is a request from a goroutine other than run() for state run() owns.
 //
 // They share a channel because they are one kind of thing: run() holds the
-// state, someone else needs it, and the answer comes back on the request. An
-// interface rather than a struct of optionals because "exactly one is set" is
-// then the type's business instead of a comment's: the kinds are steeringReq,
-// confirmReq, cancelReq and reasoningLevelReq, and answerAsk says which is which
-// by taking them.
+// state, someone else needs it, and the answer comes back on the request. The
+// kinds are steeringReq, confirmReq, cancelReq and reasoningLevelReq.
 //
-// Values, not pointers, like taskEvent and inputMsg. The pointer bought nothing:
-// the reply is a channel, which is a reference already, so answerAsk sends on
-// r.reply whether r is a value or a pointer — and it took confirmReq back to a
-// value the moment it had it. What a pointer would have added is a heap
-// allocation per request and a door for the asker to keep mutating what run()
-// was handed. Each kind is small enough that the copy is the cheaper thing: 8,
-// 8 and 40 bytes.
+// Values, not pointers, like taskEvent and inputMsg: the reply is a channel,
+// which is a reference already.
 type ask interface {
 	ask()
 }
@@ -159,10 +151,7 @@ func (s *Session) discardQueuedSteering() {
 	}
 }
 
-// steeringOnCancel is what a cancel does with the queue. Named rather than a
-// bare bool for the reason promptKind is: the value is read at the call site,
-// where "false" would say only "do not drop" and not that the queue is being
-// handed to the promotion path instead.
+// steeringOnCancel is what a cancel does with the queue.
 type steeringOnCancel int
 
 const (
@@ -249,13 +238,11 @@ type confirmReq struct {
 
 	// A removal: done, closed once the entry is gone.
 	//
-	// It waits, and the wait is what keeps the registry honest. Removing
-	// asynchronously would leave the entry in place for a moment, and a later call
-	// under the same id would be denied by a prompt that is no longer on any
-	// screen — which is exactly what the removal exists to prevent. Call ids come
-	// from the provider or are minted, so reuse is unlikely; "unlikely" is what a
-	// mutex used to make impossible, and this is one round trip on the path that
-	// only cancellation takes.
+	// The wait is what keeps the registry honest. Removing asynchronously would
+	// leave the entry in place for a moment, and a later call under the same id
+	// would be denied by a prompt no longer on any screen. Call ids are minted or
+	// come from the provider, so reuse is unlikely — and the window it leaves is
+	// one round trip on the path only cancellation takes.
 	done chan struct{}
 }
 

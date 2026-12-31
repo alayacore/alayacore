@@ -380,12 +380,10 @@ type anthropicStreamState struct {
 	// index order is the record's order. Closures are therefore delivered in
 	// index order rather than in the order content_block_stop happens to
 	// arrive: a boundary event decides where a block sits in the persisted
-	// record. Emitting on arrival let a server that stopped block 1 before
-	// block 0 record the answer ahead of the thinking that produced it — the
-	// ordering bug this protocol layer exists to prevent, reintroduced from
-	// inside. (A block's display window is no longer created by its closure:
-	// since v26 that is the AX start frame's job, written when the block first
-	// appears.)
+	// record. Emitting on arrival would let a server that stopped block 1
+	// before block 0 record the answer ahead of the thinking that produced it
+	// — the ordering bug this protocol layer exists to prevent, reintroduced
+	// from inside.
 	pendingCloses  map[int]pendingClose
 	started        []int
 	closureEmitted map[int]bool

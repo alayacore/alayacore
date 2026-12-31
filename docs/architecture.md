@@ -32,7 +32,7 @@ state of the other three matters more than the one that is:
 |------|-------|----------------------------------|
 | provider → walk | **a channel** (`chat.Stream`) | — |
 | walk → session | a callback (`emitEvents`) | The sink's error is the only way a consumer can say "stop", so there are two ways to end a step and only one reaches every goroutine |
-| tool call → walk | a direct call into that sink | Two goroutines can reach for one call, which is what the emitter's mutex is for. The session's half of it is no longer a lock: a frame is a value, so every producer queues it and one goroutine (`writeLoop`) owns `Output` — see [Concurrency Model](#concurrency-model) |
+| tool call → walk | a direct call into that sink | Two goroutines can reach for one call, which is what the emitter's mutex is for. The session's half of it is not a lock: a frame is a value, so every producer queues it and one goroutine (`writeLoop`) owns `Output` — see [Concurrency Model](#concurrency-model) |
 | session → walk | callbacks (`Prepare`, `Confirmer`) | The walk can be re-entered from inside its own callback, which only works because `chat.Loop` holds no per-step state |
 
 The last three are where the remaining work is. They are not wrong — the code is
@@ -145,23 +145,21 @@ session does not survive its output.
 | `steering` (slice, `run()` only) | run() | — | Prompts that arrive while a task runs, waiting for that task's next step boundary |
 | `confirmChs` (map, `run()` only) | run() | — | Per-tool confirmation channels (MCP-style). A tool call registers and unregisters by asking |
 
-**No locks.** Three goroutines used to reach into two pieces of state that run()
-also used — the steering queue and the confirmation registry — and each was
-serialized by a mutex. Both are run()'s alone now, and everyone else asks on
-`askCh`. That removed the mutexes, and it is worth saying what replaced them:
-**a convention and a call graph, not a compiler.** The ask methods are ordinary
-methods on Session; nothing marks them run()'s, and calling one from a signal
-handler is a data race that nothing will report. `session_steering.go` carries
-that, along with why run() rather than the task goroutine owns them — the task is
-reading a stream at every moment run() needs to settle something, so a request
-sent to it would go unanswered.
+**No locks.** The steering queue and the confirmation registry are run()'s alone,
+and everyone else asks on `askCh`. What holds that is **a convention and a call
+graph, not a compiler**: the ask methods are ordinary methods on Session; nothing
+marks them run()'s, and calling one from a signal handler is a data race that
+nothing will report. `session_steering.go` carries that, along with why run()
+rather than the task goroutine owns them — the task is reading a stream at every
+moment run() needs to settle something, so a request sent to it would go
+unanswered.
 
 **Why a queue and not a lock.** Three goroutines have a frame to send — `run()`,
 the task worker reporting the walk, and each tool call reporting its own result
 and previews. An adapter reads what it is handed as a sequence of frames, so two
 frames interleaved are not two frames but one that cannot be parsed, and the
 adapter cannot tell where the damage starts. Serializing the writes with a mutex
-would have been correct, and it is what this used to do.
+would have been correct too, and costs the writer its ownership of `Output`.
 
 A frame is a `tag` and a `value`, both strings, so it is immutable once built:
 handing one to another goroutine cannot let the sender change what gets written.

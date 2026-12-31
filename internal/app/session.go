@@ -16,13 +16,6 @@ import (
 // StartSession loads (or creates) a session, validates it, and starts the
 // session goroutine. On success the returned session is ready to use.
 //
-// It handles:
-//   - LoadOrNew
-//   - InitError check (--model flag validation)
-//   - Model load error messages (unknown protocol-type, missing fields)
-//   - HasModels check (no usable models → fatal)
-//   - sess.Start()
-//
 // input is an optional pre-created input reader. If nil, an io.Pipe is
 // created internally and the PipeWriter is returned so the adapter can
 // feed frames to the session. When input is non-nil, the returned
@@ -90,8 +83,8 @@ func StartSession(cfg *Config, output io.Writer, input io.Reader) (*session.Sess
 	}
 
 	// Say what discovery decided. Errors name the broken inputs; this line
-	// reports the outcome, because "0 skills loaded" is not an error and was
-	// therefore invisible — the state users describe as "the flag does nothing".
+	// reports the outcome, because "0 skills loaded" is not an error and so has
+	// no other reporter — the state users describe as "the flag does nothing".
 	for _, n := range cfg.Notices {
 		_ = protocol.WriteSystemMsg(output, protocol.NoticeMsg{Text: n})
 	}

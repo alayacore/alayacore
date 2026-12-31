@@ -422,13 +422,9 @@ func executeShellStreaming(ctx context.Context, args ShellInput, onDelta func(st
 	return handleCommandOutput(sw.buf, sw.errBuf, exitCode, execErr)
 }
 
-// ErrCanceled and ErrTimeout classify why a tool stopped early. Tools used to
-// return bare prose ("Canceled", "timed out"), which callers could only match
-// with string comparison — and the capitalized variant was already dead
-// weight, kept only because history once keyed off it. Sentinels let the agent
-// layer branch with errors.Is, and they are what commandHeader reads to say
-// the reason in the result the model sees — the exit status cannot, so a stop
-// that skips this classification is a stop the model is left to guess at.
+// ErrCanceled and ErrTimeout classify why a tool stopped early: the agent layer
+// branches on them with errors.Is, and commandHeader renders them into the
+// reason line the model sees.
 //
 // stoppedBy (timeout.go) is what produces them; shell renders a timeout into
 // its own header, and the tools whose result is the error string take it from
@@ -452,9 +448,9 @@ var (
 //
 // The reason is the classification's own text, so the header, the file a large
 // output is saved to and the error a caller holding only the error would render
-// are one sentence about one stop. A timeout's line carries the limit that fired
-// because the tool description no longer states it; why it is stated here and not
-// there is docs/tool-execution.md#where-the-tool-timeout-is-stated.
+// are one sentence about one stop. A timeout's line carries the limit that
+// fired; why that limit is stated here and not in the tool description is
+// docs/tool-execution.md#where-the-tool-timeout-is-stated.
 //
 // An empty header means the streams speak for themselves: a clean exit, or a
 // failure this tool did not classify — where the error text is what

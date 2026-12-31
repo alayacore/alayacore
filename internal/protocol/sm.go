@@ -7,8 +7,7 @@ package protocol
 // they cross the adapter/agent boundary: the agent encodes one, an adapter
 // decodes it, and neither may hold its own copy of the shape. A field renamed on
 // one side then fails to compile on the other, instead of decoding to a zero
-// value that the adapter drops in silence — which is what happened when a tool
-// confirmation carried `call-id` and one adapter read `id`.
+// value that the adapter drops in silence.
 //
 // Every type the MsgType* constants name has its payload here and a case in
 // DecodeSystemMsg, so the vocabulary and its decoder cannot disagree about what
@@ -27,9 +26,8 @@ import "encoding/json"
 //
 // Speed fields (step-tps/ttft-ms) are additive and omitempty: they are absent
 // until the first step completes, so an adapter that ignores unknown JSON fields
-// keeps working unchanged. They reflect the LATEST step only — a simple
-// end-to-end throughput (output tokens / round-trip duration, latency included);
-// no task-level averaging is reported.
+// keeps working unchanged. They reflect the LATEST step only; no task-level
+// averaging is reported.
 type TaskMsg struct {
 	InProgress    bool   `json:"in-progress"`
 	CurrentStep   int    `json:"current-step,omitempty"`

@@ -537,10 +537,10 @@ func (t *HTTPTransport) doPOST(ctx context.Context, req jsonrpcRequest) (*http.R
 	}
 
 	// If 401 and we have an auth provider, get a credential that outlives the
-	// refusal and send the request once more. Re-sending the same one is what
-	// this used to do: the retry re-read the provider, which hands back its
-	// cached token for as long as the local clock says it has not expired — so a
-	// revoked credential went out twice and was refused twice.
+	// refusal and send the request once more. The credential has to be a new
+	// one: the provider hands back its cached token for as long as the local
+	// clock says it has not expired, so re-sending that would put a revoked
+	// credential on the wire twice and be refused twice.
 	//
 	// A provider with no refresh grant (a static token from config) gets the
 	// plain retry: there is nothing newer to send, and a transient refusal is

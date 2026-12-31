@@ -23,7 +23,7 @@
 //
 // A Splitter and a Reader are not safe for concurrent use. A caller that feeds
 // them from more than one goroutine owns the synchronization; the adapters take
-// the lock that already covered the bytes they used to buffer themselves.
+// the lock that already covers these bytes.
 package lines
 
 import (

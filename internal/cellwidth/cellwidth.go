@@ -4,70 +4,49 @@ package cellwidth
 // Cell arithmetic — one table, one file
 // ============================================================================
 //
-// Every number that answers "how many terminal cells?" or "cut this string
-// at N cells" comes out of this file, from one table: displaywidth's, with
-// its options constructed here. Two things follow from that, and both are
-// pinned by cellwidth_test.go.
+// Every number that answers "how many terminal cells?" or "cut this string at
+// N cells" comes out of this file, from one table: displaywidth's, with its
+// options constructed here. cellwidth_test.go is what pins what follows.
 //
-//  1. Measuring and cutting cannot disagree. They used to: rows were sized
-//     with ansi.StringWidth and cut with uniseg's cluster widths, and the two
-//     tables give different cell counts for some single clusters — measured
-//     on 4193 codepoints of the two, 237 of them printable; a keycap
-//     ("1" + U+FE0F + U+20E3) is 1 cell to uniseg and 2 to displaywidth. A
-//     4-cell budget was then filled with what measured 5 cells, and the row
-//     overflowed by one: the folded summary that pushed the next row
-//     right, the wrapped line that ate a frame column. One table for both
-//     halves makes that class of bug unrepresentable.
+//  1. Measuring and cutting cannot disagree, because both read that table.
+//     The alternatives do not: displaywidth's and uniseg's cluster widths give
+//     different cell counts for some single clusters — measured on 4193
+//     codepoints of the two, 237 of them printable; a keycap ("1" + U+FE0F +
+//     U+20E3) is 1 cell to uniseg and 2 to displaywidth.
 //
-//  2. The environment cannot retune the layout. charmbracelet/x/ansi reads
-//     RUNEWIDTH_EASTASIAN in its own package init and, when it says true,
-//     charges East-Asian-Ambiguous glyphs (│ ─ … — · • ↓ ∞) two cells
-//     instead of one. That switch is unexported and already applied by the
-//     time any code of ours runs (an init in this package, or an
-//     os.Unsetenv in main, is too late — measured), so the only way to own
-//     the number is to hold our own Options. We pin EastAsianWidth=false:
-//     the app draws Ambiguous glyphs one cell wide, which is what every
-//     mainstream terminal does by default. The residual exposure — a user
-//     who configures the terminal itself to draw them two cells wide — is
-//     the limitation recorded in constants.go's glyph policy, waiver 2, and
-//     no width table can help with it.
+//  2. The environment cannot retune the layout, so this file holds its own
+//     Options. charmbracelet/x/ansi reads RUNEWIDTH_EASTASIAN in its own
+//     package init and, when it says true, charges East-Asian-Ambiguous glyphs
+//     two cells instead of one. That switch is unexported and already applied
+//     by the time any code of ours runs (an init here, or an os.Unsetenv in
+//     main, is too late — measured). We pin EastAsianWidth=false: the app
+//     draws Ambiguous glyphs one cell wide, which is what every mainstream
+//     terminal does by default. A host configured to draw them two is a
+//     limitation no width table answers (docs/tui.md → "Glyphs and Terminal
+//     Width").
 //
-//  3. Breaking cannot disagree with measuring either. The breakers live here
-//     too (Hardwrap, Keep/Drop/Cut); nothing in the adapter
-//     calls x/ansi's any more, and its word wrapper went with the Style block
-//     width that was the only way to reach it. That is a fix, not tidiness:
-//     x/ansi's breakers walk BYTES and form a grapheme cluster only when the
-//     lead byte is non-ASCII, so a cluster that starts with an ASCII character
-//     is billed one cell plus whatever its tail measures. A keycap ("1" +
-//     U+FE0F + U+20E3) is 1 cell to ansi.Hardwrap and 2 to this table, to
-//     ansi.StringWidth and to the terminal — so the wrapper handed back rows
-//     WIDER than the budget it was given, and a row the layout charged one
-//     terminal row to took two. Everything below it landed a row low, which is
-//     what put transcript text on the live edge's row and kept it there until a
-//     full repaint. cellwidth_test.go's budget and greediness tests are the check;
-//     screen_repaint_invariant_test.go holds the frame-level consequence.
+//  3. Breaking cannot disagree with measuring either, so the breakers live here
+//     too (Hardwrap, Keep/Drop/Cut). x/ansi's are not a substitute: they walk
+//     BYTES and form a grapheme cluster only when the lead byte is non-ASCII,
+//     so an ASCII-led cluster is billed one cell plus whatever its tail
+//     measures — the keycap above is 1 cell to ansi.Hardwrap and 2 to this
+//     table, to ansi.StringWidth and to the terminal. Its wrapper therefore
+//     hands back rows WIDER than the budget it was given, and a row the layout
+//     charged one terminal row to took two.
 //
 //  4. Nothing here materializes a list of clusters. Every question this file
-//     and the input chain ask of a string — how wide, what is the widest
-//     cluster, where does the prefix that fits end, where does the suffix that
-//     fits begin, which cluster is this position in — is a fold, so it is
-//     answered by walking (Walk) and stopping when the answer is known.
-//     The list form was here once, and it made each of those questions cost
-//     O(len(s)) in time and ~120 B per cluster in garbage: a folded window's
-//     one-row summary was 100μs and half a megabyte on a 2 KB message, and a
-//     keystroke at the end of a long prompt line was ~1 ms and ~4 MB. Both are
-//     measured in docs/internal/virtual-rendering-performance.md, and both are
-//     pinned by allocation-count tests (TestCutsCostTheCutNotTheString,
-//     TestLineQueriesCostOneEncoding) so the shape cannot come back quietly.
-//     A cut returns a copy of what it kept rather than a substring of its
-//     input: the folded summary is cached on the window, and a 30-cell prefix
-//     must not hold the whole message alive behind it.
-//
-// With RUNEWIDTH_EASTASIAN set, x/ansi's copy of the options bills East-Asian-
-// Ambiguous glyphs (│ ─ … — · • ↓ ∞) two cells. Nothing here reads that copy,
-// so the variable cannot move a row; double-width-ambiguous stays an
-// unsupported terminal configuration (constants.go, glyph policy; docs/tui.md)
-// because it is a question about what the host draws, which no table answers.
+//     and the input chain ask of a string — how wide, the widest cluster, where
+//     the prefix that fits ends, where the suffix that fits begins, which
+//     cluster a position is in — is a fold, answered by walking (Walk) and
+//     stopping when the answer is known. A materialized list costs O(len(s))
+//     and ~120 B per cluster in garbage: 100μs and half a megabyte for a
+//     folded window's one-row summary on a 2 KB message. Both that and the
+//     keystroke case are measured in
+//     docs/internal/virtual-rendering-performance.md and pinned by
+//     TestCutsCostTheCutNotTheString and TestLineQueriesCostOneEncoding.
+//     A cut returns a copy of what it kept, not a substring of its input: the
+//     folded summary is cached on the window, and a 30-cell prefix must not
+//     hold the whole message alive behind it.
 
 import (
 	"strings"
@@ -381,41 +360,26 @@ func Hardwrap(s string, width int) string {
 	return b.String()
 }
 
-// HardwrapWidths is Hardwrap together with the width of each row it
-// produced: the i'th entry appended to cells is the cells the i'th '\n'-separated
-// row of the result draws, so the count is always one more than the result's
-// newline count.
+// HardwrapWidths is Hardwrap together with the width of each row it produced:
+// the i'th entry appended to cells is the cells the i'th '\n'-separated row of
+// the result draws.
 //
-// The widths cost nothing to keep. The walk charges cells per cluster in order to
-// find the breaks, and cur is the running total it charges them to — reading it at
-// a break is the width of the row that just ended. A caller that has to know a
-// row's width should therefore ask here rather than measure the row afterwards,
-// which is what the frame does when it pads a row for the terminal to soft-wrap:
-// counted once per row built, instead of measured once per row drawn per frame,
-// and without the copy that measuring a styled row makes (Width strips its
-// escapes first).
+// The widths cost nothing to keep — the walk already charges cells per cluster
+// and cur is the running total — so a caller that has to know a row's width asks
+// here rather than measuring the row afterwards. cells is the scratch to append
+// into, so a caller wrapping many lines pays for one slice; pass cells[:0]. What
+// it holds on entry is not read.
 //
-// cells is the scratch to append into, so a caller wrapping many lines in a loop
-// pays for one slice instead of one per line; pass cells[:0]. What it holds on
-// entry is not read, and it is truncated here when the first pass turns out to
-// have described s's own lines rather than the rows a break produces.
+// Unlike Hardwrap this cannot stop at the first line that does not fit, since a
+// caller wants every row's width.
 //
-// Unlike Hardwrap this cannot stop at the first line that does not fit, since
-// a caller wants every row's width — which is why Hardwrap keeps asking
-// linesFit, whose whole job is the yes/no question it can answer early.
-//
-// The two are deliberately not one function, and the reason is measured rather than
-// a preference. Merging them means either collecting widths no caller asked for or
-// threading a pointer that may be nil through the walk; the first was built and
-// priced, and it costs BenchmarkWrapContent 2,040 B and 8 allocations per call
-// where it now has none, and 2.05μs where it now takes 1.37μs. The fit pass appends
-// a width per line whether or not anything reads it, and that benchmark's hundred
-// lines all already fit, so the merged form allocates a slice of widths for rows it
-// never broke. What the two share is the break rule, and that is single-sourced in
-// hardwrapWalk; what is duplicated is four lines of builder around it.
-// TestHardwrapWidthsMatchTheRowsItBroke pins the two drivers to each other, and a
-// pair pinned by a differential is not the hazard a wrapper delegating to its own
-// body is: these two can disagree, so comparing them says something.
+// The two are deliberately not one function, and the cost of merging them is
+// measured: collecting widths no caller asked for cost BenchmarkWrapContent
+// 2,040 B and 8 allocations per call where it now has none, and 2.05μs where it
+// now takes 1.37μs — its hundred lines all already fit, so a merged form
+// allocates widths for rows it never broke. What the two share is the break
+// rule, single-sourced in hardwrapWalk; what is duplicated is four lines of
+// builder. TestHardwrapWidthsMatchTheRowsItBroke pins the two drivers together.
 func HardwrapWidths(s string, width int, cells []int) (string, []int) {
 	if s == "" {
 		return s, append(cells, 0)
@@ -702,10 +666,10 @@ func Tail(s string, cells int) string {
 // budget, and "what remains" is the total minus what was dropped. Plain ASCII
 // is the exception — there one byte is one cluster, so the cut is found by
 // counting back from the end, which costs the budget rather than the message.
-// A folded summary is one row taken off the end of a whole transcript, and
-// locating that row used to cost a walk of the transcript on every frame:
-// measured on 128 KB, 185μs for the walk against 1μs to count back 41 cells.
-// TestTailCutsAgreeAcrossRoutes holds the backward route to the forward one.
+// That is what makes a folded summary — one row taken off the end of a whole
+// transcript — cheap: measured on 128 KB, 1μs to count back 41 cells against
+// 185μs for the walk. TestTailCutsAgreeAcrossRoutes holds the backward route
+// to the forward one.
 func (m Measured) Tail(cells int) string {
 	if cells <= 0 || m.s == "" {
 		return ""

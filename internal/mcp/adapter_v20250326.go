@@ -21,48 +21,8 @@ import (
 // OAuth 2.1 authorization, tool annotations, audio content type,
 // completions capability, and JSON-RPC batch support.
 //
-// TRANSPORT
-//
-//	stdio:  ✅ fully supported
-//	HTTP:   ✅ Streamable HTTP (POST with optional SSE streaming response;
-//	        GET stream for server-to-client messages; MCP-Session-Id header
-//	        for session management; HTTP DELETE to terminate session)
-//
-// FEATURES IMPLEMENTED
-//
-//	✅ initialize / initialized handshake
-//	✅ capabilities in handshake request (roots: nil, sampling: nil)
-//	✅ version negotiation (strict match required)
-//	✅ MCP-Protocol-Version header on all HTTP requests
-//	✅ MCP-Session-Id header (receive from server, echo on requests)
-//	✅ GET SSE stream for server-to-client messages (ping, listChanged)
-//	✅ ping response on SSE stream
-//	✅ session termination via HTTP DELETE on close
-//	✅ request cancel via cancel notification
-//	✅ audio content type (handled by tool_adapter.go convertToolContent)
-//	✅ resource_link content type (handled by tool_adapter.go convertToolContent)
-//	✅ tool annotations (handled by tool_adapter.go formatAnnotations)
-//	✅ ping response on stdio (handled by StdioTransport internally)
-//
-// FEATURES NOT IMPLEMENTED (relative to 2025-03-26 spec)
-//
-//	❌ JSON-RPC batch requests — not supported by the transport layer;
-//	   each JSON-RPC message is sent as a separate HTTP POST
-//	❌ roots list — ClientCapabilities.roots is nil (intentional)
-//	❌ sampling — ClientCapabilities.sampling is nil (intentional)
-//	❌ experimental capabilities — not declared
-//	❌ completions capability — not declared; server should not send
-//	   completion/complete requests
-//	❌ logging — server may send logging notifications; silently discarded
-//	❌ SSE stream resumability / Last-Event-ID — GET stream is not
-//	   resumed on disconnection; client re-establishes on reconnect
-//	❌ progress notifications — progressToken is never set; incoming
-//	   progress notifications are silently discarded
-//
-// SHARED FEATURES (not in adapter, handled at other layers)
-//
-//	✅ OAuth 2.1 authorization — handled by internal/mcp/auth, same for
-//	   all Streamable HTTP versions (2025-03-26 and later)
+// What this revision implements, what it deliberately does not, and why:
+// docs/mcp.md → "2025-03-26".
 type AdapterV20250326 struct {
 	// sessionID is the Mcp-Session-Id received from the server during
 	// initialization. It is sent on all subsequent requests. An atomic pointer

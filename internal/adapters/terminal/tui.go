@@ -627,9 +627,9 @@ func (m Terminal) tickWork() (Terminal, elm.Cmd) {
 //
 // Only tickMsg reaches this, which is the whole point: the chain has exactly
 // one owner. A second producer of tickMsg would silently become a second,
-// permanent 250ms chain — every submit used to do that, because the one-shot
-// tick it arms (keybinds.go → scheduleTick) was answered here with another
-// tickCmd. That tick is submitTickMsg now, and it runs tickWork alone.
+// permanent 250ms chain — a submit that armed a one-shot tick here (keybinds.go
+// → scheduleTick) would be answered with another tickCmd. A submit's tick is
+// submitTickMsg, and it runs tickWork alone.
 func (m Terminal) handleTick() (Terminal, elm.Cmd) {
 	m, quit := m.tickWork()
 	if quit != nil {

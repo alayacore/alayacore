@@ -28,7 +28,7 @@ import "github.com/alayacore/alayacore/internal/cellwidth"
 // What is deliberately not here: a model of what a host DRAWS. This is an upper
 // bound for reserving space, not a prediction. A host outside these classes can
 // charge anything, and double-width-ambiguous hosts are outside the supported
-// configurations at all (constants.go → glyph policy, waiver 2).
+// configurations at all (docs/tui.md → "Glyphs and Terminal Width").
 
 // cpZWJ is the zero-width joiner, named as a NUMBER rather than as a literal
 // because glyphs_test.go reads every non-ASCII literal in this package's sources

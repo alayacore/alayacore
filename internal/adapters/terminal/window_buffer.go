@@ -1147,11 +1147,11 @@ func (wb *WindowBuffer) renderVirtual(windowCursorIndex int, blocked bool) strin
 //
 // Padding comes back with the rows, as text.VisualLine.Cells. renderVirtual needs it
 // only where it pads a row for a soft wrap, and it reads it there, so nothing in a
-// frame measures a row. There used to be a per-window cache of widths instead,
-// filled for EVERY row on the first fragment after a rebuild — and during streaming
-// every delta rebuilds, so a frame measured all ~2,600 rows of a 128 KB message in
-// order to draw 40 of them (57μs and 23 KB per frame). The cache is still gone: it
-// needed an invalidation rule to stay honest about it, and a padding count that
+// frame measures a row. A per-window cache of widths instead would be filled for
+// EVERY row on the first fragment after a rebuild — and during streaming every
+// delta rebuilds, so a frame would measure all ~2,600 rows of a 128 KB message
+// in order to draw 40 of them (57μs and 23 KB per frame, measured). It would also
+// need an invalidation rule to stay honest about it, and a padding count that
 // travels with the row it belongs to cannot go stale behind one.
 //
 // Getting there took two steps and the first one cost something. Measuring the

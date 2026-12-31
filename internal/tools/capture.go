@@ -21,12 +21,12 @@ const maxToolTextBytes = 64 * 1024
 // memory, for commands that can produce more output than the process should
 // ever hold.
 //
-// Tool output used to be accumulated in a bytes.Buffer and only then measured
-// against maxToolTextBytes, so the cap decided what the *model* saw but not
-// what the *process* allocated: a command streaming 286MB peaked at ~1.1GB of
-// heap to deliver a 126-byte answer, and with the default unlimited timeout a
-// non-terminating producer (`yes`) grew until the OOM killer took the process
-// down — losing the whole session.
+// Bounding only what the *model* sees is not enough: accumulating in a
+// bytes.Buffer and measuring against maxToolTextBytes afterwards caps the answer
+// but not what the *process* allocates. A command streaming 286MB peaked at
+// ~1.1GB of heap to deliver a 126-byte answer, and with the default unlimited
+// timeout a non-terminating producer (`yes`) grows until the OOM killer takes
+// the process down — losing the whole session.
 //
 // capture keeps the first maxBytes in memory and transparently spills the
 // remainder to a file in the process temp dir, so memory is bounded by

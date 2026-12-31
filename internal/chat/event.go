@@ -30,9 +30,7 @@ import (
 // Event is one thing the loop reports: a block's progress, or a step
 // boundary.
 //
-// The interface is sealed, as ContentPart is: a kind nobody handles is a compile
-// error where the value is used rather than a silent drop in a type switch's
-// default.
+// The interface is sealed, as ContentPart is.
 type Event interface {
 	event()
 }
@@ -127,13 +125,9 @@ func (StepOpen) event() {}
 // StepDone reports a step that finished: what it produced, what it cost, and how
 // fast it was.
 //
-// Parts is the whole conversation, not the step's own slice. Step.Added is the
-// step's own slice and Loop.Run appends it to the history it owns; the event
-// carries the result, because that is what a consumer publishing progress needs
-// and the two are deliberately different. A consumer that needs only the step's
-// contribution can take it from Step rather than deriving a suffix here — see
-// the session, which publishes the whole conversation and finishes nothing at
-// this point.
+// Parts is the whole conversation, not the step's own slice — that slice is
+// Step.Added. A consumer that needs only the step's contribution takes it from
+// there rather than deriving a suffix here.
 //
 // Usage is the provider's authoritative count for this step. Stats is zero when
 // the step produced no output tokens, which is how a consumer tells "nothing to
@@ -219,12 +213,6 @@ func (ToolResult) event() {}
 
 // Confirmer decides whether a tool call has to be asked about, and answers when
 // it does.
-//
-// It is one interface rather than two unrelated functions because it is the one
-// thing on the boundary that is a genuine request and reply: the loop cannot
-// proceed until it has an answer, so unlike every other member of the boundary it
-// needs a value back, not a notification. Naming it as a capability says that,
-// where two separate functions would only have said "these two go together".
 //
 // Confirm takes a context, and that is what makes a wait endable. Without one the
 // only way out is for the caller to notice the task is over and clean up the

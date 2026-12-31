@@ -21,58 +21,8 @@ import (
 // elicitation, resource links, required MCP-Protocol-Version header on HTTP,
 // and introduced security best practices.
 //
-// TRANSPORT
-//
-//	stdio:  ✅ fully supported
-//	HTTP:   ✅ Streamable HTTP (POST with optional SSE streaming response;
-//	        GET stream for server-to-client messages; MCP-Session-Id header
-//	        for session management; HTTP DELETE to terminate session)
-//
-// FEATURES IMPLEMENTED
-//
-//	✅ initialize / initialized handshake
-//	✅ capabilities in handshake request (roots: nil, sampling: nil)
-//	✅ version negotiation (strict match required)
-//	✅ MCP-Protocol-Version header on all HTTP requests (required by this spec)
-//	✅ MCP-Session-Id header (receive from server, echo on requests)
-//	✅ GET SSE stream for server-to-client messages (ping, listChanged)
-//	✅ ping response on SSE stream
-//	✅ session termination via HTTP DELETE on close
-//	✅ request cancel via cancel notification
-//	✅ audio content type (handled by tool_adapter.go convertToolContent)
-//	✅ resource_link content type (handled by tool_adapter.go convertToolContent)
-//	✅ tool annotations (handled by tool_adapter.go formatAnnotations)
-//	✅ ping response on stdio (handled by StdioTransport internally)
-//
-// FEATURES NOT IMPLEMENTED (relative to 2025-06-18 spec)
-//
-//	❌ roots list — ClientCapabilities.roots is nil (intentional)
-//	❌ sampling — ClientCapabilities.sampling is nil (intentional)
-//	❌ experimental capabilities — not declared
-//	❌ elicitation — ClientCapabilities.elicitation is nil; servers
-//	   should not send elicit requests (intentional)
-//	❌ completions capability — not declared
-//	❌ logging — server may send logging notifications; silently discarded
-//	❌ structured tool output — the `structuredContent` field is parsed into
-//	   the result and never read: a tool result's content comes from its
-//	   `content` blocks alone, so a server that returns only structured
-//	   content gives the agent an empty result
-//	❌ SSE stream resumability / Last-Event-ID — GET stream is not
-//	   resumed on disconnection; client re-establishes on reconnect
-//	❌ progress notifications — progressToken is never set; incoming
-//	   progress notifications are silently discarded
-//
-// SHARED FEATURES (not in adapter, handled at other layers)
-//
-//	✅ OAuth 2.1 authorization + security best practices — handled by
-//	   internal/mcp/auth, same for all Streamable HTTP versions
-//	   (2025-03-26 and later)
-//
-// REMOVED FROM SPEC (relative to 2025-03-26)
-//
-//	⚠️ JSON-RPC batch — existed in 2025-03-26, removed in this version
-//	   (PR #416). Not supported by the transport layer; each JSON-RPC
-//	   message is sent as a separate HTTP POST.
+// What this revision implements, what it deliberately does not, and why:
+// docs/mcp.md → "2025-06-18".
 type AdapterV20250618 struct {
 	// sessionID is the Mcp-Session-Id received from the server during
 	// initialization. It is sent on all subsequent requests. An atomic pointer

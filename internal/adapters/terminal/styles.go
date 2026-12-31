@@ -36,15 +36,14 @@ type Styles struct {
 	// that text by WEIGHT, not by color: the plain body under it is
 	// default-weight in the very same default color, so bold is the whole of
 	// the difference. That keeps the palette out of it — in particular the
-	// muted color of the window's own line (Styles.Label), which the badge
-	// used to share and so read as if the attachment names belonged to the
+	// muted color of the window's own line (Styles.Label), which a badge sharing
+	// it would read as if the attachment names belonged to the
 	// tag; and the warning color, the palette's one alert channel, spent on
 	// what the reader is asked to decide about (a confirmation, a draft
 	// waiting to be sent), never on a routine attachment.
 	//
-	// It is a field of its own rather than an alias of Label because the
-	// window cursor highlight recolors Label and must not recolor the badge
-	// (Styles.Selected).
+	// It is a field of its own because the window cursor highlight recolors
+	// Label and must not recolor the badge (Styles.Selected).
 	Attachment Style
 	DiffRemove Style
 	DiffAdd    Style
@@ -142,7 +141,7 @@ func (s *Styles) RenderOpenBoxLines(lines []text.VisualLine, width int, borderCo
 // content — the most minimal form. With no side borders, corners would
 // only emphasize the missing sides; a bare rule avoids that entirely.
 //
-// Because there are no side borders, the box renderer can no longer
+// Because there are no side borders, the box renderer cannot
 // pad/truncate content to the box width — callers must wrap
 // (text.WrapContent) and truncate (text.TruncateWithSuffix) every content line
 // themselves, and the content's wrap width is the FULL box width.

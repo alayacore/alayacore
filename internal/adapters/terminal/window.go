@@ -526,14 +526,14 @@ func (w *Window) buildLines(width int, styles *Styles, blocked bool) {
 		// output. For a text window the summary is head + "…" + tail of the
 		// whole content, so deriving it costs a pass over that content:
 		// O(content) in time, O(cut) in memory, because the cutters walk
-		// clusters rather than build a list of them (cellwidth.go). They used to
-		// build it, twice per frame, at ~430 B per byte of message —
+		// clusters rather than build a list of them (cellwidth.go). Building the
+		// list would cost ~430 B per byte of message, twice per frame —
 		// BenchmarkFoldedTextStreamingDelta is the benchmark that prices it.
 		row, rowCells := w.buildFoldedHeader(width, styles)
 		// Row 0 carries no padding, and nothing here has to work out that it
 		// carries none: it is never followed by a continuation
 		// (TestWindowRow0IsNeverSoftWrapped), so no frame pads it. Measuring it
-		// anyway, to fill a field nothing reads, cost a Strip of a styled row per
+		// to fill a field nothing reads would cost a Strip of a styled row per
 		// window per rebuild — some 30μs across the 50 windows
 		// BenchmarkWindowBufferResize rebuilds.
 		w.cache.lines = []text.VisualLine{{
@@ -1024,7 +1024,7 @@ func (w *Window) LineCount() int {
 //
 // Folded windows are always a single line, so this returns immediately
 // without touching the renderer — during streaming, deltas to folded
-// windows no longer trigger any wrapping or rendering for line TRACKING.
+// windows trigger no wrapping or rendering for line TRACKING.
 // That is the main performance win of the folded-line design, and it is
 // the whole of it: drawing the folded row is not free, because a folded text
 // window's summary is head + "…" + tail of its entire content. That cost

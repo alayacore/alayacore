@@ -63,7 +63,7 @@ func newFilterInput(placeholder string) InputField {
 
 // LoadModels rebuilds the selector's list from a model snapshot. It returns no
 // Cmd: it is pure state, and a component reports facts as Results, not Cmds
-// (result.go) — the second return value it used to carry was always nil.
+// (result.go).
 func (ms ModelSelector) LoadModels(models []protocol.ModelInfo, activeID int) ModelSelector {
 	if ms.modelsUnchangedSinceLastLoad(models) {
 		for i := range ms.models {

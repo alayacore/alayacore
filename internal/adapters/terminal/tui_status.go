@@ -48,14 +48,13 @@ func statusSpeedSegment(stepTPS float64, ttftMS int64) string {
 		return ""
 	}
 	if ttftMS > 0 {
-		// TTFT qualifies the throughput figure rather than standing beside
-		// it, so it goes in parentheses. This used to read
-		// "12.5 tok/s · ttft 1.2s": a middle dot is East-Asian Ambiguous,
-		// and the status row is truncated to exactly the terminal width, so
-		// a terminal that draws Ambiguous glyphs two cells wide wrapped this
-		// row's last cell onto a second row — the same failure the help bars
-		// were fixed for (glyph policy, constants.go). The parentheses cost
-		// the same 22 cells and say what the relationship actually is.
+		// TTFT qualifies the throughput figure rather than standing beside it,
+		// so it goes in parentheses. A middle dot would not do: it is
+		// East-Asian Ambiguous, and the status row is truncated to exactly the
+		// terminal width, so a terminal that draws Ambiguous glyphs two cells
+		// wide wraps this row's last cell onto a second row — the same failure
+		// the help bars were fixed for (docs/tui.md → "Glyphs and Terminal
+		// Width").
 		return fmt.Sprintf("%.1f tok/s (ttft %.1fs)", stepTPS, float64(ttftMS)/1000)
 	}
 	return fmt.Sprintf("%.1f tok/s", stepTPS)
@@ -83,53 +82,35 @@ func statusRightSegment(model string, reasoningLevel int) string {
 //
 // Layout: an indicator column opens the row — the still braille cell (⠿)
 // when idle, the shared spinner while a task runs (statusIdleGlyph,
-// spinner.go) — then the live
-// status segments (context, speed, steps). The right group — the
-// active model name with the reasoning level fused to it ("DeepSeek Flash
-// | R2"), or the bare level when no model is set — is placed by a single
-// threshold (see assembleStatusLeft): with ample space it floats
-// right-aligned after blank padding; when the gap would be ≤ 3 cells it
-// merges into the left segments (joined by " | ", truncated together) —
-// the bar never shows a squeezed right-aligned group or a 1-3 cell gap.
-// The row may run right up to the terminal edge (the cap is the full
-// width, not width-2 — see the hard cap below): the TUI's flush-to-edge
-// design language.
+// spinner.go) — then the live status segments. The right group (the active
+// model name with its reasoning level, "DeepSeek Flash | R2") is placed by a
+// single threshold (see assembleStatusLeft): with ample space it floats
+// right-aligned; when the gap would be ≤ 3 cells it merges into the left
+// segments. The bar never shows a squeezed right-aligned group or a 1-3 cell
+// gap. The row may run right up to the terminal edge: the cap is the full
+// width, not width-2.
 //
-// Color: the whole row is one foreground — muted normally, dim when an
-// overlay blocks it. Segments, the " | " separators and the indicator all
-// share it; the bar never mixes a second register in, and it carries no
-// accent and no bold (the state is read from the spinner turning, not from
-// a color).
+// Color: the whole row is one foreground — muted normally, dim when an overlay
+// blocks it. It carries no accent and no bold; the state is read from the
+// spinner turning, not from a color.
 //
-// The result is truncated to at most the terminal width so a runaway
-// status string — e.g. a session with a long token count + many steps
-// + a long model name — does not soft-wrap
-// onto a second row in raw passthrough mode. Two status rows would push
-// the input box's rendered content against the bottom rule and overlap
-// the prompt area, even though the input box is now drawn with an
-// absolute CUP (the status bar itself is anchored to the last row, so it
-// would visibly wrap onto the second-to-last row).
+// The result is truncated to at most the terminal width, because a soft-wrap
+// onto a second row in raw passthrough mode would push the input box's content
+// against the bottom rule and overlap the prompt area.
 //
-// View() invokes this on every render; the cache short-circuits when
-// the inputs that affect the rendered string are unchanged since the
-// last call (status text, right group, in-progress flag,
-// overlay-blocked state, width, theme styles). The indicator +
-// truncation + style.Render pipeline otherwise rebuilds a fresh
-// ANSI-encoded string every 250ms tick, only to be discarded by
-// Program.render's identity check. While a task runs the indicator is the
-// wall-clock spinner frame and is supposed to change every tick, so the
-// cache is skipped then (useCache); the idle string is constant per width
-// and stays cached.
+// The cache short-circuits when the inputs that affect the string are unchanged
+// since the last call, because the indicator + truncation + style pipeline
+// otherwise rebuilds a fresh ANSI string every 250ms tick only to be discarded
+// by Program.render's identity check. While a task runs the indicator is the
+// wall-clock spinner frame and is supposed to change every tick, so the cache
+// is skipped then; the idle string is constant per width and stays cached.
 //
-// Styling model: statusLeft/statusRight are PLAIN strings (no ANSI).
-// Truncation happens on the plain text, then each segment is rendered with its
-// Style and the marker it cut with in styles.Status — the bar's text is one color
-// and its mark is the dim register every truncation marker takes (renderCuts,
-// docs/tui.md → Folded Summary Truncation).
+// statusLeft/statusRight are PLAIN strings (no ANSI): truncation happens on the
+// plain text, then each segment is rendered with its Style.
 //
-// Uses a pointer receiver so the cache map (initialized lazily and
-// mutated on first call) persists across calls — value-receiver methods
-// get a copy of Terminal and any cache field they mutate is discarded.
+// Uses a pointer receiver so the cache map (initialized lazily and mutated on
+// first call) persists across calls — a value receiver gets a copy of Terminal
+// and any cache field it mutates is discarded.
 func (m *Terminal) renderStatusBar() string {
 	active := !m.isBlocked()
 
@@ -171,10 +152,9 @@ func (m *Terminal) renderStatusBar() string {
 	}
 
 	// One foreground for the whole row: muted. Segments, the " | " separators
-	// and the indicator all take it, so the bar is never two colors at once
-	// (it used to pair muted segments with dim separators). Under an overlay
-	// the row dims to a single color with the rest of the chrome rather than
-	// mixing a second register in.
+	// and the indicator all take it, so the bar is never two colors at once.
+	// Under an overlay the row dims to a single color with the rest of the
+	// chrome rather than mixing a second register in.
 	barColor := m.styles.ColorMuted
 	if !active {
 		barColor = m.styles.ColorDim
@@ -274,11 +254,11 @@ func assembleStatusLeft(statusLeft, statusRight, indicatorGlyph, countText strin
 	// for it by truncating sooner — the tail of the telemetry, which is the
 	// least valuable text at that width.
 	//
-	// It is computed once because the merged branch used to rebuild the row from
-	// the bare indicator instead: on any bar busy enough to merge the right group
-	// into the segments — which is most of them at 40-70 columns — the digits the
-	// user had just typed, and whose cells the layout had already been charged
-	// for, were drawn nowhere at all.
+	// Computed before the branch below so the count survives whichever layout
+	// the row ends up with: on a bar busy enough to merge the right group into
+	// the segments — most of them at 40-70 columns — the digits the user had
+	// just typed, and whose cells the layout has already been charged for, must
+	// still be drawn somewhere.
 	prefix := indicatorGlyph
 	if countText != "" {
 		// A row too narrow for the indicator, a space and the count draws the
@@ -489,12 +469,10 @@ func (m Terminal) updateStatus() Terminal {
 	// Muted style either way: the status bar is one muted foreground and
 	// carries no accent and no bold (renderStatusBar). There is
 	// deliberately no glyph after the level: a marker that never changes
-	// with the state (an earlier revision drew "R0✦".."R2✦", ✦ shown even
-	// at 0) carries no information while looking like an indicator. The
-	// auto-follow marker that used to sit here ("F↓") moved to the live edge
-	// above the input box: it reports the transcript, so it belongs on the
-	// transcript's own closing row rather than on the row under the prompt
-	// (live_edge.go).
+	// with the state carries no information while looking like an indicator.
+	// The auto-follow marker is not here: it reports the transcript, so it
+	// belongs on the transcript's own closing row rather than on the row under
+	// the prompt (live_edge.go).
 	m.statusRight = statusRightSegment(snap.ActiveModel, snap.ReasoningLevel)
 
 	// Context segment

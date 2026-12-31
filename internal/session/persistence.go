@@ -2,8 +2,8 @@ package session
 
 // Session persistence: the file format and the two operations over it.
 //
-// Loading and saving are functions, not a service: there is no state to carry
-// between them, because a session file is read whole or written whole.
+// Loading and saving carry no state between them: a session file is read whole
+// or written whole.
 
 import (
 	"errors"
@@ -56,7 +56,7 @@ func saveSessionFile(path string, meta sessionMeta, contents []chat.ContentPart)
 	// could interleave with this one instead of merely winning.
 	if err := atomicfile.Write(path, raw, 0600); err != nil {
 		// The caller names the operation, the OS error names the path and the
-		// reason. Repeating either here is what made one failure read
+		// reason. Repeating either here would make one failure read
 		// "save: save: open …".
 		return err
 	}

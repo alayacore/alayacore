@@ -274,8 +274,7 @@ func (r *textRenderer) BuildInner(width int, _ bool, styles *Styles) ([]text.Vis
 	if r.cacheWidth == innerWidth && len(r.wrappedLines) > 0 {
 		// The rows are already right, so this frame has no use for one
 		// merged string — only the pending-delta list must stay bounded
-		// (maxContentParts). This used to merge on EVERY frame, copying the
-		// whole accumulated content to produce a string nothing then read.
+		// (maxContentParts).
 		if len(r.contentParts) >= maxContentParts {
 			r.mergeParts()
 		}

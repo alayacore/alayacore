@@ -15,83 +15,9 @@ import (
 // no GET stream. Version identity, client info, and capabilities are carried
 // in the _meta field of every request.
 //
-// TRANSPORT
-//
-//	stdio:  ✅ fully supported
-//	HTTP:   ✅ Streamable HTTP (POST with optional SSE streaming response;
-//	        Mcp-Method, Mcp-Name, Mcp-Param-{Name} headers on HTTP POST;
-//	        no session, no GET stream, no HTTP DELETE)
-//
-// FEATURES IMPLEMENTED
-//
-//	✅ server/discover handshake (advertise supported versions)
-//	✅ version negotiation via server/discover response
-//	✅ _meta on every request (io.modelcontextprotocol/protocolVersion,
-//	   io.modelcontextprotocol/clientInfo,
-//	   io.modelcontextprotocol/clientCapabilities)
-//	✅ resultType validation ("complete", and "input_required" where the spec
-//	   defines it — tools/call, resources/read, prompts/get)
-//	✅ MCP-Protocol-Version header on all HTTP requests
-//	✅ Mcp-Method header (mirrors JSON-RPC method name)
-//	✅ Mcp-Name header (mirrors resource/tool/prompt name for
-//	   tools/call, resources/read, prompts/get)
-//	✅ Mcp-Param-{Name} headers (from x-mcp-header tool annotations)
-//	✅ request cancel via cancel notification — fallback for stdio;
-//	   HTTP uses transport-level cancellation
-//	✅ audio content type (handled by tool_adapter.go convertToolContent)
-//	✅ resource_link content type (handled by tool_adapter.go convertToolContent)
-//	✅ tool annotations (handled by tool_adapter.go formatAnnotations)
-//	✅ -32022 / -32021 — the versions a server accepts and the capability
-//	   it requires are named in the error the user sees (rpc_errors.go)
-//	✅ -32020 is reported as the server's refusal, without a recovery
-//	   attempt (see below)
-//
-// FEATURES NOT IMPLEMENTED (relative to 2026-07-28 spec)
-//
-//	❌ ping — removed from the 2026-07-28 spec entirely. alayacore keeps
-//	   the stdio transport's ping responder for legacy protocol versions
-//	   (2024-11-05 … 2025-11-25) where ping is still a valid method; it is
-//	   never used for 2026-07-28 connections.
-//
-// FEATURES NOT IMPLEMENTED (relative to 2026-07-28-RC spec)
-//
-//	❌ MRTR input requests — an InputRequiredResult that asks for elicitation,
-//	   sampling, or roots is refused: this client declares none of those
-//	   capabilities, so a conforming server cannot ask. The state-only form
-//	   (replay the request carrying the requestState handed back) is
-//	   implemented in Client.CallTool.
-//	✅ subscriptions/listen — opened once the tools are read, for
-//	   tools/list_changed. Subscribed to for change detection only: a
-//	   notification marks the server stale and is reported as an error, because
-//	   the tool definitions were frozen at startup
-//	✅ notifications/subscriptions/acknowledged — the granted subset is compared
-//	   with what was asked for, and a type the server declined is reported: the
-//	   session would otherwise wait for a change notification that cannot come
-//	❌ caching (ttlMs, cacheScope) — list results are not cached;
-//	   ttlMs and cacheScope fields in responses are ignored
-//	❌ Extensions — ClientCapabilities.extensions is nil; optional
-//	   extensions beyond core protocol are not declared
-//	❌ OpenTelemetry trace context (traceparent, tracestate,
-//	   baggage in _meta) — not propagated
-//	❌ -32020 HeaderMismatch recovery — the refusal reaches the caller,
-//	   but the tools/list re-read the spec asks for before retrying is
-//	   not done
-//	❌ tasks extension — moved out of core protocol; not implemented
-//	❌ elicitation — merged into MRTR; not implemented
-//	❌ progress notifications — progressToken is never set; incoming
-//	   progress notifications are silently discarded
-//
-// DEPRECATED FEATURES (spec-deprecated, intentionally not implemented)
-//
-//	⚠️ roots — deprecated in 2026-07-28 spec; not implemented
-//	⚠️ sampling — deprecated in 2026-07-28 spec; not implemented
-//	⚠️ logging — deprecated in 2026-07-28 spec; server notifications
-//	   are silently discarded
-//
-// SHARED FEATURES (not in adapter, handled at other layers)
-//
-//	✅ OAuth 2.1 authorization — handled by internal/mcp/auth, same for
-//	   all Streamable HTTP versions
+// What this revision implements, what it deliberately does not, and why:
+// docs/mcp.md → "2026-07-28" and
+// docs/internal/mcp-2026-07-28-spec-compliance.md.
 type AdapterV20260728 struct {
 	// toolHeaderMappings caches x-mcp-header annotations from the last
 	// ListTools response, keyed by tool name. Used in EnrichRequest to

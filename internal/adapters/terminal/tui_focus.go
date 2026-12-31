@@ -248,8 +248,7 @@ func (m Terminal) handlePaste(msg elm.PasteMsg) (Terminal, elm.Cmd) {
 
 // pasteIntoOverlay hands the block to the overlay that owns the keyboard, and
 // re-runs whatever filtering that overlay does on a value change. Each overlay
-// keeps its own item logic; what it no longer keeps is a decision about whether
-// it is the target.
+// keeps its own item logic, and none of them decides whether it is the target.
 func (m Terminal) pasteIntoOverlay(msg elm.PasteMsg) (Terminal, elm.Cmd) {
 	switch {
 	case m.attachmentOverlay.IsOpen():

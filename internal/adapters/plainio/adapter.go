@@ -158,8 +158,8 @@ func (a *Adapter) Start() int {
 			}
 		}
 		if !session.CancelTask() {
-			// Nothing was running — keep the same feedback the
-			// :cancel CI frame used to produce via its CO error.
+			// Nothing was running — the same feedback the
+			// :cancel CI frame produces via its CO error.
 			output.printLine("\n[error: nothing to cancel]\n")
 		}
 	})

@@ -108,15 +108,14 @@ func (s *Session) sendEvent(ev taskEvent) {
 //
 // The error is a fact about the task, not an instruction. Whether the steering
 // queue is dropped or promoted is run()'s decision to make from it — a task has no
-// business knowing there is a queue. An error rather than a bool also gives the
-// zero value the safe meaning: a bare taskResultEvent{} reads as "it landed".
+// business knowing there is a queue.
 //
 // It rides on the result rather than being a message of its own because run() acts
 // on it at the same moment as the contents, and two messages could arrive in
 // either order — the wrong one hands a task that never landed words meant for a
 // task that was never asked for. Being the task's last event on the one channel is
-// what makes "the result is last" a fact rather than an argument: run() takes one
-// message per iteration, so everything sent ahead of it has been handled.
+// also what makes "the result is last" true: run() takes one message per
+// iteration, so everything sent ahead of it has been handled.
 type taskResultEvent struct {
 	contents []chat.ContentPart
 

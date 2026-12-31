@@ -17,8 +17,8 @@ package elm
 // next() returns in bounded time on its own, on every platform
 // (program_keys_unix.go polls with a timeout; program_keys_windows.go only
 // reads events it has already counted). A loop that could sit in an unbounded
-// read could not be parked at all, which is exactly what the Windows input
-// reader used to be.
+// read could not be parked at all, which is what an input reader whose bytes are
+// not counted would be.
 
 import "time"
 

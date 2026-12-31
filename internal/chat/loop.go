@@ -3,46 +3,32 @@ package chat
 // Loop Tool-Calling Gotchas:
 //
 // 1. STEPDONE CARRIES FULL HISTORY: a step's StepDone event carries the complete
-//    conversation, not just the step's own parts. The session layer derives the
-//    step's new parts from this (the suffix after the previous step's
-//    offset) and accumulates them into its Contents incrementally; the
-//    authoritative final state is committed on task completion. A ToolResult
-//    event is for the UI, not for history: the assembler owns the record, and
-//    reporting a result must not append to it a second time.
+//    conversation, not just the step's own parts, and the session stores it as
+//    such rather than working out a delta from it. A ToolResult event is for the
+//    UI, not for history: the assembler owns the record, and reporting a result
+//    must not append to it a second time.
 //
-// 2. INCOMPLETE TOOL CALLS ON A CUT STEP: a step that ends before the loop ran the
-//    calls it announced leaves tool_use without matching tool_result. Clean up these
-//    orphaned tool calls before the next API request to prevent errors.
+// 2. TOOL RESULTS MUST MATCH TOOL CALLS 1:1: a step that ends before the loop ran
+//    the calls it announced leaves tool_use without its tool_result, and a nil
+//    part in the step history panics later in GroupByRole. attachToolResults
+//    pairs each result with its call by ID and leaves no call without its answer;
+//    identity is the assembler's (streamAssembler.claimCallID), so a step never
+//    reaches execution holding two calls one result cannot be told apart by.
 //
-// 3. TOOL RESULTS MUST MATCH TOOL CALLS 1:1: attachToolResults pairs each result
-//    with its tool call by ID, and leaves no call without its answer — a nil
-//    part in the step history panics later in GroupByRole. Identity is the
-//    assembler's (streamAssembler.claimCallID): a call the provider left unnamed
-//    is minted an id and a repeated one is renamed, so a step never reaches
-//    execution holding two calls that one result cannot be told apart by. What
-//    is left is a call whose result never arrived, and attachToolResults says
-//    what it does with one and why the policy is the caller's.
+// 3. TOOL GOROUTINES NEVER OUTLIVE STREAM: they run under a per-stream context
+//    tracked by a WaitGroup, and on any error or early return the context is
+//    canceled and all of them awaited before streamEvents returns. A cancel is
+//    the one exception, and the reason it is one is that a call blocked in a file
+//    system call cannot be interrupted: waiting for it would make the cancel a
+//    cancel that does not cancel.
 //
-// 4. TOOL GOROUTINES NEVER OUTLIVE STREAM: tool goroutines run under a per-stream
-//    context tracked by a WaitGroup. On any error or early return the context is
-//    canceled and all goroutines are awaited before streamEvents returns, so no
-//    tool keeps executing (and no side effects happen) after the stream has
-//    errored, and no goroutine leaks. See streamEvents and sendToolResult.
-//    A cancel is the one exception, and the reason it is one is that a call
-//    blocked in a file system call cannot be interrupted: waiting for it would
-//    make the cancel a cancel that does not cancel.
+// 4. ONE TOOL LIFECYCLE: confirm → execute → produce-result lives in runToolCall
+//    alone. The driver decides when a call may start and nothing else, so
+//    anything that changes what a call does belongs in runToolCall, and anything
+//    that changes when calls start belongs in a driver, never in streamEvents.
 //
-// 5. ONE TOOL LIFECYCLE: confirm → execute → produce-result lives in
-//    runToolCall alone. The driver decides when a call may start and nothing
-//    else (see the parallelToolRunner comment in loop_execution.go), so anything that
-//    changes what a tool call does belongs in runToolCall, never in a driver;
-//    anything that changes when calls start belongs in a driver, never in
-//    streamEvents.
-//
-// 6. ONE CARRIER FOR THE SINK: the caller's event function reaches a tool call
-//    through exactly one object, the toolEmitter, and nothing else carries it.
-//    Two carriers of one value is one too many: a second copy is a second thing
-//    that can go unset, and the code that forgot cannot tell.
+// The caller's event function reaches a tool call through exactly one object, the
+// toolEmitter; see its doc for why a second carrier is one too many.
 
 import (
 	"context"
@@ -153,8 +139,8 @@ func (l *Loop) clock() time.Time {
 // therefore never saw — so the two stay in one sequence with no gap and no
 // collision.
 //
-// There is no path from an LoopConfig to numbering nothing, and that is the
-// point: for an Loop that would not be the absence of a number, it would be
+// There is no path from a LoopConfig to numbering nothing, and that is the
+// point: for a Loop that would not be the absence of a number, it would be
 // every part carrying the same one, which a consumer correlating a window with
 // a part by ID cannot tell from a single bucket. The assembler does accept no
 // numbering at all, but only a caller exercising it directly can ask for that.
@@ -260,9 +246,7 @@ type Step struct {
 	// still agrees with the machine.
 	//
 	// It is the step's own slice, not the conversation: a caller driving Step
-	// appends it to the history it owns. The StepDone event carries the whole
-	// conversation, because that is what a consumer publishing progress needs —
-	// the two are deliberately different and named for it.
+	// appends it to the history it owns.
 	Added []ContentPart
 	Usage Usage
 	// Stats is zero when the step ended on an error, which is how a consumer
@@ -558,14 +542,8 @@ func (l *Loop) sendWithRetry(ctx context.Context, contents []ContentPart, emitEv
 
 // completeStepStats fills the authoritative fields of a step's stats (step
 // number, output tokens from provider usage, tok/s). It reports nothing: the
-// stats ride out on the step's StepDone event.
-//
-// TokensPerSec is the end-to-end throughput — OutputTokens over the whole
-// round-trip Duration, request and network latency and TTFT included.
-// Deliberately simple and gate-free: any completed step with output tokens gets
-// a speed, so the display never blanks out. It is NOT the server-side decode
-// rate, which cannot be observed exactly from the client — subtracting TTFT
-// would inflate short and bursty outputs.
+// stats ride out on the step's StepDone event. What the throughput means is
+// docs/speed-tracking.md.
 func (l *Loop) completeStepStats(step int, stepUsage Usage, stepStats *StepStats) {
 	stepStats.Step = step
 	stepStats.OutputTokens = stepUsage.OutputTokens
@@ -575,9 +553,9 @@ func (l *Loop) completeStepStats(step int, stepUsage Usage, stepStats *StepStats
 }
 
 // streamEvents receives the provider's events and assembles the step's record
-// from them, reporting each block on the way. History IDs are minted by the assembler on
-// each block's first appearance and carried on the events, so a window on screen
-// and the part that gets persisted are the same block.
+// from them, reporting each block on the way. History IDs are minted by the
+// assembler on each block's first appearance and carried on the events, so a
+// window on screen and the part that gets persisted are the same block.
 //
 // An error that arrives with the record still empty comes back wrapped in a
 // *streamBreakError: it means this attempt delivered nothing, which is what lets
@@ -587,9 +565,9 @@ func (l *Loop) completeStepStats(step int, stepUsage Usage, stepStats *StepStats
 // Loop.waitForRetry, which is what a caller driving Step uses to do so).
 //
 // Tool goroutines, started when a call's arguments complete, are tracked with a
-// WaitGroup and run under a per-stream context. On ANY exit path — stream error,
-// a sink that failed, a pairing failure, or a panic inside the loop — the context is
-// canceled first and all tool goroutines are waited on before returning, so no
+// WaitGroup and run under a per-stream context. On any exit path — stream error,
+// a sink that failed, a pairing failure, or a panic inside the loop — the context
+// is canceled first and all tool goroutines are waited on before returning, so no
 // tool keeps executing (and no goroutine leaks) after the stream has errored.
 // Once they settle, the salvage builds the step's record from whatever streamed:
 // reasoning and text as received, plus every tool call whose result arrived. A
@@ -630,10 +608,7 @@ func (l *Loop) streamEvents(ctx context.Context, stream Stream, emitEvents func(
 // It exists because three places act on one state — the loop that reads the
 // stream, the salvage that runs on the way out, and the collection after it —
 // and because the events are its methods, which is what each handler's inputs
-// are now. That last part is what the argument against handlers was about:
-// splitting the reader out "would mean passing the assembler, the emitter and
-// the step's state into eight handlers". A receiver is not passing, so the
-// argument does not reach this shape.
+// are.
 type stepRun struct {
 	loop    *Loop
 	as      *streamAssembler
@@ -670,7 +645,7 @@ func (l *Loop) newStepRun(out *stepOutcome, emitEvents func(Event) error, stepSt
 	// persisted are two views of one block.
 	//
 	// The numbering is the caller's or the loop's own, never none — see
-	// nextHistoryID for why "number nothing" is not a state an Loop can be in.
+	// nextHistoryID for why "number nothing" is not a state a Loop can be in.
 	// Tool call ids are the assembler's own: a call the provider did not name is
 	// minted one there, so no step reaches execution with an id that cannot pair
 	// its result.
@@ -704,8 +679,7 @@ func (l *Loop) newStepRun(out *stepOutcome, emitEvents func(Event) error, stepSt
 // The reply arrives as messages, so this reads them and nothing more: it does not
 // fetch, does not close, and does not decide when the provider stops. The channel
 // closing is the reply ending, and a result carrying an error is the reply having
-// broken — two different things, which is why there is one sentinel error fewer
-// than before.
+// broken — two different things.
 //
 // Tool results are still reported by the calls that produced them, not by this
 // loop. The price is that two goroutines can reach for one window — a tool that
@@ -778,7 +752,7 @@ func (r *stepRun) apply(streamCtx context.Context, ev StreamEvent) error {
 	case ToolInputCompleteEvent:
 		// The one handler that needs the stream's context: it is the one that
 		// starts goroutines, and they run under it. The package holds no context
-		// in a struct — see parallelToolRunner — so it arrives as a parameter.
+		// in a struct, so it arrives as a parameter.
 		return r.onToolInputComplete(streamCtx, e)
 	case BlockStateEvent:
 		return r.onBlockState(e)
@@ -812,9 +786,7 @@ func (r *stepRun) onReasoningComplete(e ReasoningCompleteEvent) error {
 	return r.closeBlock(e.Position, e.Key, BlockReasoning)
 }
 
-// closeBlock reports a text or reasoning block's closure. The two are the same
-// operation on a different kind, which is why they are one method rather than two
-// that must be kept in step.
+// closeBlock reports a text or reasoning block's closure.
 //
 // A boundary naming a block the stream never opened is refused here and at the
 // assembler: no content, no ID, no empty window.
@@ -920,18 +892,14 @@ func (r *stepRun) onStepComplete(e StepCompleteEvent) error {
 	if !r.out.truncated && !answered(r.out.contents) {
 		return ErrNoAnswer
 	}
-	// Stream ended: capture the round-trip duration (request → stream end, TTFT
-	// included). Tool execution happens after this event, so tool time is excluded
-	// from the speed measurement.
 	r.out.stats.Duration = time.Since(r.stepStart)
 	return nil
 }
 
 // collect takes the step's tool results and pairs them with the calls they answer.
 //
-// The driver decides what "take" means — waiting on goroutines launched during the
-// stream, or running the calls now — and a canceled step hands back the results it
-// did produce along with the error, so the salvage can still record them.
+// A canceled step hands back the results it did produce along with the error, so
+// the salvage can still record them.
 //
 // A step that claims it finished must have answered every call it recorded, so
 // anything it could not answer is a defect to fail on rather than content to drop.

@@ -12,42 +12,8 @@ import (
 
 // AdapterV20241105 implements the MCP 2024-11-05 protocol.
 //
-// TRANSPORT
-//
-//	stdio:  ✅ fully supported
-//	HTTP:   ❌ not supported (2024-11-05 uses legacy HTTP+SSE pattern:
-//	        client opens SSE connection first, server sends endpoint event,
-//	        client POSTs to discovered URL, responses come on SSE stream.
-//	        The current transport layer only implements Streamable HTTP.)
-//
-// FEATURES IMPLEMENTED
-//
-//	✅ initialize / initialized handshake
-//	✅ capabilities in handshake request (roots: nil, sampling: nil)
-//	✅ version negotiation (strict match required)
-//	✅ request cancel via cancel notification
-//	✅ ping response on stdio (handled by StdioTransport internally)
-//
-// FEATURES NOT IMPLEMENTED (relative to 2024-11-05 spec)
-//
-//	❌ roots list — ClientCapabilities.roots is nil, server should not
-//	   send roots/list requests (this is intentional for alayacore's use case)
-//	❌ sampling — ClientCapabilities.sampling is nil, server should not
-//	   send sampling/createMessage requests (intentional)
-//	❌ experimental capabilities — not declared
-//	❌ logging — server may send logging notifications; they are silently
-//	   discarded (no NotificationHandler registered for log messages)
-//	❌ HTTP+SSE transport — see TRANSPORT above
-//	❌ SSE stream resumability / Last-Event-ID — not applicable (no HTTP)
-//	❌ progress notifications — clients may request them via _meta.progressToken,
-//	   but alayacore never sets progressToken and ignores incoming progress
-//	   notifications
-//
-// SHARED FEATURES (not in adapter, handled at other layers)
-//
-//	✅ OAuth 2.1 authorization — handled by internal/mcp/auth
-//	   (2024-11-05 predates the OAuth spec, but auth is transport-level
-//	   and works identically across all HTTP versions)
+// What this revision implements, what it deliberately does not, and why:
+// docs/mcp.md → "2024-11-05".
 type AdapterV20241105 struct{}
 
 // NewAdapterV20241105 creates a new adapter for the 2024-11-05 protocol.

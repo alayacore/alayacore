@@ -7,8 +7,8 @@ package elm
 // suspendSupported = false). The terminal dance around it still runs, so
 // Ctrl-Z and :suspend cost a release/re-acquire and change nothing else.
 //
-// The input loop, which used to be the Windows limitation here, is not: it
-// parks on request like every other platform's, because it now reads console
+// The input loop is not a Windows limitation either: it
+// parks on request like every other platform's, because it reads console
 // events, which cannot block once they have been counted
 // (program_keys_windows.go, program_keys.go).
 

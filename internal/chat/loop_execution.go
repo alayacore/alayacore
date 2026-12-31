@@ -29,19 +29,10 @@ import (
 // attachToolResults re-pairs every result with its call by ID, in the sequence the
 // model used.
 //
-// It is a concrete type, not an interface with a seam for another driver. There
-// is one way to run a step's calls, one implementation, and streamEvents is its
-// only caller; an interface there bought a second name for the same thing and a
-// contract nobody else signed. What the split between this file and loop.go is
-// still worth saying, so it is said as a comment: streamEvents owns the stream and
-// decides when a call may start, and everything about what a call does lives here.
-//
-// The stream's context is passed to both methods rather than held: revive's
-// context-as-argument rule is on, and this package holds no context in any
-// struct — the runner borrows the stream's lifetime, it does not own it. The
-// one obligation that comes with borrowing is that add and finish get the same
-// context, since work launched under one and waited for under the other splits
-// its cancellation. streamEvents passes one local variable to both.
+// The stream's context is passed to both methods, and the obligation that comes
+// with borrowing it is that add and finish get the same context: work launched
+// under one and waited for under the other splits its cancellation. streamEvents
+// passes one local variable to both.
 type parallelToolRunner struct {
 	loop     *Loop
 	emitter  *toolEmitter
@@ -188,14 +179,15 @@ func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) 
 // callTool runs one tool call and turns a panic into this program's error instead
 // of letting it end the process.
 //
-// A tool call runs on its own goroutine in the default mode, where no defer of the
-// stream loop can reach it: a bug in a tool — or in the session code the call
+// A tool call runs on its own goroutine in the default mode, where no defer of
+// the stream loop can reach it: a bug in a tool — or in the session code the call
 // passes through, the confirmation wait and the result frame included — kills the
-// process, and with it the conversation the user was in the middle of. streamEvents already refuses to let a panic take content the
-// user watched (see its recover); a tool is the same event one layer down, and it
-// gets the same answer: the step ends and reports it, the stack goes into the
-// error because recovering is what hides it, and what the step had already
-// recorded is salvaged exactly as for any other failed step.
+// process, and with it the conversation the user was in the middle of.
+// streamEvents already refuses to let a panic take content the user watched (see
+// its recover); a tool is the same event one layer down, and it gets the same
+// answer: the step ends and reports it, the stack goes into the error because
+// recovering is what hides it, and what the step had already recorded is salvaged
+// exactly as for any other failed step.
 //
 // A panic deliberately does not become a tool *result*. A result is
 // model-visible text that enters history and is re-sent on every later request,
@@ -337,23 +329,15 @@ func (l *Loop) executeTool(ctx context.Context, tc *ToolInputPart, em *toolEmitt
 //   - A preview is a glimpse of a call that has not finished. There is no
 //     once-about-it, so preview raises every fragment it is given.
 //
-// The claim is not defensive habit. A step has the model still writing and a
-// tool still running, and it chose to read the model itself while letting tools
-// report the moment they finish — which means two goroutines can reach for one
-// call: the step settles a call it stopped waiting for, and the tool may finish
-// a moment later with an answer of its own. Only two of {step reads the model,
-// tool reports at once, one writer per call} can hold, and this mutex is the
-// bill for the two that were chosen. Removing it is not simplifying; it is
-// picking a different two, and the one it picks makes the screen lag behind the
-// tool. See docs/tool-execution.md → "Two Producers, One Window, and the Lock
-// That Chooses", and TestOneFramePerCallIsSafeUnderConcurrentReporters for what
-// holds it in place.
+// The mutex behind the claim is the price of two goroutines being able to reach
+// for one call, and which two of the three properties that buys:
+// docs/tool-execution.md → "Two Producers, One Window, and the Lock That
+// Chooses".
 //
-// They are one type because they are one sink, and the sharing is the point
-// rather than a convenience. The sink is carried once, so there is no second
-// copy of it to go unset — which matters because a lifecycle function that is
-// handed the sink directly can be called correctly by a test and unset by
-// production, and nothing can tell the difference.
+// They are one type because they are one sink. The sink is carried once, so
+// there is no second copy of it to go unset — which matters because a lifecycle
+// function that is handed the sink directly can be called correctly by a test
+// and unset by production, and nothing can tell the difference.
 type toolEmitter struct {
 	emit func(Event) error
 	mu   sync.Mutex
@@ -434,10 +418,8 @@ func (e *toolEmitter) preview(callID string, historyID uint64, text string) {
 // than the call's: a step that ends on a cancel does not wait for its calls
 // (streamEvents skips the wait on purpose, because a tool blocked in a file
 // system call cannot be interrupted), so a call can still be running when the
-// step settles it. Its result is then dropped by the claim, and before this
-// existed its previews were not dropped at all — a Uf frame arriving after the
-// settlement overwrote the sentence that answered the call with a fragment of
-// the output the step had already given up on.
+// step settles it, and a preview raised then would land after the sentence that
+// answered the call.
 //
 // It is called before the settlement, not after, and that order is the point:
 // the settlement is the last word about these windows, so nothing may be raised

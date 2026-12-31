@@ -31,22 +31,13 @@ import (
 
 // ============================================================================
 // Input pump — inputMsg, inputPump, handleInputFrame
-//
-// The input pump runs in its own goroutine, reading frames from the
-// input stream and dispatching parsed messages (inputMsg) to the run()
-// goroutine via inputMsgCh. It has no knowledge of command names and
-// never touches session state — all command handling lives in run().
 // ============================================================================
 
 // inputMsg is one thing the input pump has to say to run().
 //
-// The five kinds are mutually exclusive, and saying so in the type is the point
-// rather than a comment's: a struct of optionals let every combination compile,
-// and handleInputMsg's if-cascade decided what a contradictory message meant by
-// the order its checks happened to be written in. err and reject, for instance,
-// are opposites — one is a frame that could not be read and has no id to answer
-// to, the other a request that was read and has one — yet nothing stopped both
-// from being set, and the cascade answered err and dropped the id.
+// The five kinds are mutually exclusive, and the type says so: a message is one
+// of them and never a combination, so handleInputMsg cannot have to decide what
+// a contradictory one meant.
 //
 // Which kind it is also decides which plane answers it. A command request gets a
 // CO carrying its id, because the adapter can match that to what it sent. A frame
@@ -80,8 +71,7 @@ func (commandMsg) inputMsg() {}
 // though the answer is no.
 //
 // It carries no name or argument text, because nothing reads them — the refusal
-// is the whole answer. The struct this replaced did carry them, set at the one
-// site that builds this case and read by nobody.
+// is the whole answer.
 type rejectedMsg struct {
 	commandID string
 	why       *cmdErr
@@ -104,10 +94,8 @@ type frameErrorMsg struct {
 
 func (frameErrorMsg) inputMsg() {}
 
-// inputPump runs in its own goroutine.  It reads frames from the input
-// stream, builds inputMsg values, and sends them to inputMsgCh. It does NOT
-// interpret commands or access session state — all of that lives in the run()
-// goroutine.
+// inputPump runs in its own goroutine. It reads frames from the input stream,
+// builds inputMsg values, and sends them to inputMsgCh.
 //
 // EOF is reported by closing inputMsgCh: a reader that ends (a pipe whose
 // writer closed, a keyboard at Ctrl-D) is the adapter saying it has no more
@@ -381,9 +369,8 @@ func (s *Session) resolveToolConfirm(toolCallID string, allowed bool) (any, erro
 // It is a backstop, not the mechanism. Confirm selects on the task's
 // context, so a wait nobody answers ends there and deletes its own entry — the
 // ordinary path leaves nothing behind. What this still catches is the narrow
-// case where a prompt was registered and its waiter never reached the select,
-// which is why the sweep stays rather than goes: a leaked entry denies every
-// later call under that id.
+// case where a prompt was registered and its waiter never reached the select: a
+// leaked entry denies every later call under that id.
 //
 // Must be called from the run() goroutine after the task has completed.
 // By then every confirmation goroutine has already sent its result (the
@@ -603,9 +590,6 @@ func (s *Session) startDeferredPrompt() {
 //
 // Which kind arrives decides which plane answers it, and the switch is that
 // decision in one place — the shape handleTaskEvent and answerAsk already have.
-// The if-cascade this replaces reached the same answers by the sequence its
-// checks happened to be written in, so a message setting two of them got the
-// first answer and had the rest dropped without a word.
 func (s *Session) handleInputMsg(msg inputMsg) {
 	switch m := msg.(type) {
 	case inputEndMsg:
@@ -889,14 +873,6 @@ func (s *Session) handleThemeSet(values []string) (any, error) {
 //
 // These commands manage MCP server lifecycle: cancel initialization,
 // confirm an OAuth authorization code, or decline an authorization request.
-//
-// None of the three needs a gate, and the reason outlived the gate: while a task
-// runs the session is Ready, which is the same condition that makes "MCP
-// initialization is not in progress" the answer, so there is never a pending
-// authorization to act on. The initializer they hand the answer to is built for
-// the crossing — SendAuthCodeResult posts to the goroutine waiting in
-// runOAuthForServer — so a busy check here would only have replaced the accurate
-// state-not-in-progress with "a task is running", which is not why.
 // ============================================================================
 
 // handleMCPSkip handles the :mcp-skip command.
@@ -1007,8 +983,8 @@ func (s *Session) handleQuit() (any, error) {
 // cancelSteeringFate reads :cancel's one optional argument. The dispatcher has
 // already checked the shape (commands.Defs: one optional token); what is left to
 // reject is a word the command does not declare. The bare form is the dropped
-// queue — the behavior :cancel has always had, and the one an adapter's
-// keybinding and a SIGINT handler can express, since neither carries arguments.
+// queue, which is what an adapter's keybinding and a SIGINT handler can express:
+// neither carries arguments.
 func cancelSteeringFate(values []string) (steeringOnCancel, error) {
 	switch values[0] {
 	case "":

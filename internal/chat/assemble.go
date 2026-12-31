@@ -31,14 +31,14 @@ type streamAssembler struct {
 	// nextID hands out history IDs. Nil means number nothing, and every block
 	// comes out carrying ID 0.
 	//
-	// Only a caller exercising the assembler directly can ask for that: an Loop
+	// Only a caller exercising the assembler directly can ask for that: a Loop
 	// always supplies a numbering, its own counter when its config has none (see
-	// Loop.nextHistoryID), because for an Loop "number nothing" means "number
+	// Loop.nextHistoryID), because for a Loop "number nothing" means "number
 	// every block the same" and a consumer correlating by ID cannot tell.
 	nextID func() uint64
 	// nextCallID names a tool call the provider left without a usable id (see
 	// claimCallID). It is required, and it is the only rule for minting one: the
-	// caller has to meet the standard an Loop's generator meets, a counter with a
+	// caller has to meet the standard a Loop's generator meets, a counter with a
 	// per-loop random prefix, which keeps a minted id from meeting one already in
 	// the conversation — an earlier step's, or one an earlier process wrote into a
 	// session file that was reopened (see Loop.nextCallID). Nothing here can tell
@@ -349,7 +349,9 @@ func (a *streamAssembler) beginToolCall(key string, input json.RawMessage) (*Too
 
 // attachToolResults pairs each recorded tool call with the result that answers
 // it, appending the results in call order after the step's other content. It
-// also reports the calls it could not answer, and what it did about each:
+// pairs and reports; it decides nothing, because only the callers know how the
+// step ended. What it reports is what it did about each call it could not
+// answer:
 //
 //   - A call with no result is recorded as one that did not complete, carrying
 //     the sentence `note` supplies. Its ID is reported, because whether that is
@@ -359,26 +361,11 @@ func (a *streamAssembler) beginToolCall(key string, input json.RawMessage) (*Too
 //     result, so it is left out and reported. A record assembled from a stream
 //     cannot hold an ID twice, so this is a malformed record, not an early end.
 //
-// The function decides neither. It pairs, settles what it can, and hands back
-// what it could not — the policy lives with the two callers, which are the only
-// ones that know how the step ended.
-//
-// This is the second half of the record, and it is shared by every path a step
-// can end by — which is the point: one implementation of the pairing rules, so a
-// finished step and a cut one cannot be paired by two rules that happen to agree
-// today.
+// Results naming no recorded call are discarded: they answer something the
+// record does not contain, and attaching them would invent a call.
 //
 // settledAt is when the pairing happened, and the time a settled result carries:
 // the moment the step gave up on the call, not the moment the call was announced.
-//
-// note is the sentence a settled result carries. It is a parameter rather than
-// a constant here for the same reason the policy is the caller's: the callers are
-// the only ones that know how the step ended, and what a call left without a
-// result means depends on that. This function still decides nothing — it writes
-// down the sentence it is given.
-//
-// Results naming no recorded call are discarded: they answer something the
-// record does not contain, and attaching them would invent a call.
 func attachToolResults(record, results []ContentPart, settledAt time.Time, note error) ([]ContentPart, []string) {
 	occurrences := make(map[string]int)
 	var callIDs []string

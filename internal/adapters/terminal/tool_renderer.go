@@ -39,11 +39,9 @@ func tailParts(content string, maxWidth int) (string, bool) {
 	// 1 from its own budget before calling (see toolFoldedInput), since we
 	// don't know if it wants a marker at all.
 	//
-	// The cut is cellwidth.Tail, so it lands on a cluster boundary. It used to be a
-	// backwards walk over []rune measuring one rune at a time, which split
-	// multi-rune clusters: tailParts("aaaa 👨‍👩‍👧‍👦", 2) returned
-	// ZWJ+boy, the back half of a family emoji, on the row a user watches while
-	// a command runs. That walk also allocated a string per rune it examined.
+	// The cut is cellwidth.Tail, so it lands on a cluster boundary: a walk over
+	// []rune measuring one rune at a time would split a multi-rune cluster in
+	// half and allocate a string per rune it examined.
 	return cutMeasured(m, maxWidth, true), true
 }
 

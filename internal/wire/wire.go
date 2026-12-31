@@ -4,57 +4,28 @@
 //
 // # Format
 //
-// One frame per line:
+// One frame per line: `<tag><value>\n`. The tag is exactly two ASCII letters
+// (see the Tag* constants). The value is a JSON object, with one exception: the
+// control tags UE and CE carry no value, so their line is the tag alone. Nothing
+// else follows the value on the line, and there are no separator lines: every
+// line is exactly one frame.
 //
-//	<tag><value>\n
+// The tag vocabulary — UX/AX/AF/UF, their Ax/Af/Uf deltas, UE, CE, CI, CO and
+// SM — is docs/development-principles.md's table. Two properties of it are this
+// package's own contract:
 //
-// The tag is exactly two ASCII letters (see the Tag* constants). The value is a
-// JSON object, with one exception: the control tags UE and CE carry no value, so
-// their line is the tag alone. Nothing else follows the value on the line, and
-// there are no separator lines: every line is exactly one frame.
+//   - The tag names the frame's *plane*, not the concrete content kind, which
+//     travels inside the JSON as "type". Case carries authority: uppercase tags
+//     carry complete, authoritative content, lowercase ones provisional content.
+//   - The tag is deliberately checked as a *class* (two ASCII letters) and not
+//     against that list. A reader that rejected unknown tags would turn an
+//     additive change into a breaking one, and additivity is a promise the
+//     protocol makes.
 //
-// # The tag
-//
-// The two-byte tag names the frame's *plane*, not the concrete content kind —
-// the kind travels inside the JSON as "type". Tags are grouped as a 2x2 over
-// {into the model (U), out of the model (A)} x {content (X), function (F)}:
-//
-//   - UX: User content (a content item; both directions — input and echo)
-//   - AX: Assistant content (complete/authoritative; empty if deltas preceded it)
-//   - AF: Assistant function / tool call (complete/authoritative)
-//   - UF: User function / tool result
-//   - UE: User message end
-//   - CE: Control-plane input end (the adapter has no more input; commands
-//     may still follow — see TagInputEnd)
-//   - CI: Command input (adapter → agent, JSON CmdMsg)
-//   - CO: Command output (agent → adapter, JSON CmdResultMsg)
-//   - SM: System message
-//
-// Function frames are kept apart from content frames because a tool call and
-// its result are a *pair* correlated by call-id — they can run in parallel,
-// interleave, stream half-way, and be reordered by id. They are not a
+// Function frames (AF/UF) are kept apart from content frames because a tool
+// call and its result are a *pair* correlated by call-id — they can run in
+// parallel, interleave, stream half-way, and be reordered by id. They are not a
 // self-contained content item, so they carry their own shape.
-//
-// Case carries authority: uppercase tags carry complete, authoritative content,
-// lowercase tags carry provisional content — the streaming deltas and the one
-// snapshot preview:
-//
-//   - Ax: Assistant content delta (streaming fragment; "type" says text or reasoning)
-//   - Af: Assistant function / tool call delta (partial JSON argument)
-//   - Uf: Tool result preview snapshot (ephemeral, display-only; one frame
-//     replaces the last, so it is a snapshot and not a continuation — the
-//     authoritative result always arrives via UF)
-//
-// AX behavior varies by mode:
-//
-//   - Default (deltas enabled): Ax carries content; AX is an empty terminator.
-//   - --no-delta mode: Ax is absent; AX carries the full content.
-//
-// The tag is deliberately checked as a *class* (two ASCII letters) and not
-// against this list. A reader that rejected unknown tags would turn an additive
-// change — a new tag — into a breaking one, and additivity is a promise the
-// protocol makes: a client that knows only the older format keeps working when
-// the core adds a tag it ignores.
 //
 // # The line
 //
@@ -79,8 +50,7 @@
 // Decoder validates a frame's *shape*: the tag is two ASCII letters and the
 // value is empty or starts with '{'. It does not parse the JSON, so the framing
 // layer stays independent of the payload's encoding and a value is never scanned
-// twice. JSON validity is the consumer's business and is still a hard error
-// there. The two checks together mean a value that was not one line cannot be
+// twice. The two checks together mean a value that was not one line cannot be
 // mistaken for frames: no line of a multi-line JSON object begins with two ASCII
 // letters, so its fragments fail the shape check.
 //
@@ -282,8 +252,7 @@ func WriteFrame(w io.Writer, tag, value string) error {
 //
 // The zero value is ready to use, so a struct that holds one — every adapter does
 // — needs no constructor and no nil check. A Decoder is not safe for concurrent
-// use: the adapters take the lock that already covered the bytes they used to
-// buffer themselves.
+// use: the adapters take the lock that already covers these bytes.
 type Decoder struct {
 	sp *lines.Splitter
 	// err is sticky: once a frame is malformed the stream is finished, and every

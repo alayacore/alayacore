@@ -253,9 +253,9 @@ func (p *PersistentTokenProvider) tryLoadFromDisk() *Token {
 }
 
 // refreshSnapshot returns a copy of the refresh configuration, or nil when
-// there is none. A copy taken under the lock: tryLoadFromDisk fills the fields
-// from a disk token on the first load, possibly while another goroutine asks
-// for a token, and refreshToken used to read the pointer's fields without it.
+// there is none. The copy is taken under the lock because tryLoadFromDisk fills
+// the fields from a disk token on the first load, possibly while another
+// goroutine asks for a token.
 func (p *PersistentTokenProvider) refreshSnapshot() *RefreshConfig {
 	p.mu.Lock()
 	defer p.mu.Unlock()

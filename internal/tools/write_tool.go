@@ -38,22 +38,19 @@ func NewWriteTool() chat.Tool {
 // when they are not there.
 //
 // The write itself is internal/atomicfile's: the new content goes to a sibling
-// temp file that is renamed over the target, so a failed or interrupted write on
-// that route cannot leave a half-written file where a complete one used to be,
-// and a reader outside this process cannot catch the file truncated. os.WriteFile
-// truncated the target up front, which meant a crash or a full disk destroyed the
-// original — the very risk edit guards against.
+// temp file that is renamed over the target, so a failed or interrupted write
+// cannot leave a half-written file and a reader outside this process cannot catch
+// it truncated. That package also owns the mode rules — an existing file keeps
+// its exact mode while a new one is narrowed by the umask, a writable file inside
+// a read-only directory still gets written, and a symlink that can be followed is
+// written through instead of replaced.
 //
-// That package also owns the rules this tool used to spell out here: an existing
-// file keeps its exact mode while a new one is narrowed by the umask, a writable
-// file inside a read-only directory still gets written, and a symlink that can be
-// followed is written through instead of replaced. The second one is why this tool
-// calls WriteBestEffort rather than Write: the tool's promise is "write the file
-// the model named", and refusing because the *directory* is read-only would remove
-// a capability the user already had (their alternative is a shell command, not a
-// safer write). The fallback it uses is not atomic, which is what
-// internal/atomicfile documents; AlayaCore's own config files call Write and fail
-// loudly instead.
+// The second of those is why this tool calls WriteBestEffort rather than Write:
+// the tool's promise is "write the file the model named", and refusing because
+// the *directory* is read-only would remove a capability the user already had
+// (their alternative is a shell command, not a safer write). The fallback it uses
+// is not atomic, which is what internal/atomicfile documents; AlayaCore's own
+// config files call Write and fail loudly instead.
 func executeWrite(ctx context.Context, args WriteInput) ([]chat.ContentPart, error) {
 	if args.Path == "" {
 		return nil, fmt.Errorf("path is required")

@@ -87,9 +87,8 @@ func anyUndeclaredModality(contents []ContentPart, allowed map[string]bool) bool
 
 // degradeUndeclared returns the part as it should go out: media the model does
 // not declare becomes the note, everything else is returned unchanged. The
-// replacement keeps the original's role and history ID — the wire groups parts
-// by role, and a nested part inside a tool result carries its role for the same
-// reason it always did.
+// replacement keeps the original's role and history ID, because the wire groups
+// parts by role.
 func degradeUndeclared(p ContentPart, allowed map[string]bool) ContentPart {
 	kind, uri, meta, ok := mediaPart(p)
 	if !ok || allowed[kind] {

@@ -1,11 +1,6 @@
-// Package sse reads Server-Sent Events from a byte stream.
-//
-// One reader, because this tree had three. The two provider decoders and the MCP
-// HTTP transport each folded SSE fields by hand, and each had to answer the same
-// two questions: where does a size bound fall, and what does a stream that ends
-// mid-event mean. They answered both differently — a bound on a line where the
-// event was the unit, and an event dropped at end-of-stream by one reader and
-// delivered by the others — neither of which any protocol asked for.
+// Package sse reads Server-Sent Events from a byte stream. It is the one reader
+// in this tree: the provider decoders and the MCP HTTP transport all go through
+// it, so a size bound and a stream that ends mid-event mean one thing.
 //
 // # The field model
 //
@@ -28,12 +23,10 @@
 //
 // # The bound
 //
-// limit bounds one line and one assembled event. The line bound keeps a stream
-// that never sends a newline from growing without bound; the event bound keeps a
-// peer from growing one event one small line at a time. They are the same number
-// because they are the same ceiling on one message — a caller holding two
-// different numbers has to justify the difference to itself every time it reads
-// them, and nothing in this tree does.
+// limit bounds one line and one assembled event, with the same number: they are
+// the same ceiling on one message. The line bound keeps a stream that never
+// sends a newline from growing without bound; the event bound keeps a peer from
+// growing one event one small line at a time.
 package sse
 
 import (

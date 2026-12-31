@@ -7,85 +7,37 @@ package terminal
 //	- 12 lines hidden -              you are scrolled back; that much is hidden
 //	- following, steering queued -   your prompt is waiting for the running task
 //
-// It replaces the "F↓" segment of the status bar, which had two problems.
-// It reported a fact about the transcript from the row *below the input
-// box*, so its arrow pointed at the prompt while the thing it meant was
-// above it — and "F" asked the reader to already know it stands for
-// "follow". Here the position is the meaning: the marker sits exactly on
-// the line the newest content arrives at. The other problem was the glyph:
-// U+2193 is East-Asian Ambiguous and was the one entry on the waiver list
-// in glyphs_test.go that carried its own "candidate for an ASCII
-// replacement" note. This row now draws no waived glyph at all — the frame
-// is an ASCII hyphen (see the framing note below) — so nothing on it can
-// move a cell on a double-width-ambiguous terminal.
+// The position is the meaning: the marker sits exactly on the line the newest
+// content arrives at, so it needs no glyph that a reader has to know an
+// abbreviation for. Both facts are worth the row and are comma-joined; either
+// stands alone when the other is silent.
 //
-// Both position states are worth the row. Following and a hidden tail are
-// normally mutually exclusive — auto-follow pins the viewport to the document
-// bottom in the same update that appends content — but `liveEdgeText` lets the
-// label win if the two ever disagree, because "more is coming here" is the
-// fact a user needs while output is streaming. Nothing is drawn when neither
-// holds: the whole transcript is on screen with following off — the state a
-// pointer key leaves when it releases following at the live edge — and rule 4 of
-// the glyph policy (constants.go) — a marker that never changes is
-// decoration — is why the row keeps quiet there instead of stating what is
-// not the case.
+// Nothing is drawn when neither holds — the whole transcript is on screen with
+// following off, the state a pointer key leaves when it releases following at
+// the live edge. A marker that never changes is decoration.
 //
-// The row carries a second kind of fact: `steering queued` while the session has
-// accepted a prompt for the running task and has not delivered it yet — a word,
-// never a number. The batch is taken whole (spliced into the next step's request,
-// or dropped with the task), so "how many" is not something a reader can act on,
-// and a count would suggest a queue that drains a prompt at a time. The one word
-// says the two things the sender needs: your words were taken, and they are not
-// lost in a void.
+// `steering queued` says the session has accepted a prompt for the running task
+// and has not delivered it yet — a word, never a number. The batch is taken
+// whole, so "how many" is not something a reader can act on, and a count would
+// suggest a queue that drains a prompt at a time.
 //
 // It is here rather than in the status bar for one reason: where the eye is. A
 // prompt is typed at the input box, and the status bar is the row *below* it —
 // the one part of the frame a reader watching their own words has no reason to
-// look at. This row is directly above the box, on the boundary between what came
-// back and what is about to be sent, which is where "the words I typed are
-// waiting" belongs. The fact clears on the session's own report that the batch
-// was delivered or dropped, so it is present exactly while it is true, and the
-// words themselves appear in the transcript at the splice — the row says
-// "waiting", the next thing the reader sees is them arriving.
+// look at.
 //
-// Two facts, one line: they are comma-joined ("following, steering queued") and
-// either stands alone when the other is silent. A comma, not the " | " a chrome
-// row lists FIELDS with (the status bar, the help bars): this row is a lowercase
-// phrase framed by two hyphens, and ", " reads as one.
+// The row says what it says at every width. Too narrow for the label cuts the
+// phrase between the two hyphens, from its end, so the frame stays — without it
+// the readout's content would be a function of how the user sized their window.
+// A row too narrow to hold the frame and one cell of label reports nothing.
 //
-// The row says what it says at every width. A terminal too narrow for the
-// label cuts the phrase between the two hyphens — the frame stays, because it
-// is what makes the row a marker rather than a stray line of text, and because
-// the alternative is a readout whose content is a function of how the user
-// sized their window ("12 lines hidden" one resize ago, "steering queued" the
-// next). The phrase is cut from its end, so what a very narrow row loses is the
-// second fact; a row too narrow to hold the frame and even one cell of label
-// reports nothing and stays blank.
-//
-// Color: dim. This row sits directly above the input box's top rule, and
-// dim is what that rule and every other border is drawn with, so the label
-// recedes into the frame rather than competing with it — the point: this
-// marker is on most of the time and should be the quietest thing on screen.
-// It shares the theme's dim with the chrome around it rather than the muted
-// secondary-label color the status segment it replaced used. No bold either
-// — the running task is marked by the spinner's motion, not by a color.
-//
-// Case: lowercase. Uppercase in this UI is a block heading (`USER PROMPT`,
-// `TOOL CALL`, padded to FoldedLabelWidth), and a heading here would be
-// read as one more window title, with the eye looking for its content box
-// underneath. Runtime readouts are lowercase throughout — the status
-// segments, the placeholder, the help bars.
-//
-// The frame is one ASCII hyphen on each side: "- label -". ASCII "-" is one
-// cell in every terminal, so the row cannot shift on a double-width-
-// ambiguous host; the box-drawing rule it replaced ("──") is East-Asian
-// Ambiguous and had to be billed at its worst-case width (see
-// renderLiveEdge). The old rule was chosen because "a chrome line must not
-// be spellable as content" — the reason `Separator` is still "───" — and
-// "- x -" is a markdown list item. That trade-off is accepted here: the
-// frame is written in raw passthrough mode and travels with a screen
-// selection, but this row is an ambient readout, not content a reader is
-// meant to copy.
+// Styling, all deliberate: dim, because it sits against the input box's rule and
+// is on most of the time; lowercase, because uppercase here is a block heading
+// and a heading would be read as one more window title; and an ASCII hyphen
+// frame, because "-" is one cell in every terminal while the box-drawing rule it
+// replaced was East-Asian Ambiguous and had to be billed at its worst-case width.
+// "- x -" is a markdown list item, and that trade-off is accepted: this row is
+// an ambient readout, not content a reader copies.
 //
 // The user-facing description is "Live Edge" in docs/tui.md.
 

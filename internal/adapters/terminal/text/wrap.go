@@ -38,8 +38,7 @@ func WrapContent(s string, width int) string {
 //
 // A string the writer would hand back unchanged is handed back here instead —
 // CanRestyleNothing says why that is a proof and not a guess. It is the common
-// case: transcript prose, tool output, most rows of most messages. A per-line
-// call used to pay 38 allocations for it, one of them per byte written.
+// case: transcript prose, tool output, most rows of most messages.
 func RestyleBreaks(s string) string {
 	if CanRestyleNothing(s) {
 		return s
@@ -546,7 +545,7 @@ func wrapVisualLinesFrom(s string, width int, col int) []VisualLine {
 			// the original line and is padded by nobody: a selection must not
 			// carry trailing spaces. A row wider than the width — the unbreakable
 			// cluster that gets a line to itself — pads to nothing, which is what
-			// measuring it in the frame used to decide too.
+			// measuring it in the frame decides too.
 			out = append(out, VisualLine{Text: r, Cells: int32(widths[i]), Cont: i > 0}) //nolint:gosec // G115: bounded by width
 		}
 	}
@@ -659,7 +658,7 @@ func TruncateWithSuffix(content string, maxWidth int) (string, bool) {
 	}
 	// The marker's own cells come off the budget through the same table
 	// that cuts the content — an env-tuned answer for one and a pinned one
-	// for the other is exactly the off-by-one this file used to have.
+	// for the other is exactly the off-by-one to avoid.
 	return cellwidth.Take(content, maxWidth-cellwidth.Width(CutMarker)) + CutMarker, true
 }
 

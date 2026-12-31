@@ -33,18 +33,9 @@ func (e ParseError) String() string {
 }
 
 // ParseKeyValueBlocks splits config content into its blocks, one record each.
-//
-// A block separator is a line of its own: "---", with nothing else on it. The
-// exact substring "\n---\n" used to be the rule, and every other placement
-// split or merged the wrong thing — a "---" on the first line, a trailing
-// separator, one with spaces after it, two of them touching. Each of those
-// produced an empty block, which counts wherever the count is used
-// (modelManager's totalBlocks) and shifts the block numbers in every error
-// message about the file.
-//
-// A block with nothing in it is not a block: separators that touch each other
-// or an end of the file produce none, and neither does a run of blank lines
-// between two of them. Content with no separator at all is one block.
+// A separator is "---" on a line of its own; a run of lines with nothing in it
+// is not one. That second rule is what keeps the block count and the block
+// numbers in error messages correct — an empty block would shift both.
 func ParseKeyValueBlocks(content string) []string {
 	// CRLF is normalized first, so a file saved on a platform that writes it
 	// splits the way one that does not does: the separator is a line, and a
@@ -91,7 +82,7 @@ func ParseKeyValueBlocks(content string) []string {
 //	env: {"TOKEN": "abc123"}
 //
 // A slice or map value that is not JSON is a parse error; there is no second
-// spelling (a comma-separated list used to be one, and it is gone).
+// spelling.
 //
 // Keys must match the pattern `^[a-zA-Z_][a-zA-Z0-9_-]*$` — this ensures reliable
 // key-value separation and allows values to contain colons without ambiguity.
@@ -168,12 +159,8 @@ func parseLine(line string, tagToField map[string]int, seenKeys map[string]bool,
 		return []ParseError{{Key: key, Value: value, Err: "unknown config key"}}
 	}
 
-	// Duplicate keys in one block are a configuration error: report them and
-	// keep the first value that parsed, so the check runs before the set — a
-	// duplicate must not overwrite — while the key is claimed only by a value
-	// that set it. Claiming first let a line that failed to parse keep the key,
-	// so a valid later line was reported as "duplicate ... first occurrence
-	// kept" while the field held nothing at all.
+	// The check precedes the set, so a duplicate cannot overwrite the value
+	// that claimed the key, and a key is claimed only by a value that parsed.
 	if value != "" && seenKeys[key] {
 		return []ParseError{duplicateKey(key, value)}
 	}
@@ -239,11 +226,7 @@ func setField(fieldIdx int, v reflect.Value, value, key string) *ParseError {
 
 	// Slice and map fields take JSON, and only JSON: a list such as
 	// scopes: ["read", "write"], an object such as env: {"KEY": "val"}, and the
-	// raw JSON of a json.RawMessage field. There is deliberately no fallback to
-	// another spelling — a value that is not JSON is reported, because the
-	// alternative (splitting it on commas) turned [read, write] into the silent
-	// garbage ["[read", "write]"], dropped a malformed object entirely, and
-	// blanked a malformed json.RawMessage without a word.
+	// raw JSON of a json.RawMessage field.
 	if k := field.Kind(); k == reflect.Slice || k == reflect.Map {
 		if !field.CanAddr() || !field.Addr().CanInterface() {
 			return &ParseError{Key: key, Value: value, Err: "field cannot hold a JSON value"}

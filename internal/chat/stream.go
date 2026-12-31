@@ -11,16 +11,14 @@ import (
 //
 // A stream is a channel, not something a consumer polls. The provider sends and
 // the consumer receives, and neither waits on the other's goroutine to make
-// progress. That is the whole reason the shape changed: a reply a consumer has
-// to *ask* for ties the act of reading it to the act of acting on it, so whoever
-// reads the model is also the only one who can speak — and a tool that finished
-// has nowhere to go but past that reader, straight to the caller. With a channel
-// the reader is free to be a reader, and a step can watch its model and its
-// tools at the same time.
+// progress: a reply a consumer has to *ask* for ties the act of reading it to
+// the act of acting on it, so whoever reads the model is also the only one who
+// can speak, and a tool that finished has nowhere to go. With a channel the
+// reader is free to be a reader, and a step can watch its model and its tools
+// at the same time.
 //
-// The end is the channel closing. There is no sentinel to recognize: "the reply
-// is over" and "the reply broke" are no longer the same signal wearing two
-// spellings, which is what io.EOF was.
+// The end is the channel closing; a reply that broke says so in
+// StreamResult.Err, which is a different signal from the close.
 //
 // Nothing here has to be closed by the consumer. The context the provider was
 // given ends it when the step ends, the way a process that is told to stop stops:

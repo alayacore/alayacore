@@ -2,40 +2,11 @@ package session
 
 // Session manages conversation state and task execution.
 //
-// ARCHITECTURE:
-//   Session uses an actor model: the run() goroutine owns all mutable
-//   state, and the task goroutine communicates state changes via typed
-//   events on taskEventCh. All cross-goroutine communication is channel-based.
-//
-//   Four goroutines:
-//     1. inputPump — reads frames from input, sends parsed messages to run() on
-//        s.inputMsgCh. No knowledge of commands, never touches session state.
-//     2. run() — owns Contents, the active task and the system info. Processes
-//        input, dispatches commands, manages cancellation.
-//     3. writeLoop — the only goroutine that writes to Output. Frames reach it on
-//        s.outFrameCh; see enqueue.
-//     4. task goroutine — one per task, spawned by run(). Gets a copy of
-//        s.Contents, publishes the whole conversation back as it is produced, and
-//        sends the final state as its last event.
-//
-//   Cross-goroutine communication:
-//     inputMsgCh    inputPump → run()
-//     outFrameCh    anyone → writeLoop
-//     taskEventCh   task → run() (progress, and the result last)
-//     taskCancel    run() → task (cancelRunningTask)
-//     mcpService.Events()  mcpService → run()
-//
-// Related files:
-//   - session_types.go — type definitions (Task, Config, etc.)
-//   - session_event.go — taskEvent types for actor model communication
-//   - session_model.go — model switching, runtime accessors, reasoning level
-//   - model_service.go — model management, provider creation, resolution
-//   - session_task.go  — prompt execution: the walk, its event handling and publication
-//   - session_loop.go  — the main event loop (run) and task completion
-//   - session_steering.go — prompts that arrive mid-task, and their delivery
-//   - session_io.go    — command handling, summarize, save
-//   - session_output.go — frame write helpers, usage tracking, system info
-//   - session_persist.go — session save/load, markdown format
+// Session uses an actor model: the run() goroutine owns all mutable state, and
+// the task goroutine communicates state changes via typed events on taskEventCh.
+// All cross-goroutine communication is channel-based. Which goroutines there are,
+// what each owns, and the channel between each pair: docs/architecture.md →
+// "Concurrency Model".
 
 import (
 	"context"
@@ -79,9 +50,6 @@ func (s *Session) now() time.Time {
 
 // taskHandle encapsulates the mutable state of a currently running task.
 // It is created by beginTask and consumed by handleTaskDone.
-// Grouping these fields prevents inconsistent state that could arise from
-// out-of-order method calls on individual fields (e.g. setting inProgress
-// without a cancel func, or clearing them separately).
 type taskHandle struct {
 	cancel    context.CancelCauseFunc // cancels the task's context, carrying why; see cancelRunningTask
 	step      int                     // current loop step (set via stepStartEvent)
@@ -230,10 +198,8 @@ type sharedState struct {
 	// that task's next step boundary.
 	//
 	// It belongs to run() alone, and so does steeringSettled below: a task that
-	// wants the queue asks for it on askCh rather than reaching in, which
-	// is what lets both be plain fields. The queue used to be shared and locked,
-	// because run() wrote it (a prompt arrived) and the task drained it (a step
-	// boundary, a failure) — two goroutines, one slice.
+	// wants the queue asks for it on askCh rather than reaching in, which is what
+	// lets both be plain fields.
 	//
 	// Parts in here are deliberately unnumbered and unechoed — that happens at the
 	// splice, once they are out of the queue, and a part that is spliced never
@@ -249,10 +215,6 @@ type sharedState struct {
 	// It is set for both fates — by :cancel keep-steering too, where the batch is
 	// kept and the deferred discard would otherwise be the thing that destroys it.
 	// Clearing it in beginTask makes it per-task.
-	//
-	// Only run() reads or writes it now. The discard that used to read it ran on
-	// the task goroutine, under the same mutex as the queue; it is a message here,
-	// so the flag needs no lock of its own.
 	steeringSettled bool
 
 	// (the steering ask rides askCh; see below)
@@ -639,11 +601,11 @@ func (s *Session) announceUnmatchedToolConfirms() {
 
 // errCanceledByUser is the reason a task stopped when a person asked it to.
 //
-// It is the cause attached to the cancellation rather than a flag beside it,
-// because the question it answers — who ended this — has exactly one answer at
-// the moment the cancel is made, and putting it there means nothing has to be
-// read back afterwards. A task that ended for any other reason carries a
-// different cause or none, and the step then says only what it can see.
+// It rides on the cancellation because the question it answers — who ended this
+// — has exactly one answer at the moment the cancel is made, and putting it there
+// means nothing has to be read back afterwards. A task that ended for any other
+// reason carries a different cause or none, and the step then says only what it
+// can see.
 //
 // It is chat's sentinel, not a local one: the reader of this cause is the loop's
 // settlement path, and a second value that looks alike would compare unequal.

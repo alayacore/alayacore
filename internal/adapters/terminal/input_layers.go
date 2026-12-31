@@ -3,17 +3,13 @@ package terminal
 // The input layer stack: the single ordered answer to "who gets this key", for
 // both dispatch and routing.
 //
-// Two questions used to be answered by two hand-written chains in two files —
-// handleKeyMsg's sequence of ifs, and keyboardTarget's separate switch — and the
-// orders could (and did) drift. Now there is one list per keypress: dispatch
-// walks it and stops at the first layer that consumes, and keyboardTarget walks
-// it and stops at the first layer that owns text. Same list, so the two answers
-// cannot disagree.
+// One list answers both: dispatch walks it and stops at the first layer that
+// consumes, and keyboardTarget walks it and stops at the first layer that owns
+// text. Same list, so the two answers cannot disagree.
 //
 // A layer is a *kind*, not an object: the handlers it names (handleGlobalKeys,
 // handleSelectorOverlayKeys, …) already exist, and the loop just calls them in
-// order. That keeps the ordering in one place without inventing a per-layer
-// interface whose contract each handler would have to be re-shaped to satisfy.
+// order, which keeps the ordering in one place.
 
 // inputLayer names one level of input ownership, highest priority first.
 type inputLayer int

@@ -10,19 +10,15 @@ import (
 // SchemaField tags for struct fields
 // Use like: `json:"name" jsonschema:"required" jsonschema_desc:"The name of the file"`
 //
-// Supported tags (each is an independent Go struct tag key, no delimiter
-// conflicts):
+// Each directive is its own Go struct tag key, so none has to share a string
+// with another:
 //   - jsonschema:"required"           — marks the field as required
 //   - jsonschema_desc:"..."           — sets the field description
 //   - jsonschema_type:"..."           — overrides the inferred type
 //   - jsonschema_enum:"..."           — pipe-separated list of allowed values
 //
-// Type inference (automatic, no tag needed):
-//   - string → "string"
-//   - int, int8, int16, int32, int64 → "integer"
-//   - uint, uint8, uint16, uint32, uint64 → "integer"
-//   - float32, float64 → "number"
-//   - bool → "boolean"
+// A field with no directive gets its type from its Go type; see
+// inferSchemaType.
 type SchemaField struct {
 	Type        string   `json:"type,omitempty"`
 	Description string   `json:"description,omitempty"`
@@ -134,12 +130,8 @@ func MustGenerateSchema(v any) json.RawMessage {
 	return schema
 }
 
-// parseSchemaTag extracts directives from jsonschema struct tags.
-// Each directive is an independent Go struct tag key:
-//
-//	`jsonschema:"required" jsonschema_desc:"..." jsonschema_type:"..." jsonschema_enum:"..."`
-//
-// This avoids delimiter conflicts that plague flat-string formats.
+// parseSchemaTag extracts directives from jsonschema struct tags; the set is
+// SchemaField's.
 func parseSchemaTag(sf *SchemaField, field reflect.StructField, fieldName string, required *[]string) {
 	if _, ok := field.Tag.Lookup("jsonschema"); ok {
 		*required = append(*required, fieldName)

@@ -46,9 +46,9 @@ const (
 // ============================================================================
 // frame Write Helpers
 //
-// All writes check for a previously broken output stream.  On the first
-// write error the session context is canceled, which stops the loop
-// loop and prevents wasted API calls on a dead adapter.
+// All writes check for a previously broken output stream. On the first write
+// error the session context is canceled, which stops the loop and prevents
+// wasted API calls on a dead adapter.
 // ============================================================================
 
 // abandonOutput ends the session, because the session does not survive its
@@ -82,16 +82,15 @@ func (s *Session) writeSystemMsg(msg protocol.SystemMsg) {
 // writes through one of the two helpers above or through one of these.
 //
 // Neither writes. Both hand the frame to writeLoop, the goroutine that owns
-// Output, which is what replaced the mutex that used to serialize them: one
-// writer means there is nothing to serialize against. A frame is two strings, so
-// handing one over cannot let the sender change what is written — see outFrame.
+// Output: one writer means there is nothing to serialize against. A frame is two
+// strings, so handing one over cannot let the sender change what is written —
+// see outFrame.
 //
 // They report whether the frame was handed over, and decide nothing beyond it.
-// A write that fails is found by the writer, not here: the writer stops writing
-// and cancels the session, which is the same outcome the caller used to reach by
-// returning the error. What a caller loses is knowing *which* frame failed, and
+// A write that fails is found by the writer, not here: it stops writing and
+// cancels the session. What a caller loses is knowing *which* frame failed, and
 // the one place that acted on that (renderBlock ending the step on a delta
-// failure) now ends it through the cancellation instead — see writeLoop.
+// failure) ends it through the cancellation instead — see writeLoop.
 //
 // There is no check here for whether the output has already failed. Whether a
 // write will fail is the writer's knowledge alone, and a sender that guessed at
@@ -146,9 +145,8 @@ var errOutputClosed = errors.New("session output is closed")
 // it once the session has started.
 //
 // It owns nothing else and decides nothing: it takes a frame and writes it. When
-// the write fails it stops writing and cancels the session — the same reaction
-// the callers used to take on the error they were handed, reached from the one
-// place that now knows a write failed.
+// the write fails it stops writing and cancels the session — it is the one place
+// that knows a write failed.
 //
 // It is the mirror of inputPump, and the symmetry is the point: reading has its
 // own goroutine because it blocks on the stream, and writing has one because it

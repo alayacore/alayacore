@@ -113,8 +113,8 @@ type mcpEventResult struct {
 }
 
 // HandleEvent processes a single MCP initialization event.
-// It updates internal state (mcpReady) and returns the actions the Session
-// should take (send system messages, apply tools, etc.).
+// It updates the ready flag and returns the actions the Session should take
+// (send system messages, apply tools, etc.).
 func (m *mcpService) HandleEvent(evt *mcp.InitEvent) *mcpEventResult {
 	if m.ready.Load() {
 		// Already done — ignore stale events.
@@ -283,8 +283,8 @@ func humanTokens(n int64) string {
 }
 
 // MarkAborted is called when the MCP events channel closes unexpectedly
-// (without a clean "done" or "canceled" event). Sets mcpReady to true
-// so the user can proceed even if MCP init was incomplete.
+// (without a clean "done" or "canceled" event). Sets ready to true so the user
+// can proceed even if MCP init was incomplete.
 func (m *mcpService) MarkAborted() {
 	if !m.ready.Load() {
 		m.ready.Store(true)

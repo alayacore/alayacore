@@ -175,10 +175,10 @@ func (t *DebugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// A streamed response is copied as it arrives, so the caller still sees the
 	// chunks when they arrive. The response's own content type decides that, and
 	// nothing else: reading the whole body first and handing it back as one reader
-	// turns every stream into a single deliverable chunk — which is what a check
-	// on the *request*'s `stream` field used to do to Gemini, whose streaming is
-	// the endpoint's (`:streamGenerateContent`) and whose body carries no such
-	// field. Every debug log of a Gemini answer was therefore one lump.
+	// turns every stream into a single deliverable chunk. A check on the
+	// *request*'s `stream` field would do exactly that to Gemini, whose streaming
+	// is the endpoint's (`:streamGenerateContent`) and whose body carries no such
+	// field.
 	contentType := resp.Header.Get("Content-Type")
 	if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
 		fmt.Fprintf(w, "Body:\n")

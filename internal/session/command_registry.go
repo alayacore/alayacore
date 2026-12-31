@@ -2,11 +2,8 @@ package session
 
 // The command table: what the session can dispatch.
 //
-// One table, because a session has one. A registry object wrapping it bought
-// nothing — there is no second set of commands to keep apart, and no state to
-// own — so the whole table is this map. What a command is *called* and what
-// arguments it takes is not here: that is commands.Defs, which an adapter shows
-// too.
+// What a command is *called* and what arguments it takes is not here: that is
+// commands.Defs, which an adapter shows too.
 
 import (
 	"github.com/alayacore/alayacore/internal/commands"

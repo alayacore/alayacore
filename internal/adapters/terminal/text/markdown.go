@@ -12,8 +12,7 @@ package text
 // not: the streaming path decides whether a delta could touch a table by
 // testing for a line that starts with '|' (deltaHasPipeLine), so relaxing the
 // parser without relaxing that test the same way would let table rows slip
-// through the incremental path and render half-reflowed. The restriction is
-// load-bearing, not an oversight.
+// through the incremental path and render half-reflowed.
 //
 // The transform is line-based and fence-aware: tables inside fenced code
 // blocks are never transformed.
@@ -28,10 +27,6 @@ package text
 // ("Field  value" per line), which needs no column budget at all. The one
 // invariant: no content character is ever dropped. (A space that happens to
 // sit exactly on a line break is the one exception — see wrapCell.)
-//
-// (The previous design shrank columns and cut cells with "…" to hold every
-// row to a single visual line; that invariant is gone, and with it the
-// truncation.)
 
 import (
 	"strings"
@@ -235,11 +230,10 @@ func delimiterAlign(c string) mdAlign {
 //
 // `\|` is the one escape a cell has — it is the only way to put a pipe inside one,
 // which is why this splitter exists at all. Every other backslash is LITERAL, and
-// that is the difference Windows makes unavoidable: a cell holding
-// `C:\Users\me\notes.txt` used to come out as `C:Usersmenotes.txt`, every
-// separator consumed as the escape of the letter after it, `\\host\share` lost a
-// backslash, and a cell ending in `\` lost it whole. Linux paths carry no
-// backslash, so nothing on that side ever showed it.
+// that is the difference Windows makes unavoidable: reading it as an escape would
+// consume the separator of `C:\Users\me\notes.txt` as the escape of the letter
+// after it, drop one from `\\host\share`, and drop a cell's trailing `\` whole.
+// Linux paths carry no backslash, so nothing on that side ever showed it.
 //
 // It is deliberately NOT CommonMark's escape set. That set unescapes `\\` and
 // every ASCII punctuation mark, which is right for text an author wrote as
@@ -288,12 +282,10 @@ func SplitCells(line string) []string {
 // which is the assumption the whole terminal UI already makes: the window
 // rules are strings.Repeat("─", width) (see Styles.RenderOpenBoxLines), so a
 // terminal that measured a rule glyph as two cells breaks every frame in the
-// app, tables or not. That is the waiver recorded in the glyph policy
-// (constants.go) — the box-drawing range U+2500-U+257F is East-Asian
+// app, tables or not. That is the waiver recorded in docs/tui.md → "Glyphs and
+// Terminal Width" — the box-drawing range U+2500-U+257F is East-Asian
 // Ambiguous with no exception, so there is nothing table-specific to defend
-// against here. (The markers this comment used to cite as "also ambiguous"
-// — the tool spinner, the fold markers — are not ambiguous; they are
-// Neutral precisely so they do not lean on that waiver.)
+// against here.
 //
 // A full grid — a rule between every pair of rows — is what makes multi-line
 // rows readable: when a cell spans several terminal rows, a horizontal rule is

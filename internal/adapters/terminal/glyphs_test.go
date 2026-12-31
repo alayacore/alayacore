@@ -1,7 +1,7 @@
 package terminal
 
-// Glyph policy enforcement. constants.go states the rule; this file is what
-// keeps it true.
+// Glyph policy enforcement. docs/tui.md → "Glyphs and Terminal Width" states
+// the rule; this file is what keeps it true.
 //
 // The scan is done with go/parser over this package's own non-test sources,
 // so it cannot drift from what the adapter actually draws: a new symbol
@@ -47,7 +47,8 @@ type glyphClass struct {
 	// model the renderer measures with (cellwidth.go's table).
 	cells int
 	// ambiguous records "East_Asian_Width = A": a double-width-ambiguous
-	// terminal draws it two cells, which is policy waiver 2 (constants.go).
+	// terminal draws it two cells, which is the box-drawing waiver
+	// (docs/tui.md → "Glyphs and Terminal Width").
 	// Every Ambiguous glyph drawn here must be listed with the reason it is
 	// tolerated; anything not on the list may not be Ambiguous at all.
 	ambiguous bool
@@ -59,7 +60,7 @@ type glyphClass struct {
 // that is not Ambiguous must not claim the waiver, and vice versa — the
 // test measures both.
 var drawnGlyphs = map[rune]glyphClass{
-	// --- Fixed-width, Neutral: policy rule 1 satisfied. -----------------
+	// --- Fixed-width and East-Asian Neutral. -----------------------------
 	'✓':      {1, false, "tool success (tool_render.go)"},
 	'✗':      {1, false, "tool failure (tool_render.go)"},
 	'⠋':      {1, false, "tool spinner frame"},
@@ -75,12 +76,12 @@ var drawnGlyphs = map[rune]glyphClass{
 	'⠿':      {1, false, "status bar idle indicator — full six-dot braille cell, the union of the spinner frames"},
 	'\uFFFD': {1, false, "replacement for an ill-formed run of bytes in window content (sanitize.go). It is the glyph a terminal draws for those same bytes, so repairing to it changes nothing on screen — and what it buys is that every byte the adapter emits is well-formed UTF-8, which is what makes one width table answer for every terminal"},
 
-	// --- Waiver 2a: box drawing, no Neutral alternative. ----------------
+	// --- Box drawing: no Neutral alternative. ---------------------------
 	// The whole range U+2500-U+257F is Ambiguous (measured — the frame and
 	// the grid below are drawn from it), so a double-width-ambiguous
 	// terminal breaks the frame regardless of which glyph is picked. The
 	// alternative is an ASCII glyph set, which is a product decision
-	// (constants.go, waiver 2).
+	// (docs/tui.md → "Glyphs and Terminal Width").
 	'─': {1, true, "box rule: box drawing is Ambiguous through and through"},
 	'│': {1, true, "markdown table vertical rule: same waiver; the help bars dropped this glyph for an ASCII pipe"},
 	'┌': {1, true, "markdown table corner"},
@@ -101,9 +102,9 @@ var drawnGlyphs = map[rune]glyphClass{
 	// --- Wide by design: the media icons. --------------------------------
 	// Two cells under the table this adapter measures and cuts with (they
 	// are Extended_Pictographic with Emoji_Presentation=Yes), so the layout
-	// reserves two. What is
-	// pinned here is that each stays a single codepoint — no U+FE0F, no ZWJ
-	// (policy rule 3) — and that nothing else in the adapter is wide.
+	// reserves two. What is pinned here is that each stays a single codepoint —
+	// no U+FE0F, no ZWJ, because a host may answer either with a different cell
+	// count — and that nothing else in the adapter is wide.
 	'📷': {2, false, "image attachment icon"},
 	'🎬': {2, false, "video attachment icon"},
 	'🎵': {2, false, "audio attachment icon"},

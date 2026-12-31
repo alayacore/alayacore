@@ -6,9 +6,7 @@ package providers
 // 1. TOOL CALL ARGUMENTS CHUNKING: OpenAI-compatible APIs split tool call arguments
 //    across multiple delta events. Critical: subsequent chunks have `"id": ""` (empty)
 //    but correct `"index"`. Must use `index` (not `id`) to associate argument chunks
-//    with their tool call. The provider recalls each call's identity by index
-//    (openAIStreamState.toolAccumulator) and emits the fragments as
-//    ToolInputDeltaEvent; chat.Loop's streamAssembler (assemble.go) joins them.
+//    with their tool call.
 //
 // 2. TOOL CALL ARGUMENTS IN REQUESTS: When sending tool calls back in conversation
 //    history, arguments must be marshaled to a JSON string (not raw JSON).
@@ -33,9 +31,8 @@ package providers
 // 5. CONTENT BLOCK INDEXING: Delta event indices always use fixed positions:
 //    reasoning=0, text=1, tools=2+wire_index. The final message always includes
 //    reasoning and text content blocks (even if empty) so that indices match
-//    content array positions. The loop strips empty placeholders in
-//    StepCompleteEvent after assigning history IDs. This avoids the need for
-//    dynamic index computation and works regardless of streaming order.
+//    content array positions. This avoids the need for dynamic index
+//    computation and works regardless of streaming order.
 //
 // 6. MEDIA PROMOTION: A `tool` message can only carry a string, so media
 //    returned by a tool cannot ride on its own result. It is instead promoted
@@ -49,7 +46,7 @@ package providers
 //    docs/providers.md → "Multimodal support comparison": an image or audio
 //    data URI is standard, but `video_url` is a non-standard extension —
 //    promoting video to a strict Chat Completions endpoint can turn a request
-//    that used to succeed (media flattened to text) into a 400.
+//    that would otherwise succeed (media flattened to text) into a 400.
 //
 //    Promotion is also URI-gated (openAIPromotableURI): only `data:` and
 //    `http(s)://` are forwarded. A media part carrying a bare path, a `file:`
@@ -83,12 +80,9 @@ package providers
 //    The same key is used in BOTH directions: reasoning replayed in a
 //    tool-call chain (gotcha 3) goes out under `reasoning-field` too, because
 //    an endpoint speaks one vocabulary for one concept. Sending `reasoning` to
-//    a vLLM server is its canonical input path (its ChatMessage field), and
-//    the default keeps `reasoning_content` for the DeepSeek family, which
-//    requires that spelling — so no second knob is needed. openAIMessage.
-//    MarshalJSON performs the redirect; when the key equals the default the
-//    struct tag path is taken untouched, so ordinary requests marshal exactly
-//    as before.
+//    a vLLM server is its canonical input path, and the default keeps
+//    `reasoning_content` for the DeepSeek family, which requires that spelling
+//    — so no second knob is needed.
 
 import (
 	"context"

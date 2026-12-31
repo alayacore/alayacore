@@ -88,9 +88,8 @@ type modelService struct {
 	// it asks, and run() answers.
 	reasoningLevel int
 
-	// askReasoningLevel is how the providers this service builds reach that level.
-	// A function rather than a pointer to the field because the caller is the task
-	// goroutine and the field belongs to run().
+	// askReasoningLevel is how the providers this service builds reach that
+	// level. The caller is the task goroutine and the field belongs to run().
 	askReasoningLevel func() int
 
 	videoDefault atomic.Pointer[videoConfig]
@@ -110,19 +109,15 @@ type modelService struct {
 
 // loopDeps is what every loop a model service builds is configured with.
 //
-// It is a parameter rather than fields set afterwards because the alternative
-// fails quietly, and quietly is the worst available outcome here. A loop with
-// no Clock reads the wall clock, so a test that pins times has to say so; an
-// loop with no IDs numbers from a counter of its own, which is right for a
+// All three have to be stated here, because leaving one out fails quietly. A
+// loop with no Clock reads the wall clock, so a test that pins times has to say
+// so; a loop with no IDs numbers from a counter of its own, which is right for a
 // caller that keeps no conversation and wrong for one that persists — its
 // numbers would not continue past the ones a reopened session file holds.
 // Neither case crashes and neither complains: they produce frames and parts
 // that disagree about when a block appeared, or IDs a reopened record cannot
 // resolve, and the disagreement surfaces much later as a display bug someone has
 // to go and chase.
-//
-// A parameter means the caller states what it wants at the one place the service
-// is built, and the compiler is what says so when it does not.
 type loopDeps struct {
 	confirmer chat.Confirmer
 	ids       func() uint64
@@ -340,10 +335,10 @@ func (ms *modelService) Reset() {
 
 // videoConfig is one snapshot of the session's video default.
 //
-// A struct rather than two fields because fps and res are read together — by
-// applyVideoDefault, which fills them in on a VideoPart — and two independent
-// reads could pair the new fps with the old res, a setting that never existed.
-// One pointer, swapped whole, makes the pair indivisible.
+// fps and res are read together — by applyVideoDefault, which fills them in on
+// a VideoPart — and two independent reads could pair the new fps with the old
+// res, a setting that never existed. One pointer, swapped whole, makes the pair
+// indivisible.
 type videoConfig struct {
 	FPS float64
 	Res int
@@ -409,13 +404,9 @@ func (ms *modelService) createProviderAndLoop(
 // Package-level helper
 // ============================================================================
 
-// createProviderFromConfig builds one provider for modelCfg.
-//
-// A method rather than a package function because the provider needs one piece of
-// session state at construction: how to ask for the reasoning level it reads on
-// every request. What it gets is ms.askReasoningLevel, which reaches the field
-// run() answers from — not the field, which belongs to a goroutine the provider
-// is not on.
+// createProviderFromConfig builds one provider for modelCfg. The provider needs
+// one piece of session state at construction: how to ask for the reasoning level
+// (askReasoningLevel).
 func (ms *modelService) createProviderFromConfig(modelCfg *modelConfig) (chat.Provider, error) {
 	client, err := providers.NewHTTPClient(ms.proxyURL, ms.debugDir)
 	if err != nil {

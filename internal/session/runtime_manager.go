@@ -92,7 +92,7 @@ func (rm *runtimeManager) write(cfg runtimeConfig) error {
 //
 // The in-memory copy is loaded once, at startup, and writing that whole copy
 // back would let two instances overwrite each other wholesale: switching a
-// theme in one terminal reverted the model another had chosen hours earlier,
+// theme in one terminal would revert the model another had chosen hours earlier,
 // because the writer's snapshot predated it. Re-reading first shrinks that window
 // from the lifetime of a process to the few syscalls below. What is left is two
 // instances changing different fields in the same instant, which costs one of the

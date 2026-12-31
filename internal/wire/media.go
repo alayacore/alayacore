@@ -72,7 +72,7 @@ func KindForPath(path string) string {
 //
 // The label is display text for an adapter (only the terminal one uses it
 // today), not protocol content: keep it to single-codepoint emoji, per the
-// glyph policy in internal/adapters/terminal/constants.go.
+// glyph policy in docs/tui.md → "Glyphs and Terminal Width".
 func MediaLabel(kind string) string {
 	switch kind {
 	case KindImage:

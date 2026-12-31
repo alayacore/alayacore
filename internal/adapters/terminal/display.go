@@ -188,36 +188,28 @@ func (m DisplayModel) Update(msg elm.Msg) (DisplayModel, []Result) {
 	// wheel. While this program owns the alternate screen it asks for no mouse
 	// reports (screen/screen.go → MouseReportingOff, which is also what leaves
 	// click-and-drag text selection with the terminal), so a host that lets the
-	// wheel reach the application at all does it by writing the arrow keys' own
-	// bytes — `ESC [ A`, `ESC [ B` — into the input stream. Gesture and
-	// keystroke are then literally the same message and there is no second thing
-	// to bind: whatever the arrows do *is* the wheel's behavior, at one line per
-	// arrow a host produces for a notch. A host that synthesizes nothing keeps
-	// sending no wheel input at all, and loses nothing by it — its users still move
-	// half a screen at a time with `Ctrl+U`/`Ctrl+D` and `PgUp`/`PgDn`.
+	// wheel reach the application does it by writing the arrow keys' own bytes —
+	// `ESC [ A`, `ESC [ B` — into the input stream. Gesture and keystroke are
+	// then literally the same message and there is no second thing to bind:
+	// whatever the arrows do *is* the wheel's behavior. Bound to the pointer
+	// instead, that same stream would step whole windows at a time and, at the
+	// live edge, do nothing at all.
 	//
-	// Bound to the pointer instead, that same stream would step whole windows at
-	// a time (rolling up jumps) and, at the live edge, do nothing at all — there
-	// is no window below the last one: the feel this replaced.
+	// `Ctrl+E`/`Ctrl+Y` are the same motion, for the one thing the arrows cannot
+	// give it: a spelling that is not also a wheel notch. vi binds them to
+	// exactly this (scroll the window a line, leave the cursor alone).
 	//
-	// `Ctrl+E`/`Ctrl+Y` are the same motion and are here for the one thing the
-	// arrows cannot give it: a spelling that is not also a wheel notch. vi binds
-	// them to exactly this (scroll the window a line, leave the cursor alone),
-	// so they are the one keyboard-only form of this family.
+	// No shifted letter is bound here, and the reason is the reader's hands.
+	// `J` and `K` are the natural keys for this motion on the home row; in vi
+	// `J` joins lines and `K` is vim's keyword lookup. Either way neither key is
+	// a scroll, and this UI is used beside those editors rather than instead of
+	// them — a scroll on the same keys trains the wrong reflex in both. Shift
+	// plus an arrow is unbound too: it needs a terminal to report a modified
+	// arrow, which is not what a wheel synthesizes. The parser still decodes
+	// them.
 	//
-	// No shifted letter is bound here, and the two that were are the reason. `J`
-	// and `K` used to spell this motion on the home row, so that shift carried
-	// one meaning in this table; the argument that wins is the reader's hands.
-	// In vi `J` joins lines; `K` is vim's keyword lookup, and traditional vi has
-	// no such command. Either way neither key is a scroll, and this UI is used
-	// beside those editors rather than instead of them — a scroll on the same
-	// keys trains the wrong reflex in both. Shift plus an arrow stays unbound
-	// for a second reason: it was the only binding that needed a terminal to
-	// report a modified arrow, and a modified arrow is not what a wheel
-	// synthesizes. The parser still decodes them.
-	//
-	// The case closes with the same rule (attachAtLiveEdge): a wheel notch is this
-	// key, so catching up with the live edge needs no `G` after it.
+	// The case closes with the same rule (attachAtLiveEdge): a wheel notch is
+	// this key, so catching up with the live edge needs no `G` after it.
 	case keyDown, keyCtrlE:
 		if !m.AtBottom() {
 			m = m.MarkUserScrolled()
@@ -362,8 +354,9 @@ func (m DisplayModel) Update(msg elm.Msg) (DisplayModel, []Result) {
 		return m, nil
 
 	// `Ctrl+O` opens in $EDITOR, in both panes: the prompt's draft there, the
-	// window under the pointer here. One chord for one action — `e` used to spell
-	// this one, and it is vi's end-of-word, which is a reflex worth not training.
+	// window under the pointer here. One chord for one action; `e` would be a
+	// natural choice for it and is vi's end-of-word, which is a reflex worth not
+	// training.
 	case keyCtrlO:
 		content := m.GetWindowCursorContent()
 		if content != "" {
@@ -484,8 +477,8 @@ func (m DisplayModel) updateContent() DisplayModel {
 	totalLines := m.windowBuffer.GetTotalLines()
 	viewportHeight := m.scrollView.Height()
 
-	// ScrollView's content is the pre-clipped visible region, so it can
-	// no longer clamp yOffset against its own content length — the full
+	// ScrollView's content is the pre-clipped visible region, so it cannot
+	// clamp yOffset against its own content length — the full
 	// document visual line count is the clamping basis.
 	m.scrollView = m.scrollView.WithTotalLines(totalLines)
 

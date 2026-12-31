@@ -22,8 +22,7 @@ import (
 
 // handleKeyMsg routes keyboard input down the input layer stack (see
 // input_layers.go). The first layer that consumes the key wins; a layer that
-// does not apply passes to the next. The order is the one inputLayers defines,
-// so this function no longer carries a second copy of the priority.
+// does not apply passes to the next.
 func (m Terminal) handleKeyMsg(msg elm.KeyMsg) (Terminal, elm.Cmd) {
 	// A count belongs to the display's next key, and nothing outside that pane
 	// can spend it — so a keypress that lands anywhere else drops it. This is the
@@ -552,11 +551,10 @@ func (m Terminal) handleSubmit() (Terminal, elm.Cmd) {
 	// session splices a prompt that arrives mid-task into that task at its
 	// next step boundary (steering) and acknowledges it with a notice — or
 	// refuses it with an SM error when its steering queue is full. Refusing
-	// here, as this used to on m.inProgress, would keep steering out of the
-	// TUI entirely: nothing would ever reach the session for it to steer with.
-	// The cost is that a refused prompt leaves the input box with only that
-	// error to show for it — see docs/tui.md ("Paste and terminal
-	// capability") for how not to get there.
+	// here would keep steering out of the TUI entirely: nothing would ever
+	// reach the session for it to steer with. The cost is that a refused
+	// prompt leaves the input box with only that error to show for it — see
+	// docs/tui.md ("Paste and terminal capability") for how not to get there.
 
 	// An empty box is a no-op: Enter there is a slip and nothing is what the user
 	// meant. A draft that is only whitespace is not that — it was typed and pressed

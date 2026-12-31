@@ -26,10 +26,10 @@ package elm
 // events does not promise a byte read will return. That is why the count-gated
 // byte read is not the fix, and why the translation lives here instead.)
 //
-// What is given up is ENABLE_VIRTUAL_TERMINAL_INPUT, the mode that used to do that
-// translation for us in the byte stream — a mode this program does not set itself
+// What is given up is ENABLE_VIRTUAL_TERMINAL_INPUT, the mode that does that
+// translation in the byte stream — a mode this program does not set itself
 // (x/term turns it on inside MakeRaw) and whose output no test had ever observed.
-// In exchange the mapping is now a table in this tree, tested against the parser
+// In exchange the mapping is a table in this tree, tested against the parser
 // on every platform.
 
 import (

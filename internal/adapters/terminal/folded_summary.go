@@ -123,47 +123,31 @@ func foldedSummary(p summaryPrice, summaryWidth int) (string, int) {
 }
 
 // headAndTailParts returns the leading and trailing parts of a message for a
-// folded text window (REASONING / ASSISTANT / USER PROMPT) as separate
-// strings, plus a flag indicating whether the content was truncated. The
-// middle "…" marker is not included — callers render it themselves with their
-// own Style, which is what lets the marker be dimmed independently.
+// folded text window (REASONING / ASSISTANT / USER PROMPT), plus whether the
+// content was truncated. The middle "…" is not included — callers render it
+// themselves with their own Style, which is what lets it be dimmed
+// independently.
 //
-// Layout rule: a head, a "…", and a tail. The head conveys the topic of the
-// message ("Here's how to…", "The user is asking about…"), the tail conveys the
-// actual content / punchline — the bullets below give the widths. For
-// streaming-tail content (tool deltas, UF snapshots) callers use tailParts
-// instead — there the latest content is the only signal that matters.
+// A head, a "…", and a tail: the head conveys the topic of the message
+// ("Here's how to…"), the tail the punchline. Streaming-tail content (tool
+// deltas, UF snapshots) uses tailParts instead — there the latest content is
+// the only signal that matters.
 //
-//   - maxWidth <= 0  : return ("", "", false) — no cell to draw in at all
-//   - the marker's cell comes off maxWidth first, then the head fills ~40% of
-//     what is left (integer math, floor 1) and the tail the rest. The tail's
-//     column can be empty, when the marker and the head are all that fits; the
-//     head's can be, when the marker alone is. A cut keeps whole clusters and can
-//     spend a cell less than its column, so each part is padded to its column with
-//     spaces — the pads sit beside the marker, which is what holds the marker's
-//     column and the row's right edge on every row (cutToCells, and docs/tui.md →
-//     Folded Summary Truncation).
-//   - if the full content already fits maxWidth cols, head is the whole thing
+// The marker's cell comes off maxWidth first, then the head fills ~40% of what
+// is left (floor 1) and the tail the rest. A cut keeps whole clusters and can
+// spend a cell less than its column, so each part is padded to its column with
+// spaces: the pads hold the marker's column and the row's right edge on every
+// row (cutToCells, docs/tui.md → Folded Summary Truncation).
 //
-// Grapheme-cluster-aware: head and tail are bounded by grapheme cluster
-// boundaries (not runes) via Measured.Head/Tail — cellwidth.Take/cellwidth.Tail with the
-// whole-string measurement hoisted — so multi-codepoint clusters like ZWJ
-// emoji, combining marks, and variation selectors are never split
-// mid-cluster. The budget and the cut come from the same width table (cellwidth.go).
+// Bounds are grapheme clusters, not runes, and the budget and the cut come from
+// the same width table (cellwidth.go) — so ZWJ emoji and combining marks are
+// never split mid-cluster.
 //
-// When truncated is false, head is the full content and tail is "".
-// When truncated is true and tail is "", there was no room for a tail beside the
-// marker: the head and the marker are the row. The marker itself is drawn whenever
-// truncated is true — a row that cut its content always says so — and its cell is
-// already accounted for in the widths above.
-//
-// The message arrives already priced (summaryPrice) rather than as a string: the
-// fit check reads the escaped width and the cuts read the measurement, and all
-// three questions used to derive what they needed themselves. A folded row so
-// walked a 128 KB message four times over — three widths and the escape probe
-// each cutter repeated — to draw two thirds of one line, and a CPU profile put
-// the escape probe alone at a third of the frame. Pricing once and spending the
-// answer is what makes a folded row O(budget) instead of O(message).
+// The message arrives already priced (summaryPrice) rather than as a string: a
+// cutter deriving the escaped width or the measurement for itself would walk a
+// 128 KB message four times over to draw two thirds of one line, and a CPU
+// profile put the escape probe alone at a third of the frame. Pricing once is
+// what makes a folded row O(budget) instead of O(message).
 func headAndTailParts(p summaryPrice, maxWidth int) (head, tail string, truncated bool) {
 	if maxWidth <= 0 {
 		return "", "", false

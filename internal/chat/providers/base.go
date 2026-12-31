@@ -268,9 +268,7 @@ func parseRetryAfter(v string) time.Duration {
 //
 // A non-200 response becomes an *chat.APIError rather than a plain error: its
 // status and Retry-After are what let chat.Loop decide, structurally, whether a
-// transient failure may be re-sent (see chat.IsRetryable). The Error() text is
-// unchanged from the previous fmt.Errorf, so logs and user-facing messages read
-// the same.
+// transient failure may be re-sent (see chat.IsRetryable).
 func (b *baseProvider) doRequest(req *http.Request) (io.ReadCloser, error) {
 	resp, err := b.client.Do(req)
 	if err != nil {
@@ -278,8 +276,8 @@ func (b *baseProvider) doRequest(req *http.Request) (io.ReadCloser, error) {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		// Bound the read: a proxy, captive portal, or compromised endpoint
-		// returning a giant body used to be allocated in full and then
+		// Bound the read: a proxy, captive portal, or compromised endpoint can
+		// return a giant body, which would otherwise be allocated in full and
 		// interpolated verbatim into an error string that reaches both the
 		// terminal and the model's context.
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))

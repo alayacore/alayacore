@@ -4,46 +4,41 @@ package providers
 //
 // 1. THE SIGNATURE MUST GO BACK ON THE PART IT CAME ON. Gemini models return a
 //    `thoughtSignature` on a part and the API refuses a function-calling step
-//    without it on the first functionCall of that step (400, and every later
-//    request re-sends the history, so it would end the session). It is the part's
+//    without it on the first functionCall of that step. It is the part's
 //    protocol state: stored on the part it arrived on and replayed there, never
-//    moved to another part and never merged — the API says as much, and a
-//    signature moved onto a part that did not have one breaks its positional
-//    context. A function call with no signature of this protocol's (a session
-//    that ran on another wire, an older file) goes out with Gemini's own
-//    documented placeholder for exactly that case, `skip_thought_signature_validator`.
+//    moved to another part and never merged — a signature moved onto a part that
+//    did not have one breaks its positional context. A function call with no
+//    signature of this protocol's (a session that ran on another wire, an older
+//    file) goes out with Gemini's documented placeholder for that case,
+//    `skip_thought_signature_validator`.
 //
 // 2. ONE RESPONSE, ALL OF ITS PARTS TOGETHER. Parallel function calls are
 //    replayed as `FC1, FC2` and answered as `FR1, FR2` in one user content;
-//    sending `FC1, FR1, FC2, FR2` is a 400. The record already holds a step's
-//    calls before their results, so the job here is to keep them in one content
-//    each rather than to reorder anything.
+//    sending `FC1, FR1, FC2, FR2` is a 400.
 //
-// 3. NO BLOCK INDEXES. A stream is chunks of `parts`, and a part's index inside a
-//    chunk is not an identity — the same answer streams across many chunks with
-//    index 0 each time. Blocks are therefore opened by a change of kind (thought
-//    text → text → function call), which is the only boundary the protocol gives.
+// 3. NO BLOCK INDEXES. A stream is chunks of `parts`, and a part's index inside
+//    a chunk is not an identity — the same answer streams across many chunks
+//    with index 0 each time. Blocks are therefore opened by a change of kind
+//    (thought text → text → function call), the only boundary the protocol gives.
 //
 // 4. THINKING IS CONFIG, AND IT IS NESTED. `thinkingConfig` lives inside
 //    `generationConfig` beside `maxOutputTokens`, so the user's reasoning_N JSON
-//    merges into that object rather than replacing it (baseProvider's merge is a
-//    deep one for objects, and only for objects).
+//    merges into that object rather than replacing it.
 //
 // 5. ROLES ARE TWO. `user` and `model`, nothing else: a tool result is a `user`
 //    content carrying `functionResponse` parts, and it has to be the content
 //    directly after the model content that asked. `functionResponse.response` is
-//    an object, so a tool's text is wrapped (`{"result": …}`) and a failure is an
-//    `error` key rather than a flag.
+//    an object, so a tool's text is wrapped (`{"result": …}`) and a failure is
+//    an `error` key rather than a flag.
 //
 // 6. A VIDEO'S SETTINGS ARE TWO FIELDS OF ITS OWN. The part's fps is
-//    `videoMetadata.fps` (the API's default is 1 fps and it accepts (0, 24], a
-//    fractional rate included — 0.5 is a frame every two seconds); its res is a
-//    per-part `mediaResolution` level, `MEDIA_RESOLUTION_HIGH` for max
-//    (documented for Gemini 3 and 4, experimental; an older model is not
-//    documented to act on it, and the preference still goes out). Both are
+//    `videoMetadata.fps` (the API's default is 1 fps, it accepts (0, 24] and a
+//    fractional rate); its res is a per-part `mediaResolution` level,
+//    `MEDIA_RESOLUTION_HIGH` for max — documented for Gemini 3 and 4,
+//    experimental, and an older model is not documented to act on it. Both are
 //    omitted when the part carries nothing, which is how "unset" travels here.
-//    Neither is clamped or rewritten on the way out: a rate this API does not
-//    accept comes back as a 400 naming the field.
+//    Neither is clamped: a rate this API does not accept comes back as a 400
+//    naming the field.
 
 import (
 	"context"

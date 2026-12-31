@@ -151,10 +151,9 @@ func (s *Screen) Start() error {
 // buffer carries the synchronized-update reset, because that mode is the one
 // whose leftover state would swallow every byte below it (docs/tui.md → Line
 // Wrapping). Its position in the buffer is not load-bearing — the mode defers
-// painting, not parsing, so the teardown's own bytes are applied by the time the
-// reset releases them — which is why it is pinned by presence and not by order.
-// The cursor is re-shown here for the same reason: a kill mid-frame must not
-// leave the terminal in a state this program set.
+// painting, not parsing — which is why it is pinned by presence and not by
+// order. The cursor is re-shown here for the same reason: a kill mid-frame must
+// not leave the terminal in a state this program set.
 //
 //  1. Home the cursor to column 1 of the last row. A frame ends with the caret
 //     in the middle of the screen (the prompt row), and a host that ignores
@@ -164,19 +163,15 @@ func (s *Screen) Start() error {
 //     program's output instead of leaving it under the prompt; on a host that
 //     does switch back, the buffer being discarded makes it a no-op.
 //  3. Leave the alt screen, then restore the saved cursor position explicitly.
+//     That is why the position is saved in Start rather than relying on
+//     ?1049h/?1049l to carry it: the switch is the only place in this program
+//     that depends on state it did not itself save.
 //
-// The last step is the reason the position is saved in Start rather than
-// relying on ?1049h/?1049l to carry it: the switch is the only place in this
-// program that depends on state it did not itself save.
-//
-// This is the sequence Bubble Tea used for these hosts (move, flush, erase,
-// switch, restore). It was written while chasing the
-// delayed-prompt report on Windows, and it was not that report's fix: the prompt
-// was waiting on an abandoned console read, not on these bytes
-// (docs/internal/windows-console.md → "What the two reports were"). What this
-// ordering does, unconditionally, is hand back a screen whose caret position and
-// contents are set by this program rather than inferred by the host from a buffer
-// switch — which is the part a renderer can be responsible for.
+// What the ordering buys unconditionally is a screen whose caret position and
+// contents are set by this program rather than inferred by the host from a
+// buffer switch — the part a renderer can be responsible for. Background on the
+// hosts it was written for:
+// docs/internal/windows-console.md → "What the two reports were".
 //
 // Nothing is written after the restore: the next byte on this stream belongs
 // to the shell.

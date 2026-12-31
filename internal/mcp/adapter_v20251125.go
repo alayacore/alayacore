@@ -17,61 +17,8 @@ import (
 
 // AdapterV20251125 implements the MCP 2025-11-25 protocol.
 //
-// TRANSPORT
-//
-//	stdio:  ✅ fully supported
-//	HTTP:   ✅ Streamable HTTP (POST with optional SSE streaming response;
-//	        GET stream for server-to-client messages; MCP-Session-Id header
-//	        for session management; HTTP DELETE to terminate session;
-//	        SSE polling via server-side disconnect)
-//
-// FEATURES IMPLEMENTED
-//
-//	✅ initialize / initialized handshake
-//	✅ capabilities in handshake request (roots: nil, sampling: nil)
-//	✅ version negotiation (strict match required)
-//	✅ MCP-Protocol-Version header on all HTTP requests
-//	✅ MCP-Session-Id header (receive from server, echo on requests)
-//	✅ GET SSE stream for server-to-client messages (ping, listChanged)
-//	✅ SSE polling — GET stream supports server-side disconnect and
-//	   reconnection (handled by HTTPTransport.StartGETStream)
-//	✅ ping response on SSE stream
-//	✅ session termination via HTTP DELETE on close
-//	✅ request cancel via cancel notification
-//	✅ audio content type (handled by tool_adapter.go convertToolContent)
-//	✅ resource_link content type (handled by tool_adapter.go convertToolContent)
-//	✅ tool annotations (handled by tool_adapter.go formatAnnotations)
-//	✅ ping response on stdio (handled by StdioTransport internally)
-//
-// FEATURES NOT IMPLEMENTED (relative to 2025-11-25 spec)
-//
-//	❌ roots list — ClientCapabilities.roots is nil (intentional)
-//	❌ sampling — ClientCapabilities.sampling is nil (intentional);
-//	   sampling with tools/toolChoice parameters not supported
-//	❌ experimental capabilities — not declared
-//	❌ elicitation — ClientCapabilities.elicitation is nil; URL mode
-//	   elicitation not supported (intentional)
-//	❌ completions capability — not declared
-//	❌ logging — server may send logging notifications; silently discarded
-//	❌ tasks extension — not declared in capabilities; experimental
-//	   tasks not implemented
-//	❌ OpenID Connect Discovery — not implemented in auth layer
-//	❌ OAuth Client ID Metadata Documents — not implemented
-//	❌ JSON Schema 2020-12 as default dialect — schema handling is
-//	   pass-through; validation assumes JSON Schema draft-07 compatibility
-//	❌ incremental scope consent via WWW-Authenticate — not implemented
-//	   in auth layer
-//	❌ tool icons — exposed metadata for tools/resources/prompts not
-//	   processed; icons are ignored
-//	❌ progress notifications — progressToken is never set; incoming
-//	   progress notifications are silently discarded
-//	❌ SSE stream resumability — not implemented; on disconnect the
-//	   client re-establishes a fresh stream
-//
-// SHARED FEATURES (not in adapter, handled at other layers)
-//
-//	✅ OAuth 2.1 authorization + OIDC + Client ID Metadata Docs — handled
-//	   by internal/mcp/auth, same for all Streamable HTTP versions
+// What this revision implements, what it deliberately does not, and why:
+// docs/mcp.md → "2025-11-25".
 type AdapterV20251125 struct {
 	// sessionID is the Mcp-Session-Id received from the server during
 	// initialization. It is sent on all subsequent requests. Empty if

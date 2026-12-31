@@ -191,8 +191,8 @@ type deltaWriter struct {
 	s *Session
 }
 
-// handleContentDelta writes an Ax frame. The content kind (text vs reasoning)
-// travels in the JSON, since the tag no longer names it.
+// handleContentDelta writes an Ax frame. One tag carries both content kinds, so
+// the kind (text vs reasoning) travels in the JSON.
 func (dw *deltaWriter) handleContentDelta(kind, text string, historyID uint64) error {
 	body, err := marshalContentBody(protocol.ContentMeta{ID: wireID(historyID)}, protocol.ContentItem{Type: kind, Text: text})
 	if err != nil {

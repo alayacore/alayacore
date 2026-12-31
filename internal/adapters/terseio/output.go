@@ -317,7 +317,7 @@ func (o *answerOutput) applySystemMsg(msg protocol.SystemMsg) {
 		// server that could not connect. It is reported — stderr is the
 		// diagnostic channel — and only that.
 		//
-		// Failing the invocation over it used to make a successful question look
+		// Failing the invocation over it would make a successful question look
 		// like a broken script: stdout empty, exit code 1, the answer thrown away
 		// by the same discard that exists so a half-streamed answer is never
 		// mistaken for a finished one. A configuration that cannot run at all

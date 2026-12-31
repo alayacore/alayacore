@@ -24,9 +24,9 @@ type PromptInput struct {
 	// active is the painting answer to "is this the box the user is writing
 	// into, in a window the operating system has focused". Terminal derives it
 	// each frame from its own keyboard target and hasFocus, and passes it down
-	// to the field. It is never consulted by the input path: two flags used to
-	// sit here, one for routing and one for the window, and the routing one is
-	// what let a context-menu paste vanish (see Terminal.keyboardTarget).
+	// to the field. It is never consulted by the input path: routing is derived,
+	// and a routing flag stored here is what let a context-menu paste vanish (see
+	// Terminal.keyboardTarget).
 	active  bool // the live box, for painting (see WithActive)
 	width   int  // input field width
 	blocked bool // when true, content is dimmed (overlay active)

@@ -76,8 +76,7 @@ func (s *Session) run() {
 		s.writeLoop()
 	}()
 
-	// The startup broadcast, then the restored history — in that order, which is
-	// the order the constructor used to write them in. Both belong to run() rather
+	// The startup broadcast, then the restored history. Both belong to run() rather
 	// than to buildSession: a session that has not started has nothing to say, and
 	// a start can still be refused after the session exists (app checks that
 	// there is a model to run).
@@ -318,11 +317,6 @@ func (s *Session) handleTaskEvent(ev taskEvent) {
 	case stepStatsEvent:
 		// Speed metrics for the just-finished step; the values are read by the
 		// contextTokensEvent broadcast that follows (FIFO).
-		//
-		// TokensPerSec is the simple end-to-end throughput of the step
-		// (output tokens / round-trip duration). Steps with no output
-		// tokens carry 0, which clears the displayed speed — nothing
-		// to measure.
 		s.lastStepTPS = e.TokensPerSec
 		s.lastTTFTMS = e.TimeToFirstToken.Milliseconds()
 
@@ -342,10 +336,8 @@ func (s *Session) handleTaskEvent(ev taskEvent) {
 
 // answerAsk answers one request from another goroutine.
 //
-// Answering here rather than letting the asker reach in is the whole of what
-// replaced the two mutexes: run() owns the queue and the registry, and everyone
-// else asks. Which ask it is decides what gets answered, and that decision lives
-// here so the loop stays a list of sources rather than a list of behaviors.
+// run() owns the queue and the registry and nobody reaches into them: everyone
+// else asks, and which ask it is decides what gets answered.
 func (s *Session) answerAsk(a ask) {
 	switch r := a.(type) {
 	case steeringReq:

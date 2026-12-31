@@ -136,8 +136,8 @@ func frontmatterEnd(lines []string, start int) (int, bool) {
 //
 // An error is returned when the block turns out not to be one: a line that can
 // only belong to the markdown body means the closing delimiter is missing, and
-// guessing where the manifest ends is how a heading used to be folded into the
-// description while the body was discarded.
+// guessing where the manifest ends would fold a heading into the description
+// while the body was discarded.
 func parseManifestBlock(block []string, firstLine int) (Metadata, []string, error) {
 	var meta Metadata
 	var problems []string
