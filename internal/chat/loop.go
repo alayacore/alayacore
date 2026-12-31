@@ -328,6 +328,94 @@ func (l *Loop) Step(ctx context.Context, hist []ContentPart, emitEvents func(Eve
 	return out, nil
 }
 
+// walk is one task's walk through its steps: the history it is building, what
+// each step cost, and the sink and boundary every step reports into.
+//
+// The state belongs to the walk rather than to one step's call. step counts up
+// across the whole walk, resumes is spent by it and reset by each step that
+// lands, and total accumulates over every step that completed — none of that is
+// one step's to own, and all of it is one walk's.
+type walk struct {
+	// What every step reports into, and which does not change while it walks.
+	loop    *Loop
+	emit    func(Event) error
+	prepare Prepare
+
+	// step numbers the steps this walk has taken, from 1. A resumed step is a
+	// step: the continuation consumes a number, which is what keeps a walk that
+	// keeps resuming from also walking forever.
+	step int
+
+	// hist is the history being built. A boundary replaces it wholesale and every
+	// step appends what it contributed.
+	hist []ContentPart
+
+	// resumes counts the continuations this walk has spent. It is counted here
+	// rather than left to the caller because it is a property of one walk: two
+	// callers walking the same loop should not each get a full allowance, and a
+	// caller that forgot to count would resume a broken connection forever.
+	resumes int
+
+	total Usage
+}
+
+// result is what the walk has produced so far, and what a task hands back however
+// it ended.
+func (w *walk) result() *RunResult { return &RunResult{Contents: w.hist, Usage: w.total} }
+
+// stepOnce walks one step: the boundary that rewrites the history, the round
+// trip, what the step contributed, and whether the task is over.
+//
+// A nil result with a nil error means the walk continues. Anything else ends it,
+// and the error says why — the three ways a task ends each carry their own, and a
+// bool could not hold which of them fired.
+func (w *walk) stepOnce(ctx context.Context) (*RunResult, error) {
+	w.step++
+
+	if w.prepare != nil {
+		next, err := w.prepare(ctx, w.hist)
+		if err != nil {
+			return nil, err
+		}
+		w.hist = next
+	}
+
+	out, err := w.loop.Step(ctx, w.hist, w.emit, w.step)
+	w.hist = append(w.hist, out.Added...)
+
+	if err != nil {
+		// A step that ended on an error may still have run tools whose side
+		// effects happened; Step reports them and they are in hist now, so the
+		// history agrees with the machine whatever happens next.
+		//
+		// Whether to carry on is resumable's to say, and only with a boundary:
+		// see Prepare for why the two are the same question.
+		if w.prepare != nil && w.loop.resumable(w.step, w.resumes, err) {
+			if werr := w.loop.waitForRetry(ctx, w.resumes+1, err, w.emit); werr != nil {
+				return nil, werr
+			}
+			w.resumes++
+			return nil, nil
+		}
+		return nil, err
+	}
+	w.resumes = 0
+
+	w.total.InputTokens += out.Usage.InputTokens
+	w.total.OutputTokens += out.Usage.OutputTokens
+
+	// The three ways a task ends, each with the reason a caller acts on.
+	switch {
+	case out.Truncated:
+		return w.result(), ErrResponseTruncated
+	case !out.AskedForTools:
+		return w.result(), nil
+	case w.step >= w.loop.config.MaxSteps:
+		return w.result(), ErrMaxStepsExceeded
+	}
+	return nil, nil
+}
+
 // Run walks steps until the model stops asking for tools, the budget runs out, or
 // something ends the task. It is the walk, and there is one: this is the only
 // place the rules for ending a task live.
@@ -343,58 +431,18 @@ func (l *Loop) Step(ctx context.Context, hist []ContentPart, emitEvents func(Eve
 // between a task and a summarize: see Prepare for what a boundary is for and why
 // a walk without one cannot resume.
 func (l *Loop) Run(ctx context.Context, contents []ContentPart, emitEvents func(Event) error, prepare Prepare) (*RunResult, error) {
-	emitEvents = noEvents(emitEvents)
-	hist := make([]ContentPart, len(contents))
-	copy(hist, contents)
+	w := &walk{
+		loop:    l,
+		emit:    noEvents(emitEvents),
+		prepare: prepare,
+		hist:    make([]ContentPart, len(contents)),
+	}
+	copy(w.hist, contents)
 
-	// resumes counts the continuations this walk has spent. It is counted here
-	// rather than left to the caller because it is a property of one walk: two
-	// callers walking the same loop should not each get a full allowance, and a
-	// caller that forgot to count would resume a broken connection forever.
-	var resumes int
-
-	var total Usage
-	for step := 1; ; step++ {
-		if prepare != nil {
-			next, err := prepare(ctx, hist)
-			if err != nil {
-				return nil, err
-			}
-			hist = next
-		}
-
-		out, err := l.Step(ctx, hist, emitEvents, step)
-		hist = append(hist, out.Added...)
-
-		if err != nil {
-			// A step that ended on an error may still have run tools whose side
-			// effects happened; Step reports them and they are in hist now, so the
-			// history agrees with the machine whatever happens next.
-			//
-			// Whether to carry on is resumable's to say, and only with a boundary:
-			// see Prepare for why the two are the same question.
-			if prepare != nil && l.resumable(step, resumes, err) {
-				if werr := l.waitForRetry(ctx, resumes+1, err, emitEvents); werr != nil {
-					return nil, werr
-				}
-				resumes++
-				continue
-			}
-			return nil, err
-		}
-		resumes = 0
-
-		total.InputTokens += out.Usage.InputTokens
-		total.OutputTokens += out.Usage.OutputTokens
-
-		if out.Truncated {
-			return &RunResult{Contents: hist, Usage: total}, ErrResponseTruncated
-		}
-		if !out.AskedForTools {
-			return &RunResult{Contents: hist, Usage: total}, nil
-		}
-		if step >= l.config.MaxSteps {
-			return &RunResult{Contents: hist, Usage: total}, ErrMaxStepsExceeded
+	for {
+		res, err := w.stepOnce(ctx)
+		if res != nil || err != nil {
+			return res, err
 		}
 	}
 }
@@ -409,6 +457,55 @@ type stepOutcome struct {
 	usage     Usage
 	truncated bool
 	stats     StepStats
+}
+
+// sendOnce makes one attempt at a step's request and its stream, under a context
+// of its own.
+//
+// One context per attempt, and the provider is given it rather than the caller's.
+// That is what lets a reply end with the step: the provider's goroutine selects
+// on this context at every send, so canceling it here stops the reply and releases
+// the body, and there is nothing for a consumer to Close. The caller's retry wait
+// uses the caller's context — a backoff belongs to the task, not to the attempt
+// that ended.
+//
+// attemptStart is this attempt's own clock, and it is what feeds the stats, so a
+// retry wait is charged to neither TTFT nor tok/s.
+func (l *Loop) sendOnce(ctx context.Context, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
+	attemptStart := time.Now()
+	attemptCtx, cancelAttempt := context.WithCancel(ctx)
+	defer cancelAttempt()
+
+	events, err := l.config.Provider.StreamMessages(
+		attemptCtx, contents, l.toolDefinitions(), l.config.SystemPrompt, l.config.ExtraSystemPrompt)
+	if err != nil {
+		// The prefix every log and doc has used for a request that never produced
+		// a stream. A stream failure below is reported in the provider's own words
+		// instead.
+		return stepOutcome{}, fmt.Errorf("provider stream failed: %w", err)
+	}
+	return l.streamEvents(attemptCtx, events, emitEvents, attemptStart)
+}
+
+// stopReason reports why a failed attempt ends the walk, or nil when another is
+// allowed. It decides nothing about the failure's own merits — IsRetryable and
+// streamBreakError say that — only whether the walk may act on it.
+//
+// The caller's cancellation is checked first and outranks the failure it caused,
+// for two reasons. An attempt abandoned mid-flight comes back as whatever the
+// transport or the stream was doing at the time — a reset, a closed socket, an
+// EOF — and the next attempt would refuse to run, so announcing a retry would be
+// a lie. And the budget has no say in it: a cancel that lands on the last attempt
+// is still the user's decision, not the failure the budget happened to end on.
+func (l *Loop) stopReason(ctx context.Context, err error, attempt int) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	var broke *streamBreakError
+	if attempt-1 >= maxRetries || !(errors.As(err, &broke) || IsRetryable(err)) {
+		return err
+	}
+	return nil
 }
 
 // sendWithRetry runs one step's attempt — its request and its stream — and
@@ -430,62 +527,26 @@ type stepOutcome struct {
 //
 // Each retry is announced through the Retrying event *before* the wait, so the
 // adapter can show what is happening; the wait itself is interruptible, so
-// :cancel is honored during a backoff. The attempt's own start time is what feeds
-// the stats, so retry waits are charged to neither TTFT nor tok/s.
+// :cancel is honored during a backoff.
 func (l *Loop) sendWithRetry(ctx context.Context, contents []ContentPart, emitEvents func(Event) error) (stepOutcome, error) {
 	// The model's own declaration is applied once per request, here rather than
 	// in each provider: it is a fact about the model, not about the wire, and
 	// every provider would otherwise need the same walk. It only narrows — the
 	// provider's own media gate still runs and still has the last word.
+	//
+	// Once per step rather than once per attempt: every attempt sends the same
+	// fitted contents, so fitting is not paid again for each re-send.
 	contents = FitInputModalities(contents, l.config.InputModalities)
 
 	for attempt := 1; ; attempt++ {
-		attemptStart := time.Now()
-
-		// One context per attempt, and the provider is given it rather than the
-		// caller's. That is what lets a reply end with the step: the provider's
-		// goroutine selects on this context at every send, so canceling it here
-		// stops the reply and releases the body, and there is nothing for a
-		// consumer to Close. The retry wait below still uses the caller's
-		// context — a backoff belongs to the task, not to the attempt that ended.
-		attemptCtx, cancelAttempt := context.WithCancel(ctx)
-
-		var out stepOutcome
-		events, err := l.config.Provider.StreamMessages(
-			attemptCtx, contents, l.toolDefinitions(), l.config.SystemPrompt, l.config.ExtraSystemPrompt)
-		if err != nil {
-			// The prefix every log and doc has used for a request that never
-			// produced a stream. A stream failure below is reported in the
-			// provider's own words instead.
-			err = fmt.Errorf("provider stream failed: %w", err)
-		} else {
-			out, err = l.streamEvents(attemptCtx, events, emitEvents, attemptStart)
-		}
-		cancelAttempt()
+		out, err := l.sendOnce(ctx, contents, emitEvents)
 		if err == nil {
 			return out, nil
 		}
-
-		// The caller's cancellation outranks the failure it caused, and it is
-		// checked first for two reasons. An attempt abandoned mid-flight comes
-		// back as whatever the transport or the stream was doing at the time — a
-		// reset, a closed socket, an EOF — and the next attempt would refuse to
-		// run, so announcing a retry would be a lie. And the budget has no say in
-		// it: a cancel that lands on the last attempt is still the user's
-		// decision, not the failure the budget happened to end on.
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return out, ctxErr
+		if stop := l.stopReason(ctx, err, attempt); stop != nil {
+			return out, stop
 		}
-
-		var broke *streamBreakError
-		retryable := errors.As(err, &broke) || IsRetryable(err)
-
-		retriesUsed := attempt - 1
-		if retriesUsed >= maxRetries || !retryable {
-			return out, err
-		}
-
-		if waitErr := announceAndWait(ctx, retriesUsed+1, err, emitEvents); waitErr != nil {
+		if waitErr := announceAndWait(ctx, attempt, err, emitEvents); waitErr != nil {
 			return out, waitErr
 		}
 	}
