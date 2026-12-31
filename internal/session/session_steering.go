@@ -2,63 +2,24 @@ package session
 
 // Steering: a prompt that arrives while a task is already running.
 //
-// One task runs at a time and there is no task queue, so such a prompt is
-// spliced into the running task at that task's next step boundary rather than
-// parked or refused. The argument for that shape — why the boundary is the only
-// injection point, where a batch ends up on every outcome, and why only a
-// userPrompt may take the words — is docs/architecture.md → "Steering — a prompt
-// that arrives mid-task", and it is stated once there rather than here as well.
+// One task runs at a time and there is no queue of tasks, so such a prompt is
+// spliced into the running one at its next step boundary. The argument for that
+// shape is docs/architecture.md → "Steering — a prompt that arrives mid-task".
 //
-// What this file adds is the queue, and the rule that keeps it single-owner:
-// run() holds it, and the task goroutine asks for it on askCh. Every
-// function below is run()'s — a task that wants the queue sends a request rather
-// than reaching into a slice another goroutine is appending to. That is what
-// replaced the mutex this used to sit under.
+// What this file owns is the queue, and its single ownership: run() holds it, and
+// the task goroutine asks for it on askCh. run() rather than the task because run()
+// has to settle the queue at moments the task cannot notice — a cancel settles it
+// before the task's context ends, a failure settles it before the error reaches
+// the user, and a prompt arriving mid-task is admitted or refused on the spot. The
+// task is reading a stream, not selecting, so it could not answer any of those in
+// time.
 //
-// WHY run() AND NOT THE TASK
-//
-// The task goroutine is the obvious candidate — it is the one that takes the
-// words at a step boundary — and it is the wrong one. run() has to settle the
-// queue at moments when the task is busy inside the walk:
-//
-//   - a cancel settles it *before* the task's context is canceled, so the
-//     canceled task's own discard stays a no-op (cancelSteering)
-//   - a failure settles it before the error reaches the user, so what they type
-//     afterwards is theirs (handleTaskDone)
-//   - a prompt that arrives mid-task is admitted or refused on the spot
-//     (queueSteering)
-//
-// None of those can wait for the task to notice something. It is reading a
-// stream, not selecting on a channel, so a request sent to it would sit there
-// while run() waited for an answer that could not come — and run() would be
-// holding the cancel it was trying to send.
-//
-// WHAT THIS DOES NOT PROTECT AGAINST
-//
-// The mutex it replaced would have made a wrong caller safe: whoever took the
-// lock was correct, whatever goroutine they were. There is no lock now, and
-// nothing standing in for one. These are ordinary methods on Session — nothing
-// marks them run()'s, and the tests already call several of them directly from
-// the test goroutine, which is safe there only because those tests run one
-// goroutine.
-//
-// So calling takeSteering or queueSteering from a signal handler, or from any
-// goroutine that is not run(), is a data race on a slice another goroutine is
-// appending to. Nothing will say so: not the compiler, not a review of this
-// file, and not a test unless one happens to interleave and -race happens to
-// be watching.
-//
-// That is the trade this made, and it is worth naming before someone makes it
-// again by accident. The queue is single-owner by convention and by call graph,
-// not by construction. If you are adding a caller, the question to answer is
-// not "does this compile" but "am I run()".
-//
-// It is weaker than the equivalent guarantee around writeLoop, which is a real
-// goroutine that owns Output and has no other door in. Making the queue look
-// like that would mean moving it into run()'s own scope — four call sites that
-// live in four different functions today — or into another package, which these
-// four functions cannot leave without tangling with submitPrompt and cancelTask.
-// Neither buys what the cost is.
+// NOTHING ENFORCES THIS. There is no lock and nothing marks these methods as
+// run()'s, so calling takeSteering or queueSteering from a signal handler or any
+// other goroutine is a data race on a slice another goroutine appends to — and
+// neither the compiler nor a test will say so unless one happens to interleave
+// under -race. The queue is single-owner by call graph, not by construction: the
+// question when adding a caller is not "does this compile" but "am I run()".
 
 import (
 	"github.com/alayacore/alayacore/internal/chat"
@@ -176,23 +137,16 @@ func (s *Session) askSteering() []chat.ContentPart {
 	}
 }
 
-// discardQueuedSteering drops whatever is still in the queue and says so. It is
-// the "not spliced" half of the policy above, and the reason a failed or
-// canceled task does not leave its steering to run on afterwards. Only the queue:
-// a part a step had already spliced was sent and echoed, so it is in the
-// conversation, and nothing here can or should take it back.
+// discardQueuedSteering drops whatever is still in the queue and says so — the
+// reason a failed or canceled task does not leave its steering to run on
+// afterwards. Only the queue: a part a step had already spliced was sent and
+// echoed, so it is in the conversation, and nothing here takes it back.
 //
-// It is a no-op for a task a cancel already settled (steeringSettled). Those
-// words are handled by cancelSteering the moment the cancel is processed; a
-// second drain here would sweep up whatever the user typed *after* the cancel,
-// while the canceled task was still unwinding — input that never belonged to the
-// task being discarded (see TestPostCancelSteeringSurvivesDeferredDiscard).
-// Under keepQueuedSteering the no-op is load-bearing for the queue itself: the
-// batch a cancel spared is the batch this would otherwise drop.
-//
-// The notice is what keeps the drop from being the silent kind: these words are
-// in neither the transcript nor the session file, so the user has to be told,
-// and retyping them is their call to make.
+// A no-op for a task a cancel already settled. cancelSteering handled those words
+// at the instant of the cancel, and a second drain here would sweep up whatever
+// the user typed afterwards, while the task was still unwinding
+// (TestPostCancelSteeringSurvivesDeferredDiscard) — under keepQueuedSteering it
+// would drop the very batch the cancel spared.
 func (s *Session) discardQueuedSteering() {
 	dropped := false
 	if !s.steeringSettled && len(s.steering) > 0 {
@@ -226,20 +180,16 @@ const (
 // cancelSteering settles the queue's fate when a running task is canceled, and
 // records that it did so the canceled task's deferred discard stays a no-op.
 //
-// The second half is the point, and it holds in both modes. The queue is
-// session-wide, so a prompt the user types after ":cancel" but before the task
-// goroutine finishes unwinding lands in it too. cancelTask settles at the
-// instant of the cancel, which is exactly the boundary the policy draws ("only
-// what is queued at this instant"); the deferred discard runs later, in that
-// unwinding window, and must therefore not decide again — a drain there would
-// take the post-cancel input and, under keepQueuedSteering, the very batch the
-// user asked to keep.
+// That second half is the point. The queue is session-wide, so words typed after
+// ":cancel" but before the task finishes unwinding land in it too — and cancelTask
+// settles at the instant of the cancel, which is the boundary the policy draws. A
+// drain in the unwinding window would take that post-cancel input and, under
+// keepQueuedSteering, the batch the user asked to keep.
 //
-// Reports whether anything was actually dropped, i.e. whether the user must be
-// told. It is false under keepQueuedSteering for a reason that is not "nothing
-// happened": the batch's report is deliverLeftoverSteering's to write, as
-// "delivered", and two reports for one batch would break the one-terminal-phase
-// contract.
+// Reports whether anything was dropped, i.e. whether the user must be told. False
+// under keepQueuedSteering does not mean "nothing happened": deliverLeftoverSteering
+// reports that batch as delivered, and two reports for one batch would break the
+// one-terminal-phase contract.
 func (s *Session) cancelSteering(fate steeringOnCancel) bool {
 	s.steeringSettled = true
 	if fate == keepQueuedSteering || len(s.steering) == 0 {
@@ -249,23 +199,19 @@ func (s *Session) cancelSteering(fate steeringOnCancel) bool {
 	return true
 }
 
-// deliverLeftoverSteering hands steering that is still queued when a task ends
-// to the ordinary prompt path, so it becomes the next task.
+// deliverLeftoverSteering hands steering still queued when a task ends to the
+// ordinary prompt path, so it becomes the next task.
 //
-// What is queued at that point is, by construction, input that arrived after the
-// task's last step boundary — and the task either landed (so it is the user's
-// next request, typed while the last answer was still streaming), failed (in
-// which case it asked for the queue to be dropped), or was canceled (dropped by
-// cancelTask, unless the cancel kept it: :cancel keep-steering, whose whole
-// meaning is that this function gets the batch and promotes it). Either way what
-// is left here is intent the user stands behind, and it is delivered rather than
-// held: this is the case that makes "type the next thing while it is working"
-// work.
+// Whatever is left here arrived after the task's last boundary, and every way the
+// task ended has already dealt with what it did not want: a failure dropped the
+// queue, a cancel dropped it unless :cancel keep-steering asked for this. So what
+// remains is intent the user stands behind — typed while the last answer was still
+// streaming — and promoting it is what makes "type the next thing while it is
+// working" work.
 //
-// Ordering: called from run()'s handleTaskDone, after Contents has been
-// committed and the idle state broadcast. The task's last word about the queue —
-// its discard, if it failed — is answered before it sends the result, and the
-// result is what gets us here, so nothing is racing this.
+// Called from handleTaskDone after Contents is committed, so nothing is racing
+// this: the task's own last word about the queue is answered before the result
+// that gets us here.
 func (s *Session) deliverLeftoverSteering() {
 	parts := s.takeSteering()
 	if len(parts) == 0 {

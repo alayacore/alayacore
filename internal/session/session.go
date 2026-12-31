@@ -8,30 +8,22 @@ package session
 //   events on taskEventCh. All cross-goroutine communication is channel-based.
 //
 //   Four goroutines:
-//     1. inputPump — reads frames from input, sends parsed messages
-//        to the main loop via s.inputMsgCh.  It has no knowledge of commands
-//        and never touches session state.
-//     2. run() — main loop that owns Contents, active task, and system
-//        info. Processes input messages, dispatches commands, manages
-//        cancellation.
-//     3. writeLoop — owns Output and is the only goroutine that writes to
-//        it once the session has started. Frames reach it through
-//        s.outFrameCh; see enqueue. The mirror of inputPump: reading blocks
-//        on the stream, writing blocks on the terminal, and neither stage
-//        owns session state.
-//     4. task goroutine — spawned by run() to execute each task. It
-//        receives a copy of s.Contents, accumulates new content parts,
-//        publishes finalized parts to run() as they are produced
-//        (prompt parts, per-step deltas via stepFinishEvent.NewParts,
-//        auto-summarize replacements), and sends the final state back
-//        to run() as the task's last event on completion.
+//     1. inputPump — reads frames from input, sends parsed messages to run() on
+//        s.inputMsgCh. No knowledge of commands, never touches session state.
+//     2. run() — owns Contents, the active task and the system info. Processes
+//        input, dispatches commands, manages cancellation.
+//     3. writeLoop — the only goroutine that writes to Output. Frames reach it on
+//        s.outFrameCh; see enqueue.
+//     4. task goroutine — one per task, spawned by run(). Gets a copy of
+//        s.Contents, publishes the whole conversation back as it is produced, and
+//        sends the final state as its last event.
 //
 //   Cross-goroutine communication:
-//     inputMsgCh (inputMsg channel)  — inputPump → run()
-//     outFrameCh (outFrame)          — anyone → writeLoop (the frames)
-//     taskEventCh (taskEvent)        — task → run() (progress, and the result last)
-//     taskCancel (func call)         — run() → task (cancellation via cancelRunningTask)
-//     mcpService.Events()            — mcpService → run() (MCP init events: connect/OAuth/discover)
+//     inputMsgCh    inputPump → run()
+//     outFrameCh    anyone → writeLoop
+//     taskEventCh   task → run() (progress, and the result last)
+//     taskCancel    run() → task (cancelRunningTask)
+//     mcpService.Events()  mcpService → run()
 //
 // Related files:
 //   - session_types.go — type definitions (Task, Config, etc.)
@@ -39,7 +31,6 @@ package session
 //   - session_model.go — model switching, runtime accessors, reasoning level
 //   - model_service.go — model management, provider creation, resolution
 //   - session_task.go  — prompt execution: the walk, its event handling and publication
-//   - session_step.go  — the state a prompt's step boundaries share
 //   - session_loop.go  — the main event loop (run) and task completion
 //   - session_steering.go — prompts that arrive mid-task, and their delivery
 //   - session_io.go    — command handling, summarize, save

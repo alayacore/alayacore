@@ -51,7 +51,7 @@ func (p *usageGoesQuietProvider) StreamMessages(_ context.Context, _ []chat.Cont
 func (p *usageGoesQuietProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 
 // TestAStepWithNoUsageLeavesTheContextCountAlone is the guard in
-// handleTaskEvent's stepFinishEvent case: a step that reports nothing must
+// handleTaskEvent's contextTokensEvent case: a step that reports nothing must
 // leave the count where it was, not read it back as zero.
 //
 // The count matters because it is what the task-start threshold reads, so a
@@ -185,5 +185,41 @@ func TestACompactionIsNotRepeatedByStepsThatReportNoUsage(t *testing.T) {
 	}
 	if !containsText(session.Contents, "done") {
 		t.Fatalf("final contents missing the answer after the compaction: %v", texts(session.Contents))
+	}
+}
+
+// TestContextTokensCountsEveryBucket pins the sum the context size is computed
+// from.
+//
+// The four buckets are disjoint by construction: each provider reports a total
+// that already includes its cached count and subtracts it before storing, so no
+// token lands in two of them (docs/context-tracking.md → "Cache tokens are
+// additive"). That is what makes adding them one total rather than a double
+// count — and it is also why leaving one out is quiet: the number stays
+// plausible, just smaller than the context the model was actually sent.
+//
+// The first case is the one that matters. Every bucket is non-zero and the total
+// differs from any three of them by a distinct amount, so dropping any single
+// bucket from the sum changes the answer. The threshold that decides
+// auto-summarize reads this number, and a provider that leans on cache reads
+// would look like it had room it did not have.
+func TestContextTokensCountsEveryBucket(t *testing.T) {
+	tests := []struct {
+		name string
+		u    chat.Usage
+		want int64
+	}{
+		{"all four", chat.Usage{
+			InputTokens: 900, OutputTokens: 200, CacheReadTokens: 8000, CacheCreationTokens: 500,
+		}, 9600},
+		{"a cache-heavy context is still a context", chat.Usage{CacheReadTokens: 8000}, 8000},
+		{"nothing reported", chat.Usage{}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := contextTokens(tt.u); got != tt.want {
+				t.Errorf("contextTokens(%+v) = %d, want %d", tt.u, got, tt.want)
+			}
+		})
 	}
 }

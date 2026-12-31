@@ -317,7 +317,7 @@ func (s *Session) handleTaskEvent(ev taskEvent) {
 
 	case stepStatsEvent:
 		// Speed metrics for the just-finished step; the values are read by the
-		// stepFinishEvent broadcast that follows (FIFO).
+		// contextTokensEvent broadcast that follows (FIFO).
 		//
 		// TokensPerSec is the simple end-to-end throughput of the step
 		// (output tokens / round-trip duration). Steps with no output
@@ -326,27 +326,17 @@ func (s *Session) handleTaskEvent(ev taskEvent) {
 		s.lastStepTPS = e.TokensPerSec
 		s.lastTTFTMS = e.TimeToFirstToken.Milliseconds()
 
-	case stepFinishEvent:
-		if len(e.NewParts) > 0 {
-			s.Contents = append(s.Contents, e.NewParts...)
-		}
-		newContext := e.InputTokens + e.OutputTokens + e.CacheReadTokens + e.CacheCreationTokens
-		if newContext > 0 {
-			s.ContextTokens = newContext
-		}
-		s.sendSystemInfo(systemInfoTask)
-
-	case promptPartsEvent:
-		s.Contents = append(s.Contents, e.Parts...)
-
-	case contentsReplacedEvent:
-		s.Contents = e.Contents
-
-	case setContextTokensEvent:
+	case contextTokensEvent:
 		if e.Tokens > 0 {
 			s.ContextTokens = e.Tokens
 		}
 		s.sendSystemInfo(systemInfoTask)
+
+	case contentsEvent:
+		// The whole conversation, already a fresh copy (see contentsEvent). It
+		// precedes the step's contextTokensEvent, so the broadcast that follows
+		// reports against a conversation that already includes the step.
+		s.Contents = e.Contents
 	}
 }
 

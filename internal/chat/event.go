@@ -127,11 +127,17 @@ func (StepOpen) event() {}
 // StepDone reports a step that finished: what it produced, what it cost, and how
 // fast it was.
 //
-// Parts is the whole conversation, not the step's own slice — the caller derives
-// the step's new parts from where its own baseline was (see the session's
-// stepRecord). Usage is the provider's authoritative count for this step. Stats
-// is zero when the step produced no output tokens, which is how a consumer tells
-// "nothing to measure" from "the measurement is missing".
+// Parts is the whole conversation, not the step's own slice. Step.Added is the
+// step's own slice and Loop.Run appends it to the history it owns; the event
+// carries the result, because that is what a consumer publishing progress needs
+// and the two are deliberately different. A consumer that needs only the step's
+// contribution can take it from Step rather than deriving a suffix here — see
+// the session, which publishes the whole conversation and finishes nothing at
+// this point.
+//
+// Usage is the provider's authoritative count for this step. Stats is zero when
+// the step produced no output tokens, which is how a consumer tells "nothing to
+// measure" from "the measurement is missing".
 //
 // Speed rides here rather than in an event of its own: the two are one fact about
 // one step, reported to the same consumer, and one event cannot arrive out of

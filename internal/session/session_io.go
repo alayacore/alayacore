@@ -477,10 +477,10 @@ func (s *Session) beginTask(commandID string) (context.Context, error) {
 	// forget the broadcast by forgetting some second helper.
 	//
 	// The frame is required, not decorative. Task status otherwise reaches the
-	// adapter only on step boundaries (stepStartEvent/stepFinishEvent →
+	// adapter only on step boundaries (stepStartEvent/contextTokensEvent →
 	// sendSystemInfo). A summarize suppresses the boundary events that would
 	// open a step (processPrompt runs as a summarizeCall), and its lone
-	// stepFinishEvent arrives only once the round trip is over — so for
+	// contextTokensEvent arrives only once the round trip is over — so for
 	// essentially the whole summarize the adapter would read the session as
 	// idle, and the status bar's indicator would sit on the idle glyph instead
 	// of spinning. (The task-start auto-summarize runs before the task's first

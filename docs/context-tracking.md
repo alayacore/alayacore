@@ -16,31 +16,36 @@ Provider API response
   → Provider extracts usage (InputTokens, OutputTokens, CacheReadTokens, CacheCreationTokens)
     → Provider emits StreamEvent{Usage: ...}
       → Loop.streamEvents merges partial usage into stepUsage
-        → Loop reports StepDone{Parts: allContents, Usage: stepUsage}
-          → session.sendEvent(stepFinishEvent{NewParts, ...tokens})
-            → handleTaskEvent in run() goroutine
-              → Contents = append(Contents, NewParts...)  (per-step delta)
-              → ContextTokens = InputTokens + OutputTokens + CacheReadTokens + CacheCreationTokens (overwrite, only if non-zero)
+        → Loop reports StepDone{Parts: allContents, Added: stepContents, Usage: stepUsage}
+          → session.sendEvent(contentsEvent{cloneParts(allContents)})   (the whole conversation)
+            → session.sendEvent(contextTokensEvent{Tokens: sum(usage)})
+              → handleTaskEvent in run() goroutine
+                → Contents = the published conversation
+                → ContextTokens = InputTokens + OutputTokens + CacheReadTokens + CacheCreationTokens (overwrite, only if non-zero)
 ```
 
-Context tracking is handled by the `handleTaskEvent` method in `session_loop.go`, which processes `stepFinishEvent` events from the task goroutine:
+Context tracking is handled by the `handleTaskEvent` method in `session_loop.go`, which processes `contextTokensEvent` events from the task goroutine:
 
 ```go
-case stepFinishEvent:
-	if len(e.NewParts) > 0 {
-		s.Contents = append(s.Contents, e.NewParts...)
-	}
+case contentsEvent:
+	s.Contents = e.Contents
+
+case contextTokensEvent:
 	newContext := e.InputTokens + e.OutputTokens + e.CacheReadTokens + e.CacheCreationTokens
 	if newContext > 0 {
 		s.ContextTokens = newContext
 	}
 ```
 
-`stepFinishEvent` carries the step's newly produced content parts (`NewParts`)
-plus token usage metadata, so `:save` during a running task sees all steps
-completed so far. The authoritative final message state is still returned
-separately as the task's last event on task completion, which replaces `Contents`
-wholesale (per-step deltas are self-corrected by that final replacement).
+Two events per finished step, in this order. `contentsEvent` carries the whole
+conversation — not the step's new parts — so `run()` stores what it is given and
+keeps no offset of its own; `contextTokensEvent` carries only the count, and
+arrives after it, so the status bar broadcast that follows always reports against
+a conversation that already includes the step.
+
+Together they give `:save` during a running task every step completed so far.
+The authoritative final message state is still returned separately as the task's
+last event on task completion, which replaces `Contents` wholesale.
 
 - **Overwrite (`Store`), not accumulate (`Add`).** Each API call's `InputTokens` already represents the *entire conversation history* sent in that request. Accumulating would double-count. `OutputTokens` is included because the model's `context-limit` is a combined input+output window, and the latest output is part of the conversation that will be sent in the next request.
 - **Guard against zero reports.** Some OpenAI-compatible providers may omit the `usage` field from SSE chunks entirely — they simply never send a chunk containing `"usage": {"prompt_tokens": N, ...}`. Go's `json.Unmarshal` leaves absent fields at their zero values, so the parsed `Usage` struct arrives as all zeros. Without the guard, this would reset `ContextTokens` to 0, breaking auto-summarization and the status bar display. The `if newContext > 0` check preserves the last known good value.
@@ -50,7 +55,7 @@ wholesale (per-step deltas are self-corrected by that final replacement).
 
 ## Multi-Step Tool Calls
 
-When the loop runs multiple steps (tool call → tool result → next step), `handleTaskEvent` is called once per step via `stepFinishEvent`. Each call overwrites `ContextTokens` with that step's full-context measurement (input + output + cache):
+When the loop runs multiple steps (tool call → tool result → next step), `handleTaskEvent` is called once per step via `contextTokensEvent`. Each call overwrites `ContextTokens` with that step's full-context measurement (input + output + cache):
 
 ```
 Step 1 (tool call):     InputTokens=500, OutputTokens=100, CacheRead=8000 → ContextTokens = 8600
@@ -138,7 +143,7 @@ ended on a user part instead: the user's own steering words when any are waiting
 [architecture.md](architecture.md#steering--a-prompt-that-arrives-mid-task)),
 otherwise a synthetic `Continue`, the resume word `runTaskContinue` uses. That
 trailing part is appended, numbered, echoed and published like any other part
-added at a step boundary (`spliceUserParts`), so its history ID resolves in
+added at a step boundary (`finalizeUserParts`), so its history ID resolves in
 `Contents` from the moment the adapter is shown it.
 
 Two mechanical requirements make this valid:
@@ -169,7 +174,7 @@ whatever was queued during it is dropped with it, by the same rule that governs 
 failed task (see
 [architecture.md](architecture.md#steering--a-prompt-that-arrives-mid-task)).
 
-The replacement is published (`contentsReplacedEvent`) so `:save` during the
+The replacement is published (`contentsEvent`) so `:save` during the
 task writes the compacted history — the same one the model is running on.
 
 ### When the model writes no summary text
@@ -249,13 +254,13 @@ The `:summarize` command is a **task command** — it runs in a task goroutine a
    one source, so this page does not restate it.
 2. Calls the LLM to generate the summary
 3. **Replaces the entire conversation history** with the summary, preceded by the user message it answers (the summary request) — the summary is an assistant message, so a task has to come in front of it
-4. Resets `ContextTokens` to the summary's output token count via `setContextTokensEvent` (a dedicated event that corrects the value after the `stepFinishEvent` from `processPrompt` has been processed)
+4. Resets `ContextTokens` to the summary's output token count via a second `contextTokensEvent` (the value the summarize's own steps published describes the OLD context, and is now wrong)
 
 ### ⚠️ Event ordering
 
 During summarization, two task events are sent to the `run()` goroutine:
-1. `stepFinishEvent` from `processPrompt` — sets `ContextTokens` to the full old-context token count
-2. `setContextTokensEvent` from `summarize` — corrects `ContextTokens` to the summary size
+1. `contextTokensEvent` from `processPrompt` — sets `ContextTokens` to the full old-context token count
+2. a second `contextTokensEvent` from `summarize` — corrects `ContextTokens` to the summary size
 
 Both are sent by the same goroutine sequentially, and the FIFO channel guarantees the correction is processed last, so `ContextTokens` ends up at the correct value.
 
@@ -274,8 +279,8 @@ Both are sent by the same goroutine sequentially, and the FIFO channel guarantee
 
 - `shouldAutoSummarize()` / `exceedsAutoSummarizeThreshold()` — triggers when `ContextTokens >= ContextLimit * threshold / 100` (threshold set via `--auto-summarize`, e.g. `--auto-summarize=65`; 0 = disabled). Called at task start and, via the walk's `Prepare` boundary, before each step of a running task.
 - `processPrompt`'s `Prepare` boundary — the mid-task trigger: `compactForContinuation` summarizes and hands the compacted history back to the loop for the rest of the task.
-- `runTaskSummarize()` / `summarizeContents()` (in `session_task.go`) — sends the summarize prompt via `processPrompt`, then replaces conversation history with the summary and resets `ContextTokens` to the summary's output token count via `setContextTokensEvent`
-- `setContextTokensEvent` — a dedicated task event that sets `ContextTokens` to the correct value after summarization, overriding the stale value from the preceding `stepFinishEvent`
+- `runTaskSummarize()` / `summarizeContents()` (in `session_task.go`) — sends the summarize prompt via `processPrompt`, then replaces conversation history with the summary and resets `ContextTokens` to the summary's output token count via a second `contextTokensEvent`
+- `contextTokensEvent` — sets `ContextTokens`. Sent once per finished step from the provider's usage, and once more after a successful summarization to override the stale value that walk published
 - `groupForAnthropic` — groups a tool result and a following user text into one user message (Anthropic wire rule; keeps a post-tool-result summarize prompt from splitting into two user messages)
 - `SwitchModel()` / `ensureLoopInitialized()` — publish the active model's `context-limit` together with the loop it belongs to, as one `modelRuntime` snapshot, on a model switch and on the lazy first build. A task takes that snapshot once at its start, so the threshold it compares against is the window of the model it is running on, even if a switch lands mid-task.
 - `sessionMeta.ContextTokens` — persisted to session file frontmatter so the status bar shows the correct context usage immediately after loading a session

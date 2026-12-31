@@ -86,7 +86,7 @@ func TestVideoResAloneIsEchoedAsSent(t *testing.T) {
 		},
 	}
 
-	parts := s.spliceUserParts([]chat.ContentPart{&chat.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}})
+	parts := s.finalizeUserParts([]chat.ContentPart{&chat.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}})
 	v, ok := parts[0].(*chat.VideoPart)
 	if !ok || v.FPS != 0 || v.Res != 1 {
 		t.Fatalf("spliced part = %#v, want a VideoPart at 0/1", parts[0])

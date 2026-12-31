@@ -1,7 +1,7 @@
 package session
 
-// Tests for per-step content publishing (stepFinishEvent.NewParts,
-// promptPartsEvent, contentsReplacedEvent):
+// Tests for content publishing (contentsEvent — the whole conversation, at every
+// point the history is well formed):
 //
 //   - TestStepPublishDeltas               — run() accumulates Contents from
 //     per-step deltas; user prompt is published at task start; the final
@@ -81,42 +81,46 @@ func TestStepPublishDeltas(t *testing.T) {
 	})
 
 	deadline := time.After(5 * time.Second)
-	steps := 0
+	// What each publish must already hold, by the time it lands. Every one is a
+	// superset of the last: a publish is the whole conversation, never the step's
+	// new parts, so the prompt published at task start is still in the one that
+	// carries step 2.
+	want := [][]string{
+		{"do it"},
+		{"do it", "Step 1."},
+		{"do it", "Step 1.", "Step 2."},
+	}
+	published := 0
 	for {
 		select {
 		case ev := <-session.taskEventCh:
 			session.handleTaskEvent(ev)
-			switch e := ev.(type) {
-			case promptPartsEvent:
-				if len(e.Parts) != 1 || e.Parts[0].GetRole() != chat.RoleUser {
-					t.Fatalf("promptPartsEvent = %#v, want one user part", e.Parts)
+			if e, ok := ev.(contentsEvent); ok {
+				if published >= len(want) {
+					t.Fatalf("unexpected contentsEvent #%d", published+1)
 				}
-				if !containsText(session.Contents, "do it") {
-					t.Fatalf("user prompt missing from Contents after promptPartsEvent: %v", session.Contents)
-				}
-			case stepFinishEvent:
-				steps++
-				switch steps {
-				case 1:
-					if !containsText(session.Contents, "Step 1.") {
-						t.Fatalf("step 1 delta missing from Contents: %v", session.Contents)
+				for _, token := range want[published] {
+					if !containsText(e.Contents, token) {
+						t.Fatalf("contentsEvent #%d lacks %q: %v", published+1, token, e.Contents)
 					}
-				case 2:
-					if !containsText(session.Contents, "Step 2.") {
-						t.Fatalf("step 2 delta missing from Contents: %v", session.Contents)
-					}
-				default:
-					t.Fatalf("unexpected stepFinishEvent #%d", steps)
 				}
+				if !containsText(session.Contents, want[published][0]) {
+					t.Fatalf("Contents missing %q after contentsEvent #%d: %v",
+						want[published][0], published+1, session.Contents)
+				}
+				published++
 			}
 			if _, ok := ev.(taskResultEvent); ok {
 				// The result is the task's last event, so it arrives after every
 				// check above has run: the final replacement has been applied and
 				// there is no pending work left to drain. The order is the order
 				// the sends went out in.
-				for _, want := range []string{"hi", "hello", "do it", "Step 1.", "Step 2."} {
-					if !containsText(session.Contents, want) {
-						t.Fatalf("final Contents missing %q: %v", want, session.Contents)
+				if published != len(want) {
+					t.Fatalf("contentsEvents = %d, want %d (the prompt and one per step)", published, len(want))
+				}
+				for _, token := range []string{"hi", "hello", "do it", "Step 1.", "Step 2."} {
+					if !containsText(session.Contents, token) {
+						t.Fatalf("final Contents missing %q: %v", token, session.Contents)
 					}
 				}
 				return
@@ -159,16 +163,11 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 		case ev := <-session.taskEventCh:
 			session.handleTaskEvent(ev)
 			// Summarization is a replacement operation: its internals
-			// (prompt part, response deltas) must never touch Contents.
-			switch e := ev.(type) {
-			case stepFinishEvent:
-				if len(e.NewParts) != 0 {
-					t.Fatalf("summarize step published NewParts: %v", e.NewParts)
-				}
-			case promptPartsEvent:
-				t.Fatalf("summarize published promptPartsEvent: %v", e.Parts)
-			case contentsReplacedEvent:
-				t.Fatalf("summarize published contentsReplacedEvent: %v", e.Contents)
+			// (prompt part, response deltas) must never touch Contents. A
+			// summarize publishes nothing at all until its result lands, so
+			// any contentsEvent here is a leak.
+			if e, ok := ev.(contentsEvent); ok {
+				t.Fatalf("summarize published contentsEvent: %v", e.Contents)
 			}
 			if _, ok := ev.(taskResultEvent); ok {
 				// The result is what legitimately replaces Contents, so it is
@@ -232,10 +231,11 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 	})
 
 	// Expected event order from the task goroutine:
-	//   stepFinishEvent (summarize, no NewParts)
-	//   contentsReplacedEvent ([Continue, summary])
-	//   promptPartsEvent   (user "do it")
-	//   stepFinishEvent    (final answer, 1 NewPart)
+	//   contextTokensEvent (summarize — publishes nothing)
+	//   contentsEvent   ([summary request, summary])
+	//   contentsEvent   (user "do it", on the compacted history)
+	//   contentsEvent   (final answer)
+	//   contextTokensEvent (the final step's count)
 	//   taskResultEvent (last)
 	deadline := time.After(5 * time.Second)
 	phase := 0
@@ -244,38 +244,36 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 		case ev := <-session.taskEventCh:
 			session.handleTaskEvent(ev)
 			switch e := ev.(type) {
-			case stepFinishEvent:
+			case contentsEvent:
 				switch phase {
-				case 0: // summarize step
-					if len(e.NewParts) != 0 {
-						t.Fatalf("summarize step published NewParts: %v", e.NewParts)
+				case 0: // the compaction's replacement
+					phase = 1
+					if len(session.Contents) != 2 ||
+						!containsText(session.Contents, "Summarize the conversation so far.") || !containsText(session.Contents, "Summary") {
+						t.Fatalf("Contents after replacement = %v, want [summary request, summary]", session.Contents)
 					}
-				case 2: // final answer step
-					if len(e.NewParts) != 1 || !containsText(e.NewParts, "Final answer.") {
-						t.Fatalf("final step NewParts = %v, want [Final answer.]", e.NewParts)
+				case 1: // the prompt, appended to the compacted history
+					phase = 2
+					if !containsText(e.Contents, "do it") {
+						t.Fatalf("contentsEvent = %#v, want the user \"do it\"", e.Contents)
 					}
+					if !containsText(session.Contents, "do it") {
+						t.Fatalf("user prompt missing after the publish: %v", session.Contents)
+					}
+				case 2: // the final answer
+					if !containsText(e.Contents, "Final answer.") {
+						t.Fatalf("contentsEvent = %#v, want the final answer", e.Contents)
+					}
+					phase = 3
 				default:
-					t.Fatalf("stepFinishEvent at unexpected phase %d", phase)
+					t.Fatalf("contentsEvent at unexpected phase %d", phase)
 				}
-			case contentsReplacedEvent:
-				if phase != 0 {
-					t.Fatalf("contentsReplacedEvent at phase %d", phase)
-				}
-				phase = 1
-				if len(session.Contents) != 2 ||
-					!containsText(session.Contents, "Summarize the conversation so far.") || !containsText(session.Contents, "Summary") {
-					t.Fatalf("Contents after replacement = %v, want [summary request, summary]", session.Contents)
-				}
-			case promptPartsEvent:
-				if phase != 1 {
-					t.Fatalf("promptPartsEvent at phase %d", phase)
-				}
-				phase = 2
-				if len(e.Parts) != 1 || !containsText(e.Parts, "do it") {
-					t.Fatalf("promptPartsEvent = %#v, want user \"do it\"", e.Parts)
-				}
-				if !containsText(session.Contents, "do it") {
-					t.Fatalf("user prompt missing after promptPartsEvent: %v", session.Contents)
+			case contextTokensEvent:
+				// The summarize's step and the final step's. Neither carries
+				// content; the summarize's is the only one that publishes
+				// nothing at all.
+				if phase != 0 && phase != 3 {
+					t.Fatalf("contextTokensEvent at unexpected phase %d", phase)
 				}
 			}
 			if _, ok := ev.(taskResultEvent); ok {
@@ -363,11 +361,11 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 	}
 
 	// Wait for the step 2 start marker: run() writes the current-step=2
-	// task frame AFTER applying the step 1 delta (handleTaskEvent appends
-	// NewParts before sendSystemInfo) and BEFORE the provider blocks in
-	// step 2. So once this frame appears, a :save is guaranteed to
-	// include step 1 and exclude step 2.
-	waitFor(t, func() bool { return strings.Contains(output.String(), `"current-step":2`) }, "step 1 delta applied (step 2 start marker)")
+	// task frame AFTER storing step 1's conversation (the contentsEvent that
+	// precedes the step's contextTokensEvent, which is what broadcasts the step
+	// counter) and BEFORE the provider blocks in step 2. So once this frame
+	// appears, a :save is guaranteed to include step 1 and exclude step 2.
+	waitFor(t, func() bool { return strings.Contains(output.String(), `"current-step":2`) }, "step 1 published (step 2 start marker)")
 
 	// :save mid-task → the file must contain the user prompt and step 1,
 	// but NOT step 2 (the task is still running and blocked).

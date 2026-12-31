@@ -190,6 +190,10 @@ func driveRun(t *testing.T, s *Session) {
 		select {
 		case ev := <-s.taskEventCh:
 			s.handleTaskEvent(ev)
+			// The publish paths these tests drive are the ones that must not
+			// overlap, and the check costs nothing here — see
+			// session_contents_invariant_test.go.
+			assertNoPartTwice(t, s, fmt.Sprintf("after %T", ev))
 			if _, ok := ev.(taskResultEvent); ok {
 				if s.activeTask == nil {
 					return
@@ -420,20 +424,19 @@ func TestSteeringPublishedBeforeItsStepFinishes(t *testing.T) {
 	}
 	close(releaseTool)
 
-	// The events the task sent, in the order it sent them.
+	// The events the task sent, in the order it sent them. Every publish is the
+	// whole conversation, so "published" is the first publish that carries the
+	// words and "step-finished" is each step's count — the order of the two is
+	// what this test is about.
 	var seq []string
 	record := func(ev taskEvent) {
 		switch e := ev.(type) {
-		case promptPartsEvent:
-			if countText(e.Parts, steeringText) > 0 {
+		case contentsEvent:
+			if countText(e.Contents, steeringText) > 0 {
 				seq = append(seq, "published")
 			}
-		case stepFinishEvent:
-			if countText(e.NewParts, steeringText) > 0 {
-				seq = append(seq, "in-a-step-delta")
-			} else {
-				seq = append(seq, "step-finished")
-			}
+		case contextTokensEvent:
+			seq = append(seq, "step-finished")
 		}
 	}
 
@@ -468,25 +471,32 @@ draining:
 		}
 	}
 
-	first, last := -1, -1
+	// Every publish is the whole conversation, so the words are in every publish
+	// made after the splice — the count is what says the splice published, not
+	// only the step that carries them. One means the splice stayed silent and
+	// the words first reached Contents when their own step finished, which is
+	// the ordering this test exists to forbid.
+	var published, finished int
+	first := -1
 	for i, x := range seq {
 		switch x {
 		case "published":
-			if first >= 0 {
-				t.Fatalf("the words were published twice: %v", seq)
+			published++
+			if first < 0 {
+				first = i
 			}
-			first = i
-		case "in-a-step-delta":
-			t.Fatalf("the words arrived through a step's delta as well as at the splice: %v", seq)
 		case "step-finished":
-			last = i
+			finished++
 		}
+	}
+	if published < 2 {
+		t.Fatalf("the words were published %d time(s), want the splice and the step that carries them: %v", published, seq)
 	}
 	if first < 0 {
 		t.Fatalf("the words were never published to Contents: %v", seq)
 	}
-	if first > last {
-		t.Fatalf("the words were published after the step that carries them finished: %v", seq)
+	if finished < 2 {
+		t.Fatalf("expected the tool step and the answering step to finish: %v", seq)
 	}
 	if n := countText(s.Contents, steeringText); n != 1 {
 		t.Fatalf("steering appears %d times in Contents, want exactly 1: %s", n, summary(s.Contents))

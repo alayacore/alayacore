@@ -8,10 +8,8 @@ package session
 //   Guaranteed broadcasts (critical state transitions):
 //     beginTask()                    → sendSystemInfo(systemInfoTask)  — task accepted (in-progress, before the goroutine starts)
 //     handleTaskEvent(stepStartEvent)  → sendSystemInfo(systemInfoTask)  — step counter
-//     handleTaskEvent(stepFinishEvent) → Contents append (NewParts) + sendSystemInfo(systemInfoTask) — token count update
-//     handleTaskEvent(promptPartsEvent)      → Contents append (user/Continue parts)
-//     handleTaskEvent(contentsReplacedEvent) → Contents wholesale replacement (auto-summarize)
-//     handleTaskEvent(setContextTokensEvent) → sendSystemInfo(systemInfoTask) — summary correction
+//     handleTaskEvent(contentsEvent)   → Contents = the published conversation (every well-formed point)
+//     handleTaskEvent(contextTokensEvent)   → ContextTokens + sendSystemInfo(systemInfoTask)
 //     handleTaskDone()                 → Contents final replacement + auto-save + sendSystemInfo(systemInfoTask) — task completion
 //     handleModelSet/ModelLoad         → sendSystemInfo(systemInfoModel) — model switch
 //     SetReasoningLevel()              → sendSystemInfo(systemInfoReasoning)
