@@ -160,15 +160,13 @@ func TestACompactionIsNotRepeatedByStepsThatReportNoUsage(t *testing.T) {
 		MaxSteps: 10,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 100),
-			// 65% of 100, so the first step's 105 is over it and the task-start
-			// check stays quiet at the 10 below.
-			Config: Config{NoDelta: true, AutoSummarize: 65, Output: output,
-				SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
-		},
-		sharedState: sharedState{ContextTokens: 10, sessionCtx: context.Background()},
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		modelService: testModelService(loop, provider, 100),
+		// 65% of 100, so the first step's 105 is over it and the task-start
+		// check stays quiet at the 10 below.
+		Config: Config{NoDelta: true, AutoSummarize: 65, Output: output,
+			SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
+		ContextTokens: 10, sessionCtx: context.Background(),
+		taskEventCh: make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},

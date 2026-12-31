@@ -10,9 +10,7 @@ import (
 func newNoticeLog() (*Session, *MockOutput) {
 	out := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: out},
-		},
+		Config: Config{Output: out},
 	}
 	return s, out
 }

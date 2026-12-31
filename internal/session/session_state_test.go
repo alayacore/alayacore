@@ -100,24 +100,18 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 	r, w := io.Pipe()
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			// run() writes the startup broadcast, which reads the model service.
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
-			Config: Config{
-				Input:  r,
-				Output: output,
-			},
+		// run() writes the startup broadcast, which reads the model service.
+		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
+		Config: Config{
+			Input:  r,
+			Output: output,
 		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 
@@ -145,13 +139,10 @@ func TestSessionState_StartWithoutMCPReady(t *testing.T) {
 func TestSessionState_MCPInitDoneTransitionsToReady(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: &modelService{},
-			Config: Config{
-				Output: output,
-			},
+		modelService: &modelService{},
+		Config: Config{
+			Output: output,
 		},
-		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
 	s.state = StateInitializing // simulate run() initial phase
@@ -170,13 +161,10 @@ func TestSessionState_MCPInitDoneTransitionsToReady(t *testing.T) {
 func TestSessionState_MCPCanceledTransitionsToReady(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: &modelService{},
-			Config: Config{
-				Output: output,
-			},
+		modelService: &modelService{},
+		Config: Config{
+			Output: output,
 		},
-		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
 	s.state = StateInitializing // simulate run() initial phase
@@ -197,12 +185,9 @@ func TestSessionState_MCPCanceledTransitionsToReady(t *testing.T) {
 func TestSessionState_MarkAbortedTransitionsToReady(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output: output,
-			},
+		Config: Config{
+			Output: output,
 		},
-		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
 	s.state = StateInitializing // simulate run() initial phase
@@ -223,12 +208,9 @@ func TestSessionState_MarkAbortedTransitionsToReady(t *testing.T) {
 func TestSessionState_SyncStateIgnoresInProgressEvents(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output: output,
-			},
+		Config: Config{
+			Output: output,
 		},
-		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
 	s.state = StateInitializing // simulate run() initial phase
@@ -248,12 +230,9 @@ func TestSessionState_SyncStateIgnoresInProgressEvents(t *testing.T) {
 func TestSessionState_ReadyBroadcastExactlyOnce(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output: output,
-			},
+		Config: Config{
+			Output: output,
 		},
-		sharedState: sharedState{},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
 	s.state = StateInitializing // simulate run() initial phase
@@ -279,13 +258,11 @@ func TestBeginTask_GatedOnSessionState(t *testing.T) {
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: ms,
-			Config: Config{
-				Output: output,
-			},
+		modelService: ms,
+		Config: Config{
+			Output: output,
 		},
-		sharedState: sharedState{sessionCtx: sessionCtx},
+		sessionCtx: sessionCtx,
 	}
 
 	// StateStarting → rejected with state-mcp-not-ready (wire-stable code).
@@ -323,25 +300,19 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 	r, w := io.Pipe()
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			// run() writes the startup broadcast, which reads the model service.
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
-			Config: Config{
-				Input:  r,
-				Output: output,
-			},
+		// run() writes the startup broadcast, which reads the model service.
+		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
+		Config: Config{
+			Input:  r,
+			Output: output,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()
@@ -384,10 +355,7 @@ func TestSessionState_ClosedFrameIsLastAndSentOnce(t *testing.T) {
 func TestSessionState_ClosedFrameWithoutEverBeingReady(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: output},
-		},
-		sharedState: sharedState{},
+		Config: Config{Output: output},
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
 	s.state = StateInitializing // init never settled

@@ -22,15 +22,9 @@ import (
 func TestStepStatsBroadcast(t *testing.T) {
 	var buf bytes.Buffer
 	session := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: &buf, MaxSteps: 10},
-		},
-		sharedState: sharedState{
-			histCounter: 1,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		Config:      Config{Output: &buf, MaxSteps: 10},
+		histCounter: 1,
+		taskEventCh: make(chan taskEvent, 20),
 	}
 
 	// Step 1 completes: 125 tok/s, TTFT 200ms.
@@ -64,15 +58,9 @@ func TestStepStatsBroadcast(t *testing.T) {
 func TestStepStatsNoOutputClearsSpeed(t *testing.T) {
 	var buf bytes.Buffer
 	session := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: &buf, MaxSteps: 10},
-		},
-		sharedState: sharedState{
-			histCounter: 1,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		Config:      Config{Output: &buf, MaxSteps: 10},
+		histCounter: 1,
+		taskEventCh: make(chan taskEvent, 20),
 	}
 
 	// A step with speed first.
@@ -98,15 +86,9 @@ func TestStepStatsNoOutputClearsSpeed(t *testing.T) {
 func TestTaskMsgSpeedFieldsAbsentWithoutSteps(t *testing.T) {
 	var buf bytes.Buffer
 	session := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: &buf, MaxSteps: 10},
-		},
-		sharedState: sharedState{
-			histCounter: 1,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		Config:      Config{Output: &buf, MaxSteps: 10},
+		histCounter: 1,
+		taskEventCh: make(chan taskEvent, 20),
 	}
 
 	session.sendTaskMsg()

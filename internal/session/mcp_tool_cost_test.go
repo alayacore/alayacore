@@ -33,13 +33,11 @@ func costSession(limit int64) (*Session, *MockOutput) {
 	model := buildableModel("Model A", int(limit))
 	model.ID = 1
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: &modelService{manager: &modelManager{
-				models:   []modelConfig{*model},
-				activeID: model.ID,
-			}},
-			Config: Config{Output: out},
-		},
+		modelService: &modelService{manager: &modelManager{
+			models:   []modelConfig{*model},
+			activeID: model.ID,
+		}},
+		Config: Config{Output: out},
 	}
 	return s, out
 }

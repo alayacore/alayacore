@@ -37,12 +37,10 @@ func TestToolResultVideoReachesTheConversationWithItsSettings(t *testing.T) {
 	ms.SetVideoConfig(5, 1)
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: ms,
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{histCounter: 200, sessionCtx: context.Background()},
-		runState:    runState{taskEventCh: make(chan taskEvent, 64)},
+		modelService: ms,
+		Config:       Config{NoDelta: true},
+		histCounter:  200, sessionCtx: context.Background(),
+		taskEventCh: make(chan taskEvent, 64),
 	}
 	serveAsk(t, s)
 
@@ -92,12 +90,10 @@ func TestSubmittedVideoReachesTheConversationWithItsSettings(t *testing.T) {
 	ms.SetVideoConfig(7, 0)
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: ms,
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{histCounter: 200, sessionCtx: context.Background()},
-		runState:    runState{taskEventCh: make(chan taskEvent, 64)},
+		modelService: ms,
+		Config:       Config{NoDelta: true},
+		histCounter:  200, sessionCtx: context.Background(),
+		taskEventCh: make(chan taskEvent, 64),
 	}
 	serveAsk(t, s)
 

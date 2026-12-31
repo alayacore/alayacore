@@ -23,10 +23,8 @@ func TestToolResultVideoTakesSessionDefaultAtReadTime(t *testing.T) {
 	ms := &modelService{}
 	ms.SetVideoConfig(5, 1)
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config:       Config{Output: &out},
-			modelService: ms,
-		},
+		Config:       Config{Output: &out},
+		modelService: ms,
 	}
 
 	video := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA"}
@@ -55,10 +53,8 @@ func TestToolResultVideoWithOwnSettingsIsNotOverwritten(t *testing.T) {
 	ms := &modelService{}
 	ms.SetVideoConfig(5, 1)
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config:       Config{Output: &out},
-			modelService: ms,
-		},
+		Config:       Config{Output: &out},
+		modelService: ms,
 	}
 
 	video := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA", FPS: 8, Res: 0}

@@ -79,16 +79,10 @@ func TestRunTaskPreservesPartialResultsOnError(t *testing.T) {
 		MaxSteps: 10,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{
-			histCounter: 200,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService: testModelService(loop, provider, 0),
+		Config:       Config{NoDelta: true},
+		histCounter:  200,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -131,16 +125,10 @@ func TestDoAutoSummarizePreservesContentsOnError(t *testing.T) {
 		MaxSteps: 1,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{
-			histCounter: 300,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService: testModelService(loop, provider, 0),
+		Config:       Config{NoDelta: true},
+		histCounter:  300,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	contents := []chat.ContentPart{
 		&chat.TextPart{Text: "existing content", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -179,16 +167,10 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 		MaxSteps: 5,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{
-			histCounter: 400,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService: testModelService(loop, provider, 0),
+		Config:       Config{NoDelta: true},
+		histCounter:  400,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	contents := []chat.ContentPart{
 		&chat.TextPart{Text: "original", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -211,9 +193,7 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 func TestDeltaWriterHandleToolOutputDelta(t *testing.T) {
 	var buf bytes.Buffer
 	dw := &deltaWriter{s: &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: &buf},
-		},
+		Config: Config{Output: &buf},
 	}}
 
 	if err := dw.handleToolOutputDelta("call_1", " 99%", 42); err != nil {
@@ -270,12 +250,10 @@ func (panicProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 func TestRunTaskKeepsStreamedContentOnPanic(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 3})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, panicProvider{}, 0),
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{histCounter: 100},
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		modelService: testModelService(loop, panicProvider{}, 0),
+		Config:       Config{NoDelta: true},
+		histCounter:  100,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -391,12 +369,10 @@ func TestRunTaskSettlesAHalfStreamedToolCall(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	out := &syncOutput{}
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config:       Config{NoDelta: true, Output: out},
-		},
-		sharedState: sharedState{histCounter: 500},
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		modelService: testModelService(loop, provider, 0),
+		Config:       Config{NoDelta: true, Output: out},
+		histCounter:  500,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -497,12 +473,10 @@ func TestRunTaskResumesACutStream(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	out := &syncOutput{}
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config:       Config{NoDelta: true, Output: out},
-		},
-		sharedState: sharedState{histCounter: 500},
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		modelService: testModelService(loop, provider, 0),
+		Config:       Config{NoDelta: true, Output: out},
+		histCounter:  500,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},

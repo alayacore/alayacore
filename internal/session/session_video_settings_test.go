@@ -80,10 +80,8 @@ func TestVideoResAloneIsEchoedAsSent(t *testing.T) {
 	ms := &modelService{}
 	ms.SetVideoConfig(5, 1)
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config:       Config{Output: &out},
-			modelService: ms,
-		},
+		Config:       Config{Output: &out},
+		modelService: ms,
 	}
 
 	parts := s.finalizeUserParts([]chat.ContentPart{&chat.VideoPart{URI: "data:video/mp4;base64,AAAA", Res: 1}})

@@ -60,11 +60,9 @@ func systemMsgFrames(t *testing.T, output string, want string) []json.RawMessage
 func TestThemeListReportsUnparsableFolderPath(t *testing.T) {
 	output := &syncOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output:       output,
-				ThemesFolder: filepath.Join(t.TempDir(), "odd[name"),
-			},
+		Config: Config{
+			Output:       output,
+			ThemesFolder: filepath.Join(t.TempDir(), "odd[name"),
 		},
 	}
 
@@ -88,11 +86,9 @@ func TestThemeListReportsUnparsableFolderPath(t *testing.T) {
 func TestThemeListReportsUnreadableThemeFile(t *testing.T) {
 	output := &syncOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output:       output,
-				ThemesFolder: brokenThemeFolder(t),
-			},
+		Config: Config{
+			Output:       output,
+			ThemesFolder: brokenThemeFolder(t),
 		},
 	}
 
@@ -129,11 +125,9 @@ func TestThemeSetRejectsUnreadableThemesFolder(t *testing.T) {
 	}
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output:       &syncOutput{},
-				ThemesFolder: notADirectory,
-			},
+		Config: Config{
+			Output:       &syncOutput{},
+			ThemesFolder: notADirectory,
 		},
 	}
 	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), loopDeps{}, nil)
@@ -165,9 +159,7 @@ func TestThemeSetTrimsTheName(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: &syncOutput{}, ThemesFolder: dir},
-		},
+		Config: Config{Output: &syncOutput{}, ThemesFolder: dir},
 	}
 	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), loopDeps{}, nil)
 
@@ -185,9 +177,7 @@ func TestThemeSetTrimsTheName(t *testing.T) {
 func TestThemeSetRejectsWhitespaceOnly(t *testing.T) {
 	dir := t.TempDir()
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: &syncOutput{}, ThemesFolder: dir},
-		},
+		Config: Config{Output: &syncOutput{}, ThemesFolder: dir},
 	}
 	s.modelService = newModelService(newModelManager(""), newRuntimeManager(filepath.Join(t.TempDir(), "runtime.conf")), loopDeps{}, nil)
 

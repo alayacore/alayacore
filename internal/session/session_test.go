@@ -49,12 +49,9 @@ func TestSaveAndLoadSession(t *testing.T) {
 	sessionPath := filepath.Join(tmpDir, "test-session.alaya")
 
 	session := &Session{
-		runState: runState{},
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Input:  &nopInput{},
-				Output: &nopOutput{},
-			},
+		Config: Config{
+			Input:  &nopInput{},
+			Output: &nopOutput{},
 		},
 	}
 
@@ -287,14 +284,10 @@ func TestSaveAndLoadSession_WithMessages(t *testing.T) {
 	}
 
 	session := &Session{
-		runState: runState{
-			Contents: contents,
-		},
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Input:  &nopInput{},
-				Output: &nopOutput{},
-			},
+		Contents: contents,
+		Config: Config{
+			Input:  &nopInput{},
+			Output: &nopOutput{},
 		},
 	}
 
@@ -358,14 +351,10 @@ func TestMarkdownFormat_HumanReadable(t *testing.T) {
 		&chat.TextPart{Text: "I'm doing well, thanks!", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 	session := &Session{
-		runState: runState{
-			Contents: contents,
-		},
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Input:  &nopInput{},
-				Output: &nopOutput{},
-			},
+		Contents: contents,
+		Config: Config{
+			Input:  &nopInput{},
+			Output: &nopOutput{},
 		},
 	}
 
@@ -405,14 +394,10 @@ func TestReasoningOnlyMessage(t *testing.T) {
 		&chat.ReasoningPart{Text: "The user is asking about Lisp. I should explain it.", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 	session := &Session{
-		runState: runState{
-			Contents: contents,
-		},
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Input:  &nopInput{},
-				Output: &nopOutput{},
-			},
+		Contents: contents,
+		Config: Config{
+			Input:  &nopInput{},
+			Output: &nopOutput{},
 		},
 	}
 
@@ -456,14 +441,10 @@ func TestTextAndReasoningInSameMessage(t *testing.T) {
 		&chat.TextPart{Text: "Lisp is a family of programming languages.", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 	session := &Session{
-		runState: runState{
-			Contents: contents,
-		},
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Input:  &nopInput{},
-				Output: &nopOutput{},
-			},
+		Contents: contents,
+		Config: Config{
+			Input:  &nopInput{},
+			Output: &nopOutput{},
 		},
 	}
 
@@ -513,17 +494,12 @@ func TestModelSetWhileTaskRunning(t *testing.T) {
 	sessionCtx, sessionCancel := context.WithCancel(context.Background())
 	defer sessionCancel()
 	session := &Session{
-		runState: runState{},
-		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
-			Config: Config{
-				Input:  &nopInput{},
-				Output: output,
-			},
+		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
+		Config: Config{
+			Input:  &nopInput{},
+			Output: output,
 		},
-		sharedState: sharedState{
-			sessionCtx: sessionCtx,
-		},
+		sessionCtx: sessionCtx,
 	}
 
 	testModel := modelConfig{
@@ -772,14 +748,10 @@ func TestFrameFormatRecursionProtection(t *testing.T) {
 		&chat.TextPart{Text: "Here's the file content...", ContentPartMeta: chat.ContentPartMeta{HistoryID: nextID(), Role: chat.RoleAssistant}},
 	}
 	session := &Session{
-		runState: runState{
-			Contents: contents,
-		},
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Input:  &nopInput{},
-				Output: &nopOutput{},
-			},
+		Contents: contents,
+		Config: Config{
+			Input:  &nopInput{},
+			Output: &nopOutput{},
 		},
 	}
 

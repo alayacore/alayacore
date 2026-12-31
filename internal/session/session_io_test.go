@@ -25,9 +25,7 @@ import (
 // buffered so handleInputFrame can be tested without a running run().
 func newInputFrameSession() *Session {
 	return &Session{
-		runState: runState{
-			inputMsgCh: make(chan inputMsg, 16),
-		},
+		inputMsgCh: make(chan inputMsg, 16),
 	}
 }
 
@@ -214,9 +212,7 @@ func TestInputFrame_UserText_ThenEnd(t *testing.T) {
 func newCmdOutputSession() (*Session, *MockOutput) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: output},
-		},
+		Config: Config{Output: output},
 	}
 	return s, output
 }
@@ -323,9 +319,7 @@ func TestHandleInputMsg_RejectAnswersWithCOAndDoesNotRun(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "out.alaya")
 	output := &MockOutput{}
-	s := &Session{sessionConfig: sessionConfig{
-		Config: Config{Output: output, SessionFile: path},
-	}}
+	s := &Session{Config: Config{Output: output, SessionFile: path}}
 	s.inputMsgCh = make(chan inputMsg, 1)
 
 	s.handleInputMsg(rejectedMsg{
@@ -355,11 +349,9 @@ model-id: ""
 	}
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}, nil),
-			Config: Config{
-				Output: &MockOutput{},
-			},
+		modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}, nil),
+		Config: Config{
+			Output: &MockOutput{},
 		},
 	}
 
@@ -398,12 +390,10 @@ model-id: "model-b"
 
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}, nil),
-			Config: Config{
-				Input:  &nopInput{},
-				Output: output,
-			},
+		modelService: newModelService(newModelManager(configPath), newRuntimeManager(""), loopDeps{}, nil),
+		Config: Config{
+			Input:  &nopInput{},
+			Output: output,
 		},
 	}
 
@@ -461,15 +451,11 @@ func TestStartTaskCommand_Success(t *testing.T) {
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: ms,
-			Config: Config{
-				Output: output,
-			},
+		modelService: ms,
+		Config: Config{
+			Output: output,
 		},
-		sharedState: sharedState{
-			sessionCtx: sessionCtx,
-		},
+		sessionCtx: sessionCtx,
 	}
 	// startTaskCommand goes through beginTask, which gates on the
 	// lifecycle state — simulate a session whose init has completed.
@@ -505,14 +491,12 @@ func TestStartTaskCommand_BroadcastsTaskStart(t *testing.T) {
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: ms,
-			Config: Config{
-				Output:   output,
-				MaxSteps: 5,
-			},
+		modelService: ms,
+		Config: Config{
+			Output:   output,
+			MaxSteps: 5,
 		},
-		sharedState: sharedState{sessionCtx: sessionCtx},
+		sessionCtx: sessionCtx,
 	}
 	s.state = StateReady
 	// A prior task left its final speed behind; accepting the new task must
@@ -593,11 +577,9 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			output := &MockOutput{}
 			s := &Session{
-				sessionConfig: sessionConfig{
-					Config: Config{Output: output},
-				},
+				Config: Config{Output: output},
 				// A live task's telemetry: a refusal must leave it alone.
-				runState: runState{lastStepTPS: 42, lastTTFTMS: 7},
+				lastStepTPS: 42, lastTTFTMS: 7,
 			}
 			tc.setup(s)
 			slotBefore := s.activeTask
@@ -629,13 +611,9 @@ func TestStartTaskCommand_RefusedDoesNotBroadcast(t *testing.T) {
 func TestSendTaskMsg_RunningTaskCarriesCommandID(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		runState: runState{
-			activeTask: &taskHandle{commandID: "x1", step: 2},
-		},
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output: output,
-			},
+		activeTask: &taskHandle{commandID: "x1", step: 2},
+		Config: Config{
+			Output: output,
 		},
 	}
 
@@ -653,13 +631,9 @@ func TestSendTaskMsg_RunningTaskCarriesCommandID(t *testing.T) {
 func TestHandleTaskDone_CompletionTaskMsgCarriesCommandID(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		runState: runState{
-			activeTask: &taskHandle{commandID: "x1"},
-		},
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output: output,
-			},
+		activeTask: &taskHandle{commandID: "x1"},
+		Config: Config{
+			Output: output,
 		},
 	}
 
@@ -681,9 +655,7 @@ func TestHandleTaskDone_CompletionTaskMsgCarriesCommandID(t *testing.T) {
 // confirmChs map, simulating pending tool confirmations from a task.
 func newSessionWithConfirmChannels() *Session {
 	s := &Session{
-		sharedState: sharedState{
-			confirmChs: make(map[string]chan bool),
-		},
+		confirmChs: make(map[string]chan bool),
 	}
 	// run() owns the registry; these tests are its goroutine.
 	s.confirmChs["call_1"] = make(chan bool, 1)
@@ -726,11 +698,7 @@ func TestCleanupConfirmChannels_AfterResolved(t *testing.T) {
 // path: handleTaskDone drops leftover confirmation channels.
 func TestHandleTaskDone_CleansUpConfirmChannels(t *testing.T) {
 	s := newSessionWithConfirmChannels()
-	s.sessionConfig = sessionConfig{
-		Config: Config{
-			Output: &MockOutput{},
-		},
-	}
+	s.Config = Config{Output: &MockOutput{}}
 
 	s.handleTaskDone(taskResultEvent{})
 
@@ -794,9 +762,7 @@ func TestZeroArgumentCommandsRejectArguments(t *testing.T) {
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			output := &MockOutput{}
-			s := &Session{sessionConfig: sessionConfig{
-				Config: Config{Output: output},
-			}}
+			s := &Session{Config: Config{Output: output}}
 			s.inputMsgCh = make(chan inputMsg, 1)
 
 			s.handleInputMsg(commandMsg{name: name, args: "now", commandID: "z1"})
@@ -835,10 +801,10 @@ func runCI(t *testing.T, s *Session, name, args string) string {
 // and MCP in its "not configured" state. newMCPService(nil) rather than a nil
 // field: a command must reach its own refusal, not a nil dereference.
 func newSettingsSession() *Session {
-	s := &Session{sessionConfig: sessionConfig{
+	s := &Session{
 		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
 		Config:       Config{Input: &nopInput{}},
-	}}
+	}
 	s.mcpService = newMCPService(nil)
 	return s
 }
@@ -986,7 +952,7 @@ model-id: "beta"
 	}
 	ms.debugDir = blocker
 
-	s := &Session{sessionConfig: sessionConfig{modelService: ms, Config: Config{Output: &MockOutput{}}}}
+	s := &Session{modelService: ms, Config: Config{Output: &MockOutput{}}}
 
 	if _, err := s.handleModelSet([]string{"2"}); err == nil {
 		t.Fatal("handleModelSet succeeded although the provider cannot be built")
@@ -1193,7 +1159,7 @@ func TestEveryCommandRejectsAnUndeclaredArgumentCount(t *testing.T) {
 // still running is canceled.
 func TestHandleTaskDone_ReleasesTheTaskContext(t *testing.T) {
 	s := &Session{
-		sessionConfig: sessionConfig{Config: Config{Output: &MockOutput{}}},
+		Config: Config{Output: &MockOutput{}},
 	}
 	released := false
 	s.activeTask = &taskHandle{cancel: func(_ error) { released = true }}
@@ -1212,7 +1178,7 @@ func TestHandleTaskDone_ReleasesTheTaskContext(t *testing.T) {
 // production can reach; releasing it must not panic.
 func TestHandleTaskDone_ToleratesAHandleWithoutCancel(t *testing.T) {
 	s := &Session{
-		sessionConfig: sessionConfig{Config: Config{Output: &MockOutput{}}},
+		Config: Config{Output: &MockOutput{}},
 	}
 	s.activeTask = &taskHandle{}
 
@@ -1231,12 +1197,8 @@ func TestHandleTaskDone_ToleratesAHandleWithoutCancel(t *testing.T) {
 // call they were actually shown.
 func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.T) {
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: &MockOutput{}},
-		},
-		sharedState: sharedState{
-			confirmChs: make(map[string]chan bool),
-		},
+		Config:     Config{Output: &MockOutput{}},
+		confirmChs: make(map[string]chan bool),
 	}
 	csv := serveConfirm(t, s)
 
@@ -1279,12 +1241,8 @@ func TestDuplicateCallIDConfirmationIsDeniedWithoutStrandingTheFirst(t *testing.
 // notices to sweep up the pending prompts behind it.
 func TestConfirmEndsWithTheTaskNotWithACleanup(t *testing.T) {
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: &MockOutput{}},
-		},
-		sharedState: sharedState{
-			confirmChs: make(map[string]chan bool),
-		},
+		Config:     Config{Output: &MockOutput{}},
+		confirmChs: make(map[string]chan bool),
 	}
 
 	serveConfirm(t, s)

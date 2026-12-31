@@ -27,25 +27,19 @@ func newCancelTestSession(t *testing.T, withTask bool) (*Session, chan struct{},
 	r, w := io.Pipe()
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			// run() writes the startup broadcast, which reads the model service.
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
-			Config: Config{
-				Input:  r,
-				Output: output,
-			},
+		// run() writes the startup broadcast, which reads the model service.
+		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
+		Config: Config{
+			Input:  r,
+			Output: output,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 
 	var canceled chan struct{}
@@ -138,7 +132,7 @@ func TestCancelTaskHasAChannelBeforeStart(t *testing.T) {
 func TestCancelTask_SessionExited(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // session already gone
-	s := &Session{sharedState: sharedState{sessionCtx: ctx}}
+	s := &Session{sessionCtx: ctx}
 
 	if s.CancelTask() {
 		t.Fatal("CancelTask should report false after the session exited")
@@ -204,25 +198,19 @@ func TestCancelTask_EndToEnd(t *testing.T) {
 	})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Input:   r,
-				Output:  output,
-				NoDelta: true,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Input:   r,
+			Output:  output,
+			NoDelta: true,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()
@@ -337,25 +325,19 @@ func TestCancelTask_KeepsExecutedToolResult(t *testing.T) {
 	})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Input:   r,
-				Output:  output,
-				NoDelta: true,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Input:   r,
+			Output:  output,
+			NoDelta: true,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()
@@ -498,23 +480,17 @@ func TestCancelTask_SaysWhoStoppedIt(t *testing.T) {
 	})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Input: r, Output: output, NoDelta: true,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Input: r, Output: output, NoDelta: true,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()
@@ -587,23 +563,17 @@ func TestCancelTask_SuppressesTheFrameForAnAnsweredCall(t *testing.T) {
 	})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Input: r, Output: output, NoDelta: true,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Input: r, Output: output, NoDelta: true,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()

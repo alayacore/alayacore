@@ -33,14 +33,12 @@ func TestMCPFramesAreWrittenThroughTheSessionGuard(t *testing.T) {
 	defer cancel()
 
 	s := &Session{
-		sessionConfig: sessionConfig{modelService: &modelService{}},
-		runState:      runState{Contents: []chat.ContentPart{}},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
+		modelService:  &modelService{},
+		Contents:      []chat.ContentPart{},
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
 	}
 	s.Output = brokenOutput{err: errors.New("adapter gone")}
 	s.mcpService = newMCPService(&mcp.Initializer{})

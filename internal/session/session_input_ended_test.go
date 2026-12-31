@@ -81,26 +81,20 @@ func TestCanceledTaskKeepsTheStepsItAlreadyRun(t *testing.T) {
 		},
 	}}})
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Input:       r,
-				Output:      output,
-				NoDelta:     true,
-				SessionFile: path,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Input:       r,
+			Output:      output,
+			NoDelta:     true,
+			SessionFile: path,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()

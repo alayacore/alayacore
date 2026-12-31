@@ -59,16 +59,10 @@ func TestStepPublishDeltas(t *testing.T) {
 		MaxSteps: 10,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 1000),
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{
-			histCounter: 200,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService: testModelService(loop, provider, 1000),
+		Config:       Config{NoDelta: true},
+		histCounter:  200,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -139,16 +133,10 @@ func TestRunTaskSummarize_NoTransientPollution(t *testing.T) {
 	}
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 1000),
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{
-			histCounter: 200,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService: testModelService(loop, provider, 1000),
+		Config:       Config{NoDelta: true},
+		histCounter:  200,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -209,17 +197,11 @@ func TestDoAutoSummarizePublishesReplacement(t *testing.T) {
 	}
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 1000),
-			Config:       Config{NoDelta: true, AutoSummarize: 100},
-		},
-		sharedState: sharedState{
-			histCounter:   200,
-			ContextTokens: 1000,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService:  testModelService(loop, provider, 1000),
+		Config:        Config{NoDelta: true, AutoSummarize: 100},
+		histCounter:   200,
+		ContextTokens: 1000,
+		taskEventCh:   make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -329,26 +311,20 @@ func TestSaveDuringStreaming_EndToEnd(t *testing.T) {
 	})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Input:       r,
-				Output:      output,
-				NoDelta:     true,
-				SessionFile: savePath,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Input:       r,
+			Output:      output,
+			NoDelta:     true,
+			SessionFile: savePath,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()

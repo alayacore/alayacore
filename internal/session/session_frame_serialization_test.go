@@ -128,23 +128,17 @@ func TestTheSessionNeverWritesTwoFramesAtOnce(t *testing.T) {
 	})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			// A non-nil provider is what EnsureInitialized's fast path checks; the loop
-			// carries the real one, and the fast path means this is never consulted.
-			modelService: testModelService(loop, &overlapProvider{}, 0),
-			Config:       Config{Input: r, Output: out},
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			histCounter:   200,
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		// A non-nil provider is what EnsureInitialized's fast path checks; the loop
+		// carries the real one, and the fast path means this is never consulted.
+		modelService:  testModelService(loop, &overlapProvider{}, 0),
+		Config:        Config{Input: r, Output: out},
+		taskEventCh:   make(chan taskEvent, 64),
+		histCounter:   200,
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()

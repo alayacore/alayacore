@@ -184,22 +184,16 @@ func startStatusTestSession(t *testing.T, provider chat.Provider, cfg Config, co
 
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: cfg.MaxSteps})
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, contextLimit),
-			Config:       cfg,
-		},
-		runState: runState{
-			Contents:    contents,
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-			ContextTokens: contextTokens,
-		},
-		runDoneCh: make(chan struct{}),
+		modelService:  testModelService(loop, provider, contextLimit),
+		Config:        cfg,
+		Contents:      contents,
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		ContextTokens: contextTokens,
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()

@@ -27,9 +27,7 @@ func TestCancelNoticeStatesWhatTheCountIs(t *testing.T) {
 	for _, tt := range tests {
 		var buf bytes.Buffer
 		s := &Session{
-			sessionConfig: sessionConfig{
-				Config: Config{Output: &buf},
-			},
+			Config: Config{Output: &buf},
 		}
 
 		if err := s.handleUnfinishedToolCalls(tt.count); err != nil {

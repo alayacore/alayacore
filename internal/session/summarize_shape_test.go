@@ -120,12 +120,10 @@ func summarizeShapeSession(t *testing.T, provider chat.Provider) *Session {
 		MaxSteps: 5,
 	})
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{histCounter: 100},
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		modelService: testModelService(loop, provider, 0),
+		Config:       Config{NoDelta: true},
+		histCounter:  100,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	serveAsk(t, s)
 	return s

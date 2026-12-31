@@ -15,11 +15,11 @@ import (
 	"github.com/alayacore/alayacore/internal/wire"
 )
 
-// The Session's ownership rules are a comment and a struct grouping: run()
-// owns runState, the task goroutine talks to it over channels, and the methods
-// any goroutine may call (State, Done, CancelTask) read only what is published
-// atomically. Nothing enforces it, and a -race run reports a violation only
-// when a test happens to hit the interleaving.
+// The Session's ownership rules are a comment per field: run() owns the mutable
+// state, the task goroutine talks to it over channels, and the methods any
+// goroutine may call reach it by asking on askCh or by reading a channel the
+// constructor allocated (Done, CancelTask). Nothing enforces it, and a -race
+// run reports a violation only when a test happens to hit the interleaving.
 //
 // This test goes looking for one. A real run loop with tasks churning, while
 // other goroutines do what an adapter does — push prompts and commands into the
@@ -47,25 +47,19 @@ func TestSessionSurvivesConcurrentCallers(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Input:   r,
-				Output:  output,
-				NoDelta: true,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Input:   r,
+			Output:  output,
+			NoDelta: true,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()

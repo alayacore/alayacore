@@ -18,14 +18,11 @@ import (
 func readySessionWithTools(tools []chat.Tool, confirm []string) (*Session, *MockOutput) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{
-				Output:           output,
-				BaseTools:        tools,
-				ToolConfirmTools: confirm,
-			},
+		Config: Config{
+			Output:           output,
+			BaseTools:        tools,
+			ToolConfirmTools: confirm,
 		},
-		sharedState: sharedState{},
 	}
 	s.initToolConfirmSet(confirm)
 	// No MCP servers: the service is ready by construction, which is the

@@ -3,7 +3,7 @@ package session
 // :quit tests — the session-owned shutdown path (C2a).
 //
 // :quit is a session command, not an adapter-local string comparison: it
-// sets runState.quitting, beginTask refuses new work with state-shutting-down,
+// sets Session.quitting, beginTask refuses new work with state-shutting-down,
 // and run() returns once nothing is in flight — a task that is already
 // running still finishes.
 
@@ -34,27 +34,21 @@ func newQuitTestSession(t *testing.T, withTask bool) (*Session, *syncOutput, *io
 	r, w := io.Pipe()
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			// run() writes the startup broadcast, which reads the model service.
-			// A session built by buildSession always has one; this test builds the
-			// struct by hand, so it has to say so.
-			modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
-			Config: Config{
-				Input:  r,
-				Output: output,
-			},
+		// run() writes the startup broadcast, which reads the model service.
+		// A session built by buildSession always has one; this test builds the
+		// struct by hand, so it has to say so.
+		modelService: newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
+		Config: Config{
+			Input:  r,
+			Output: output,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	if withTask {
 		// run() only reads activeTask while the task is in flight; the test
@@ -153,10 +147,8 @@ func TestQuit_WaitsForRunningTask(t *testing.T) {
 func TestHandleInputMsg_PromptAfterQuitIsRejected(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		runState: runState{quitting: true},
-		sessionConfig: sessionConfig{
-			Config: Config{Output: output},
-		},
+		quitting: true,
+		Config:   Config{Output: output},
 	}
 
 	s.handleInputMsg(promptMsg{parts: []chat.ContentPart{&chat.TextPart{Text: "hi"}}})
@@ -175,9 +167,7 @@ func TestHandleInputMsg_PromptAfterQuitIsRejected(t *testing.T) {
 func TestHandleInputMsg_QuitWithArguments(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: output},
-		},
+		Config: Config{Output: output},
 	}
 
 	s.handleInputMsg(commandMsg{name: commands.CommandNameQuit, args: "now", commandID: "q3"})
@@ -196,9 +186,7 @@ func TestHandleInputMsg_QuitWithArguments(t *testing.T) {
 func TestHandleInputMsg_QuitAlias(t *testing.T) {
 	output := &MockOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: output},
-		},
+		Config: Config{Output: output},
 	}
 
 	s.handleInputMsg(commandMsg{name: "q", commandID: "q4"})

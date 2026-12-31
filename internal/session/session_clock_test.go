@@ -47,12 +47,10 @@ func TestFramesAndPartsShareOneBlockTime(t *testing.T) {
 	provider := &blockTimeProvider{}
 	out := &syncOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: out, MaxSteps: 2},
-			clock:  clock,
-		},
-		sharedState: sharedState{histCounter: 10},
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		Config:      Config{Output: out, MaxSteps: 2},
+		clock:       clock,
+		histCounter: 10,
+		taskEventCh: make(chan taskEvent, 20),
 	}
 
 	// The session is built first so the loop can be handed the session's own

@@ -18,9 +18,7 @@ import (
 // fixture session_id_renumber_test.go uses.
 func newSaveSession() *Session {
 	return &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Input: &nopInput{}, Output: &nopOutput{}},
-		},
+		Config: Config{Input: &nopInput{}, Output: &nopOutput{}},
 	}
 }
 

@@ -180,17 +180,11 @@ func TestAutoSummarizeMidTaskFailureEndsTheTurn(t *testing.T) {
 		MaxSteps: 10,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 100), // 65% = 65
-			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: output, SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
-		},
-		sharedState: sharedState{
-			ContextTokens: 10,
-			sessionCtx:    context.Background(),
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService:  testModelService(loop, provider, 100), // 65% = 65
+		Config:        Config{NoDelta: true, AutoSummarize: 65, Output: output, SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
+		ContextTokens: 10,
+		sessionCtx:    context.Background(),
+		taskEventCh:   make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -249,12 +243,11 @@ func TestAutoSummarizeTaskStartFailureSkipsTheTurn(t *testing.T) {
 	provider := &compactFailProvider{}
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 100),
-			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
-		},
-		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		modelService:  testModelService(loop, provider, 100),
+		Config:        Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
+		ContextTokens: 70, // over the 65% threshold
+		sessionCtx:    context.Background(),
+		taskEventCh:   make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -283,14 +276,11 @@ func TestAutoSummarizeTaskStartFailureSkipsContinue(t *testing.T) {
 	provider := &compactFailProvider{}
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 100),
-			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
-		},
-		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService:  testModelService(loop, provider, 100),
+		Config:        Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
+		ContextTokens: 70, // over the 65% threshold
+		sessionCtx:    context.Background(),
+		taskEventCh:   make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -346,12 +336,11 @@ func TestAutoSummarizeRunsAtContinueStart(t *testing.T) {
 	provider := &midTaskProvider{}
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 100),
-			Config:       Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
-		},
-		sharedState: sharedState{ContextTokens: 70, sessionCtx: context.Background()}, // over the 65% threshold
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		modelService:  testModelService(loop, provider, 100),
+		Config:        Config{NoDelta: true, AutoSummarize: 65, Output: io.Discard},
+		ContextTokens: 70, // over the 65% threshold
+		sessionCtx:    context.Background(),
+		taskEventCh:   make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -399,23 +388,17 @@ func TestAutoSummarizeCompactsMidTask(t *testing.T) {
 		MaxSteps: 10,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 100),
-			// SessionFile set so the pre-summarize backup actually runs: it is
-			// the path that reads the context size from the task goroutine, and
-			// this test is where a race on that read would surface (-race).
-			// Output captures the frames so the test can check the trailing
-			// "Continue" is echoed to the adapter.
-			Config: Config{NoDelta: true, AutoSummarize: 65, Output: output,
-				SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
-		},
-		sharedState: sharedState{
-			ContextTokens: 10, // below threshold: the task-start check stays quiet
-			sessionCtx:    context.Background(),
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService: testModelService(loop, provider, 100),
+		// SessionFile set so the pre-summarize backup actually runs: it is
+		// the path that reads the context size from the task goroutine, and
+		// this test is where a race on that read would surface (-race).
+		// Output captures the frames so the test can check the trailing
+		// "Continue" is echoed to the adapter.
+		Config: Config{NoDelta: true, AutoSummarize: 65, Output: output,
+			SessionFile: filepath.Join(t.TempDir(), "s.alaya")},
+		ContextTokens: 10, // below threshold: the task-start check stays quiet
+		sessionCtx:    context.Background(),
+		taskEventCh:   make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
@@ -476,19 +459,13 @@ func TestAutoSummarizeMidTaskSkippedBelowThreshold(t *testing.T) {
 		MaxSteps: 10,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			// 65% of 10000 = 6500, far above the mock's ~105 tokens: the task
-			// runs to its end without a compaction.
-			modelService: testModelService(loop, provider, 10000),
-			Config:       Config{NoDelta: true, AutoSummarize: 65},
-		},
-		sharedState: sharedState{
-			ContextTokens: 10,
-			sessionCtx:    context.Background(),
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		// 65% of 10000 = 6500, far above the mock's ~105 tokens: the task
+		// runs to its end without a compaction.
+		modelService:  testModelService(loop, provider, 10000),
+		Config:        Config{NoDelta: true, AutoSummarize: 65},
+		ContextTokens: 10,
+		sessionCtx:    context.Background(),
+		taskEventCh:   make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},

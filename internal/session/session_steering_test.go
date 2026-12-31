@@ -150,25 +150,19 @@ func steeringSession(t *testing.T, output *syncOutput, provider chat.Provider, t
 	t.Cleanup(cancel)
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Output:   output,
-				NoDelta:  true,
-				MaxSteps: 10,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Output:   output,
+			NoDelta:  true,
+			MaxSteps: 10,
 		},
-		sharedState: sharedState{
-			sessionCtx:    sessionCtx,
-			sessionCancel: cancel,
-			histCounter:   200,
-			// driveRun stands in for run(), so it has to stand in for everything
-			// run() does — including answering a task's ask for the queue.
-		},
-		runState: runState{
-			Contents:    contents,
-			taskEventCh: make(chan taskEvent, 64),
-		},
+		sessionCtx:    sessionCtx,
+		sessionCancel: cancel,
+		histCounter:   200,
+		// driveRun stands in for run(), so it has to stand in for everything
+		// run() does — including answering a task's ask for the queue.
+		Contents:    contents,
+		taskEventCh: make(chan taskEvent, 64),
 	}
 	s.state = StateReady
 	// The queue has one owner, and these tests drive the task from their own
@@ -1143,27 +1137,21 @@ func TestSteeringEndToEndThroughInputPipe(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{Tools: []chat.Tool{tool}, MaxSteps: 10})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 0),
-			Config: Config{
-				Input:       r,
-				Output:      output,
-				NoDelta:     true,
-				MaxSteps:    10,
-				SessionFile: savePath,
-			},
+		modelService: testModelService(loop, provider, 0),
+		Config: Config{
+			Input:       r,
+			Output:      output,
+			NoDelta:     true,
+			MaxSteps:    10,
+			SessionFile: savePath,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()

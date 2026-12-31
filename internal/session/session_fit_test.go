@@ -59,16 +59,10 @@ func TestRunTaskNormalFitsOversizeImagesBeforeStoring(t *testing.T) {
 		MaxSteps: 10,
 	})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}}, 0),
-			Config:       Config{NoDelta: true, Output: io.Discard},
-		},
-		sharedState: sharedState{
-			histCounter: 200,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService: testModelService(loop, &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}}, 0),
+		Config:       Config{NoDelta: true, Output: io.Discard},
+		histCounter:  200,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	oversize := fitTestDataURI(t, testMaxEdge+1, 3)
 	serveAsk(t, session)
@@ -125,16 +119,10 @@ func TestRunTaskNormalKeepsUndecodableImageAndEchoesItAsMedia(t *testing.T) {
 	})
 	var out bytes.Buffer
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}}, 0),
-			Config:       Config{NoDelta: true, Output: &out},
-		},
-		sharedState: sharedState{
-			histCounter: 200,
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService: testModelService(loop, &mockProviderStepFail{responses: []stepResponse{{text: "ok"}}}, 0),
+		Config:       Config{NoDelta: true, Output: &out},
+		histCounter:  200,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	webp := &chat.ImagePart{URI: "data:image/webp;base64,AAAA"}
 	serveAsk(t, session)

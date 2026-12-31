@@ -178,7 +178,7 @@ func (s *Session) applyVideoDefault(part chat.ContentPart) {
 
 // deltaWriter turns a delta into its frame. It writes through the session rather
 // than to a writer of its own, because the queue and its single writer are what
-// keep two frames from interleaving — see sharedState.outFrameCh and writeLoop,
+// keep two frames from interleaving — see Session.outFrameCh and writeLoop,
 // the goroutine that owns Output. Delta frames are ephemeral and are never
 // persisted.
 type deltaWriter struct {

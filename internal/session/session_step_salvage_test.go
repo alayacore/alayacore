@@ -37,16 +37,12 @@ func TestSplicedBatchIsForgottenWhenItsStepLands(t *testing.T) {
 	ms := testModelService(loop, provider, 100)
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: ms,
-			Config:       Config{NoDelta: true, AutoSummarize: 65},
-		},
-		sharedState: sharedState{
-			histCounter:   200,
-			ContextTokens: 10, // below the threshold: the task-start check stays quiet
-			sessionCtx:    context.Background(),
-		},
-		runState: runState{taskEventCh: make(chan taskEvent, 64)},
+		modelService:  ms,
+		Config:        Config{NoDelta: true, AutoSummarize: 65},
+		histCounter:   200,
+		ContextTokens: 10, // below the threshold: the task-start check stays quiet
+		sessionCtx:    context.Background(),
+		taskEventCh:   make(chan taskEvent, 64),
 	}
 	s.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "earlier", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},

@@ -121,20 +121,14 @@ func runOneTask(t *testing.T, s *Session, parts []chat.ContentPart) {
 
 func newAutoSummarizeTestSession(provider chat.Provider, limit int64, tokens int64) *Session {
 	return &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(chat.NewLoop(chat.LoopConfig{MaxSteps: 10}), provider, limit),
-			Config:       Config{NoDelta: true, AutoSummarize: 65},
-		},
-		sharedState: sharedState{
-			ContextTokens: tokens,
-			// A backup asks run() for the level, and the ask needs somewhere to
-			// give up if the session ends. Nothing here ends it, so this is the
-			// context that never does.
-			sessionCtx: context.Background(),
-		},
-		runState: runState{
-			taskEventCh: make(chan taskEvent, 20),
-		},
+		modelService:  testModelService(chat.NewLoop(chat.LoopConfig{MaxSteps: 10}), provider, limit),
+		Config:        Config{NoDelta: true, AutoSummarize: 65},
+		ContextTokens: tokens,
+		// A backup asks run() for the level, and the ask needs somewhere to
+		// give up if the session ends. Nothing here ends it, so this is the
+		// context that never does.
+		sessionCtx:  context.Background(),
+		taskEventCh: make(chan taskEvent, 20),
 	}
 }
 
@@ -171,27 +165,21 @@ func TestAutoSummarizeEndToEnd_RealRunLoop(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 10})
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, provider, 1000),
-			Config: Config{
-				Input:         r,
-				Output:        output,
-				NoDelta:       true,
-				MaxSteps:      10,
-				AutoSummarize: 65,
-			},
+		modelService: testModelService(loop, provider, 1000),
+		Config: Config{
+			Input:         r,
+			Output:        output,
+			NoDelta:       true,
+			MaxSteps:      10,
+			AutoSummarize: 65,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    ctx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
-		runDoneCh: make(chan struct{}),
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
 	}
 	s.mcpService = newMCPService(nil)
 	s.Start()

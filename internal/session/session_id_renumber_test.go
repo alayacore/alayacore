@@ -70,10 +70,7 @@ func TestSaveAndLoadReissuesHistoryIDsInRecordOrder(t *testing.T) {
 
 			sessionPath := filepath.Join(t.TempDir(), "renumber.alaya")
 			s := &Session{
-				runState: runState{},
-				sessionConfig: sessionConfig{
-					Config: Config{Input: &nopInput{}, Output: &nopOutput{}},
-				},
+				Config: Config{Input: &nopInput{}, Output: &nopOutput{}},
 			}
 			if err := s.saveContentToFile(sessionPath, tt.contents); err != nil {
 				t.Fatalf("save: %v", err)

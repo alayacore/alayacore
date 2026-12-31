@@ -64,24 +64,18 @@ func newDeferredPromptSession(t *testing.T, output *syncOutput, provider chat.Pr
 	t.Cleanup(cancel)
 
 	s := &Session{
-		sessionConfig: sessionConfig{
-			modelService: ms,
-			Config: Config{
-				Output:   output,
-				NoDelta:  true,
-				MaxSteps: 5,
-			},
+		modelService: ms,
+		Config: Config{
+			Output:   output,
+			NoDelta:  true,
+			MaxSteps: 5,
 		},
-		runState: runState{
-			Contents:    make([]chat.ContentPart, 0),
-			taskEventCh: make(chan taskEvent, 64),
-		},
-		sharedState: sharedState{
-			sessionCtx:    sessionCtx,
-			sessionCancel: cancel,
-			confirmChs:    make(map[string]chan bool),
-			askCh:         make(chan ask),
-		},
+		Contents:      make([]chat.ContentPart, 0),
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    sessionCtx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
 	}
 	s.mcpService = newMCPService(&mcp.Initializer{})
 	s.state = StateInitializing
@@ -235,8 +229,8 @@ func TestSteeringQueueFullIsRefused(t *testing.T) {
 func TestCancelDropsHeldPrompt(t *testing.T) {
 	output := &syncOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{Config: Config{Output: output}},
-		runState:      runState{pending: []chat.ContentPart{&chat.TextPart{Text: "held"}}},
+		Config:  Config{Output: output},
+		pending: []chat.ContentPart{&chat.TextPart{Text: "held"}},
 	}
 
 	cancelNow(t, s, dropQueuedSteering)
@@ -253,8 +247,8 @@ func TestCancelDropsHeldPrompt(t *testing.T) {
 func TestQuitDropsHeldPrompt(t *testing.T) {
 	output := &syncOutput{}
 	s := &Session{
-		sessionConfig: sessionConfig{Config: Config{Output: output}},
-		runState:      runState{pending: []chat.ContentPart{&chat.TextPart{Text: "held"}}},
+		Config:  Config{Output: output},
+		pending: []chat.ContentPart{&chat.TextPart{Text: "held"}},
 	}
 
 	if _, err := s.handleQuit(); err != nil {
@@ -276,19 +270,19 @@ func TestQuitDropsHeldPrompt(t *testing.T) {
 func TestShouldExit(t *testing.T) {
 	tests := []struct {
 		name   string
-		state  runState
+		state  Session
 		noCtx  bool
 		expect bool
 	}{
-		{"idle, input open", runState{}, false, false},
-		{"input ended, nothing in flight", runState{inputEnded: true}, false, true},
-		{"input ended, task running", runState{inputEnded: true, activeTask: &taskHandle{}}, false, false},
-		{"input ended, prompt held", runState{inputEnded: true, pending: []chat.ContentPart{&chat.TextPart{Text: "x"}}}, false, false},
-		{"quit accepted, nothing in flight", runState{quitting: true}, false, true},
-		{"quit accepted, task running", runState{quitting: true, activeTask: &taskHandle{}}, false, false},
-		{"quit accepted, prompt held", runState{quitting: true, pending: []chat.ContentPart{&chat.TextPart{Text: "x"}}}, false, false},
-		{"task running, input open", runState{activeTask: &taskHandle{}}, false, false},
-		{"context done", runState{quitting: false}, true, true},
+		{"idle, input open", Session{}, false, false},
+		{"input ended, nothing in flight", Session{inputEnded: true}, false, true},
+		{"input ended, task running", Session{inputEnded: true, activeTask: &taskHandle{}}, false, false},
+		{"input ended, prompt held", Session{inputEnded: true, pending: []chat.ContentPart{&chat.TextPart{Text: "x"}}}, false, false},
+		{"quit accepted, nothing in flight", Session{quitting: true}, false, true},
+		{"quit accepted, task running", Session{quitting: true, activeTask: &taskHandle{}}, false, false},
+		{"quit accepted, prompt held", Session{quitting: true, pending: []chat.ContentPart{&chat.TextPart{Text: "x"}}}, false, false},
+		{"task running, input open", Session{activeTask: &taskHandle{}}, false, false},
+		{"context done", Session{quitting: false}, true, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -297,10 +291,8 @@ func TestShouldExit(t *testing.T) {
 			if tt.noCtx {
 				cancel()
 			}
-			s := &Session{
-				runState:    tt.state,
-				sharedState: sharedState{sessionCtx: ctx},
-			}
+			s := tt.state
+			s.sessionCtx = ctx
 			if got := s.shouldExit(); got != tt.expect {
 				t.Errorf("shouldExit() = %v, want %v", got, tt.expect)
 			}

@@ -170,8 +170,8 @@ func TestForkUnknownID(t *testing.T) {
 
 func newForkTestSession(contents []chat.ContentPart) *Session {
 	return &Session{
-		runState:      runState{Contents: contents},
-		sessionConfig: sessionConfig{Config: Config{Input: &nopInput{}, Output: &nopOutput{}}},
+		Contents: contents,
+		Config:   Config{Input: &nopInput{}, Output: &nopOutput{}},
 	}
 }
 

@@ -27,8 +27,8 @@ func TestSendEventGivesUpWhenTheSessionIsOver(t *testing.T) {
 	s := &Session{
 		// Unbuffered and unread: with a live session this send would block
 		// forever, which is exactly the state the test distinguishes.
-		runState:  runState{taskEventCh: make(chan taskEvent)},
-		runDoneCh: done,
+		taskEventCh: make(chan taskEvent),
+		runDoneCh:   done,
 	}
 
 	sent := make(chan struct{})
@@ -50,8 +50,8 @@ func TestSendEventGivesUpWhenTheSessionIsOver(t *testing.T) {
 func TestSendEventDeliversWhileTheSessionLives(t *testing.T) {
 	ch := make(chan taskEvent, 1)
 	s := &Session{
-		runState:  runState{taskEventCh: ch},
-		runDoneCh: make(chan struct{}), // run() is still there
+		taskEventCh: ch,
+		runDoneCh:   make(chan struct{}), // run() is still there
 	}
 
 	s.sendEvent(stepStartEvent{Step: 2})

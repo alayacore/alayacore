@@ -48,20 +48,14 @@ func TestTheWriterDoesNotOutliveTheSession(t *testing.T) {
 		r, w := io.Pipe()
 
 		s := &Session{
-			sessionConfig: sessionConfig{
-				modelService: testModelService(nil, nilProvider{}, 0),
-				Config:       Config{Input: r, Output: &syncOutput{}},
-			},
-			runState: runState{
-				taskEventCh: make(chan taskEvent, 64),
-			},
-			sharedState: sharedState{
-				sessionCtx:    ctx,
-				sessionCancel: cancel,
-				confirmChs:    make(map[string]chan bool),
-				askCh:         make(chan ask),
-			},
-			runDoneCh: make(chan struct{}),
+			modelService:  testModelService(nil, nilProvider{}, 0),
+			Config:        Config{Input: r, Output: &syncOutput{}},
+			taskEventCh:   make(chan taskEvent, 64),
+			sessionCtx:    ctx,
+			sessionCancel: cancel,
+			confirmChs:    make(map[string]chan bool),
+			askCh:         make(chan ask),
+			runDoneCh:     make(chan struct{}),
 		}
 		s.mcpService = newMCPService(nil)
 		s.Start()
@@ -130,8 +124,8 @@ func TestAWriterThatFailedStopsWriting(t *testing.T) {
 	defer cancel()
 
 	s := &Session{
-		sessionConfig: sessionConfig{Config: Config{Output: out}},
-		sharedState:   sharedState{sessionCtx: ctx, sessionCancel: cancel},
+		Config:     Config{Output: out},
+		sessionCtx: ctx, sessionCancel: cancel,
 	}
 	s.outFrameCh = make(chan outFrame, queued)
 	s.shutdownCh = make(chan struct{})

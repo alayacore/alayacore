@@ -19,9 +19,7 @@ import (
 func TestWriteToolResultFrame(t *testing.T) {
 	output := &mockOutput{}
 	session := &Session{
-		sessionConfig: sessionConfig{
-			Config: Config{Output: output},
-		},
+		Config: Config{Output: output},
 	}
 
 	if err := session.writeToolResult(chat.ToolResult{

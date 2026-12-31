@@ -48,12 +48,10 @@ func (invertedArrivalProvider) SetReasoningConfigs(_ map[int]json.RawMessage) {}
 func TestSessionFileKeepsProtocolOrderForCutStep(t *testing.T) {
 	loop := chat.NewLoop(chat.LoopConfig{MaxSteps: 1})
 	session := &Session{
-		sessionConfig: sessionConfig{
-			modelService: testModelService(loop, invertedArrivalProvider{}, 0),
-			Config:       Config{NoDelta: true},
-		},
-		sharedState: sharedState{histCounter: 10},
-		runState:    runState{taskEventCh: make(chan taskEvent, 20)},
+		modelService: testModelService(loop, invertedArrivalProvider{}, 0),
+		Config:       Config{NoDelta: true},
+		histCounter:  10,
+		taskEventCh:  make(chan taskEvent, 20),
 	}
 	session.Contents = []chat.ContentPart{
 		&chat.TextPart{Text: "hi", ContentPartMeta: chat.ContentPartMeta{Role: chat.RoleUser}},
