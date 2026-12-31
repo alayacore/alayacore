@@ -225,6 +225,35 @@ func TestLoopDoesNotRetryPermanentError(t *testing.T) {
 	}
 }
 
+// A request that never produced a stream is reported in the loop's own words, and
+// the failure behind it is still that failure.
+//
+// Both halves matter and a test for either alone would miss the other. The prefix
+// is what a log reader matches on, and dropping it changes nothing observable
+// except the sentence. The wrap is %w, and a %v would print the same sentence
+// while losing the status — which is what IsRetryable reads, so the retry
+// classification would quietly stop working on every provider error.
+func TestLoopReportsARequestThatNeverStreamed(t *testing.T) {
+	fastRetries(t)
+	p := &retryScriptProvider{failures: []error{&APIError{StatusCode: 401}}}
+	loop := NewLoop(LoopConfig{Provider: p, MaxSteps: 3})
+
+	_, err := loop.Run(context.Background(), userText(), p.onRetry, nil)
+	if err == nil {
+		t.Fatal("Run error = nil, want the failure reported")
+	}
+	if !strings.Contains(err.Error(), "provider stream failed") {
+		t.Errorf("error = %q, want it to name the request that never streamed", err)
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 401 {
+		t.Errorf("error = %v, want the provider's own *APIError 401 reachable through the wrap", err)
+	}
+	if p.calls != 1 {
+		t.Errorf("provider calls = %d, want 1 (a permanent failure is not re-sent)", p.calls)
+	}
+}
+
 // The class rule reaches the loop: an unregistered 5xx spends the budget
 // instead of ending the task on its first answer. This is the field's
 // `API error (status 550)` — a code no registry names, from a gateway the
