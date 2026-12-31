@@ -13,7 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/alayacore/alayacore/internal/debug"
 	"github.com/alayacore/alayacore/internal/lines"
 )
 
@@ -56,7 +55,9 @@ type StdioTransport struct {
 	readErr  error
 	readerWg sync.WaitGroup
 
-	debugWriter io.WriteCloser // non-nil when --debug-log is enabled; logs raw JSON-RPC
+	// debugWriter is the client's log, written to and never closed here: it
+	// outlives this transport, so a reconnect reuses it. nil when off.
+	debugWriter io.Writer
 
 	// stderrTail holds the last bytes the server wrote to stderr, so a
 	// connection failure can report the real cause instead of a bare EOF.
@@ -88,8 +89,11 @@ func newStdioReader(r io.Reader) *lines.Reader {
 }
 
 // NewStdioTransport creates a stdio transport that spawns the given command.
-// debugDir "" = no debug logging; "." = write to CWD.
-func NewStdioTransport(command string, args []string, env map[string]string, debugDir string) (*StdioTransport, error) {
+// debug may be nil, meaning no debug logging.
+//
+// The log is the caller's: this transport writes to it and never closes it, so a
+// reconnect reuses the one the client opened.
+func NewStdioTransport(command string, args []string, env map[string]string, debug io.Writer) (*StdioTransport, error) {
 	cmd := exec.Command(command, args...)
 
 	stdin, err := cmd.StdinPipe()
@@ -107,21 +111,6 @@ func NewStdioTransport(command string, args []string, env map[string]string, deb
 		cmd.Env = append(cmd.Environ(), mapToEnvSlice(env)...)
 	}
 
-	// Initialize the debug writer before spawning anything: a debug log the
-	// user asked for but cannot be opened is a startup configuration error,
-	// reported rather than silently connecting without logs. Creating it here
-	// also means the failure path needs no process cleanup.
-	var debugWriter io.WriteCloser
-	if debugDir != "" {
-		dw, err := debug.NewDebugWriter(debugDir, "alayacore-debug-mcp")
-		if err != nil {
-			stdin.Close()
-			stdout.Close()
-			return nil, err
-		}
-		debugWriter = dw
-	}
-
 	// Capture the server's stderr. With cmd.Stderr left nil, os/exec connects
 	// the child's stderr to the null device, so every startup diagnostic
 	// (missing module, unhandled rejection, Python ImportError) is discarded
@@ -132,19 +121,16 @@ func NewStdioTransport(command string, args []string, env map[string]string, deb
 	// rather than only the surviving tail.
 	stderrTail := &boundedTail{max: maxStderrTail}
 	var stderrSink io.Writer = stderrTail
-	if debugWriter != nil {
+	if debug != nil {
 		// No lock needed: os/exec copies a given stream from one goroutine,
 		// so the two destinations are never written concurrently.
-		stderrSink = io.MultiWriter(stderrTail, debugWriter)
+		stderrSink = io.MultiWriter(stderrTail, debug)
 	}
 	cmd.Stderr = stderrSink
 
 	if err := cmd.Start(); err != nil {
 		stdin.Close()
 		stdout.Close()
-		if debugWriter != nil {
-			debugWriter.Close()
-		}
 		return nil, fmt.Errorf("start command: %w", err)
 	}
 
@@ -156,11 +142,7 @@ func NewStdioTransport(command string, args []string, env map[string]string, deb
 		processExited: make(chan struct{}),
 		pending:       make(map[requestID]chan<- jsonrpcResponse),
 		stderrTail:    stderrTail,
-		debugWriter:   debugWriter,
-	}
-
-	if debugWriter != nil {
-		fmt.Fprintf(debugWriter, "MCP debug log started for: %s %v\n", command, args)
+		debugWriter:   debug,
 	}
 
 	t.readerWg.Add(1)
@@ -492,10 +474,6 @@ func (t *StdioTransport) Close() error {
 
 		t.readerWg.Wait()
 
-		if t.debugWriter != nil {
-			t.debugWriter.Close()
-		}
-
 		// Signal that transport is done. If the process died unexpectedly
 		// (monitor closed done first), this is a no-op.
 		t.doneOnce.Do(func() { close(t.done) })
@@ -507,9 +485,6 @@ func (t *StdioTransport) Close() error {
 func (t *StdioTransport) Done() <-chan struct{} {
 	return t.done
 }
-
-// DebugWriter returns the debug log, or nil when debug logging is off.
-func (t *StdioTransport) DebugWriter() io.Writer { return t.debugWriter }
 
 // StderrTail returns the last bytes the server wrote to stderr, satisfying
 // stderrDiagnostician so connection failures can name their real cause.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -57,6 +58,7 @@ func TestHandshakeRecordsUndeliveredInitializedNotification(t *testing.T) {
 	client.adapter = NewAdapterV20250618()
 	mt := transportWithFailingSend(t, initializeResponse(t, version))
 	client.storeTransport(mt)
+	client.debugWriter = mt
 
 	if _, err := client.adapter.Handshake(context.Background(), client); err != nil {
 		t.Fatalf("Handshake: %v (a failed notification must not fail the handshake)", err)
@@ -83,6 +85,7 @@ func TestNeedsPersistedAuthRecordsUnreadableTokenCache(t *testing.T) {
 	})
 	mt := newMockTransport(nil)
 	client.storeTransport(mt)
+	client.debugWriter = mt
 
 	if !client.needsPersistedAuth() {
 		t.Error("needsPersistedAuth = false, want true (the fallback is to authorize)")
@@ -108,6 +111,7 @@ func TestOAuthTokenPersistFailureIsRecorded(t *testing.T) {
 	})
 	mt := newMockTransport(nil)
 	client.storeTransport(mt)
+	client.debugWriter = mt
 
 	// The connect that follows cannot succeed without a real transport, and
 	// that is the point: the save failure must not be what stops it.
@@ -161,3 +165,38 @@ func TestStdioServerReplyFailureIsRecorded(t *testing.T) {
 type writeCloser struct{ bytes.Buffer }
 
 func (w *writeCloser) Close() error { return nil }
+
+// TestReconnectingServerKeepsOneDebugLog: an authorization_code server connects
+// once to learn it needs auth and again once it has it, so one server builds two
+// transports in one run. The log is the server's conversation, not one
+// connection's, so both write to the same file — a transport that opened its own
+// would leave the run's history split in two, and the first half would be the
+// half that explains why it had to authorize.
+func TestReconnectingServerKeepsOneDebugLog(t *testing.T) {
+	dir := t.TempDir()
+	c := NewClient(ServerConfig{
+		Name:         "oauth",
+		URL:          "http://127.0.0.1:1",
+		DebugDir:     dir,
+		ProtoVersion: "2025-06-18",
+	})
+	t.Cleanup(func() { _ = c.Close() })
+
+	for i := range 2 {
+		if _, err := c.createTransport(); err != nil {
+			t.Fatalf("createTransport #%d: %v", i+1, err)
+		}
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 {
+		names := make([]string, len(entries))
+		for i, e := range entries {
+			names[i] = e.Name()
+		}
+		t.Errorf("two transports for one server wrote %d debug logs, want 1: %v", len(entries), names)
+	}
+}

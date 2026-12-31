@@ -259,7 +259,7 @@ func TestHTTPTransport_SendReceive_JSON(t *testing.T) {
 	srv := newHTTPServer(t)
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	ctx := context.Background()
@@ -285,7 +285,7 @@ func TestHTTPTransport_SendReceive_SSE(t *testing.T) {
 	srv := newHTTPServer(t, withResponseMode("sse"))
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	ctx := context.Background()
@@ -321,7 +321,7 @@ func TestHTTPTransport_PendingResponseCloseOwnership(t *testing.T) {
 	result := json.RawMessage(`{"echo":"ok"}`)
 
 	t.Run("response delivered first", func(t *testing.T) {
-		tr, err := NewHTTPTransport("http://127.0.0.1:0", "")
+		tr, err := NewHTTPTransport("http://127.0.0.1:0", nil)
 		if err != nil {
 			t.Fatalf("NewHTTPTransport: %v", err)
 		}
@@ -349,7 +349,7 @@ func TestHTTPTransport_PendingResponseCloseOwnership(t *testing.T) {
 	})
 
 	t.Run("stream ended first", func(t *testing.T) {
-		tr, err := NewHTTPTransport("http://127.0.0.1:0", "")
+		tr, err := NewHTTPTransport("http://127.0.0.1:0", nil)
 		if err != nil {
 			t.Fatalf("NewHTTPTransport: %v", err)
 		}
@@ -387,7 +387,7 @@ func TestHTTPTransport_SendReceive_SSEStreamEndsWithoutResponse(t *testing.T) {
 	srv := newHTTPServer(t, withResponseMode("sse"), withSSEEndWithoutResponse())
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	// Bounded: a stream's end that never releases the waiter has to report
@@ -419,7 +419,7 @@ func TestHTTPTransport_Send_Notification(t *testing.T) {
 	srv := newHTTPServer(t)
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	err := tr.Send(context.Background(), jsonrpcRequest{
@@ -435,7 +435,7 @@ func TestHTTPTransport_Send_Notification(t *testing.T) {
 
 func TestHTTPTransport_SendReceive_Error(t *testing.T) {
 	srv := newHTTPServer(t)
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	srv.Close()
@@ -454,7 +454,7 @@ func TestHTTPTransport_Close(t *testing.T) {
 	srv := newHTTPServer(t)
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 
 	if err := tr.Close(); err != nil {
 		t.Errorf("Close: %v", err)
@@ -474,7 +474,7 @@ func TestHTTPTransport_ContextCancellation(t *testing.T) {
 	srv := newHTTPServer(t, withResponseDelay(5*time.Second))
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
@@ -497,7 +497,7 @@ func TestHTTPTransport_GETStream(t *testing.T) {
 	srv := newHTTPServer(t)
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	ctx := context.Background()
@@ -564,7 +564,7 @@ func TestHTTPTransport_GETStreamMethodNotAllowed(t *testing.T) {
 	}()
 
 	serverURL := "http://" + listener.Addr().String()
-	tr, _ := NewHTTPTransport(serverURL, "")
+	tr, _ := NewHTTPTransport(serverURL, nil)
 	defer tr.Close()
 
 	_, err = tr.StartGETStream(context.Background())
@@ -579,31 +579,58 @@ func TestHTTPTransport_GETStreamMethodNotAllowed(t *testing.T) {
 	wg.Wait()
 }
 
+// TestHTTPTransport_DebugLogging: the transport writes what it sends to the log
+// it was handed, and leaves that log open — closing it is the client's, since the
+// log outlives one connection.
 func TestHTTPTransport_DebugLogging(t *testing.T) {
 	srv := newHTTPServer(t)
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), t.TempDir())
+	log := &syncBuffer{}
+	tr, _ := NewHTTPTransport(srv.URL(), log)
 	defer tr.Close()
-	t.Cleanup(func() { tr.debugWriter.Close() })
 
 	ctx := context.Background()
-	_, err := tr.SendReceive(ctx, jsonrpcRequest{
+	if _, err := tr.SendReceive(ctx, jsonrpcRequest{
 		JSONRPC: "2.0",
 		ID:      requestID("1"),
 		Method:  "test/debug",
-	})
-	if err != nil {
+	}); err != nil {
 		t.Fatalf("SendReceive: %v", err)
 	}
 
-	err = tr.Send(ctx, jsonrpcRequest{
+	if err := tr.Send(ctx, jsonrpcRequest{
 		JSONRPC: "2.0",
 		Method:  "notifications/debug",
-	})
-	if err != nil {
+	}); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
+
+	got := log.String()
+	for _, want := range []string{"test/debug", "notifications/debug"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the log does not carry %q: %s", want, got)
+		}
+	}
+}
+
+// syncBuffer is a debug sink a test can read back while a transport goroutine is
+// still writing to it.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 // ============================================================================
@@ -616,7 +643,7 @@ func TestV2025_11_25_SessionManagement(t *testing.T) {
 	defer srv.Close()
 
 	adapter := NewAdapterV20251125()
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	// Attach adapter to transport.
@@ -659,7 +686,7 @@ func TestV2026_07_28_NoSession(t *testing.T) {
 	defer srv.Close()
 
 	adapter := NewAdapterV20260728()
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 	tr.SetHTTPAdapter(adapter)
 
@@ -683,7 +710,7 @@ func TestMultipleConcurrentRequests(t *testing.T) {
 	srv := newHTTPServer(t)
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 	defer tr.Close()
 
 	const numRequests = 5
@@ -716,7 +743,7 @@ func TestNoDoubleClose(t *testing.T) {
 	srv := newHTTPServer(t)
 	defer srv.Close()
 
-	tr, _ := NewHTTPTransport(srv.URL(), "")
+	tr, _ := NewHTTPTransport(srv.URL(), nil)
 
 	var wg sync.WaitGroup
 	for range 10 {
@@ -788,7 +815,7 @@ func TestSSEEventBoundIsOnTheEvent(t *testing.T) {
 // take every later JSON-RPC call with it, exactly as a model endpoint would —
 // and with no error to retry on, so nothing would be reported.
 func TestNewHTTPTransportPinsHTTP1(t *testing.T) {
-	tr, err := NewHTTPTransport("https://example.invalid/mcp", "")
+	tr, err := NewHTTPTransport("https://example.invalid/mcp", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

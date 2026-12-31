@@ -134,7 +134,7 @@ func TestLegacyHTTPWire(t *testing.T) {
 				t.Fatalf("%s: adapter is not an HTTPAdapter", tc.version)
 			}
 
-			tr, err := NewHTTPTransport(srv.URL, "")
+			tr, err := NewHTTPTransport(srv.URL, nil)
 			if err != nil {
 				t.Fatalf("NewHTTPTransport: %v", err)
 			}

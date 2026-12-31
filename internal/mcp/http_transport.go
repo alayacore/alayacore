@@ -11,7 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/alayacore/alayacore/internal/debug"
 	"github.com/alayacore/alayacore/internal/httpx"
 	"github.com/alayacore/alayacore/internal/mcp/auth"
 	"github.com/alayacore/alayacore/internal/sse"
@@ -75,7 +74,8 @@ type HTTPTransport struct {
 	closeOnce sync.Once
 	done      chan struct{}
 
-	debugWriter io.WriteCloser
+	// debugWriter is the client's log, written to and never closed here.
+	debugWriter io.Writer
 
 	// notificationHandler is published by SetNotificationHandler, which the
 	// caller invokes after the transport may already be reading (a POST
@@ -143,10 +143,12 @@ func (s *sseReadCloser) Close() error {
 }
 
 // NewHTTPTransport creates a new HTTP transport.
-// debugDir "" = no debug logging; "." = write to CWD.
-// It does NOT connect immediately; the first Send/SendReceive will POST
-// to the endpoint.
-func NewHTTPTransport(endpointURL string, debugDir string) (*HTTPTransport, error) {
+// debug may be nil, meaning no debug logging. It does NOT connect immediately;
+// the first Send/SendReceive will POST to the endpoint.
+//
+// The log is the caller's: this transport writes to it and never closes it, so a
+// reconnect reuses the one the client opened.
+func NewHTTPTransport(endpointURL string, debug io.Writer) (*HTTPTransport, error) {
 	t := &HTTPTransport{
 		endpointURL: endpointURL,
 		httpClient: &http.Client{
@@ -160,20 +162,9 @@ func NewHTTPTransport(endpointURL string, debugDir string) (*HTTPTransport, erro
 			// program's one HTTP policy (see internal/httpx): HTTP/1.1 only.
 			Transport: httpx.NewTransport(),
 		},
-		pending: make(map[requestID]chan<- jsonrpcResponse),
-		done:    make(chan struct{}),
-	}
-
-	if debugDir != "" {
-		// Never fall back to os.Stderr (see debug.NewDebugWriter): this
-		// transport closes the writer, which would kill the process's
-		// stderr. A debug log that cannot be opened is reported instead.
-		dw, err := debug.NewDebugWriter(debugDir, "alayacore-debug-mcp")
-		if err != nil {
-			return nil, err
-		}
-		t.debugWriter = dw
-		fmt.Fprintf(dw, "MCP HTTP debug log started for: %s\n", endpointURL)
+		pending:     make(map[requestID]chan<- jsonrpcResponse),
+		done:        make(chan struct{}),
+		debugWriter: debug,
 	}
 
 	return t, nil
@@ -314,10 +305,6 @@ func (t *HTTPTransport) Close() error {
 		}
 		t.postSSEMu.Unlock()
 
-		if t.debugWriter != nil {
-			t.debugWriter.Close()
-		}
-
 		close(t.done)
 	})
 	return nil
@@ -344,11 +331,6 @@ func (t *HTTPTransport) notifHandler() NotificationHandler {
 // SetAuthProvider sets the OAuth token provider for this transport.
 func (t *HTTPTransport) SetAuthProvider(ap auth.TokenProvider) {
 	t.authProvider = ap
-}
-
-// DebugWriter returns the debug log writer, or nil if debug is not enabled.
-func (t *HTTPTransport) DebugWriter() io.Writer {
-	return t.debugWriter
 }
 
 // ============================================================================

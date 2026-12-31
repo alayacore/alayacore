@@ -73,7 +73,7 @@ func TestHTTPAdapterOwnRequestsCarryTheCredential(t *testing.T) {
 		t.Run(tc.version, func(t *testing.T) {
 			srv := newAdapterRequestServer(t)
 
-			tr, err := NewHTTPTransport(srv.URL, "")
+			tr, err := NewHTTPTransport(srv.URL, nil)
 			if err != nil {
 				t.Fatalf("NewHTTPTransport: %v", err)
 			}

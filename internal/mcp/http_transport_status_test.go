@@ -30,7 +30,7 @@ func errorStatusTransport(t *testing.T, status int, contentType, body string) *H
 	go func() { _ = srv.Serve(listener) }()
 	t.Cleanup(func() { _ = srv.Close() })
 
-	tr, err := NewHTTPTransport("http://"+listener.Addr().String(), "")
+	tr, err := NewHTTPTransport("http://"+listener.Addr().String(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

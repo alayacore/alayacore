@@ -55,7 +55,7 @@ func (s *headerRecordingServer) authorizations() []string {
 func TestStartGETStreamPresentsTheCredential(t *testing.T) {
 	srv := newHeaderRecordingServer(t)
 
-	tr, err := NewHTTPTransport(srv.URL, "")
+	tr, err := NewHTTPTransport(srv.URL, nil)
 	if err != nil {
 		t.Fatalf("NewHTTPTransport: %v", err)
 	}

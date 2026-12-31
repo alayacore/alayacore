@@ -45,7 +45,7 @@ func TestSetNotificationHandlerDuringReadLoop(t *testing.T) {
 		return // running as the test server subprocess
 	}
 
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	stop := make(chan struct{})

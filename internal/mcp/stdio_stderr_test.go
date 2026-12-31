@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -22,7 +21,7 @@ func TestStdioTransportCapturesServerStderr(t *testing.T) {
 		map[string]string{
 			"MCP_TEST_SERVER":          "1",
 			"MCP_TEST_SERVER_DIE_WITH": diagnostic,
-		}, "")
+		}, nil)
 	if err != nil {
 		t.Fatalf("NewStdioTransport: %v", err)
 	}
@@ -112,31 +111,20 @@ func TestBoundedTailKeepsLastBytesAndIsConcurrencySafe(t *testing.T) {
 // test is what keeps that promise honest.
 func TestStdioTransportWritesServerStderrToDebugLog(t *testing.T) {
 	const diagnostic = "server: fatal config error: missing API key"
-	dir := t.TempDir()
+	log := &syncBuffer{}
 
 	tr, err := NewStdioTransport(os.Args[0],
 		[]string{"-test.run=^TestStdioTransportWritesServerStderrToDebugLog$"},
 		map[string]string{
 			"MCP_TEST_SERVER":          "1",
 			"MCP_TEST_SERVER_DIE_WITH": diagnostic,
-		}, dir)
+		}, log)
 	if err != nil {
 		t.Fatalf("NewStdioTransport: %v", err)
 	}
-	tr.Close() // also closes the debug writer, flushing it
+	tr.Close()
 
-	logs, err := filepath.Glob(filepath.Join(dir, "alayacore-debug-mcp-*.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(logs) == 0 {
-		t.Fatal("no debug log was created")
-	}
-	data, err := os.ReadFile(logs[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), diagnostic) {
-		t.Errorf("debug log does not contain the server stderr.\nlog=%q\nwant=%q", data, diagnostic)
+	if got := log.String(); !strings.Contains(got, diagnostic) {
+		t.Errorf("the log does not carry the server's stderr.\nlog=%q\nwant=%q", got, diagnostic)
 	}
 }

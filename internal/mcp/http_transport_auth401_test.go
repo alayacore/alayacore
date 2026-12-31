@@ -87,7 +87,7 @@ func (s *authRecordingServer) authorizations() []string {
 // because the first one was refused. Two requests, one refresh.
 func TestDoPOSTRefreshesOnceOn401(t *testing.T) {
 	srv := newAuthRecordingServer(t)
-	tr, err := NewHTTPTransport(srv.URL, "")
+	tr, err := NewHTTPTransport(srv.URL, nil)
 	if err != nil {
 		t.Fatalf("NewHTTPTransport: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestDoPOSTRefreshesOnceOn401(t *testing.T) {
 // recognize it without matching prose.
 func TestDoPOST_RefusedRefreshStops(t *testing.T) {
 	srv := newAuthRecordingServer(t)
-	tr, err := NewHTTPTransport(srv.URL, "")
+	tr, err := NewHTTPTransport(srv.URL, nil)
 	if err != nil {
 		t.Fatalf("NewHTTPTransport: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestDoPOST_StaticTokenStillRetriesOnce(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	tr, err := NewHTTPTransport(srv.URL, "")
+	tr, err := NewHTTPTransport(srv.URL, nil)
 	if err != nil {
 		t.Fatalf("NewHTTPTransport: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestDoPOST_RefusedCredentialSendsNothing(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	tr, err := NewHTTPTransport(srv.URL, "")
+	tr, err := NewHTTPTransport(srv.URL, nil)
 	if err != nil {
 		t.Fatalf("NewHTTPTransport: %v", err)
 	}

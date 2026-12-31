@@ -425,7 +425,9 @@ alayacore --debug-log=/tmp      # write to /tmp
 ```
 
 This creates `alayacore-debug-mcp-N.log` (N = 0, 1, 2, ...) in the current
-directory. Each run creates a new file so historical logs are preserved:
+directory — one file per server, for that server's whole life, so a server that
+has to authorize and reconnect does not split its own history across two. Each run
+creates new files so historical logs are preserved:
 
 ```
 MCP debug log started for: npx @anthropic/mcp-db-server

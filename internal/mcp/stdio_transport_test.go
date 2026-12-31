@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -308,7 +309,7 @@ func runMCPServer() {
 // newStdioTestTransport creates a StdioTransport backed by the test binary
 // itself as the subprocess. Additional environment variables can be passed
 // to configure the test server behavior.
-func newStdioTestTransport(t *testing.T, extraEnv map[string]string, debugDir string) *StdioTransport {
+func newStdioTestTransport(t *testing.T, extraEnv map[string]string, debug io.Writer) *StdioTransport {
 	t.Helper()
 
 	env := map[string]string{
@@ -322,7 +323,7 @@ func newStdioTestTransport(t *testing.T, extraEnv map[string]string, debugDir st
 		os.Args[0],
 		[]string{"-test.run=^TestStdioTransport$"},
 		env,
-		debugDir,
+		debug,
 	)
 	if err != nil {
 		t.Fatalf("NewStdioTransport() error = %v", err)
@@ -382,7 +383,7 @@ func TestStdioTransport_SendReceive(t *testing.T) {
 		return // skip when running as test server
 	}
 
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	ctx := context.Background()
@@ -411,7 +412,7 @@ func TestStdioTransport_SendReceive_Error(t *testing.T) {
 		return
 	}
 
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	ctx := context.Background()
@@ -441,7 +442,7 @@ func TestStdioTransport_Send_Notification(t *testing.T) {
 		return
 	}
 
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	err := transport.Send(context.Background(), jsonrpcRequest{
@@ -462,7 +463,7 @@ func TestStdioTransport_SendReceive_WithNotification(t *testing.T) {
 	}
 
 	// Mix notifications and requests — notifications should not interfere.
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	ctx := context.Background()
@@ -499,7 +500,7 @@ func TestStdioTransport_Close(t *testing.T) {
 		return
 	}
 
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	if err := transport.Close(); err != nil {
@@ -537,7 +538,7 @@ func TestStdioTransport_ContextCancellation(t *testing.T) {
 
 	transport := newStdioTestTransport(t, map[string]string{
 		"MCP_TEST_SERVER_DELAY_MS": "5000", // Server delays 5s
-	}, "")
+	}, nil)
 	waitForReady(t, transport)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
@@ -563,7 +564,7 @@ func TestStdioTransport_ServerPing(t *testing.T) {
 
 	// The s2c/ prefix tells the test server to send a server-to-client
 	// ping request before responding to the original request.
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	ctx := context.Background()
@@ -590,7 +591,7 @@ func TestStdioTransport_MultipleConcurrentRequests(t *testing.T) {
 		return
 	}
 
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	const numRequests = 5
@@ -639,10 +640,10 @@ func TestStdioTransport_DebugLogging(t *testing.T) {
 		return
 	}
 
-	// Debug mode should not crash.
-	transport := newStdioTestTransport(t, nil, t.TempDir())
+	// Debug mode should not crash, and it should have logged what it sent.
+	log := &syncBuffer{}
+	transport := newStdioTestTransport(t, nil, log)
 	waitForReady(t, transport)
-	t.Cleanup(func() { transport.debugWriter.Close() })
 
 	ctx := context.Background()
 	resp, err := transport.SendReceive(ctx, jsonrpcRequest{
@@ -677,7 +678,7 @@ func TestStdioTransport_DoneOnClose(t *testing.T) {
 		return
 	}
 
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	transport.Close()
@@ -697,7 +698,7 @@ func TestStdioTransport_DoneOnProcessExit(t *testing.T) {
 
 	transport := newStdioTestTransport(t, map[string]string{
 		"MCP_TEST_SERVER_WAIT_EOF": "1",
-	}, "")
+	}, nil)
 	waitForReady(t, transport)
 
 	// Close stdin to trigger server exit → then readLoop should exit
@@ -721,7 +722,7 @@ func TestStdioTransport_SendReceive_InvalidJSON(t *testing.T) {
 	// method starts with "malformed/". The readLoop should log a warning
 	// and continue without crashing. The pending channel should eventually
 	// be cleaned up when the transport is closed.
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	// Register a pending request.
@@ -766,7 +767,7 @@ func TestStdioTransport_ProcessExitDuringSendReceive(t *testing.T) {
 	// Use wait-eof mode so the server doesn't exit until stdin is closed.
 	transport := newStdioTestTransport(t, map[string]string{
 		"MCP_TEST_SERVER_WAIT_EOF": "1",
-	}, "")
+	}, nil)
 	waitForReady(t, transport)
 
 	// Register a pending request.
@@ -798,7 +799,7 @@ func TestStdioTransport_EnvironmentVariables(t *testing.T) {
 	// Verify that environment variables are passed to the subprocess.
 	transport := newStdioTestTransport(t, map[string]string{
 		"MCP_TEST_CUSTOM_VAR": "custom_value",
-	}, "")
+	}, nil)
 	waitForReady(t, transport)
 
 	// The test server inherits the environment. We can verify by checking
@@ -832,7 +833,7 @@ func TestStdioTransport_SendReceive_WithCustomError(t *testing.T) {
 		return
 	}
 
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 	waitForReady(t, transport)
 
 	// "error/custom" triggers a custom error code -32000 in the test server.
@@ -863,7 +864,7 @@ func TestStdioTransport_SendReceive_WithCustomError(t *testing.T) {
 // arrives as one NDJSON line, and the scanner must not be left at
 // bufio.Scanner's 64KB default, which drops the line and kills the transport.
 func TestStdioTransport_ResponseLargerThanScanBuffer(t *testing.T) {
-	transport := newStdioTestTransport(t, nil, "")
+	transport := newStdioTestTransport(t, nil, nil)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -967,7 +968,7 @@ func TestSendCancelEndsABlockedWrite(t *testing.T) {
 
 	transport := newStdioTestTransport(t, map[string]string{
 		"MCP_TEST_SERVER_NO_READ_MS": "500",
-	}, "")
+	}, nil)
 
 	// Larger than a pipe's buffer (64KB on Linux), so it cannot be written while
 	// the server is not reading.

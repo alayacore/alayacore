@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,11 +39,8 @@ func (m *mockTransport) Send(ctx context.Context, req jsonrpcRequest) error {
 	return m.sendErr
 }
 
-// DebugWriter returns the captured debug log, so a test can read back what the
-// client recorded. Always non-nil: debug logging is what these tests exercise.
-func (m *mockTransport) DebugWriter() io.Writer { return m }
-
-// Write makes the mock itself the log sink; the mutex keeps it race-free when a
+// Write makes the mock itself the log sink a test hands the client, so the client's
+// own debugf lands where the test reads it; the mutex keeps it race-free when a
 // transport goroutine writes while a test reads.
 func (m *mockTransport) Write(p []byte) (int, error) {
 	m.mu.Lock()

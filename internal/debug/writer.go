@@ -35,12 +35,16 @@ const (
 // oldest log rather than failing.
 //
 // Rotation is the second half of the same promise. Refusing to log was a startup
-// failure — NewHTTPClient turns this error into app.Setup's, so the program
+// failure — a caller turns this error into its own setup failing, so the program
 // would not run at all — reached by nothing more than a debugging habit: 1000
 // runs with --debug-log, no cleanup in between, and the next start reported that
 // every slot was in use. A diagnostic the user asked for must not be able to stop
 // the program it diagnoses; the oldest log is scratch by definition, and its slot
 // is the one reused.
+//
+// The caller owns the file and closes it, and opens it once: the log is a
+// conversation, so a caller that opened one per thing it rebuilt would split that
+// conversation across files and leave every earlier descriptor open.
 //
 // On failure it returns a non-nil error and a nil writer. It never falls
 // back to os.Stderr: every caller treats the returned writer as something

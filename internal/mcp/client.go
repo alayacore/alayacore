@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/alayacore/alayacore/internal/debug"
 	"github.com/alayacore/alayacore/internal/mcp/auth"
 )
 
@@ -55,6 +57,11 @@ type Client struct {
 	// demands one concrete type for the life of the value.
 	transportMu sync.RWMutex
 	transport   Transport // nil before the first Connect and after resetState
+
+	// debugWriter is this server's log, and it outlives any one transport: a
+	// reconnect builds a new transport, and the log is the server's conversation
+	// across the whole run rather than one connection's. Opened by debugLog.
+	debugWriter io.WriteCloser
 
 	state atomic.Int32 // stores ClientState as int32
 
@@ -508,12 +515,21 @@ func (c *Client) Close() error {
 			c.adapter.OnClose(cleanupCtx)
 		}
 
+		var err error
 		if tp := c.loadTransport(); tp != nil {
-			err := tp.Close()
-			c.state.Store(int32(StateDisconnected))
-			return err
+			err = tp.Close()
 		}
 		c.state.Store(int32(StateDisconnected))
+
+		// After the transport, never before: a stdio server tees the child's
+		// stderr into this log, and the child is gone by the time Close returns.
+		if c.debugWriter != nil {
+			if cerr := c.debugWriter.Close(); err == nil {
+				err = cerr
+			}
+			c.debugWriter = nil
+		}
+		return err
 	}
 	return nil
 }
@@ -524,19 +540,61 @@ func (c *Client) Done() <-chan struct{} {
 }
 
 // createTransport creates a Transport based on the server config.
+//
+// The debug log is handed in rather than opened here: a reconnect builds a new
+// transport, and a transport that opened its own log would open a second one for
+// the same server — which is what an authorization_code server does, since it
+// connects once to learn it needs auth and again once it has it.
 func (c *Client) createTransport() (Transport, error) {
+	log, err := c.debugLog()
+	if err != nil {
+		return nil, err
+	}
+
 	switch {
 	case c.config.Command != "":
-		t, err := NewStdioTransport(c.config.Command, c.config.Args, c.config.Env, c.config.DebugDir)
+		t, err := NewStdioTransport(c.config.Command, c.config.Args, c.config.Env, log)
 		if err != nil {
 			return nil, fmt.Errorf("%w", err)
 		}
 		return t, nil
 	case c.config.URL != "":
-		return NewHTTPTransport(c.config.URL, c.config.DebugDir)
+		return NewHTTPTransport(c.config.URL, log)
 	default:
 		return nil, fmt.Errorf("no command or URL specified")
 	}
+}
+
+// debugLog opens this server's debug log, once, and returns it — nil when
+// --debug-log is off.
+//
+// The client owns it and Close closes it: the log is one server's conversation
+// for the life of the run, and a transport is one connection's. Never falling
+// back to os.Stderr is debug.NewDebugWriter's rule — a caller that closed what it
+// was handed would close the process's stderr.
+func (c *Client) debugLog() (io.Writer, error) {
+	if c.debugWriter != nil {
+		return c.debugWriter, nil
+	}
+	if c.config.DebugDir == "" {
+		return nil, nil
+	}
+	dw, err := debug.NewDebugWriter(c.config.DebugDir, "alayacore-debug-mcp")
+	if err != nil {
+		return nil, err
+	}
+	c.debugWriter = dw
+	fmt.Fprintf(dw, "MCP debug log started for: %s\n", c.target())
+	return c.debugWriter, nil
+}
+
+// target names what this server is, for the log's opening line: the command it
+// runs or the endpoint it reaches.
+func (c *Client) target() string {
+	if c.config.Command != "" {
+		return strings.Join(append([]string{c.config.Command}, c.config.Args...), " ")
+	}
+	return c.config.URL
 }
 
 // usesAuthorizationCode reports whether this server authorizes through an OAuth
@@ -849,13 +907,10 @@ func (c *Client) loadTransport() Transport {
 // connected, failed — and everything recorded here is "it worked, but for a
 // reason worth knowing".
 func (c *Client) debugf(format string, args ...any) {
-	tp := c.loadTransport()
-	if tp == nil {
+	if c.debugWriter == nil {
 		return
 	}
-	if dw := tp.DebugWriter(); dw != nil {
-		fmt.Fprintf(dw, format+"\n", args...)
-	}
+	fmt.Fprintf(c.debugWriter, format+"\n", args...)
 }
 
 // storeTransport sets the current transport; nil clears the slot.
