@@ -587,316 +587,404 @@ func (l *Loop) completeStepStats(step int, stepUsage Usage, stepStats *StepStats
 // a sink that failed, a pairing failure, or a panic inside the loop — the context is
 // canceled first and all tool goroutines are waited on before returning, so no
 // tool keeps executing (and no goroutine leaks) after the stream has errored.
-// Once they settle, the deferred salvage builds the step's record from whatever
-// streamed: reasoning and text as received, plus every tool call whose result
-// arrived. A panic is converted into the step's error rather than allowed to
-// unwind, because the task goroutine has no recover and a crash would discard
-// content the user already watched.
-//
-// It is one function rather than a reader plus handlers, and that is a choice
-// about indirection: splitting it would mean passing the assembler, the emitter
-// and the step's state into eight handlers, which is more of both than the
-// branches it removes.
-//
-//nolint:gocyclo // 41: the switch over the 9 event types, each of which assembles
+// Once they settle, the salvage builds the step's record from whatever streamed:
+// reasoning and text as received, plus every tool call whose result arrived. A
+// panic is converted into the step's error rather than allowed to unwind, because
+// the task goroutine has no recover and a crash would discard content the user
+// already watched.
 func (l *Loop) streamEvents(ctx context.Context, stream Stream, emitEvents func(Event) error, stepStart time.Time) (out stepOutcome, err error) {
-	var results []ContentPart // tool outputs as they are collected
-	// completed records that the step's terminal event arrived, which is what
-	// makes any later error the stream's epilogue rather than its verdict (see
-	// the loop below).
-	completed := false
+	r := l.newStepRun(&out, emitEvents, stepStart)
 
-	// Per-stream context, canceled on every exit path (defer below).
-	// Deriving from the caller's ctx keeps task cancellation working:
-	// when the caller cancels, this ctx is canceled too, and vice versa.
+	// Per-stream context, canceled on every exit path (salvage below). Deriving
+	// from the caller's ctx keeps task cancellation working: when the caller
+	// cancels, this ctx is canceled too, and vice versa.
 	streamCtx, cancelStream := context.WithCancel(ctx)
 
-	// Channel for collecting all tool execution results.
-	// Buffered so sender goroutines exit immediately after execution.
-	// Capacity 16 covers all tool results in practice.
-	resultCh := make(chan ContentPart, 16)
+	// The recover is in the deferred function itself rather than inside salvage,
+	// and that matters: recover reports a panic only to the function the defer
+	// named, so a closure one level down gets nil back. See reportPanic in
+	// stream.go for the same rule.
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("loop: panic while streaming the step: %v\n%s", p, debug.Stack())
+		}
+		r.salvage(ctx, streamCtx, cancelStream, err)
+	}()
 
-	// Tracks in-flight tool goroutines. What releases them, waits for them and
-	// collects what they delivered is the one cleanup defer below, and the order
-	// its steps run in is written there in the order it runs.
+	if err = r.consume(streamCtx, stream); err != nil {
+		return stepOutcome{}, err
+	}
+	return r.collect(streamCtx)
+}
 
-	// The step's record, assembled here from the stream: content, block
-	// identity, history IDs, and layout. One assembler serves every path out of
-	// this function — a step that finished, one that errored, one that was
-	// canceled — so what a task contributes to history cannot depend on how it
-	// ended. Its IDs are minted when a block first appears, which is the same
-	// moment an adapter first hears about it, so a window on screen and the part
-	// that gets persisted are two views of one block.
+// stepRun is one step's assembly: the record being built from the stream, the
+// sink every block is reported into, and the rest of what the events act on.
+//
+// It exists because three places act on one state — the loop that reads the
+// stream, the salvage that runs on the way out, and the collection after it —
+// and because the events are its methods, which is what each handler's inputs
+// are now. That last part is what the argument against handlers was about:
+// splitting the reader out "would mean passing the assembler, the emitter and
+// the step's state into eight handlers". A receiver is not passing, so the
+// argument does not reach this shape.
+type stepRun struct {
+	loop    *Loop
+	as      *streamAssembler
+	emit    func(Event) error
+	emitter *toolEmitter
+	runner  *parallelToolRunner
+
+	// out is the outcome the caller reads, and salvage writes contents into it
+	// on the way out — which is why it is a pointer to the caller's value rather
+	// than a copy.
+	out *stepOutcome
+
+	// results holds every tool result taken out of the runner, so the salvage
+	// can tell a call that answered from one that never will.
+	results []ContentPart
+
+	// completed records that the step's terminal event arrived, which is what
+	// makes any later error the stream's epilogue rather than its verdict.
+	completed bool
+
+	stepStart time.Time
+}
+
+// newStepRun starts one step's assembly. The result channel and WaitGroup are
+// passed to the runner rather than owned here because their deferred cancellation
+// and wait are what keep a tool from outliving the stream — see streamEvents.
+func (l *Loop) newStepRun(out *stepOutcome, emitEvents func(Event) error, stepStart time.Time) *stepRun {
+	// The step's record, assembled from the stream: content, block identity,
+	// history IDs, and layout. One assembler serves every path out of the step —
+	// a step that finished, one that errored, one that was canceled — so what a
+	// task contributes to history cannot depend on how it ended. Its IDs are
+	// minted when a block first appears, which is the same moment an adapter
+	// first hears about it, so a window on screen and the part that gets
+	// persisted are two views of one block.
 	//
 	// The numbering is the caller's or the loop's own, never none — see
 	// nextHistoryID for why "number nothing" is not a state an Loop can be in.
 	// Tool call ids are the assembler's own: a call the provider did not name is
 	// minted one there, so no step reaches execution with an id that cannot pair
 	// its result.
-	assembler := newStreamAssembler(l.nextHistoryID, l.nextCallID, l.config.Clock)
+	as := newStreamAssembler(l.nextHistoryID, l.nextCallID, l.config.Clock)
 
+	// The emitter is shared with the settlement, and that sharing is the point:
+	// a call gets exactly one result frame, whether it is the tool that answered
+	// or the step settling a call it gave up on. See toolEmitter.
+	em := newToolEmitter(emitEvents)
+
+	// Buffered so sender goroutines exit immediately after execution. Capacity 16
+	// covers all tool results in practice.
+	resultCh := make(chan ContentPart, 16)
 	var toolWg sync.WaitGroup
 
-	// The driver for this step's tool calls. Nothing else in this function knows
-	// how they are scheduled: the event loop hands calls to it, and the
-	// collection below asks it to finish.
-	//
-	// The emitter is shared with the settlement below, and that sharing is the
-	// point: a call gets exactly one result frame, whether it is the tool that
-	// answered or the step settling a call it gave up on. See toolEmitter.
-	emitter := newToolEmitter(emitEvents)
+	runner := l.newParallelToolRunner(em, resultCh, &toolWg)
 
-	runner := l.newParallelToolRunner(emitter, resultCh, &toolWg)
+	return &stepRun{
+		loop:      l,
+		as:        as,
+		emit:      emitEvents,
+		emitter:   em,
+		runner:    runner,
+		out:       out,
+		stepStart: stepStart,
+	}
+}
 
-	// One cleanup, in the order it has to happen. Every step is load-bearing on
-	// the one before it. cancelStream before the
-	// wait, so a canceled tool is released rather than waited out; the wait
-	// before the drain, so every send that was going to land has landed; the
-	// drain before the settlement, because the drain is what collects the results
-	// a tool goroutine did deliver, and that is the difference between a call
-	// that answered and one that never will; the settlement before the count, so
-	// the count is calls with no result rather than calls that had not reported
-	// yet.
-	defer func() {
-		// The user's content is not the price of a bug in this loop: the panic
-		// becomes the step's error and the salvage below runs, which is what this
-		// function's doc argues for. The stack travels with it because recovering is
-		// what hides it.
-		if r := recover(); r != nil {
-			err = fmt.Errorf("loop: panic while streaming the step: %v\n%s", r, debug.Stack())
-		}
-
-		// The step's context ends here, and what makes that honest is not timing but
-		// ownership: the provider's goroutine stops at its next send, which is not
-		// promised to be soon, and everything it may still be writing — its parse
-		// state, the channel, the body it opened — is its own and none of it is the
-		// caller's.
-		cancelStream()
-
-		// Not on a cancel: gotcha 4 at the top of this file says why.
-		if !stepCanceled(ctx) {
-			toolWg.Wait()
-		}
-
-		if err != nil {
-			// Whatever is still in flight is taken here, so the settlement below can
-			// tell a call that answered from one that never will. The reported IDs
-			// are ignored on purpose: a cut step is expected to have calls it never
-			// answered.
-			results, _ = runner.finish(streamCtx)
-			if contributed, _ := attachToolResults(assembler.parts(), results, l.clock(), incompleteNote(ctx)); len(contributed) > 0 {
-				out.contents = contributed
-			}
-		}
-
-		// Closed before the settlement raises anything through them, and through the
-		// emitter so its claim holds — see toolEmitter.close.
-		emitter.close()
-		settleUnansweredToolCalls(ctx, emitter, assembler, results)
-		reportUnfinishedToolCalls(ctx, emitEvents, assembler, results)
-	}()
-
-	// The reply arrives as messages, so this loop reads them and nothing more:
-	// it does not fetch, does not close, and does not decide when the provider
-	// stops. The channel closing is the reply ending, and a result carrying an
-	// error is the reply having broken — two different things, which is why
-	// there is one sentinel error fewer than before.
-	//
-	// Tool results are still reported by the calls that produced them, not by
-	// this loop. The price is that two goroutines can reach for one window — a
-	// tool that answers after the step settled it — which is what claimed makes
-	// that impossible. See the note where it is built.
+// consume reads the reply and applies each event to the record.
+//
+// The reply arrives as messages, so this reads them and nothing more: it does not
+// fetch, does not close, and does not decide when the provider stops. The channel
+// closing is the reply ending, and a result carrying an error is the reply having
+// broken — two different things, which is why there is one sentinel error fewer
+// than before.
+//
+// Tool results are still reported by the calls that produced them, not by this
+// loop. The price is that two goroutines can reach for one window — a tool that
+// answers after the step settled it — which is what the emitter's claim makes
+// impossible.
+func (r *stepRun) consume(streamCtx context.Context, stream Stream) error {
 	for res := range stream {
 		if res.Err != nil {
-			err := res.Err
-			// A panic inside the provider is a bug in this program, not a reply
-			// that broke, and it is reported as such: it is not cut, so it is not
-			// resumed, and the task ends with what it salvaged rather than
-			// sending the same request again per resume. This is the same verdict
-			// the recover below reached when the panic arrived on this goroutine.
-			var panicked *providerPanicError
-			if errors.As(err, &panicked) {
-				return stepOutcome{}, err
-			}
-			// An error that arrives *after* the step's terminal event is about
-			// the bytes that follow the answer, not about the answer: the model
-			// finished, and a socket that dies afterwards cannot un-finish what
-			// it finished. Break rather than return, because the step's tool
-			// calls are complete and still have to be collected below — and let
-			// the next step's request report the connection if it really is
-			// gone, which it will, loudly and with a retry.
-			if completed {
+			// An error that arrives *after* the step's terminal event is about the
+			// bytes that follow the answer, not about the answer: the model
+			// finished, and a socket that dies afterwards cannot un-finish what it
+			// finished. Break rather than return, because the step's tool calls are
+			// complete and still have to be collected — and let the next step's
+			// request report the connection if it really is gone, which it will,
+			// loudly and with a retry.
+			if r.completed {
 				break
 			}
-			// Nothing recorded means nothing was delivered, so the attempt can
-			// be re-sent (streamBreakError). Boundaries for blocks the stream
-			// never opened — the OpenAI provider closes all three — are not
-			// delivery, which is why this asks the record, not an event count.
-			if assembler.empty() {
-				return stepOutcome{}, &streamBreakError{err: err}
-			}
-			// Something was delivered, so the same failure is marked as a cut:
-			// it is not re-sent, it is resumed (Loop.resumable). Marking
-			// it here rather than letting the step loop guess keeps the
-			// distinction structural — a sink that failed, a pairing defect or a
-			// panic is a failure of this program, and no amount of asking the
-			// model again repairs one.
-			return stepOutcome{}, &streamCutError{err: err}
+			return r.classify(res.Err)
 		}
-
-		event := res.Event
-		switch e := event.(type) {
-		case TextDeltaEvent:
-			out.stats.setFirstToken(stepStart)
-			opened := assembler.text(e.Position, e.Key, e.Delta)
-			if err := emitBlockDelta(emitEvents, assembler, BlockText, e.Key, e.Delta, opened); err != nil {
-				return stepOutcome{}, err
-			}
-
-		case TextCompleteEvent:
-			// A boundary naming a block the stream never opened is refused here
-			// and at the assembler: no content, no ID, no empty window.
-			exists := assembler.close(e.Position, e.Key)
-			if exists {
-				if err := emitEvents(BlockClose{Kind: BlockText, ID: assembler.historyID(e.Key), At: assembler.openedAt(e.Key), Text: assembler.body(e.Key)}); err != nil {
-					return stepOutcome{}, err
-				}
-			}
-
-		case ReasoningDeltaEvent:
-			out.stats.setFirstToken(stepStart)
-			opened := assembler.reasoning(e.Position, e.Key, e.Delta)
-			if err := emitBlockDelta(emitEvents, assembler, BlockReasoning, e.Key, e.Delta, opened); err != nil {
-				return stepOutcome{}, err
-			}
-
-		case ReasoningCompleteEvent:
-			exists := assembler.close(e.Position, e.Key)
-			if exists {
-				if err := emitEvents(BlockClose{Kind: BlockReasoning, ID: assembler.historyID(e.Key), At: assembler.openedAt(e.Key), Text: assembler.body(e.Key)}); err != nil {
-					return stepOutcome{}, err
-				}
-			}
-
-		case ToolInputStartEvent:
-			// The id comes back from the assembler rather than from the event:
-			// it is the one the call is known by from here on, minted when the
-			// provider named none (or named one another call holds).
-			id := assembler.toolStart(e.Position, e.Key, e.ID, e.Name)
-			if err := emitEvents(BlockOpen{Kind: BlockToolInput, ID: assembler.historyID(e.Key), At: assembler.openedAt(e.Key), CallID: id, Name: e.Name}); err != nil {
-				return stepOutcome{}, err
-			}
-
-		case ToolInputDeltaEvent:
-			out.stats.setFirstToken(stepStart)
-			assembler.toolArgs(e.Position, e.Key, e.Delta)
-			id := assembler.callID(e.Key)
-			if id == "" {
-				// No start event has named this block, so nothing was shown
-				// for it either: pass the event's own id along, as before.
-				id = e.ID
-			}
-			if err := emitEvents(BlockDelta{Kind: BlockToolInput, ID: assembler.historyID(e.Key), CallID: id, Text: e.Delta}); err != nil {
-				return stepOutcome{}, err
-			}
-
-		case ToolInputCompleteEvent:
-			if !assembler.close(e.Position, e.Key) {
-				break // a call with no streamed arguments is not a call to run
-			}
-			// The assembled arguments, repaired, become the part that both
-			// execution and history use — one value for both, so a tool cannot
-			// run with an input different from the one it was recorded with.
-			id, name, args := assembler.toolCall(e.Key)
-			if name == "" {
-				// A tool_use needs a name to be replayed: every provider's
-				// request builder sends it back under that name, and the
-				// session file refuses a frame without one. A provider that
-				// completed a call without ever naming it has not described a
-				// call — fail the step here rather than record a part no later
-				// request can build (or write a session file that cannot load).
-				if id == "" {
-					// No start event named this block, so the assembler has none
-					// and the event's own is the only one there is to report.
-					id = e.ID
-				}
-				return stepOutcome{}, fmt.Errorf("provider streamed a tool call without a name (call-id %q)", id)
-			}
-			input := json.RawMessage(args)
-			repairToolInput(&input, name, l.config.Tools)
-			tc, created := assembler.beginToolCall(e.Key, input)
-			if tc == nil {
-				// The key was opened as a different kind of block, so this
-				// boundary describes something the stream never started.
-				break
-			}
-			if !created {
-				// A repeated boundary for a call already started: a provider
-				// (or a proxy) sent ToolInputCompleteEvent twice for one call.
-				// The first boundary delivered the frame and started the call;
-				// starting it again would execute the tool a second time, so
-				// the repeat ends here.
-				break
-			}
-
-			if err := emitEvents(BlockClose{Kind: BlockToolInput, ID: tc.HistoryID, At: tc.Time, CallID: tc.ID, Input: tc.Input}); err != nil {
-				return stepOutcome{}, err
-			}
-			runner.add(streamCtx, tc, l.nextHistoryID())
-
-		case BlockStateEvent:
-			// State is recorded and not displayed: an adapter draws content, and
-			// a signature is not content. Nothing here is conditional on the
-			// consumer, for the same reason the delta methods are not — whether
-			// anyone is watching must not decide whether the record keeps what the protocol
-			// needs replayed.
-			assembler.state(e.Position, e.Key, e.State)
-
-		case StepCompleteEvent:
-			out.usage = e.Usage
-			// The record is built here from what streamed, exactly as the
-			// failed-step path above builds it from what streamed — same
-			// assembler, so a step cannot be described two ways depending on how
-			// it ended. Tool calls are still incomplete at this point: their
-			// results are collected below and attached there.
-			out.contents = assembler.parts()
-			completed = true
-			if e.StopReason == "max_tokens" || e.StopReason == "length" {
-				out.truncated = true
-			}
-			// Truncation outranks this: it says why the reply stopped.
-			if !out.truncated && !answered(out.contents) {
-				return stepOutcome{}, ErrNoAnswer
-			}
-			// Stream ended: capture the round-trip duration (request →
-			// stream end, TTFT included). Tool execution happens after
-			// this event (parallel goroutines collected below), so tool
-			// time is excluded from the speed measurement.
-			out.stats.Duration = time.Since(stepStart)
+		if err := r.apply(streamCtx, res.Event); err != nil {
+			return err
 		}
 	}
+	return nil
+}
 
-	// Collect the step's tool results. The driver decides what "collect" means —
-	// waiting on goroutines launched during the stream, or running the calls now —
-	// and a canceled step hands back the results it did produce along with the
-	// error, so the deferred salvage can still record them.
-	stepResults, runErr := runner.finish(streamCtx)
-	results = stepResults
-	if runErr != nil {
-		return stepOutcome{}, runErr
+// classify marks a stream error that ended the reply before its answer, and the
+// marker is what the caller acts on.
+//
+// A panic inside the provider is a bug in this program, not a reply that broke,
+// and it is reported as such: it is not cut, so it is not resumed, and the task
+// ends with what it salvaged rather than sending the same request again per
+// resume.
+//
+// Nothing recorded means nothing was delivered, so the attempt can be re-sent.
+// Boundaries for blocks the stream never opened — the OpenAI provider closes all
+// three — are not delivery, which is why this asks the record, not an event
+// count. Something was delivered, so the same failure is marked as a cut: it is
+// not re-sent, it is resumed. Marking it here rather than letting the step loop
+// guess keeps the distinction structural — a sink that failed, a pairing defect
+// or a panic is a failure of this program, and no amount of asking the model again
+// repairs one.
+func (r *stepRun) classify(err error) error {
+	var panicked *providerPanicError
+	if errors.As(err, &panicked) {
+		return err
 	}
+	if r.as.empty() {
+		return &streamBreakError{err: err}
+	}
+	return &streamCutError{err: err}
+}
 
-	// Attach each result to the call it answers, in the order the model made
-	// them. A step that claims it finished must have answered every call it
-	// recorded, so anything it could not answer is a defect to fail on rather
-	// than content to drop.
-	reordered, incomplete := attachToolResults(out.contents, results, time.Time{}, errToolCallIncomplete)
+// apply dispatches one event to the handler that assembles it.
+func (r *stepRun) apply(streamCtx context.Context, ev StreamEvent) error {
+	switch e := ev.(type) {
+	case TextDeltaEvent:
+		return r.onTextDelta(e)
+	case TextCompleteEvent:
+		return r.onTextComplete(e)
+	case ReasoningDeltaEvent:
+		return r.onReasoningDelta(e)
+	case ReasoningCompleteEvent:
+		return r.onReasoningComplete(e)
+	case ToolInputStartEvent:
+		return r.onToolInputStart(e)
+	case ToolInputDeltaEvent:
+		return r.onToolInputDelta(e)
+	case ToolInputCompleteEvent:
+		// The one handler that needs the stream's context: it is the one that
+		// starts goroutines, and they run under it. The package holds no context
+		// in a struct — see parallelToolRunner — so it arrives as a parameter.
+		return r.onToolInputComplete(streamCtx, e)
+	case BlockStateEvent:
+		return r.onBlockState(e)
+	case StepCompleteEvent:
+		return r.onStepComplete(e)
+	}
+	return nil
+}
+
+// onTextDelta appends a text fragment and reports the block.
+func (r *stepRun) onTextDelta(e TextDeltaEvent) error {
+	r.out.stats.setFirstToken(r.stepStart)
+	opened := r.as.text(e.Position, e.Key, e.Delta)
+	return emitBlockDelta(r.emit, r.as, BlockText, e.Key, e.Delta, opened)
+}
+
+// onTextComplete reports the block's whole body.
+func (r *stepRun) onTextComplete(e TextCompleteEvent) error {
+	return r.closeBlock(e.Position, e.Key, BlockText)
+}
+
+// onReasoningDelta appends a reasoning fragment and reports the block.
+func (r *stepRun) onReasoningDelta(e ReasoningDeltaEvent) error {
+	r.out.stats.setFirstToken(r.stepStart)
+	opened := r.as.reasoning(e.Position, e.Key, e.Delta)
+	return emitBlockDelta(r.emit, r.as, BlockReasoning, e.Key, e.Delta, opened)
+}
+
+// onReasoningComplete reports the block's whole body.
+func (r *stepRun) onReasoningComplete(e ReasoningCompleteEvent) error {
+	return r.closeBlock(e.Position, e.Key, BlockReasoning)
+}
+
+// closeBlock reports a text or reasoning block's closure. The two are the same
+// operation on a different kind, which is why they are one method rather than two
+// that must be kept in step.
+//
+// A boundary naming a block the stream never opened is refused here and at the
+// assembler: no content, no ID, no empty window.
+func (r *stepRun) closeBlock(position int, key string, kind BlockKind) error {
+	if !r.as.close(position, key) {
+		return nil
+	}
+	return r.emit(BlockClose{Kind: kind, ID: r.as.historyID(key), At: r.as.openedAt(key), Text: r.as.body(key)})
+}
+
+// onToolInputStart names a call. The id comes back from the assembler rather than
+// from the event: it is the one the call is known by from here on, minted when the
+// provider named none (or named one another call holds).
+func (r *stepRun) onToolInputStart(e ToolInputStartEvent) error {
+	id := r.as.toolStart(e.Position, e.Key, e.ID, e.Name)
+	return r.emit(BlockOpen{Kind: BlockToolInput, ID: r.as.historyID(e.Key), At: r.as.openedAt(e.Key), CallID: id, Name: e.Name})
+}
+
+// onToolInputDelta appends arguments and reports the fragment.
+func (r *stepRun) onToolInputDelta(e ToolInputDeltaEvent) error {
+	r.out.stats.setFirstToken(r.stepStart)
+	r.as.toolArgs(e.Position, e.Key, e.Delta)
+	id := r.as.callID(e.Key)
+	if id == "" {
+		// No start event has named this block, so nothing was shown for it
+		// either: pass the event's own id along.
+		id = e.ID
+	}
+	return r.emit(BlockDelta{Kind: BlockToolInput, ID: r.as.historyID(e.Key), CallID: id, Text: e.Delta})
+}
+
+// onToolInputComplete finishes a call's arguments and starts it.
+//
+// ctx is the stream's context and the only reason any handler takes one: this is
+// the handler that launches goroutines, and they run under it.
+func (r *stepRun) onToolInputComplete(ctx context.Context, e ToolInputCompleteEvent) error {
+	if !r.as.close(e.Position, e.Key) {
+		return nil // a call with no streamed arguments is not a call to run
+	}
+	// The assembled arguments, repaired, become the part that both execution and
+	// history use — one value for both, so a tool cannot run with an input
+	// different from the one it was recorded with.
+	id, name, args := r.as.toolCall(e.Key)
+	if name == "" {
+		// A tool_use needs a name to be replayed: every provider's request builder
+		// sends it back under that name, and the session file refuses a frame
+		// without one. A provider that completed a call without ever naming it has
+		// not described a call — fail the step here rather than record a part no
+		// later request can build (or write a session file that cannot load).
+		if id == "" {
+			// No start event named this block, so the assembler has none and the
+			// event's own is the only one there is to report.
+			id = e.ID
+		}
+		return fmt.Errorf("provider streamed a tool call without a name (call-id %q)", id)
+	}
+	input := json.RawMessage(args)
+	repairToolInput(&input, name, r.loop.config.Tools)
+	tc, created := r.as.beginToolCall(e.Key, input)
+	if tc == nil {
+		// The key was opened as a different kind of block, so this boundary
+		// describes something the stream never started.
+		return nil
+	}
+	if !created {
+		// A repeated boundary for a call already started: a provider (or a proxy)
+		// sent ToolInputCompleteEvent twice for one call. The first boundary
+		// delivered the frame and started the call; starting it again would execute
+		// the tool a second time, so the repeat ends here.
+		return nil
+	}
+	if err := r.emit(BlockClose{Kind: BlockToolInput, ID: tc.HistoryID, At: tc.Time, CallID: tc.ID, Input: tc.Input}); err != nil {
+		return err
+	}
+	r.runner.add(ctx, tc, r.loop.nextHistoryID())
+	return nil
+}
+
+// onBlockState records the protocol state that arrived for a block.
+//
+// State is recorded and not displayed: an adapter draws content, and a signature
+// is not content. Nothing here is conditional on the consumer, for the same
+// reason the delta methods are not — whether anyone is watching must not decide
+// whether the record keeps what the protocol needs replayed.
+func (r *stepRun) onBlockState(e BlockStateEvent) error {
+	r.as.state(e.Position, e.Key, e.State)
+	return nil
+}
+
+// onStepComplete closes the step's record.
+func (r *stepRun) onStepComplete(e StepCompleteEvent) error {
+	r.out.usage = e.Usage
+	// The record is built here from what streamed, exactly as the failed-step path
+	// builds it from what streamed — same assembler, so a step cannot be described
+	// two ways depending on how it ended. Tool calls are still incomplete at this
+	// point: their results are collected by collect and attached there.
+	r.out.contents = r.as.parts()
+	r.completed = true
+	if e.StopReason == "max_tokens" || e.StopReason == "length" {
+		r.out.truncated = true
+	}
+	// Truncation outranks this: it says why the reply stopped.
+	if !r.out.truncated && !answered(r.out.contents) {
+		return ErrNoAnswer
+	}
+	// Stream ended: capture the round-trip duration (request → stream end, TTFT
+	// included). Tool execution happens after this event, so tool time is excluded
+	// from the speed measurement.
+	r.out.stats.Duration = time.Since(r.stepStart)
+	return nil
+}
+
+// collect takes the step's tool results and pairs them with the calls they answer.
+//
+// The driver decides what "take" means — waiting on goroutines launched during the
+// stream, or running the calls now — and a canceled step hands back the results it
+// did produce along with the error, so the salvage can still record them.
+//
+// A step that claims it finished must have answered every call it recorded, so
+// anything it could not answer is a defect to fail on rather than content to drop.
+func (r *stepRun) collect(streamCtx context.Context) (stepOutcome, error) {
+	results, err := r.runner.finish(streamCtx)
+	// Recorded before the error is looked at: the salvage reads these, and a step
+	// that ended early is exactly the one that needs them.
+	r.results = results
+	if err != nil {
+		return stepOutcome{}, err
+	}
+	reordered, incomplete := attachToolResults(r.out.contents, r.results, time.Time{}, errToolCallIncomplete)
 	if len(incomplete) > 0 {
 		return stepOutcome{}, fmt.Errorf("tool call %q has no result in a step that finished", incomplete[0])
 	}
-	out.contents = reordered
+	r.out.contents = reordered
+	return *r.out, nil
+}
 
-	return out, nil
+// salvage is the step's one cleanup, in the order it has to happen. Every step is
+// load-bearing on the one before it. cancelStream before the wait, so a canceled
+// tool is released rather than waited out; the wait before the drain, so every
+// send that was going to land has landed; the drain before the settlement, because
+// the drain is what collects the results a tool goroutine did deliver, and that is
+// the difference between a call that answered and one that never will; the
+// settlement before the count, so the count is calls with no result rather than
+// calls that had not reported yet.
+//
+// The step's context ends here, and what makes that honest is not timing but
+// ownership: the provider's goroutine stops at its next send, which is not promised
+// to be soon, and everything it may still be writing — its parse state, the
+// channel, the body it opened — is its own and none of it is the caller's.
+//
+// err is the step's error as the deferred caller found it; the panic that became
+// that error was already converted, because recover only reports to the function
+// the defer named.
+func (r *stepRun) salvage(ctx context.Context, streamCtx context.Context, cancelStream context.CancelFunc, err error) {
+	cancelStream()
+
+	// Not on a cancel: gotcha 4 at the top of this file says why.
+	if !stepCanceled(ctx) {
+		r.runner.wg.Wait()
+	}
+
+	if err != nil {
+		// Whatever is still in flight is taken here, so the settlement below can
+		// tell a call that answered from one that never will. The reported IDs are
+		// ignored on purpose: a cut step is expected to have calls it never
+		// answered.
+		r.results, _ = r.runner.finish(streamCtx)
+		if contributed, _ := attachToolResults(r.as.parts(), r.results, r.loop.clock(), incompleteNote(ctx)); len(contributed) > 0 {
+			r.out.contents = contributed
+		}
+	}
+
+	// Closed before the settlement raises anything through them, and through the
+	// emitter so its claim holds — see toolEmitter.close.
+	r.emitter.close()
+	settleUnansweredToolCalls(ctx, r.emitter, r.as, r.results)
+	reportUnfinishedToolCalls(ctx, r.emit, r.as, r.results)
 }
 
 // errToolCallIncomplete is what the window of a call that never finished shows.
