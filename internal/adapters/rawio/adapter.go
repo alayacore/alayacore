@@ -55,8 +55,8 @@ func (a *Adapter) Start() int {
 		close(sigCh)
 	}()
 
-	// Serialize concurrent session writes (run + task goroutines) so frame
-	// frames larger than PIPE_BUF cannot interleave on stdout.
+	// Frames reach stdout through a locked writer: see lockedWriter for why the
+	// guarantee is stated there rather than here.
 	out := &lockedWriter{w: os.Stdout}
 
 	// The session reads a pipe this adapter writes rather than the driver's stdin
