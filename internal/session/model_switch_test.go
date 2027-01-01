@@ -67,6 +67,9 @@ func TestSwitchModelWritesStateAndKeepsTheLoop(t *testing.T) {
 func TestModelSwitchKeepsOneDebugLog(t *testing.T) {
 	dir := t.TempDir()
 	ms := &modelService{debugDir: dir}
+	// No run() to close it here, so the test does: a log left open keeps its
+	// directory removable only on the systems where unlink does not care.
+	defer ms.closeDebugLog()
 
 	for i, name := range []string{"Model A", "Model B"} {
 		if err := ms.SwitchModel(buildableModel(name, 1000*(i+1))); err != nil {
