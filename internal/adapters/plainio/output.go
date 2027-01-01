@@ -32,7 +32,7 @@ const maxSeenDeltaEntries = 512
 //
 // Hooks: MCP auth events (mcpAuthRequired/onMCPConnected/onMCPDone) are
 // NOT executed while o.mu is held. handleSystemMCP registers them via
-// deferHook and Write runs them after unlocking — the same
+// deferHookLocked and Write runs them after unlocking — the same
 // register-then-consume pattern the terminal adapter implements with its
 // bubbletea message loop. This keeps hooks free to call printLine (which
 // takes o.mu) without deadlocking.
@@ -43,7 +43,7 @@ type stdoutOutput struct {
 	inProgress    atomic.Bool
 	lastTag       string
 	lastHistoryID string
-	seenDelta     map[string]bool // bounded set of IDs already printed via Ax deltas (see markDeltaSeen)
+	seenDelta     map[string]bool // bounded set of IDs already printed via Ax deltas (see markDeltaSeenLocked)
 	pendingHooks  []func()        // hooks collected under mu, executed by Write after unlock
 
 	// MCP hooks, injected by the adapter. mcpAuthRequired is invoked when
@@ -78,7 +78,7 @@ func (o *stdoutOutput) Closed() <-chan struct{} { return o.closed.Done() }
 func (o *stdoutOutput) Write(p []byte) (int, error) {
 	o.mu.Lock()
 	o.dec.Feed(p)
-	fatal := o.processBuffer()
+	fatal := o.processBufferLocked()
 	hooks := o.pendingHooks
 	o.pendingHooks = nil
 	o.mu.Unlock()
@@ -95,20 +95,20 @@ func (o *stdoutOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// deferHook registers a callback to run after Write releases the output
-// lock. Must be called with o.mu held (from the processBuffer call
+// deferHookLocked registers a callback to run after Write releases the output
+// lock. Must be called with o.mu held (from the processBufferLocked call
 // chain). Hooks run in registration order; each Write drains the queue.
 // Ordering across Writes is preserved because MCP frames are written
 // sequentially by the session's run goroutine (task goroutines never
 // emit them), so hooks can never be registered concurrently out of
 // order. Hooks must not block for long — they run inline in Write.
-func (o *stdoutOutput) deferHook(hook func()) {
+func (o *stdoutOutput) deferHookLocked(hook func()) {
 	o.pendingHooks = append(o.pendingHooks, hook)
 }
 
-// processBuffer prints every complete frame in the decoder and returns the error
+// processBufferLocked prints every complete frame in the decoder and returns the error
 // that finished the stream, if any. Must be called with o.mu held.
-func (o *stdoutOutput) processBuffer() error {
+func (o *stdoutOutput) processBufferLocked() error {
 	for {
 		tag, value, err := o.dec.Next()
 		if err != nil {
@@ -133,7 +133,7 @@ func (o *stdoutOutput) handleTag(tag, value string) {
 		if !ok {
 			return
 		}
-		o.markDeltaSeen(d.ID)
+		o.markDeltaSeenLocked(d.ID)
 		o.handleTextDelta(d.Type, d.ID, d.Text)
 
 	case wire.TagAssistantX:
@@ -232,7 +232,7 @@ func (o *stdoutOutput) handleCommandOut(value string) {
 	fmt.Fprintf(o.writer, "\n[%s]\n", text)
 }
 
-// markDeltaSeen records a history ID whose Ax deltas were printed, so
+// markDeltaSeenLocked records a history ID whose Ax deltas were printed, so
 // the matching AX complete frame (empty in delta mode, a terminator
 // only) can be skipped instead of injecting a spurious separator.
 //
@@ -240,7 +240,7 @@ func (o *stdoutOutput) handleCommandOut(value string) {
 // are monotonic and never reused, and a complete frame always arrives
 // immediately after its deltas, so when the cap is reached the smallest
 // (oldest) entry is safe to evict. Must be called with o.mu held.
-func (o *stdoutOutput) markDeltaSeen(id string) {
+func (o *stdoutOutput) markDeltaSeenLocked(id string) {
 	if o.seenDelta[id] {
 		return
 	}
@@ -388,34 +388,34 @@ func (o *stdoutOutput) applySystemMsg(msg protocol.SystemMsg) {
 func (o *stdoutOutput) handleSystemMCP(m protocol.MCPMsg) {
 	switch m.Status {
 	case protocol.MCPStatusConnecting:
-		o.printMCPStatus("connecting %q", m.Server)
+		o.printMCPStatusLocked("connecting %q", m.Server)
 	case protocol.MCPStatusConnected:
-		o.printMCPStatus("connected %q", m.Server)
+		o.printMCPStatusLocked("connected %q", m.Server)
 		if o.onMCPConnected != nil {
-			o.deferHook(func() { o.onMCPConnected(m.Server) })
+			o.deferHookLocked(func() { o.onMCPConnected(m.Server) })
 		}
 	case protocol.MCPStatusFailed:
-		o.printMCPStatus("failed %q: %s", m.Server, m.Text)
+		o.printMCPStatusLocked("failed %q: %s", m.Server, m.Text)
 	case protocol.MCPStatusAuthRequired:
-		o.printMCPStatus("server %q requires authorization", m.Server)
+		o.printMCPStatusLocked("server %q requires authorization", m.Server)
 		if o.mcpAuthRequired != nil {
-			o.deferHook(func() { o.mcpAuthRequired(m.Server, m.URL) })
+			o.deferHookLocked(func() { o.mcpAuthRequired(m.Server, m.URL) })
 		}
 	case protocol.MCPStatusAuthRunning:
-		o.printMCPStatus("waiting for authorization for %q…", m.Server)
+		o.printMCPStatusLocked("waiting for authorization for %q…", m.Server)
 	case protocol.MCPStatusDone:
 		// Completion is already announced by the session's notice
 		// ("MCP servers initialized: ..."). Just release any running
 		// auth flow — this covers both natural completion and :mcp-skip.
 		if o.onMCPDone != nil {
-			o.deferHook(o.onMCPDone)
+			o.deferHookLocked(o.onMCPDone)
 		}
 	}
 }
 
-// printMCPStatus renders one MCP progress line and resets streaming state.
+// printMCPStatusLocked renders one MCP progress line and resets streaming state.
 // Must be called with o.mu held (from handleSystemFrame).
-func (o *stdoutOutput) printMCPStatus(format string, args ...any) {
+func (o *stdoutOutput) printMCPStatusLocked(format string, args ...any) {
 	fmt.Fprintf(o.writer, "\n[mcp: "+format+"]\n", args...)
 	o.lastTag = ""
 	o.lastHistoryID = ""

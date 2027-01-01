@@ -40,7 +40,7 @@ func TestTextDeltaCoalescing(t *testing.T) {
 
 	// Flush pending deltas.
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	// Verify: one window with merged content.
@@ -67,7 +67,7 @@ func TestTextDeltaCoalescingMultipleWindows(t *testing.T) {
 	writeAt(out, "5", " World")
 
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	wb := out.WindowBuffer()
@@ -120,7 +120,7 @@ func TestDeltaWithoutStartIsDropped(t *testing.T) {
 	writeAt(out, "42", "first chunk")
 
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	if wb := out.WindowBuffer(); wb.WindowCount() != 0 {
@@ -161,7 +161,7 @@ func TestToolDeltaCoalescing(t *testing.T) {
 	writeAf(out, "1", "call_123", `"}`)
 
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	wb := out.WindowBuffer()
@@ -195,7 +195,7 @@ func TestToolDeltaWithNameResolution(t *testing.T) {
 	writeAf(out, "1", "call_456", `foo.txt"}`)
 
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	wb := out.WindowBuffer()
@@ -231,7 +231,7 @@ func TestDeltaFlushOnCompleteFrame(t *testing.T) {
 	writeAt(out, "5", "ing ")
 	writeAT(out, "5", "streaming complete") // authoritative frame carrying text
 
-	// The writeColored handler for AX first calls flushPendingDeltas(), so the
+	// The writeColored handler for AX first calls flushPendingDeltasLocked(), so the
 	// window's content is the merged deltas. A conforming stream never sends
 	// authoritative text as well as fragments ("content present ⟺ fragments
 	// absent"), so the text on this frame is a malformed duplicate: the window
@@ -259,7 +259,7 @@ func TestDeltaCoalescingPreservesOrder(t *testing.T) {
 	writeAt(out, "7", "e")
 
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	wb := out.WindowBuffer()
@@ -283,7 +283,7 @@ func TestToolDeltaCoalescingPreservesOrder(t *testing.T) {
 	writeAf(out, "1", "call_999", `"b":2}`)
 
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	wb := out.WindowBuffer()
@@ -315,7 +315,7 @@ func TestTextAndToolDeltaInterleaving(t *testing.T) {
 	writeAr(out, "3", " hard")
 
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	wb := out.WindowBuffer()
@@ -369,10 +369,10 @@ func TestTextAndToolDeltaInterleaving(t *testing.T) {
 // ============================================================================
 
 func TestFlushWithNoPendingDeltas(t *testing.T) {
-	// flushPendingDeltas with empty maps should be a no-op.
+	// flushPendingDeltasLocked with empty maps should be a no-op.
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.mu.Lock()
-	out.flushPendingDeltas() // should not panic
+	out.flushPendingDeltasLocked() // should not panic
 	out.mu.Unlock()
 
 	wb := out.WindowBuffer()
@@ -391,7 +391,7 @@ func TestEmptyDeltaContent(t *testing.T) {
 	writeAt(out, "5", "")
 
 	out.mu.Lock()
-	out.flushPendingDeltas()
+	out.flushPendingDeltasLocked()
 	out.mu.Unlock()
 
 	wb := out.WindowBuffer()
@@ -543,7 +543,7 @@ func TestDeltaFlushViaNonDeltaTag(t *testing.T) {
 		t.Fatalf("Write failed: %v", err)
 	}
 
-	// The AF frame should have triggered flushPendingDeltas.
+	// The AF frame should have triggered flushPendingDeltasLocked.
 	wb := out.WindowBuffer()
 	if wb.WindowCount() != 2 {
 		t.Fatalf("expected 2 windows, got %d", wb.WindowCount())

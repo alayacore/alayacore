@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/alayacore/alayacore/internal/app"
 	"github.com/alayacore/alayacore/internal/commands"
@@ -31,31 +30,36 @@ import (
 // MCP server that could not connect) belongs to the second and not the first; see
 // applySystemMsg.
 //
-// Concurrency: the session writes from two goroutines (task and run), so a
-// mutex protects the buffer and final-text state.
+// Concurrency: frames arrive on one goroutine — the session's writeLoop — and
+// that is not what the mutex is for. Two others reach this struct while a write
+// is still running: the adapter, because the terminal frame is marked inside the
+// write that carries it, so Closed wakes and FlushFinal has to wait; and the MCP
+// auth flow, which reports from its own goroutine through diagnostic. One mutex
+// covers everything below it, which is why none of these fields is atomic.
 type answerOutput struct {
 	stdout io.Writer
 	stderr io.Writer
 
-	mu  sync.Mutex // protects dec, finalText, finalTextID, lastMsgHasText
+	mu  sync.Mutex // protects every field below it
 	dec wire.Decoder
 
 	// inProgress tracks the task system-message state. The final text is
 	// flushed on the true→false edge.
-	inProgress atomic.Bool
+	inProgress bool
 	// taskStarted records that the session has accepted a task (its first task
 	// SM with in-progress true). It is the line between a diagnostic and a
 	// failure: see applySystemMsg.
 	taskStarted bool
 	// hasError is set on any SM error; drives the exit code.
-	hasError atomic.Bool
-	// errorClosed guards errorCh.
-	errorClosed atomic.Bool
+	hasError bool
+	// errorClosed guards errorCh: the flag is what keeps the second error from
+	// closing a channel the first one already closed.
+	errorClosed bool
 	errorCh     chan struct{}
 
 	finalText    strings.Builder
 	finalTextID  string
-	finalFlushed atomic.Bool
+	finalFlushed bool
 
 	// lastMsgHasText reports whether the CURRENT (i.e. last) assistant
 	// message contains text. It is set on every AX/Ax frame and reset on every
@@ -63,7 +67,6 @@ type answerOutput struct {
 	// next AX/AF frame starts a new message. On flush,
 	// an empty value means the final message had no text (e.g. reasoning-
 	// only) and the stale buffer from an earlier message must NOT print.
-	// Protected by mu.
 	lastMsgHasText bool
 
 	// closed is marked when the session's terminal frame arrives (SM
@@ -100,6 +103,9 @@ func (o *answerOutput) Closed() <-chan struct{} { return o.closed.Done() }
 // diagnostic writes a fully formatted progress line to stderr under the
 // output lock, so the MCP auth goroutine and the frame parser cannot
 // interleave a line.
+//
+// It is handed to mcpauth.New rather than called here: the flow reports from
+// its own goroutine, and this is the one place that goroutine writes.
 func (o *answerOutput) diagnostic(format string, args ...any) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -110,7 +116,7 @@ func (o *answerOutput) diagnostic(format string, args ...any) {
 func (o *answerOutput) Write(p []byte) (int, error) {
 	o.mu.Lock()
 	o.dec.Feed(p)
-	fatal := o.processBuffer()
+	fatal := o.processBufferLocked()
 	if fatal != nil {
 		// The stream is finished. Say so on stderr under the lock (as diagnostic
 		// does), then hand the error back so the session stops writing.
@@ -132,7 +138,9 @@ func (o *answerOutput) ErrorChannel() <-chan struct{} {
 
 // HasError returns true if any TagSystemMsg with type "error" was ever received.
 func (o *answerOutput) HasError() bool {
-	return o.hasError.Load()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.hasError
 }
 
 // FlushFinal prints the buffered final answer to stdout, at most once.
@@ -149,11 +157,12 @@ func (o *answerOutput) FlushFinal() {
 
 // flushFinalLocked is the mutex-free core of FlushFinal. Must be called
 // with o.mu held — e.g. from handleSystemFrame, which runs inside
-// processBuffer under the mutex (taking the mutex there would deadlock).
+// processBufferLocked under the mutex (taking the mutex there would deadlock).
 func (o *answerOutput) flushFinalLocked() {
-	if !o.finalFlushed.CompareAndSwap(false, true) {
+	if o.finalFlushed {
 		return
 	}
+	o.finalFlushed = true
 	if !o.lastMsgHasText {
 		return
 	}
@@ -163,17 +172,17 @@ func (o *answerOutput) flushFinalLocked() {
 	}
 }
 
-// discardFinal drops any buffered text so a partial answer is never
+// discardFinalLocked drops any buffered text so a partial answer is never
 // printed after an error. Must be called under the mutex.
-func (o *answerOutput) discardFinal() {
+func (o *answerOutput) discardFinalLocked() {
 	o.finalTextID = ""
 	o.finalText.Reset()
-	o.finalFlushed.Store(true)
+	o.finalFlushed = true
 }
 
-// processBuffer handles every complete frame in the decoder and returns the error
+// processBufferLocked handles every complete frame in the decoder and returns the error
 // that finished the stream, if any. Must be called with o.mu held.
-func (o *answerOutput) processBuffer() error {
+func (o *answerOutput) processBufferLocked() error {
 	for {
 		tag, value, err := o.dec.Next()
 		if err != nil {
@@ -191,7 +200,7 @@ func (o *answerOutput) handleTag(tag, value string) {
 	case wire.TagAssistantXDelta:
 		if d, ok := protocol.DecodeContent(value); ok && d.Type == protocol.TypeText {
 			o.lastMsgHasText = true
-			o.bufferFinalText(d.ID, d.Text)
+			o.bufferFinalTextLocked(d.ID, d.Text)
 		}
 
 	case wire.TagAssistantX:
@@ -199,7 +208,7 @@ func (o *answerOutput) handleTag(tag, value string) {
 		// --no-delta: AX carries the full text. Buffering both is safe.
 		if d, ok := protocol.DecodeContent(value); ok && d.Type == protocol.TypeText {
 			o.lastMsgHasText = true
-			o.bufferFinalText(d.ID, d.Text)
+			o.bufferFinalTextLocked(d.ID, d.Text)
 		}
 
 	case wire.TagAssistantFDelta, wire.TagAssistantF,
@@ -247,8 +256,9 @@ func (o *answerOutput) handleCommandOut(value string) {
 		var errObj protocol.CmdError
 		if json.Unmarshal(msg.Result, &errObj) == nil && errObj.Text != "" {
 			fmt.Fprintf(o.stderr, "[error: %s]\n", errObj.Text)
-			o.hasError.Store(true)
-			if o.errorClosed.CompareAndSwap(false, true) {
+			o.hasError = true
+			if !o.errorClosed {
+				o.errorClosed = true
 				close(o.errorCh)
 			}
 		}
@@ -261,11 +271,11 @@ func (o *answerOutput) handleCommandOut(value string) {
 	}
 }
 
-// bufferFinalText accumulates the current assistant text message. A new
+// bufferFinalTextLocked accumulates the current assistant text message. A new
 // history ID means a new message — the previous one was intermediate
 // (e.g. "I'll check that..."), so it is dropped: only the LAST text
 // message survives. Must be called under the mutex.
-func (o *answerOutput) bufferFinalText(id, content string) {
+func (o *answerOutput) bufferFinalTextLocked(id, content string) {
 	if id == "" {
 		return
 	}
@@ -328,10 +338,11 @@ func (o *answerOutput) applySystemMsg(msg protocol.SystemMsg) {
 			return
 		}
 
-		o.hasError.Store(true)
+		o.hasError = true
 		// Never print a partial answer after an error.
-		o.discardFinal()
-		if o.errorClosed.CompareAndSwap(false, true) {
+		o.discardFinalLocked()
+		if !o.errorClosed {
+			o.errorClosed = true
 			close(o.errorCh)
 		}
 
@@ -354,12 +365,12 @@ func (o *answerOutput) applySystemMsg(msg protocol.SystemMsg) {
 			// failure in it is a failure of the answer stdout would carry.
 			o.taskStarted = true
 		}
-		if o.inProgress.Load() && !m.InProgress {
+		if o.inProgress && !m.InProgress {
 			// Task finished: print the final answer. Called under o.mu
-			// (inside processBuffer), so use the locked core directly.
+			// (inside processBufferLocked), so use the locked core directly.
 			o.flushFinalLocked()
 		}
-		o.inProgress.Store(m.InProgress)
+		o.inProgress = m.InProgress
 
 	case protocol.MCPMsg:
 		o.handleSystemMCP(m)

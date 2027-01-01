@@ -151,7 +151,7 @@ func containsAnySpinner(s string) bool {
 
 func TestOutputWriterToolCallStartThenFull(t *testing.T) {
 	// End-to-end test: write TagAssistantF frames through the actual
-	// outputWriter pipeline (Write → processBuffer → writeColored → HandleToolInputEvent).
+	// outputWriter pipeline (Write → processBufferLocked → writeColored → HandleToolInputEvent).
 	out := NewTerminalOutput(NewStyles(theme.DefaultTheme()))
 	out.SetScreenWidth(80)
 

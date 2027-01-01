@@ -12,7 +12,7 @@ package terminal
 //
 // Three mutexes exist, but they are NEVER nested across goroutines:
 //
-//   outputWriter.mu  — protects the frame decoder and processBuffer() call chain
+//   outputWriter.mu  — protects the frame decoder and processBufferLocked() call chain
 //   WindowBuffer.mu  — protects window data (windows slice, line heights)
 //   sessionState.mu  — protects status/model/queue snapshot fields
 //
@@ -52,7 +52,7 @@ import (
 type outputWriter struct {
 	windowBuffer *WindowBuffer
 	dec          wire.Decoder
-	mu           sync.Mutex // protects dec and processBuffer
+	mu           sync.Mutex // protects dec and processBufferLocked
 	dirty        atomic.Bool
 	styles       atomic.Pointer[Styles]
 	nextWindowID atomic.Int64
@@ -114,7 +114,7 @@ func (to *outputWriter) WithStyles(styles *Styles) {
 func (to *outputWriter) Write(p []byte) (n int, err error) {
 	to.mu.Lock()
 	to.dec.Feed(p)
-	fatal := to.processBuffer()
+	fatal := to.processBufferLocked()
 	if fatal != nil {
 		// The stream is finished, and the display still works: say so in the UI
 		// before handing the error back, because a session canceled by a write
@@ -145,9 +145,9 @@ func (to *outputWriter) WriteNotice(msg string) {
 	to.dirty.Store(true)
 }
 
-// processBuffer writes out every complete frame in the decoder and returns the
+// processBufferLocked writes out every complete frame in the decoder and returns the
 // error that finished the stream, if any. Must be called with to.mu held.
-func (to *outputWriter) processBuffer() error {
+func (to *outputWriter) processBufferLocked() error {
 	for {
 		tag, value, err := to.dec.Next()
 		if err != nil {
@@ -175,7 +175,7 @@ func (to *outputWriter) writeColored(tag string, value string) {
 	// accumulating and write-through deltas skip the flush — flushing
 	// mid-stream would corrupt pending state.
 	if !isAccumulatingDelta(tag) && !isWriteThroughDelta(tag) {
-		to.flushPendingDeltas()
+		to.flushPendingDeltasLocked()
 	}
 
 	// Flush pending user content before any non-user tag.
@@ -190,7 +190,7 @@ func (to *outputWriter) writeColored(tag string, value string) {
 	// window. Instead of writing directly to WindowBuffer, accumulate for
 	// coalescing. The content kind (text vs reasoning) rides in the JSON.
 	// A block's window is created by its opening AX (the start frame), so a
-	// delta never creates one: flushPendingDeltas appends to an existing window
+	// delta never creates one: flushPendingDeltasLocked appends to an existing window
 	// and drops a fragment whose block no frame has opened.
 	case wire.TagAssistantXDelta:
 		d, ok := protocol.DecodeContent(value)
@@ -200,7 +200,7 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		if _, ok := contentDisplayTag(wire.TagAssistantX, d.Type); !ok {
 			return
 		}
-		to.pendTextDelta(d.ID, d.Text)
+		to.pendTextDeltaLocked(d.ID, d.Text)
 
 	// The block's authoritative frame, carrying the history id, the message
 	// time and the content kind. It is the only frame that creates a content
@@ -289,7 +289,7 @@ func (to *outputWriter) writeColored(tag string, value string) {
 		if err := json.Unmarshal([]byte(value), &fd); err != nil {
 			return
 		}
-		to.pendToolDelta(fd.CallID, fd.Delta, parseHistoryID(fd.ID))
+		to.pendToolDeltaLocked(fd.CallID, fd.Delta, parseHistoryID(fd.ID))
 
 	// Tool result preview snapshot (JSON: call-id, text)
 	// Ephemeral display-only frame; authoritative result arrives via UF.
@@ -342,7 +342,7 @@ func (to *outputWriter) triggerUpdateForTag(tag string) {
 
 // isAccumulatingDelta reports whether a frame is an accumulating delta
 // (Ax/Af). These tags accumulate content in pending maps instead of
-// touching the window directly, so they do not trigger flushPendingDeltas
+// touching the window directly, so they do not trigger flushPendingDeltasLocked
 // on arrival — flushing mid-stream would interleave authoritative frames
 // incorrectly.
 func isAccumulatingDelta(tag string) bool {
@@ -355,14 +355,14 @@ func isAccumulatingDelta(tag string) bool {
 
 // isWriteThroughDelta reports whether a frame is a write-through delta
 // (Uf). It updates the window directly (snapshot semantics, no coalescing)
-// and also does not trigger flushPendingDeltas on arrival.
+// and also does not trigger flushPendingDeltasLocked on arrival.
 func isWriteThroughDelta(tag string) bool {
 	return tag == wire.TagUserFDelta
 }
 
 // tagsThatSetDirty marks tags whose arrival requires a redraw. Ax/Af
 // are NOT in this set: they accumulate pending data without modifying
-// WindowBuffer, and the dirty flag is set by flushPendingDeltas() when
+// WindowBuffer, and the dirty flag is set by flushPendingDeltasLocked() when
 // those pending deltas are eventually written out. Uf IS in the set
 // because it updates the window directly (snapshot semantics).
 var tagsThatSetDirty = map[string]bool{
@@ -373,11 +373,11 @@ var tagsThatSetDirty = map[string]bool{
 	wire.TagUserFDelta: true,
 }
 
-// pendTextDelta accumulates a text delta ("Ax") for coalescing.
+// pendTextDeltaLocked accumulates a text delta ("Ax") for coalescing.
 // Multiple deltas for the same window are merged into a single
-// AppendDelta call when flushPendingDeltas is called.
+// AppendDelta call when flushPendingDeltasLocked is called.
 // Must be called under outputWriter.mu.
-func (to *outputWriter) pendTextDelta(id, content string) {
+func (to *outputWriter) pendTextDeltaLocked(id, content string) {
 	pd, ok := to.pendingTextDeltas[id]
 	if !ok {
 		pd = &pendingTextDelta{}
@@ -390,11 +390,11 @@ func (to *outputWriter) pendTextDelta(id, content string) {
 	}
 }
 
-// pendToolDelta accumulates a tool input delta ("Af") for coalescing.
+// pendToolDeltaLocked accumulates a tool input delta ("Af") for coalescing.
 // Multiple JSON argument fragments for the same tool call are merged
 // into a single HandleToolInputDelta call.
 // Must be called under outputWriter.mu.
-func (to *outputWriter) pendToolDelta(toolID, delta string, historyID uint64) {
+func (to *outputWriter) pendToolDeltaLocked(toolID, delta string, historyID uint64) {
 	pd, ok := to.pendingToolDeltas[toolID]
 	if !ok {
 		pd = &pendingToolDelta{}
@@ -406,11 +406,11 @@ func (to *outputWriter) pendToolDelta(toolID, delta string, historyID uint64) {
 	}
 }
 
-// flushPendingDeltas writes all accumulated delta frames to the WindowBuffer
+// flushPendingDeltasLocked writes all accumulated delta frames to the WindowBuffer
 // as single batched calls. This reduces WindowBuffer.mu lock acquisitions,
 // markDirty calls, and incremental render updates during high-speed streaming.
 // Must be called under outputWriter.mu.
-func (to *outputWriter) flushPendingDeltas() {
+func (to *outputWriter) flushPendingDeltasLocked() {
 	if len(to.pendingTextDeltas) == 0 && len(to.pendingToolDeltas) == 0 {
 		return
 	}
@@ -479,20 +479,20 @@ func (to *outputWriter) flushPendingDeltas() {
 	to.dirty.Store(true)
 }
 
-// FlushPendingDeltas is the public, lock-safe version of flushPendingDeltas.
+// FlushPendingDeltas is the public, lock-safe version of flushPendingDeltasLocked.
 // It flushes all accumulated delta frames to the WindowBuffer so the TUI
 // can render the latest content. Called from the TUI tick loop.
 //
-// writeColored calls the internal flushPendingDeltas directly since it
+// writeColored calls the internal flushPendingDeltasLocked directly since it
 // already holds outputWriter.mu.
 func (to *outputWriter) FlushPendingDeltas() {
 	to.mu.Lock()
-	to.flushPendingDeltas()
+	to.flushPendingDeltasLocked()
 	to.mu.Unlock()
 }
 
 // handleSystemFrame processes a TagSystemMsg frame.
-// Called from processBuffer which holds outputWriter.mu.
+// Called from processBufferLocked which holds outputWriter.mu.
 func (to *outputWriter) handleSystemFrame(value string) {
 	env, err := protocol.ParseSystemMsg(value)
 	if err != nil {
