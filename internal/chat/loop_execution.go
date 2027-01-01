@@ -99,6 +99,21 @@ func (r *parallelToolRunner) fail(err error) {
 	}
 }
 
+// takeFailure removes and reports the failure a call recorded, or nil when none
+// is waiting.
+//
+// finish reaches for it once the calls have settled, because a call that failed
+// has done both things by then and select will not choose between them on
+// anybody's behalf.
+func (r *parallelToolRunner) takeFailure() error {
+	select {
+	case err := <-r.failures:
+		return err
+	default:
+		return nil
+	}
+}
+
 // collect records one delivered result. It does not report: the call raised its
 // own result from newToolOutput, before the part reached this channel, so
 // raising it again here would be a second frame for one call.
@@ -147,6 +162,14 @@ func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) 
 			// including ones already sitting in the buffer. Draining here is what
 			// keeps a finished step from claiming a call it actually answered.
 			r.drain()
+			// A call records its failure and only then finishes, so this case and
+			// the one above can be ready at once, and select chooses among ready
+			// cases at random. Returning nil here without looking would drop the
+			// failure, and the step would end on the sentence built from the call
+			// that never answered — which names neither the tool nor the value.
+			if err := r.takeFailure(); err != nil {
+				return r.collected, err
+			}
 			return r.collected, nil
 		case <-ctx.Done():
 			// The wait ends on a cancel, but what already landed is still this
@@ -155,6 +178,13 @@ func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) 
 			// call id — the settlement would mint a second result part carrying
 			// the call's own history ID, and the record would hold it twice.
 			r.drain()
+			// A cancel and a recorded failure are ready here about as often as
+			// either alone, and the cancel is the less useful of the two: it says
+			// the step stopped, not that a tool panicked. The failure names the
+			// tool and carries the value, so it is what the step reports.
+			if err := r.takeFailure(); err != nil {
+				return r.collected, err
+			}
 			return r.collected, ctx.Err()
 		}
 	}
