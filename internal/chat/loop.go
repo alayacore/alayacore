@@ -39,6 +39,7 @@ import (
 	"fmt"
 	"math"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -458,9 +459,8 @@ func (l *Loop) Run(ctx context.Context, model Model, contents []ContentPart, emi
 		emit:    noEvents(emitEvents),
 		prepare: prepare,
 		model:   model,
-		hist:    make([]ContentPart, len(contents)),
+		hist:    slices.Clone(contents),
 	}
-	copy(w.hist, contents)
 
 	for {
 		res, err := w.stepOnce(ctx)

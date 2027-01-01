@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -771,8 +772,7 @@ func (s *Session) compactForContinuation(ctx context.Context, contents []chat.Co
 
 // runTaskNormal executes a normal prompt in its own goroutine.
 func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
-	contents := make([]chat.ContentPart, len(s.Contents))
-	copy(contents, s.Contents)
+	contents := slices.Clone(s.Contents)
 
 	// Why the work did not produce its answer, nil when it did. The task reports
 	// the fact; what follows from it is run()'s to decide — see taskResultEvent.
@@ -811,8 +811,7 @@ func (s *Session) runTaskNormal(ctx context.Context, parts []chat.ContentPart) {
 // a normal user message.  If the last message was from the assistant,
 // a "Continue" text is appended; otherwise the last prompt is resent.
 func (s *Session) runTaskContinue(ctx context.Context) {
-	contents := make([]chat.ContentPart, len(s.Contents))
-	copy(contents, s.Contents)
+	contents := slices.Clone(s.Contents)
 
 	var walkErr error
 	defer func() {
@@ -860,8 +859,7 @@ func (s *Session) runTaskContinue(ctx context.Context) {
 // runTaskSummarize constructs a summarization prompt and processes it.
 // After the LLM responds, the conversation is replaced with a summary.
 func (s *Session) runTaskSummarize(ctx context.Context) {
-	contents := make([]chat.ContentPart, len(s.Contents))
-	copy(contents, s.Contents)
+	contents := slices.Clone(s.Contents)
 
 	var walkErr error
 	defer func() {
