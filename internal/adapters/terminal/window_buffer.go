@@ -126,7 +126,7 @@ func (wb *WindowBuffer) Width() int {
 	return wb.width
 }
 
-// SetStyles updates the styles for the window buffer.
+// WithStyles updates the styles for the window buffer.
 func (wb *WindowBuffer) WithStyles(styles *Styles) {
 	wb.mu.Lock()
 	defer wb.mu.Unlock()

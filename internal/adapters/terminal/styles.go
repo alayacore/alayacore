@@ -19,11 +19,10 @@ import (
 // Styles holds all derived styles for the terminal UI.
 //
 // IMMUTABILITY: Styles is created by NewStyles and never modified after
-// construction. When the theme changes, a new Styles instance is created
-// and swapped in atomically via atomic.Pointer in outputWriter. Storing
-// a pointer obtained from to.styles.Load() and reading its fields is safe
-// because the underlying struct is never mutated in-place — SetStyles
-// always replaces the entire instance.
+// construction. A theme change builds a whole new instance and hands it to
+// everyone rendering with WithStyles, so a pointer already held stays readable
+// — nothing mutates the struct in place, which is what makes handing the pointer
+// around safe rather than requiring every holder to be told.
 type Styles struct {
 	// Output text styles
 	ToolContent Style

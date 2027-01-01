@@ -93,7 +93,7 @@ func NewConfirmDialog(styles *Styles) ConfirmDialog {
 	return ConfirmDialog{styles: styles}
 }
 
-// SetStyles updates the styles used for rendering.
+// WithStyles updates the styles used for rendering.
 func (cd ConfirmDialog) WithStyles(styles *Styles) ConfirmDialog {
 	cd.styles = styles
 	return cd

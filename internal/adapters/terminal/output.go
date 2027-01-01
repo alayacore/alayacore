@@ -54,7 +54,6 @@ type outputWriter struct {
 	dec          wire.Decoder
 	mu           sync.Mutex // protects dec and processBufferLocked
 	dirty        atomic.Bool
-	styles       atomic.Pointer[Styles]
 	nextWindowID atomic.Int64
 	status       sessionState // cached session state (status, models, queue)
 
@@ -95,19 +94,17 @@ type pendingToolDelta struct {
 }
 
 func NewTerminalOutput(styles *Styles) *outputWriter { //nolint:revive // tests need access to internal methods
-	to := &outputWriter{
+	return &outputWriter{
 		windowBuffer:      NewWindowBuffer(DefaultWidth, styles),
 		status:            sessionState{mu: &sync.Mutex{}},
 		pendingTextDeltas: make(map[string]*pendingTextDelta),
 		pendingToolDeltas: make(map[string]*pendingToolDelta),
 	}
-	to.styles.Store(styles)
-	return to
 }
 
-// SetStyles updates the styles for the output writer
+// WithStyles hands a new instance to everything that renders. The styles live in
+// the window buffer and the Elm models, not here.
 func (to *outputWriter) WithStyles(styles *Styles) {
-	to.styles.Store(styles)
 	to.windowBuffer.WithStyles(styles)
 }
 

@@ -31,9 +31,12 @@ import (
 // and ids cannot collide across adapters because the prefixes differ.
 type Writer struct {
 	prefix string
-	seq    atomic.Uint64 // ids are handed out once, from the sending goroutine
-	mu     sync.Mutex    // names are read back by the output goroutine
-	names  map[string]string
+	// seq hands out the number in an id. More than one goroutine sends — the
+	// adapter's own frame writer and the MCP auth flow's — so it cannot be a
+	// plain counter.
+	seq   atomic.Uint64
+	mu    sync.Mutex // names are read back by the output goroutine
+	names map[string]string
 }
 
 // NewWriter returns a Writer whose command ids read "<prefix>-<n>".
