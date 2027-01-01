@@ -48,7 +48,10 @@ type AdapterV20250326 struct {
 	getSSEClose func()
 	// getSSEClosed is closed when the GET SSE goroutine exits.
 	getSSEClosed chan struct{}
-	getSSEMu     sync.Mutex
+	// getSSEMu guards the handles above and httpClient, endpointURL and auth:
+	// OnTransportReady installs all of them, OnClose and sendSessionDelete read
+	// them, and half-installed is worse than not started.
+	getSSEMu sync.Mutex
 }
 
 // NewAdapterV20250326 creates a new adapter for the 2025-03-26 protocol.

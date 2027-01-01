@@ -244,43 +244,28 @@ func (l *Loop) runToolCall(ctx context.Context, tc *ToolInputPart, historyID uin
 	return l.executeTool(ctx, tc, em, historyID), true
 }
 
-// sendToolResult delivers a tool result to the collector. It is designed
-// around two channel states, each with a distinct guarantee:
+// sendToolResult delivers a tool result to the collector, and it is two sends
+// because the two channel states want opposite things.
 //
-//  1. Room available (common case, ≤16 in-flight results): the first
-//     non-blocking send delivers immediately — even if the stream context
-//     is already canceled. This is what makes the salvage drain
-//     deterministic where the step waits for its calls before draining, so
-//     every result that had room lands in resultCh and is recovered. A
-//     single select between send and ctx.Done would drop results whenever
-//     cancellation raced a just-completed tool. Under a cancel the drain
-//     runs while the calls are still running, so a result that lands
-//     afterwards reaches the screen and not the record.
+// With room — the common case, at most 16 in flight — the result goes out even
+// when the stream is already canceled. That is what makes the salvage drain
+// deterministic: the step waits for its calls before draining, so every result
+// that had room is in the buffer by then. One select between the send and
+// ctx.Done would drop results wherever a cancellation raced a tool that had just
+// finished.
 //
-//  2. Channel full (more in-flight results than the 16-slot buffer): the
-//     sender must WAIT rather than drop. On the normal path the collector
-//     is actively draining and needs exactly execCount results — dropping
-//     would starve it and deadlock the step. The ctx.Done case is the
-//     escape hatch for the error path: once the collector has bailed,
-//     nobody drains, so a blocked send would hang this goroutine — and
-//     with it toolWg.Wait and streamEvents — forever; cancellation releases it.
-//
-// Net effect: never blocks when delivery is possible, never leaks when it
-// isn't, and the salvage drain sees whatever could be delivered before it
-// runs.
+// With no room the sender has to wait rather than drop. The collector is
+// draining and needs exactly execCount results, so a dropped one starves it and
+// the step deadlocks; ctx.Done is the way out once the collector has bailed and
+// nobody will drain, because a blocked send would hold toolWg.Wait — and with it
+// streamEvents — open forever.
 func sendToolResult(ctx context.Context, resultCh chan<- ContentPart, result ContentPart) {
-	// Room available — deliver unconditionally (cancel or not). On error
-	// paths the salvage drain, which runs after all tool goroutines
-	// settle, picks the result up; on the normal path the collector does.
 	select {
 	case resultCh <- result:
 		return
 	default:
 	}
 
-	// Channel full — block until the collector drains (normal path), or
-	// the stream is canceled (error path: nobody will drain, so drop
-	// rather than hang toolWg.Wait forever).
 	select {
 	case resultCh <- result:
 	case <-ctx.Done():

@@ -30,7 +30,8 @@ const (
 // Client manages a connection to a single MCP server.
 //
 // CONCURRENCY MODEL:
-//   - transport: atomic.Value — safe for concurrent reads (sendRequest) without mutex
+//   - transport: guarded by transportMu, read by every request and replaced by
+//     a reconnect — see the field
 //   - closeDone: atomic.Bool — Close() and monitor atomically claim the right
 //     to close closedCh via Swap(true). Only one succeeds, no mutex needed.
 //   - state: atomic.Int32 — CAS for safe state transitions
