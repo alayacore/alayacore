@@ -57,10 +57,6 @@ type parallelToolRunner struct {
 // deferred cancellation and wait are what keep a tool from outliving the stream
 // on every way out of it but a cancel — a cancel ends the step without the wait,
 // on purpose (see streamEvents).
-//
-// The channel is bidirectional, not send-only, because the driver both sends
-// results into it and drains it in finish. sendToolResult still takes a
-// send-only view, so the send half keeps its direction check.
 func (l *Loop) newParallelToolRunner(emitter *toolEmitter, resultCh chan ContentPart, wg *sync.WaitGroup) *parallelToolRunner {
 	return &parallelToolRunner{
 		loop:     l,
@@ -100,11 +96,8 @@ func (r *parallelToolRunner) fail(err error) {
 }
 
 // takeFailure removes and reports the failure a call recorded, or nil when none
-// is waiting.
-//
-// finish reaches for it once the calls have settled, because a call that failed
-// has done both things by then and select will not choose between them on
-// anybody's behalf.
+// is waiting. It never waits: by the time finish asks, every call has finished,
+// including the one that recorded it.
 func (r *parallelToolRunner) takeFailure() error {
 	select {
 	case err := <-r.failures:
@@ -114,16 +107,16 @@ func (r *parallelToolRunner) takeFailure() error {
 	}
 }
 
-// collect records one delivered result. It does not report: the call raised its
-// own result from newToolOutput, before the part reached this channel, so
-// raising it again here would be a second frame for one call.
+// collect does not report: the call raised its own result from newToolOutput,
+// before the part reached this channel, so raising it again here would be a
+// second frame for one call.
 func (r *parallelToolRunner) collect(result ContentPart) {
 	r.collected = append(r.collected, result)
 }
 
-// drain takes everything delivered so far, without waiting. finish uses it
-// before each wait and after each way out of one: a call whose result found no
-// reader would otherwise sit in a send forever, and the wait would never end.
+// drain takes everything delivered so far, without waiting: a call whose result
+// found no reader would otherwise sit in a send forever, and the wait would
+// never end.
 func (r *parallelToolRunner) drain() {
 	for {
 		select {
@@ -136,52 +129,35 @@ func (r *parallelToolRunner) drain() {
 }
 
 func (r *parallelToolRunner) finish(ctx context.Context) ([]ContentPart, error) {
-	// Draining while waiting is not a detail: a call whose result found no reader
-	// would sit in a send forever, and the wait would never end. The buffer takes
-	// the common case; this is what makes the slow case finish.
 	settled := make(chan struct{})
 	go func() {
 		r.wg.Wait()
 		close(settled)
 	}()
 	for {
-		// Take everything already delivered before waiting: a result that is in
-		// the buffer needs no wait, and taking it here is what makes the wait
-		// below about the calls that have not finished rather than about the
-		// channel.
 		r.drain()
 		select {
 		case result := <-r.resultCh:
 			r.collect(result)
-		case err := <-r.failures:
-			<-settled
-			r.drain()
-			return r.collected, err
 		case <-settled:
-			// Every call has finished, so every send it made has completed —
-			// including ones already sitting in the buffer. Draining here is what
-			// keeps a finished step from claiming a call it actually answered.
+			// Draining here keeps a finished step from claiming a call it actually
+			// answered: every send the calls made has completed by now.
 			r.drain()
-			// A call records its failure and only then finishes, so this case and
-			// the one above can be ready at once, and select chooses among ready
-			// cases at random. Returning nil here without looking would drop the
-			// failure, and the step would end on the sentence built from the call
-			// that never answered — which names neither the tool nor the value.
+			// There is no case above waiting on the failure, because a call records
+			// it and only then finishes — settled arrives anyway, and this is where
+			// it is read.
 			if err := r.takeFailure(); err != nil {
 				return r.collected, err
 			}
 			return r.collected, nil
 		case <-ctx.Done():
-			// The wait ends on a cancel, but what already landed is still this
-			// step's record. Draining before reporting the cut is what keeps a
-			// tool that finished from being settled a second time under the same
-			// call id — the settlement would mint a second result part carrying
-			// the call's own history ID, and the record would hold it twice.
+			// Draining before reporting the cut keeps a tool that finished from
+			// being settled a second time under the same call id: the settlement
+			// would mint a second result part carrying that id, and the record
+			// would hold it twice.
 			r.drain()
-			// A cancel and a recorded failure are ready here about as often as
-			// either alone, and the cancel is the less useful of the two: it says
-			// the step stopped, not that a tool panicked. The failure names the
-			// tool and carries the value, so it is what the step reports.
+			// The failure wins over the cancel: it names the tool and carries the
+			// value, while the cancel only says the step stopped.
 			if err := r.takeFailure(); err != nil {
 				return r.collected, err
 			}
@@ -254,15 +230,9 @@ func (l *Loop) runToolCall(ctx context.Context, tc *ToolInputPart, historyID uin
 	allowed, err := l.config.Confirmer.Confirm(ctx, tc.ToConfirmRequest())
 	if err != nil {
 		// The answer could not be had: the wait was canceled, or the ask never
-		// reached anyone who could answer. The call did not run, so it must stay
-		// out of history — an assistant tool_use without the result answering it
-		// is a conversation the next request cannot build. It would have looked
-		// as if the call ran and failed, and a model answers a failing tool by
-		// running it again.
-		//
-		// Nothing is returned for the display either: the step is over, and the
-		// settlement it runs on the way out answers every call it leaves without
-		// a result (settleUnansweredToolCalls).
+		// reached anyone who could answer. Answering the call as a failure instead
+		// would have looked as if it ran and failed, and a model answers a failing
+		// tool by running it again.
 		return nil, false
 	}
 	if !allowed {
@@ -317,7 +287,7 @@ func sendToolResult(ctx context.Context, resultCh chan<- ContentPart, result Con
 	}
 }
 
-// executeTool executes a single tool call and returns the result.
+// executeTool runs the named tool and builds the part that answers it.
 func (l *Loop) executeTool(ctx context.Context, tc *ToolInputPart, em *toolEmitter, historyID uint64) ContentPart {
 	at := l.clock()
 	var tool *Tool
@@ -416,25 +386,14 @@ func (e *toolEmitter) result(tr ToolResult) {
 // never persisted: the authoritative result is what the call returns.
 //
 // It is dropped once the step has closed its windows (see close), and unlike
-// result it holds the mutex across the emit. That is not an inconsistency but
-// the whole of the guarantee: a preview has no claim to fall back on, so the
-// mutex is the only thing that can order one against the close. Checking the
-// flag and emitting outside the lock would leave the race it exists to prevent —
-// a call descheduled between the check and the send lands its fragment after the
-// settlement, which is exactly how a canceled call's window ends up showing a
-// stray line of output instead of the sentence that stopped it.
+// result it holds the mutex across the emit. A preview has no claim to fall back
+// on, so the mutex is the only thing that can order one against the close: a call
+// descheduled between the check and the send would land its fragment after the
+// settlement, and a canceled call's window would end up showing a stray line of
+// output instead of the sentence that stopped it.
 //
-// Holding the mutex across the emit costs nothing new here: every frame the
-// session writes already travels one queue to one writer, so a sender blocks once
-// that buffer is full and a sink that has stopped reading stalls every producer
-// either way. Nothing takes the emitter's lock from inside a write, so there is no
-// order to invert.
-//
-// The one thing it does add is that close() waits for a preview already on its
-// way out, so a sink that has stopped reading stalls the step's cleanup as well
-// as its frames. That is not a new way for a step to end late: the settlement
-// raises results through this same emitter, and a sink that never reads holds
-// that write open too. A step held by a dead adapter is held by the adapter.
+// Nothing takes the emitter's lock from inside a write, so holding it across the
+// emit inverts no order.
 func (e *toolEmitter) preview(callID string, historyID uint64, text string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -453,9 +412,8 @@ func (e *toolEmitter) preview(callID string, historyID uint64, text string) {
 //
 // It is called before the settlement, not after, and that order is the point:
 // the settlement is the last word about these windows, so nothing may be raised
-// after it. Closing first also means the close waits for any preview already
-// emitting (preview holds the mutex across its send), so when it returns no
-// preview is in flight and none can start.
+// after it. Closing first also waits out any preview already emitting, so when it
+// returns none is in flight and none can start.
 //
 // result is deliberately not gated by this: the settlement raises results
 // through the same emitter, and the claim is what already decides those.
@@ -467,10 +425,6 @@ func (e *toolEmitter) close() {
 
 // newToolOutput creates a ToolOutputPart and raises the result that answers it
 // so the UI is notified immediately as each tool finishes.
-//
-// Note: content is processed (nil → empty, error → TextPart) before the result
-// is raised, so what the caller sees is never an empty result for a tool that
-// had something to say.
 //
 // The error → TextPart substitution is the rule that makes a bare error
 // readable at all: the parts are the only channel the model has, so a tool that
