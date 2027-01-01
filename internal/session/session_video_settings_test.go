@@ -2,8 +2,10 @@ package session
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/wire"
@@ -140,5 +142,39 @@ func TestContentItemFieldsAreValidated(t *testing.T) {
 				t.Errorf("contentPartFromJSON(%s, %s) err = %v, wantErr = %v", tc.tag, tc.body, err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// TestTheVideoDefaultIsAskedFor: the default is run()'s and the video is filled
+// in on the task goroutine, so the two meet on askCh rather than on the field.
+//
+// Nothing on the channel here, so the only way applyVideoDefault can finish is by
+// being answered — which is the difference this pins. Read the field instead and
+// the part is filled in at once, and the first select takes the done branch.
+func TestTheVideoDefaultIsAskedFor(t *testing.T) {
+	s := newSaveSession()
+	s.modelService = &modelService{}
+	s.modelService.SetVideoConfig(5, 1)
+	s.askCh = make(chan ask)
+	s.sessionCtx, s.sessionCancel = context.WithCancel(context.Background())
+	defer s.sessionCancel()
+
+	part := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA"}
+	done := make(chan struct{})
+	go func() {
+		s.applyVideoDefault(part)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		t.Fatalf("the video was filled in without asking: fps/res %g/%d", part.FPS, part.Res)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	s.answerAsk(<-s.askCh)
+	<-done
+	if part.FPS != 5 || part.Res != 1 {
+		t.Errorf("answered with fps/res %g/%d, want 5/1", part.FPS, part.Res)
 	}
 }

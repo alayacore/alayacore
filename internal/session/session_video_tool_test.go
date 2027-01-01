@@ -26,6 +26,9 @@ func TestToolResultVideoTakesSessionDefaultAtReadTime(t *testing.T) {
 		Config:       Config{Output: &out},
 		modelService: ms,
 	}
+	// writeToolResult fills in the video by asking, so the test needs run()'s
+	// stand-in.
+	serveAsk(t, s)
 
 	video := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA"}
 	if err := s.writeToolResult(chat.ToolResult{CallID: "call_1", ID: 7, Parts: []chat.ContentPart{video}, At: time.Now()}); err != nil {

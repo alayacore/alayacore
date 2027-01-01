@@ -517,6 +517,23 @@ func (s *Session) currentReasoningLevel() int {
 	}
 }
 
+// askVideoConfig is the task goroutine's route to the video default, for the same
+// reason currentReasoningLevel is the task goroutine's route to the level: run()
+// owns the field and :video-config-set can land in between.
+//
+// A session that has ended answers the zero default rather than blocking. The
+// caller is filling in a video for a task being torn down, and 0/0 already means
+// "let the provider decide".
+func (s *Session) askVideoConfig() videoConfig {
+	req := videoConfigReq{reply: make(chan videoConfig, 1)}
+	select {
+	case s.askCh <- req:
+		return <-req.reply
+	case <-s.sessionCtx.Done():
+		return videoConfig{}
+	}
+}
+
 // submitPrompt takes a user prompt and starts it, steers with it, or holds it.
 //
 // Three outcomes, and the difference between them is the point:

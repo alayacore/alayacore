@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sync/atomic"
 	"time"
 
 	"github.com/alayacore/alayacore/internal/chat"
@@ -44,11 +43,11 @@ type modelRuntime struct {
 // modelService manages model configuration, the session's loop, and the
 // reasoning/video settings.
 //
-// run() owns all of it. A setting a running task must see leaves by one of two
-// routes, and which one it takes depends on who else reads it: a question, when
-// the reader is the task goroutine (the model in force, the reasoning level), or
-// an atomic when nothing else reads it and so there is no one to ask
-// (videoDefault). Everything else on this service is run()'s alone.
+// run() owns all of it, and a setting a running task must see reaches it the one
+// way this package has for such things: by asking. The model in force, the
+// reasoning level and the video default are each run()'s field and each has a
+// request on askCh, because each is written by a command that can arrive mid-task
+// and read by the task goroutine.
 type modelService struct {
 	manager    *modelManager
 	runtimeMgr *runtimeManager
@@ -74,7 +73,10 @@ type modelService struct {
 	// level. The caller is the task goroutine and the field belongs to run().
 	askReasoningLevel func() int
 
-	videoDefault atomic.Pointer[videoConfig]
+	// videoDefault is the default :video-config-set leaves in force. It is run()'s
+	// like everything else here, and a video the task goroutine is filling in asks
+	// for it — see videoConfigReq.
+	videoDefault videoConfig
 
 	// What the run's HTTP client is built from. Both are fixed at construction:
 	// a proxy is a setting of the program and a debug log is a setting of the run.
@@ -337,12 +339,15 @@ func (ms *modelService) Reset() {
 // Settings
 // ============================================================================
 
-// videoConfig is one snapshot of the session's video default.
+// videoConfig is the session's video default: one pair, and always read as a pair.
 //
-// fps and res are read together — by applyVideoDefault, which fills them in on
-// a VideoPart — and two independent reads could pair the new fps with the old
-// res, a setting that never existed. One pointer, swapped whole, makes the pair
-// indivisible.
+// applyVideoDefault fills both fields of a VideoPart from it, so the pair has to
+// arrive together — a default landing in between could otherwise pair the new fps
+// with the old resolution, a setting that never existed. What carries it is one
+// value over the ask, not two reads of the field.
+//
+// Never configured and 0/0 are the same thing: a part with no settings of its own
+// carries 0/0, which is how "let the provider decide" travels (see chat.VideoPart).
 type videoConfig struct {
 	FPS float64
 	Res int
@@ -354,23 +359,11 @@ type videoConfig struct {
 // rewrites a message already in the record. Nothing is pushed to the provider —
 // there is no global video state to push (see chat.VideoPart).
 //
-// Callable from run() while a task runs (:video-config-set can arrive mid-task): the task
-// goroutine fills the video it is producing from whichever snapshot it loads,
-// and the next video gets this one.
+// Called from run() — :video-config-set is a command, and a command that arrives
+// while a task runs is answered here. The task takes what it needs by asking; see
+// Session.askVideoConfig.
 func (ms *modelService) SetVideoConfig(fps float64, resolution int) {
-	ms.videoDefault.Store(&videoConfig{FPS: fps, Res: resolution})
-}
-
-// VideoConfig returns the video default as it was at one instant.
-//
-// Safe from the task goroutine. Unset (never configured) and 0/0 are the same
-// thing: a part with no settings of its own carries 0/0, which is how "let
-// the provider decide" travels (see chat.VideoPart).
-func (ms *modelService) VideoConfig() videoConfig {
-	if d := ms.videoDefault.Load(); d != nil {
-		return *d
-	}
-	return videoConfig{}
+	ms.videoDefault = videoConfig{FPS: fps, Res: resolution}
 }
 
 // ============================================================================

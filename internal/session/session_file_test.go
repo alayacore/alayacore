@@ -115,6 +115,8 @@ func TestVideoSettingsSnapshotPerPart(t *testing.T) {
 	s := newSaveSession()
 	s.modelService = &modelService{}
 	s.modelService.SetVideoConfig(5, 1)
+	// applyVideoDefault asks rather than reads, so the test needs run()'s stand-in.
+	serveAsk(t, s)
 
 	plain := &chat.VideoPart{URI: "data:video/mp4;base64,AAAA"}
 	s.applyVideoDefault(plain)

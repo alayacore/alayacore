@@ -163,10 +163,10 @@ func (s *Session) applyVideoDefault(part chat.ContentPart) {
 	switch v := part.(type) {
 	case *chat.VideoPart:
 		if v.FPS == 0 && v.Res == 0 && s.modelService != nil {
-			// One load for the pair: :video-config-set can land while a task runs,
-			// so the task goroutine can be filling in a video while run() swaps the
-			// default, and two reads could pair the new fps with the old res.
-			d := s.modelService.VideoConfig()
+			// One answer for the pair. :video-config-set can land while a task runs,
+			// and the ask returns both fields as one value, so a default changed
+			// mid-part cannot pair the new fps with the old resolution.
+			d := s.askVideoConfig()
 			v.FPS, v.Res = d.FPS, d.Res
 		}
 	case *chat.ToolOutputPart:

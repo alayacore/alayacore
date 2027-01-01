@@ -847,7 +847,7 @@ func TestSettingsAndMCPCommandsAreNotRefusedWhileBusy(t *testing.T) {
 		if strings.Contains(joined, `"code":"state-busy"`) {
 			t.Fatalf(":video-config-set was refused while a task runs: %s", joined)
 		}
-		if v := s.modelService.VideoConfig(); v.FPS != 5 || v.Res != 1 {
+		if v := s.modelService.videoDefault; v.FPS != 5 || v.Res != 1 {
 			t.Errorf("video default = %g/%d, want 5/1 — the command takes effect at once", v.FPS, v.Res)
 		}
 	})
@@ -994,7 +994,7 @@ func TestVideoConfigTakesAFractionalRate(t *testing.T) {
 	if joined := runCI(t, s, commands.CommandNameVideoConfigSet, "0.5 1"); !strings.Contains(joined, `"fps":0.5`) {
 		t.Errorf("a fractional fps should be applied, got: %s", joined)
 	}
-	if v := s.modelService.VideoConfig(); v.FPS != 0.5 || v.Res != 1 {
+	if v := s.modelService.videoDefault; v.FPS != 0.5 || v.Res != 1 {
 		t.Errorf("video default = %g/%d, want 0.5/1", v.FPS, v.Res)
 	}
 

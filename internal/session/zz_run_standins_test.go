@@ -13,6 +13,7 @@ package session
 // these two designs removed.
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -49,10 +50,18 @@ func taskResultOf(t *testing.T, s *Session) taskResultEvent {
 // run() owns the queue and the registry, so a session with no owner to ask is a
 // session whose goroutine would wait forever — and the alternative, letting it
 // reach into state it does not own, is what these two designs removed.
+//
+// It supplies the context too, because every asker selects on sessionCtx.Done()
+// alongside its send: a session with no context panics on the select rather than
+// waiting on it, so the two halves of standing in for run() are one job.
 func serveAsk(t *testing.T, s *Session) {
 	t.Helper()
 	if s.askCh == nil {
 		s.askCh = make(chan ask)
+	}
+	if s.sessionCtx == nil {
+		s.sessionCtx, s.sessionCancel = context.WithCancel(context.Background())
+		t.Cleanup(s.sessionCancel)
 	}
 	done := make(chan struct{})
 	t.Cleanup(func() { close(done) })

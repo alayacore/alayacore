@@ -38,7 +38,8 @@ const maxSteeringParts = 16
 //
 // They share a channel because they are one kind of thing: run() holds the
 // state, someone else needs it, and the answer comes back on the request. The
-// kinds are steeringReq, confirmReq, cancelReq and reasoningLevelReq.
+// kinds are steeringReq, confirmReq, cancelReq, reasoningLevelReq and
+// videoConfigReq.
 //
 // Values, not pointers, like taskEvent and inputMsg: the reply is a channel,
 // which is a reference already.
@@ -96,6 +97,18 @@ type reasoningLevelReq struct {
 }
 
 func (reasoningLevelReq) ask() {}
+
+// videoConfigReq is the task goroutine asking run() for the video default.
+//
+// Same reason as the reasoning level's: :video-config-set can land while a task
+// runs, and the reader is the task. Asking also settles what reading the field
+// twice would not — fps and res arrive as one value, so a default changed
+// mid-part cannot pair the new fps with the old resolution.
+type videoConfigReq struct {
+	reply chan videoConfig
+}
+
+func (videoConfigReq) ask() {}
 
 // queueSteering appends parts to the steering queue, reporting whether they
 // fitted. Called from run() (submitPrompt) — never from a task goroutine.

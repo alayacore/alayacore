@@ -367,5 +367,13 @@ func (s *Session) answerAsk(a ask) {
 			return
 		}
 		r.reply <- 0
+	case videoConfigReq:
+		// The pair travels as one value, which is what a task filling in a video
+		// needs and two reads of the field would not give it.
+		if s.modelService != nil {
+			r.reply <- s.modelService.videoDefault
+			return
+		}
+		r.reply <- videoConfig{}
 	}
 }
