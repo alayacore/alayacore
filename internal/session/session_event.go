@@ -14,7 +14,7 @@ import (
 // The task goroutine sends state mutations as typed events on taskEventCh.
 // The run() goroutine processes them by type-switching in its main loop.
 // This keeps all cross-goroutine communication explicit and auditable
-// — the entire package uses channels and atomics for synchronization.
+// — the entire package synchronizes with channels, and holds no lock.
 
 // taskEvent is a state mutation sent from the task goroutine to run().
 // Each concrete type carries only its own fields — no shared struct.

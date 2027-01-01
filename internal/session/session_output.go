@@ -15,8 +15,8 @@ package session
 //     SetReasoningLevel()              → sendSystemInfo(systemInfoReasoning)
 //     handleThemeSet()                 → sendSystemInfo(systemInfoTheme)
 //
-// All state reads in sendSystemInfo are from fields owned by run()
-// or from atomic fields — no mutex needed.
+// All state reads in sendSystemInfo are from fields owned by run() — no mutex
+// needed.
 
 import (
 	"encoding/json"

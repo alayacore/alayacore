@@ -9,7 +9,6 @@ package session
 import (
 	"context"
 	"fmt"
-	"sync/atomic"
 
 	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/mcp"
@@ -17,7 +16,11 @@ import (
 )
 
 // mcpService manages MCP server initialization lifecycle.
-// Thread-safe: all public methods are safe to call from any goroutine.
+//
+// run() owns it. Every method here is reached from run()'s goroutine — the init
+// events it handles come off Events() in the loop, and the commands that cancel
+// or answer an authorization are dispatched there — and the task goroutine never
+// touches it, which is why ready needs no synchronization.
 //
 // It holds no output writer. The frames it produces are the session's — the same
 // plane, the same broken-output rule — so it hands the payload back to run() (via
@@ -27,7 +30,7 @@ import (
 // writing to nowhere.
 type mcpService struct {
 	initializer *mcp.Initializer
-	ready       atomic.Bool
+	ready       bool
 }
 
 // newMCPService creates an mcpService. If initializer is nil, MCP is not
@@ -35,7 +38,7 @@ type mcpService struct {
 func newMCPService(initializer *mcp.Initializer) *mcpService {
 	s := &mcpService{initializer: initializer}
 	if initializer == nil {
-		s.ready.Store(true)
+		s.ready = true
 	}
 	return s
 }
@@ -68,7 +71,7 @@ func (m *mcpService) Notices() <-chan mcp.Notice {
 
 // IsReady returns true if MCP initialization has completed (or was not configured).
 func (m *mcpService) IsReady() bool {
-	return m.ready.Load()
+	return m.ready
 }
 
 // HasInit returns true if MCP servers are configured.
@@ -116,7 +119,7 @@ type mcpEventResult struct {
 // It updates the ready flag and returns the actions the Session should take
 // (send system messages, apply tools, etc.).
 func (m *mcpService) HandleEvent(evt *mcp.InitEvent) *mcpEventResult {
-	if m.ready.Load() {
+	if m.ready {
 		// Already done — ignore stale events.
 		return nil
 	}
@@ -157,7 +160,7 @@ func (m *mcpService) HandleEvent(evt *mcp.InitEvent) *mcpEventResult {
 		}
 
 	case mcp.InitDone:
-		m.ready.Store(true)
+		m.ready = true
 		return &mcpEventResult{
 			SystemMsg:   &protocol.MCPMsg{Status: protocol.MCPStatusDone},
 			ApplyResult: true,
@@ -168,7 +171,7 @@ func (m *mcpService) HandleEvent(evt *mcp.InitEvent) *mcpEventResult {
 		}
 
 	case mcp.InitCanceled:
-		m.ready.Store(true)
+		m.ready = true
 		return &mcpEventResult{
 			SystemMsg: &protocol.MCPMsg{Status: protocol.MCPStatusDone},
 			Aborted:   true,
@@ -286,7 +289,5 @@ func humanTokens(n int64) string {
 // (without a clean "done" or "canceled" event). Sets ready to true so the user
 // can proceed even if MCP init was incomplete.
 func (m *mcpService) MarkAborted() {
-	if !m.ready.Load() {
-		m.ready.Store(true)
-	}
+	m.ready = true
 }
