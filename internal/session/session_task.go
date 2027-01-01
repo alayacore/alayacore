@@ -47,7 +47,7 @@ func (s *Session) processPrompt(ctx context.Context, history []chat.ContentPart,
 	// kind it is, and what comes back.
 	ev := &taskEvents{
 		s:    s,
-		dw:   &deltaWriter{s: s},
+		dw:   &deltaWriter{emit: s.wireFrame},
 		kind: kind,
 	}
 
@@ -176,13 +176,13 @@ func (s *Session) applyVideoDefault(part chat.ContentPart) {
 	}
 }
 
-// deltaWriter turns a delta into its frame. It writes through the session rather
-// than to a writer of its own, because the queue and its single writer are what
-// keep two frames from interleaving — see Session.outFrameCh and writeLoop,
-// the goroutine that owns Output. Delta frames are ephemeral and are never
-// persisted.
+// deltaWriter turns a delta into its frame. What it holds is the session's
+// wireFrame rather than a writer of its own, because the queue and its single
+// writer are what keep two frames from interleaving — see Session.outFrameCh
+// and writeLoop, the goroutine that owns Output. Delta frames are ephemeral and
+// are never persisted.
 type deltaWriter struct {
-	s *Session
+	emit func(tag, value string) error
 }
 
 // handleContentDelta writes an Ax frame. One tag carries both content kinds, so
@@ -192,7 +192,7 @@ func (dw *deltaWriter) handleContentDelta(kind, text string, historyID uint64) e
 	if err != nil {
 		return err
 	}
-	return dw.s.wireFrame(wire.TagAssistantXDelta, body)
+	return dw.emit(wire.TagAssistantXDelta, body)
 }
 
 func (dw *deltaWriter) handleToolInputDelta(toolCallID, delta string, historyID uint64) error {
@@ -204,7 +204,7 @@ func (dw *deltaWriter) handleToolInputDelta(toolCallID, delta string, historyID 
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool input delta: %w", err)
 	}
-	return dw.s.wireFrame(wire.TagAssistantFDelta, string(data))
+	return dw.emit(wire.TagAssistantFDelta, string(data))
 }
 
 // handleToolOutputDelta writes a TagUserFDelta (Uf) frame carrying an
@@ -219,7 +219,7 @@ func (dw *deltaWriter) handleToolOutputDelta(toolCallID, text string, historyID 
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool output delta: %w", err)
 	}
-	return dw.s.wireFrame(wire.TagUserFDelta, string(data))
+	return dw.emit(wire.TagUserFDelta, string(data))
 }
 
 // Confirm asks about one tool call and waits for the answer. It is the session's

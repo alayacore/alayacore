@@ -192,8 +192,8 @@ func TestDoAutoSummarizeBuildSummaryFails(t *testing.T) {
 
 func TestDeltaWriterHandleToolOutputDelta(t *testing.T) {
 	var buf bytes.Buffer
-	dw := &deltaWriter{s: &Session{
-		Config: Config{Output: &buf},
+	dw := &deltaWriter{emit: func(tag, value string) error {
+		return wire.WriteFrame(&buf, tag, value)
 	}}
 
 	if err := dw.handleToolOutputDelta("call_1", " 99%", 42); err != nil {

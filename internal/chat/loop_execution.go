@@ -34,7 +34,11 @@ import (
 // under one and waited for under the other splits its cancellation. streamEvents
 // passes one local variable to both.
 type parallelToolRunner struct {
-	loop     *Loop
+	// callTool is the loop's panic-guarded entry to one tool call, and the only
+	// thing the runner takes from the loop — so it arrives as a function rather
+	// than as the loop. See Loop.callTool.
+	callTool func(context.Context, *ToolInputPart, uint64, *toolEmitter) (ContentPart, bool, error)
+
 	emitter  *toolEmitter
 	resultCh chan ContentPart
 	wg       *sync.WaitGroup
@@ -59,7 +63,7 @@ type parallelToolRunner struct {
 // on purpose (see streamEvents).
 func (l *Loop) newParallelToolRunner(emitter *toolEmitter, resultCh chan ContentPart, wg *sync.WaitGroup) *parallelToolRunner {
 	return &parallelToolRunner{
-		loop:     l,
+		callTool: l.callTool,
 		emitter:  emitter,
 		resultCh: resultCh,
 		wg:       wg,
@@ -75,7 +79,7 @@ func (r *parallelToolRunner) add(ctx context.Context, tc *ToolInputPart, history
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
-		result, ran, err := r.loop.callTool(ctx, tc, historyID, r.emitter)
+		result, ran, err := r.callTool(ctx, tc, historyID, r.emitter)
 		if err != nil {
 			r.fail(err)
 			return
