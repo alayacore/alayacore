@@ -58,6 +58,10 @@ func (s *Session) run() {
 		s.setState(StateClosed)
 		close(s.shutdownCh)
 		<-writerDone
+		// After the writer, because the request log belongs to the run rather than
+		// to any one model: nothing is in flight by here, so nothing can write to
+		// it again. See modelService.closeDebugLog.
+		s.modelService.closeDebugLog()
 		close(s.runDoneCh)
 	}()
 

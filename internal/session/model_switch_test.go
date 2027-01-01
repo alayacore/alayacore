@@ -7,8 +7,11 @@ package session
 // switch safe to accept mid-task.
 
 import (
+	"context"
+	"io"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/alayacore/alayacore/internal/chat"
 	"github.com/alayacore/alayacore/internal/protocol"
@@ -60,8 +63,7 @@ func TestSwitchModelWritesStateAndKeepsTheLoop(t *testing.T) {
 
 // TestModelSwitchKeepsOneDebugLog: the log is the run's, not any one model's, so
 // switching twice writes one file. A switch that built its own client would open
-// a second — and leave the first one's descriptor open for the life of the
-// process, since nothing closes it.
+// a second and leave half the run's history in each.
 func TestModelSwitchKeepsOneDebugLog(t *testing.T) {
 	dir := t.TempDir()
 	ms := &modelService{debugDir: dir}
@@ -137,5 +139,59 @@ func TestEnsureInitializedBuildsOnlyWhatIsMissing(t *testing.T) {
 	}
 	if ms.runtime.loop == loop {
 		t.Error("the loop was not replaced, so MCP's tools never reached it")
+	}
+}
+
+// TestTheRunReleasesTheRequestLog: the log is the run's, so the run lets it go.
+//
+// httpClient opens the file once and the client holds it for the life of the run,
+// so no one else owns the descriptor — before run() closed it, every session run
+// with --debug-log kept its log open until the process exited. The two assertions
+// are the proof together: a file was opened, and the field holding it is empty
+// once run() has returned.
+func TestTheRunReleasesTheRequestLog(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	r, w := io.Pipe()
+
+	s := &Session{
+		modelService:  newModelService(newModelManager(""), newRuntimeManager(""), loopDeps{}, nil),
+		Config:        Config{Input: r, Output: &syncOutput{}},
+		taskEventCh:   make(chan taskEvent, 64),
+		sessionCtx:    ctx,
+		sessionCancel: cancel,
+		confirmChs:    make(map[string]chan bool),
+		askCh:         make(chan ask),
+		runDoneCh:     make(chan struct{}),
+	}
+	s.mcpService = newMCPService(nil)
+
+	// Opened before Start: httpClient is what opens the log, and in a real run a
+	// provider's construction calls it. Opening it here keeps the test off
+	// SwitchModel's goroutine rules, which are not what it is about.
+	s.modelService.debugDir = dir
+	if _, err := s.modelService.httpClient(); err != nil {
+		t.Fatalf("httpClient: %v", err)
+	}
+
+	s.Start()
+	sendQuit(t, w, "q1")
+	select {
+	case <-s.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("run() did not exit after :quit")
+	}
+	_ = w.Close()
+	cancel()
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("want the one request log in %s, got %d entries", dir, len(entries))
+	}
+	if s.modelService.debugLog != nil {
+		t.Error("the request log is still held after run() returned")
 	}
 }

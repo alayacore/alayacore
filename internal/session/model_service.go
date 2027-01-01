@@ -83,6 +83,11 @@ type modelService struct {
 
 	// client is that client, built once — see httpClient.
 	client *http.Client
+
+	// debugLog is the file that client writes its request log to, held so the run
+	// can close it. It is the same writer httpClient hands the client; keeping it
+	// here is what lets the descriptor out at the end rather than at process exit.
+	debugLog io.WriteCloser
 }
 
 // loopDeps is what every loop a model service builds is configured with.
@@ -375,9 +380,8 @@ func (ms *modelService) VideoConfig() videoConfig {
 // httpClient is this run's API client, built once and shared by every provider.
 //
 // Both of its inputs are session-level — the proxy and the debug log — so there
-// is nothing here for a model switch to rebuild. Building one per provider would
-// open a second debug log file for the same run, which is how a switch came to
-// split the log in two and leave the first file's descriptor open.
+// is nothing here for a model switch to rebuild. A client per provider would open
+// a second log for the same run and leave the run's history split across two.
 //
 // Called from run()'s goroutine only (SwitchModel, and the lazy build inside
 // beginTask), which is why caching it needs no synchronization.
@@ -394,6 +398,7 @@ func (ms *modelService) httpClient() (*http.Client, error) {
 		if err != nil {
 			return nil, err
 		}
+		ms.debugLog = dw
 		logWriter = dw
 	}
 
@@ -403,6 +408,18 @@ func (ms *modelService) httpClient() (*http.Client, error) {
 	}
 	ms.client = client
 	return client, nil
+}
+
+// closeDebugLog releases the run's request log. run() calls it from its deferred
+// teardown, where no task is in flight and so nothing can be writing to it.
+//
+// A nil receiver is a session with no model service, which has no log either.
+func (ms *modelService) closeDebugLog() {
+	if ms == nil || ms.debugLog == nil {
+		return
+	}
+	ms.debugLog.Close()
+	ms.debugLog = nil
 }
 
 // ============================================================================
